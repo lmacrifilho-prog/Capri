@@ -1,0 +1,172 @@
+//! Adaptador do Windows Credential Manager para segredos de providers.
+//!
+//! A persistência deve ser escolhida explicitamente na construção. Nenhuma
+//! política padrão é aplicada. O acesso é serializado dentro do processo Capri.
+
+use capri_application::provider_gateway::{ProviderSecretStore, SecretStoreFailure};
+use capri_domain::SecretReference;
+use keyring_core::{CredentialStore, Entry, Error as KeyringError};
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::{Arc, Mutex};
+use zeroize::Zeroizing;
+
+const SERVICE_NAME: &str = "Capri.Provider.Secret";
+const USER_NAME: &str = "capri";
+const MAX_CREDENTIAL_BLOB_BYTES: usize = 5 * 512;
+
+static CREDENTIAL_ACCESS_LOCK: Mutex<()> = Mutex::new(());
+
+/// Escopo de persistência. A ausência de Default força uma escolha explícita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialPersistence {
+    Session,
+    LocalMachine,
+    Enterprise,
+}
+
+impl CredentialPersistence {
+    const fn keyring_value(self) -> &'static str {
+        match self {
+            Self::Session => "Session",
+            Self::LocalMachine => "Local",
+            Self::Enterprise => "Enterprise",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsSecretStoreInitError;
+
+impl fmt::Display for WindowsSecretStoreInitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Windows Credential Manager não pôde ser inicializado")
+    }
+}
+
+impl std::error::Error for WindowsSecretStoreInitError {}
+
+pub struct WindowsSecretStore {
+    store: Arc<CredentialStore>,
+    persistence: CredentialPersistence,
+}
+
+impl fmt::Debug for WindowsSecretStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WindowsSecretStore")
+            .field("persistence", &self.persistence)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WindowsSecretStore {
+    /// Inicializa o backend com escopo explícito e sem store global/default.
+    pub fn new(
+        persistence: CredentialPersistence,
+    ) -> Result<Self, WindowsSecretStoreInitError> {
+        let store: Arc<CredentialStore> =
+            windows_native_keyring_store::Store::new().map_err(|_| WindowsSecretStoreInitError)?;
+        Ok(Self { store, persistence })
+    }
+
+    fn entry(&self, reference: &SecretReference) -> Result<Entry, SecretStoreFailure> {
+        let target = format!("{SERVICE_NAME}.{}", reference.as_store_key());
+        let modifiers = HashMap::from([
+            ("persistence", self.persistence.keyring_value()),
+            ("target", target.as_str()),
+        ]);
+
+        Entry::new_in_store_with_modifiers(
+            &self.store,
+            SERVICE_NAME,
+            USER_NAME,
+            &modifiers,
+        )
+        .map_err(map_keyring_error)
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'static, ()>, SecretStoreFailure> {
+        CREDENTIAL_ACCESS_LOCK
+            .lock()
+            .map_err(|_| SecretStoreFailure::Unavailable)
+    }
+}
+
+impl ProviderSecretStore for WindowsSecretStore {
+    fn contains(&self, reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
+        let _guard = self.lock()?;
+        let entry = self.entry(reference)?;
+
+        match entry.get_secret() {
+            Ok(secret) => {
+                let _secret = Zeroizing::new(secret);
+                Ok(true)
+            }
+            Err(KeyringError::NoEntry) => Ok(false),
+            Err(error) => Err(map_keyring_error(error)),
+        }
+    }
+
+    fn store(
+        &self,
+        reference: &SecretReference,
+        secret: &[u8],
+    ) -> Result<(), SecretStoreFailure> {
+        if secret.is_empty() || secret.len() > MAX_CREDENTIAL_BLOB_BYTES {
+            return Err(SecretStoreFailure::InvalidSecretLength);
+        }
+
+        let _guard = self.lock()?;
+        self.entry(reference)?
+            .set_secret(secret)
+            .map_err(map_keyring_error)
+    }
+
+    fn with_secret<R, F>(
+        &self,
+        reference: &SecretReference,
+        consume: F,
+    ) -> Result<R, SecretStoreFailure>
+    where
+        F: FnOnce(&[u8]) -> R,
+    {
+        let _guard = self.lock()?;
+        let entry = self.entry(reference)?;
+        let secret = Zeroizing::new(entry.get_secret().map_err(map_keyring_error)?);
+        Ok(consume(secret.as_slice()))
+    }
+
+    fn delete(&self, reference: &SecretReference) -> Result<(), SecretStoreFailure> {
+        let _guard = self.lock()?;
+        match self.entry(reference)?.delete_credential() {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(map_keyring_error(error)),
+        }
+    }
+}
+
+fn map_keyring_error(error: KeyringError) -> SecretStoreFailure {
+    match error {
+        KeyringError::NoStorageAccess(_) => SecretStoreFailure::AccessDenied,
+        KeyringError::TooLong(_, _) => SecretStoreFailure::InvalidSecretLength,
+        KeyringError::PlatformFailure(_) => SecretStoreFailure::Unavailable,
+        _ => SecretStoreFailure::CorruptEntry,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persistence_mapping_is_explicit_and_has_no_implicit_default() {
+        assert_eq!(CredentialPersistence::Session.keyring_value(), "Session");
+        assert_eq!(CredentialPersistence::LocalMachine.keyring_value(), "Local");
+        assert_eq!(CredentialPersistence::Enterprise.keyring_value(), "Enterprise");
+    }
+
+    #[test]
+    fn credential_size_limit_is_2560_bytes() {
+        assert_eq!(MAX_CREDENTIAL_BLOB_BYTES, 2560);
+    }
+}
