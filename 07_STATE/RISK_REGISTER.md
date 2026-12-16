@@ -1,20 +1,22 @@
-# Registro de riscos vivo — encerramento M0005 / preparação M0006
+# Registro de riscos vivo — Capri / M0006
 
-| ID | Risco | Prob. | Impacto | Mitigação | Dono | Estado |
-|---|---|---|---|---|---|---|
-| R-001 | Working tree local não observável | Alta | Alto | Manter NOT_VERIFIED; obter fotografia local antes de qualquer mudança local | Engenharia/usuário | OPEN |
-| R-002 | Windows 10 22H2 sem suporte regular geral para edições abrangidas | Alta | Alto | Documentar ESU/LTSC e política de release | Produto | OPEN |
-| R-003 | GPUI pré-1.0 com breaking changes | Alta | Alto | Pins exatos, lockfile, CI e testes | Arquitetura | MITIGATED |
-| R-004 | Prompt injection via provider/browser/Skill | Alta | Crítico | Separação instrução/dado, tool policy e testes | Segurança | OPEN |
-| R-005 | Side effect não autorizado | Média | Crítico | Deny-by-default e aprovação backend | Segurança | OPEN |
-| R-006 | Exposição de credenciais/histórico | Média | Crítico | Secret storage, minimização e masking | Segurança | OPEN |
-| R-007 | Computer Use atua no alvo errado | Média | Crítico | Resolver target, preview, aprovação e pós-condição | Computer Use | OPEN |
-| R-008 | Storage/migração perde dados | Média | Alto | Transação, backup/restore e testes | Dados | OPEN |
-| R-009 | Dependência/licença/supply chain incompatível | Média | Alto | Review, lockfile, audit e SBOM | Engenharia | OPEN |
-| R-010 | Distribuição não confiável ou bloqueada | Média | Alto | Provenance, hash/assinatura e rollback | Release | OPEN |
-| M0005-R1 | Captura visual válida da janela Capri ausente | Média | Alto | HWND verificado + PrintWindow e inspeção PNG no run #56; PNG versionado | Engenharia | CLOSED |
-| M0005-R2 | GPUI 0.3.0 pré-1.0 pode divergir | Média | Alto | Pins, Cargo.lock v4 e CI --locked aprovadas; manter monitoramento de upgrade | Engenharia | MITIGATED |
-| M0005-R3 | Windows 11 ARM64 não é hardware x64 nativo; Windows 10 22H2 não testado neste gate | Média | Alto | Não generalizar compatibilidade; executar matriz específica antes de declaração de suporte | Engenharia | OPEN — limitação registrada; não invalida AC-M0005-01 no ambiente efetivamente testado |
-| M0005-R4 | Evidência incompleta para AC-M0005 | Média | Alto | AC-01..06 PASS; logs #56 e PNG versionado em 07_STATE/EVIDENCE/M0005 | Engenharia | CLOSED |
+| ID | Risco | Prob. | Impacto | Mitigação | Estado |
+|---|---|---|---|---|---|
+| R-001 | Working tree local do usuário não observável | Alta | Alto | Não afirmar estado local; preservar alterações e solicitar snapshot apenas se necessário | OPEN |
+| R-002 | Compatibilidade Windows 10 22H2 não demonstrada | Alta | Alto | Não declarar suporte sem alvo e edição identificados | OPEN |
+| R-003 | GPUI pré-1.0 e APIs sujeitas a breaking changes | Média | Alto | Pins exatos, lockfile e CI no Windows | MITIGATED |
+| R-004 | Prompt injection em provider/browser/Skill | Alta | Crítico | Separação instrução/dado e policy nas missões futuras | OPEN |
+| R-005 | Side effect não autorizado | Média | Crítico | Deny-by-default e aprovação no backend | OPEN |
+| R-006 | Exposição de credenciais/histórico | Média | Crítico | Secret storage, minimização e masking | OPEN |
+| R-007 | Computer Use atua no alvo errado | Média | Crítico | Resolver target, preview, aprovação e pós-condição | OPEN |
+| R-008 | Storage/migração perde dados | Média | Alto | Transação, backup/restore e testes | OPEN |
+| R-009 | Dependência/licença/supply chain incompatível | Média | Alto | Review, lockfile, audit e SBOM | OPEN |
+| R-010 | Distribuição não confiável | Média | Alto | Provenance, hash/assinatura e rollback | OPEN |
+| M0006-R1 | API GPUI diverge da expectativa | Média | Alto | Build e testes reais no Windows; runs #139/#140 pendentes | OPEN |
+| M0006-R2 | CI não conclui ou falha em novos testes | Média | Alto | Acompanhar logs do HEAD exato; corrigir, não contornar | OPEN |
+| M0006-R3 | Capturas/resize/DPI ainda sem prova observada | Média | Alto | Smoke ampliado; inspecionar PNGs e métricas do run #140 | OPEN |
+| M0006-R4 | Windows 11 gráfico é ARM64 com binário x64 emulado | Alta | Médio | Delimitar conclusão ao ambiente efetivo | OPEN |
+| M0006-R5 | Windows 10 22H2 não testado | Alta | Alto | Não declarar suporte Win10 com base no runner Windows 11 | OPEN |
+| M0006-R6 | Envio de mensagens ao HWND não equivale a teclado físico/leitor de tela | Média | Médio | Registrar limite e solicitar validação assistiva/teclado físico dedicada | OPEN |
 
-M0005 está DONE (6/6 PASS). M0005-R1 e R4 foram fechados pela execução #56 e evidência permanente versionada. R3 continua residual, limitado a cobertura de plataforma não executada; nenhuma alegação de compatibilidade Win10 22H2 ou hardware x64 nativo foi feita. Os riscos herdados R-001 a R-010 permanecem no escopo global e devem ser tratados pelas missões correspondentes.
+M0006: 0/6 AC PASS; seis NOT_VERIFIED. O smoke cobre geometria e mensagens Win32, mas nenhuma captura foi inspecionada nesta atualização.

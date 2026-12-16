@@ -1,38 +1,37 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0005 DONE / M0006 READY
+# PROMPT DE CONTINUIDADE — CAPRI / M0006
 
-Use o repositório GitHub como fonte persistente da verdade.
+Repo: https://github.com/macrifilho13-netizen/Capri  
+Main base: `8727a235b442af404482c375938dcc27c04ea7e0`  
+Branch: `mission/M0006-shell-navigation-visual-structure`  
+HEAD candidato observado: `24ec39b5d77101a2f23bc4890a6b428714439247`  
+PR #11: https://github.com/macrifilho13-netizen/Capri/pull/11 (OPEN/Draft).  
+PR #10: https://github.com/macrifilho13-netizen/Capri/pull/10 (OPEN/Draft; branch concorrente a encerrar depois do merge da #11).  
+ACs: 0/6 PASS; 6 NOT_VERIFIED.  
+Working tree local: NOT_VERIFIED.
 
-**Repo:** https://github.com/macrifilho13-netizen/Capri  
-**Main atual:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004; integração de M0005 ainda pendente)  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR:** https://github.com/macrifilho13-netizen/Capri/pull/9 (OPEN, DRAFT; não mesclada)  
-**M0005:** DONE — 6/6 PASS.  
-**Próxima missão:** M0006 — Shell, navegação e estrutura visual; READY, mas ainda NÃO INICIADA.
+## Contexto
 
-## Autoridade e pré-condições
+A autorização explícita do usuário para consolidar #10/#11, mesclar a PR única após 6/6 AC PASS e encerrar a PR substituída sem merge foi concedida em 2026-12-16. Não pedir autorização novamente. Não mesclar enquanto qualquer AC estiver NOT_VERIFIED ou houver CI/artefato pendente.
 
-O usuário autorizou o fechamento formal de M0005. O fechamento técnico/documental foi concluído na branch da missão. Não converter PR #9 de Draft nem fazer merge: aprovação humana explícita continua obrigatória conforme HUMAN_APPROVALS.md. Não iniciar implementação M0006 antes de confirmar que a PR #9 foi aprovada e integrada à main. Não iniciar M0007 em paralelo. Working tree local original permanece NOT_VERIFIED; obter fotografia local antes de qualquer operação que a modifique.
+A branch #11 foi escolhida como candidata final porque agrega testes por AC, fronteiras arquiteturais, workflow Windows e evidência; o código visual de oito rotas e o documento de navegação da #10 foram incorporados.
 
-## Estado comprovado de M0005
+## Primeira tarefa
 
-Workspace de quatro crates, GPUI/gpui_platform 0.3.0, Cargo.lock v4, runtime inicial, root view, entrypoint, TestApp e smoke HWND/lifecycle. Infrastructure é fronteira independente.
+1. Consultar os runs #139 e #140 para o HEAD `24ec39b5d77101a2f23bc4890a6b428714439247` e verificar o estado real de cada job.
+2. Abrir logs completos; confirmar rustfmt, Clippy, architecture boundary script, testes GPUI, build Release, lifecycle e execução GUI Windows 11.
+3. Corrigir falhas reais na branch, sem contornar gates. Depois de cada alteração de código, reexecutar CI no novo HEAD.
+4. Baixar o artefato do run de pull_request; inspecionar cada PNG e o arquivo `metrics.txt`. Confirmar bounds inicial/pequeno/grande, DPI e capturas focus/selected. Não marcar AC05 PASS sem inspeção visual.
+5. Revisar semântica AccessKit: rota atual no nome acessível “página atual”; não aplicar aria-selected a Role Button. Verificar role, labels e shortcut no dump.
+6. Validar os seis ACs individualmente e anexar evidência ao mesmo commit.
+7. Revisar diff completo, changelog/estado e riscos. Se 6/6 PASS, tornar PR #11 Ready, mesclar na main, confirmar CI pós-merge e fechar PR #10 sem merge.
+8. Atualizar o estado persistente após a integração.
 
-- Run #55 push SUCCESS no job Windows x64 MSVC: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445.
-- Run #56 PR SUCCESS integral no commit de código `5bf991109b0abbda68b44321b3e34ec3edae282b`: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877.
-- Windows 11 Enterprise ARM64: fmt, Clippy, testes, build Release x64, captura PrintWindow e fechamento WM_CLOSE / ExitCode 0 aprovados.
-- PNG inspecionado e versionado: `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`.
-- AC-M0005-01..06: PASS.
-- Limites: Windows 11 ARM64 com binário x64 emulado; não declara Win10 22H2 ou hardware x64 nativo. Working tree local não inspecionada.
+## Escopo
 
-## Próxima etapa — somente após PR #9 integrada
+Executar somente M0006. Não iniciar M0007 nem implementar serviços de providers, conversas, ferramentas, Skills, agentes, Browser/MCP, Computer Use ou painel operacional. Preservar Domain/Application sem GPUI, sem I/O no render path e sem policy em presentation.
 
-1. Verificar status da PR #9 e obter aprovação humana antes do merge; não assumir aprovação pela autorização anterior de desenvolvimento/fechamento.
-2. Após merge aprovado, confirmar que main contém o commit de M0005 e reler README.md, AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, governança, produto, arquitetura, roadmap, PROJECT_STATE, MISSION_BOARD e M0006.
-3. Confirmar branch/commit/working tree; criar branch exclusiva de M0006 a partir de main integrada.
-4. Executar exclusivamente **M0006 — Shell, navegação e estrutura visual** conforme `05_MISSIONS/M0006_SHELL_NAVEGACAO_E_ESTRUTURA_VISUAL.md`.
-5. Objetivo: implementar shell navegável, navegação lateral, área de conteúdo, regiões contextuais, design tokens, estados vazio/loading/error, foco/teclado/acessibilidade e validações de resize/DPI/contraste em alvos Windows.
-6. Não adicionar providers, conversa, tools, Skills, agentes, Browser/MCP, Computer Use, painel ou escopo de outras missões.
-7. Seguir DoD: mudanças incrementais, testes positivos/negativos/limites, logs sem segredos, evidências por AC, atualização de estado/board/riscos/backlog, relatório e próximo prompt. Não fazer merge/publicação sem aprovação humana.
+Rust 1.100.1, GPUI/gpui_platform 0.3.0 fixados; Cargo.lock obrigatório. Windows 11 ARM64 com aplicação x64 emulada não comprova hardware x64 nativo. Windows 10 22H2 não foi exercitado. Mensagens Win32 ao HWND não são equivalentes a teclado físico nem a teste completo com leitor de tela.
 
-M0006 é a menor ordem entre as missões READY e é a próxima selecionada. READY não autoriza início automático antes da integração aprovada da dependência M0005.
+## Critério terminal
+
+Concluir somente com 6/6 AC PASS e evidência reproduzível no HEAD final: CI verde, fronteiras arquiteturais, navegação e ativação, renderização de estados, imagens reais inspecionadas, resize/DPI/bounds e tokens/documentação consistentes. Caso contrário, manter IN_PROGRESS/BLOCKED e registrar o próximo passo concreto.

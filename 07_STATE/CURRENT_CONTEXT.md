@@ -1,30 +1,44 @@
-# Contexto atual da Capri — M0005 concluída; próxima M0006
+# Contexto atual da Capri — M0006 em andamento
 
-**Atualizado:** 2026-12-15 (America/Sao_Paulo)  
-**M0004:** DONE — PR #8 integrada; commit `002bf160344361b6191f7e3f6bceed31eaa69f8c`.  
-**M0005:** DONE — 6/6 critérios PASS na branch da missão.  
-**Próxima missão:** M0006 — Shell, navegação e estrutura visual (**READY; não iniciada**).  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`.  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`.  
-**PR #9:** OPEN, DRAFT, sem merge. Main ainda está no commit de M0004; a integração requer aprovação humana.
+**Atualizado:** 2026-12-16 (America/Sao_Paulo)  
+**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`.  
+**Missão ativa:** M0006 — Shell, navegação e estrutura visual.  
+**Branch de consolidação:** `mission/M0006-shell-navigation-visual-structure`.  
+**HEAD candidato:** `24ec39b5d77101a2f23bc4890a6b428714439247`.  
+**PR definitiva proposta:** #11 OPEN/Draft.  
+**PR concorrente:** #10 OPEN/Draft, não mesclada.  
+**Estado:** 0/6 AC PASS; 6 NOT_VERIFIED.
 
-## Entrega M0005
+## Consolidação efetuada
 
-Workspace de quatro crates. GPUI/gpui_platform 0.3.0 pinados; Cargo.lock v4 versionado. Domain/Application sem I/O; Infrastructure é fronteira vazia e independente; Desktop tem entrypoint, root view, TestApp e janela nativa.
+A branch #11 recebeu a implementação visual completa de oito áreas e navegação agrupada da #10, mantendo testes de estados, AccessKit, reflow, validação arquitetural e workflow Windows da #11. As duas PRs divergentes não serão integradas em sequência.
 
-## Evidência final
+## Implementação presente
 
-- Run #55 push: SUCCESS no job Windows x64 MSVC — https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445.
-- Run #56 PR: SUCCESS integral — https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877.
-- Windows 11 ARM64: fmt, Clippy, testes e build Release x64 passaram.
-- Smoke visual: HWND Capri identificado, PrintWindow capturou a janela 1040×788, amostragem 130×99 / 14 cores; PNG inspecionado mostra a UI Capri.
-- Lifecycle: WM_CLOSE e ExitCode 0.
-- PNG versionado: `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`.
+- Oito rotas: Visão geral, Conversas, Provedores, Ferramentas, Skills, Agentes, Computer Use e Painel operacional.
+- Quatro grupos: Workspace, Integrações, Capacidades e Sistema.
+- Roles/labels para aplicação, navegação, conteúdo e contexto.
+- FocusHandles, Tab/Shift+Tab e ação explícita Enter/Espaço.
+- Estados Empty/Loading/Error, com teste de renderização GPUI adicionado.
+- Janela inicial 1200×800 e mínimo 760×520.
+- Teste GPUI de reflow em janela mínima, grande e escala 1,5×.
+- Script de smoke nativo expandido para capturas de resize, foco e seleção, métricas DPI/bounds e fechamento da janela.
+- Tokens visuais e teste automatizado de contraste.
 
-## Limites e riscos residuais
+## CI do HEAD candidato
 
-A execução de desktop usou Windows 11 Enterprise ARM64 com app x64 emulado; não comprova hardware x64 nativo nem Windows 10 22H2. Working tree local original continua NOT_VERIFIED. GPUI 0.3.0 é pré-1.0. Esses limites estão registrados no mission report e no RISK_REGISTER.
+- Run #139 push: https://github.com/macrifilho13-netizen/Capri/actions/runs/49802662894 — em andamento na última consulta.
+- Run #140 pull_request: https://github.com/macrifilho13-netizen/Capri/actions/runs/49802677238 — em andamento na última consulta.
+- O job Windows 11 do #140 havia passado setup, checkout, Rust e configuração do cross-linker; etapa de build/teste ainda em andamento.
+- Nenhum resultado final, screenshot ou artefato foi confirmado nesta atualização.
 
-## Próximo passo e autoridade
+## Próximos passos obrigatórios
 
-M0006 está READY e é a próxima missão pela ordem. Antes de iniciar sua branch, obter aprovação humana para integrar a PR #9; não mesclar nem retirar o Draft automaticamente. Após o merge, confirmar que main contém M0005, recuperar o estado atualizado e executar exclusivamente M0006. M0007 também está READY pelas dependências, mas não deve ser executada em paralelo.
+1. Obter conclusão do run #140 e do job Windows x64.
+2. Corrigir falhas reais e executar novamente no HEAD definitivo.
+3. Revisar semântica AccessKit: o item ativo anuncia “página atual”; não usar aria-selected em Role Button.
+4. Baixar e inspecionar capturas e métricas reais do runner; registrar dimensões, DPI e limitações.
+5. Atualizar cada AC individualmente com evidência do mesmo HEAD.
+6. Com 6/6 PASS, tornar PR #11 Ready, mesclar em main, verificar CI pós-merge e fechar #10 sem merge.
+
+M0006 permanece a única missão ativa. Não iniciar M0007 ou backend futuro.
