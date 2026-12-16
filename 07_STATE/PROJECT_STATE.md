@@ -1,49 +1,29 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-15  
-**Fase:** P01 — Fundação concluída; próximo gate é P02.  
-**Missão concluída na branch:** M0005 — DONE (6/6 critérios PASS).  
-**Próxima missão selecionada:** M0006 — READY; ainda não iniciada.  
-**Main:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004; M0005 aguarda integração).  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR #9:** OPEN, DRAFT, merge pendente de aprovação humana.
-
-## Estado das missões
-
-- M0001 DONE — 6/6.
-- M0002 DONE — 7/7.
-- M0003 DONE — 7/7 documental.
-- M0004 DONE — PR #8 integrada.
-- **M0005 DONE — 6/6 PASS; encerramento técnico/documental registrado na branch da missão.**
-- **M0006 READY — dependência M0005 satisfeita por evidência; não iniciada.**
-- M0007 READY — dependências M0005 e M0003 satisfeitas; não selecionada enquanto M0006 for a próxima na ordem.
-- M0008–M0019 BLOCKED pelas dependências restantes.
+**Atualizado:** 2026-12-16  
+**Fase:** P02 — Shell e navegação.  
+**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`.  
+**M0005:** DONE — 6/6 PASS, PR #9 integrada.  
+**M0006:** 6/6 AC PASS; em revisão final pré-merge.  
+**Branch:** `mission/M0006-shell-navigation-visual-structure`. Consulte o HEAD ativo na PR #11.  
+**PR #11:** OPEN/Draft, candidata definitiva. **PR #10:** OPEN/Draft, substituída.
 
 ## Estado técnico
-
-| Área | Estado |
+| Área | Evidência |
 |---|---|
-| Workspace | Quatro crates: Domain, Application, Infrastructure e Desktop |
-| Domain/Application | Identidade e runtime bootstrap puros; testes aprovados |
-| Infrastructure | Fronteira independente, sem I/O antecipado |
-| Desktop | Entry point, root view, TestApp e janela nativa GPUI |
-| GPUI | 0.3.0 pareado; Cargo.lock v4 |
-| CI final | #56 PR SUCCESS nos dois jobs; #55 push SUCCESS no job Windows x64 |
-| Interface | PNG da janela real versionado em `07_STATE/EVIDENCE/M0005/` e inspecionado |
-| Lifecycle | HWND, PrintWindow, WM_CLOSE e ExitCode 0 comprovados no Windows 11 runner |
-| Funcionalidades futuras | Providers, conversa, tools, Skills, agentes, Browser/MCP, Computer Use e storage fora da M0005 |
+| Shell | Oito rotas em quatro grupos; run #154 e capturas inspecionadas |
+| Arquitetura | Fronteiras verificadas; GPUI somente em Desktop; unsafe_code proibido |
+| Estados | Empty/Loading/Error testados |
+| Teclado | Testes GPUI e smoke Tab/Enter via mensagens Win32; sem prova de teclado físico |
+| Resize | 1040×759 inicial; 811×592 menor; 1019×744 maior |
+| DPI/escala | 96 DPI físico; 1,5× simulado nos testes |
+| Contraste | Testes automatizados WCAG AA, 4,5:1 |
+| Windows 11 | Enterprise ARM64 com app x64 emulado |
+| Windows 10 22H2 | Não executado |
+| Windows x64 nativo | Não comprovado |
 
-## Integração e controle
+## CI
+Run #157: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`. A sincronização documental subsequente requer confirmar o workflow no HEAD mais recente antes do merge.
 
-O estado DONE de M0005 corresponde à conclusão dos critérios e dos entregáveis na branch da missão. A PR #9 permanece OPEN/DRAFT e a main ainda aponta para o commit de M0004. Não fazer merge nem retirar o estado Draft sem aprovação humana explícita.
-
-M0006 está READY no quadro, mas sua execução/branch só deve começar após a integração aprovada da PR #9 à main e a confirmação de que a base de trabalho contém o commit de M0005. Executar uma missão por vez.
-
-## Limites
-
-Windows 11 Enterprise ARM64 com binário x64 emulado não é hardware x64 nativo. Windows 10 22H2 não foi testado nesta validação. Não declarar essas matrizes compatíveis com base nesta evidência. Working tree local original permanece NOT_VERIFIED. GPUI 0.3.0 é pré-1.0.
-
-## Histórico
-
-2026-12-15 — Run #56 SUCCESS no commit de código `5bf9911`: Windows x64 MSVC e Windows 11 ARM64; captura visual correta, PNG inspecionado, WM_CLOSE/ExitCode 0; M0005 encerrada 6/6 PASS na branch. PR #9 segue aberta em Draft aguardando aprovação de integração.
+## Integração
+Após CI verde no HEAD mais recente e revisão final do diff, tornar PR #11 pronta, mesclar conforme autorização prévia, verificar CI pós-merge e fechar PR #10 sem merge.
