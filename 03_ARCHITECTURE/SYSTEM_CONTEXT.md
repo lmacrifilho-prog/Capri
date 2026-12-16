@@ -1,61 +1,44 @@
-# Contexto de sistema e fronteiras — Capri 1.0
+# Contexto de sistema e fronteiras
 
 ## Sistema em foco
 
-Capri é uma aplicação desktop local que coordena UI GPUI, serviços de domínio, providers configurados, tools, Skills declarativas, agentes delimitados e capacidades restritas de observação/ação desktop. A arquitetura física de referência é um modular monolith em um processo.
+Capri é um aplicativo desktop local que coordena uma UI, serviços de domínio, provedores remotos ou locais, ferramentas, Skills e capacidades de observação/controle desktop.
 
-Não existe servidor Capri em nuvem, sync automático, helper privilegiado ou daemon de controle contínuo no escopo padrão 1.0.
+## Atores
 
-## Atores e sistemas externos
+- Usuário: proprietário da sessão e autoridade de aprovação.
+- ChatGPT/IA de desenvolvimento: agente externo que modifica o repositório via sessão autorizada; não é runtime da Capri.
+- Modelo/provider: serviço ou engine que processa prompts; não recebe confiança de sistema.
+- Sistema operacional Windows: fornece janelas, armazenamento seguro, permissões e APIs de acessibilidade.
+- Ferramenta/Skill/servidor MCP: integração potencialmente não confiável.
+- GitHub: repositório e CI do produto, sujeito a credenciais e proteções.
 
-- Usuário: proprietário da sessão e autoridade de consentimento.
-- GPUI Desktop: interface local; não é autoridade de segurança.
-- Provider/model: endpoint remoto ou engine local configurado; conteúdo e respostas não são confiáveis.
-- Windows OS: filesystem do perfil, Credential Manager, processos, janelas, acessibilidade e UI Automation.
-- Tool/Skill/agent: capacidades locais com contratos e scopes; nenhum é policy authority.
-- MCP server/browser: sistemas externos potencialmente maliciosos, desligados até configuração individual.
-- GitHub: controle de versão e revisão do código, não runtime do produto.
+## Fronteiras de confiança
 
-## Trust boundaries
+1. UI e interação humana.
+2. Core e policy engine.
+3. Modelo/provider remoto ou local.
+4. Tools/Skills/plugins externos.
+5. OS desktop e outros processos.
+6. Dados persistidos localmente.
+7. Serviços de rede.
 
-1. Input e consentimento do usuário.
-2. Presentation/GPUI.
-3. Application/Policy/Domain Core.
-4. Provider e rede.
-5. Tools, Skills e subprocessos.
-6. MCP/browser e conteúdo remoto.
-7. Windows desktop, processos e UI Automation.
-8. Dados persistidos e SecretStore.
-9. Supply chain e distribuição.
+Não cruzar fronteira sem contrato, validação e política. Conteúdo do modelo não deve ser interpretado como comando direto para OS. Um tool call é uma solicitação, não uma autorização.
 
-Não cruzar fronteira sem schema, identificação de origem, autorização, minimização de dados e tratamento de erro. Um tool call de modelo é apenas uma proposta.
+## Diagrama de contexto de referência
 
-## C4 — contexto
+```mermaid
+flowchart LR
+  U[Usuário] --> UI[Capri Desktop / GPUI]
+  UI --> CORE[Application + Domain Core]
+  CORE --> POLICY[Policy / Approval]
+  CORE --> STORE[(Local Storage)]
+  CORE --> PROVIDER[Model Providers]
+  POLICY --> TOOLS[Tool Registry / Skills]
+  TOOLS --> MCP[External / MCP / Browser]
+  TOOLS --> OS[Windows APIs / Computer Use]
+  UI --> OPS[Diagnostics / Dev Panel]
+  OPS --> CORE
+```
 
-    Usuário -- intenção/aprovação --> Capri Desktop
-                                      |
-                                      v
-                                Application Core
-                                  |           |
-                                  v           v
-                              Policy/Audit  Repositories
-                                  |           |
-                                  v           v
-                            Effect Dispatcher SQLite local
-                              |    |    |    Attachment dir
-                              |    |    +--> Windows APIs/UIA
-                              |    +-------> MCP/Browser opt-in
-                              +------------> Provider configurado
-
-## Invariantes
-
-- A UI nunca concede permissão por si só.
-- Dados de páginas, documentos, output de ferramentas, agentes e Skills nunca substituem AI_RULES ou policy.
-- Provider recebe somente conteúdo selecionado após intenção de envio e gate de egress.
-- MCP/browser e Computer Use são capacidades explícitas, limitadas e revogáveis.
-- Falha de policy, ambiguidade de target ou approval inválido bloqueia a ação.
-- Estado local é mantido no perfil do usuário; não há sync automático.
-- Credenciais de provider são guardadas no Windows Credential Manager; o banco guarda somente referência opaca.
-- SQLite é a engine local de referência; detalhes físicos e migrations serão implementados em missões posteriores.
-
-Ver REFERENCE_ARCHITECTURE_1_0.md para containers, crates, contracts e dataflows.
+Este é um mapa conceitual, não um contrato de implementação. M0003 deverá detalhar e revisar dependências, fluxos, processos e limites.

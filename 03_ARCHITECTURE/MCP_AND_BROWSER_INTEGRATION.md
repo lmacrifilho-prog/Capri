@@ -1,10 +1,8 @@
-# Integração MCP e navegador — alinhada à baseline M0002
+# Integração MCP e navegador
 
 ## Premissas
 
-MCP e browser são fronteiras externas. Servidores, páginas e recursos remotos podem ser maliciosos ou comprometidos e conter prompt injection. Integração permanece desligada até configuração individual explícita.
-
-M0003 não seleciona subset de protocolo, transporte ou servidor concreto; isso fica para M0012 dentro dos limites já aprovados.
+MCP e browser são fronteiras externas. Servidores, páginas e recursos remotos podem ser maliciosos, comprometidos ou conter prompt injection. Integração deve permanecer desligada até ser configurada e aprovada.
 
 ## Registro de servidor
 
@@ -14,15 +12,9 @@ Identidade, origem, endpoint/transporte, versão, método de autenticação, fer
 
 Definir perfis isolados, escopo de sessão, downloads/uploads, cookies, autenticação, permissões por domínio, navegação/redirect e retenção. A IA não deve ler/compartilhar toda sessão de navegador sem intenção clara.
 
-## Enforcements
+## Prompt injection
 
-- Servidor desconectado por padrão.
-- Configuração e capabilities habilitadas individualmente.
-- Tool invocation sempre passa por registry, schema, Policy Engine e Effect Dispatcher.
-- Redirect, origem, TLS, auth e destino são validados.
-- Revogação invalida futuras chamadas e approvals pendentes.
-- Output de página/MCP é dado não confiável; detecção de injection não substitui enforcement.
-- Falha de policy ou servidor resulta em bloqueio, não fallback permissivo.
+Texto da página, HTML, alt text, comentários, documentos e resultados de tool são dados. Detectar sinais é útil, mas não é controle suficiente: o controle é manter autoridade/segurança fora do conteúdo não confiável.
 
 ## Testes
 

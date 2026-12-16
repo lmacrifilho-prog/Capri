@@ -1,37 +1,24 @@
-# Modelo de execução de ferramentas — M0003
+# Modelo de ferramentas
 
-## Pipeline único e obrigatório
+## Pipeline obrigatório
 
-Discovery → Registry → schema validation → canonical target resolution → Policy Evaluation → approval (se exigido) → backend authorization recheck → single-use consume → Effect Dispatcher → timeout/cancel → output validation/sanitization → Audit → response.
+Discovery → Registry → schema validation → policy evaluation → approval (quando necessário) → backend authorization recheck → dispatcher → timeout/cancel → output validation/sanitization → audit → response.
 
-## Manifesto de tool
+## Manifesto conceitual
 
-Cada tool declara id/version imutáveis, description/origin, input/output schema e limites, capabilities e data scopes requeridos, risk class (READ_ONLY, LOW_RISK, SENSITIVE, DESTRUCTIVE ou UNKNOWN), efeitos colaterais e recursos/targets, acesso filesystem/network/process/desktop, timeout/cancellation/concurrency/idempotency, approval policy e recuperação aplicável, hash/integrity, license e ownership.
+Cada tool declara: `id`, `version`, `description`, `input_schema`, `output_schema`, `risk_class`, `capabilities`, `data_access`, `network_access`, `timeout`, `cancellation`, `idempotency`, `side_effects`, `approval_policy`, `origin` e `integrity`.
 
-UNKNOWN deve ser negado até classificação. Tool desconhecida, versão duplicada, schema inválido ou output excessivo é rejeitado.
+## Regras de invocação
 
-## OperationIntent
+- Nome desconhecido ou schema inválido: rejeitar.
+- Parâmetro não declarado: rejeitar, salvo extensão explicitamente definida.
+- Limitar tamanho e profundidade do JSON.
+- Não encaminhar output arbitrário diretamente como instrução confiável.
+- Aplicar timeout e limite de concorrência.
+- Registrar quem/qual agente solicitou a tool e sob qual contexto.
+- Approval vale para uma operação específica e expira.
+- Tool que não informa efeito colateral deve ser tratada como risco desconhecido e bloqueada até análise.
 
-Snapshot imutável de actor/contexto, tool ID/version/hash, target/resource fingerprint, argument digest e data scope, capabilities solicitadas, risk class e side effects, policy version, deadline, correlation ID e idempotency key se aplicável.
+## Testes obrigatórios
 
-Approval autoriza apenas esse digest. Não existe approval genérica por tool, por conversa ou para a sessão inteira na baseline.
-
-## Approval record
-
-Uma aprovação contém approver, intent ID/digest, decisão, timestamp, expiração, nonce/opaque handle, consumo e revogação. Expira e só pode ser consumida uma vez. Dispatcher revalida target, policy, tool version, arguments e context; alterações invalidam approval.
-
-## Enforcement
-
-UI é apenas a superfície de consentimento. O dispatcher deve ser a única porta para adapters com efeitos externos. Nenhum outro módulo recebe acesso direto a APIs mutáveis ou shell. Se Policy Engine falhar ou ficar indisponível, negar.
-
-## Classes e confirmação
-
-- READ_ONLY: não altera estado externo, mas ainda precisa de data-scope e target access.
-- LOW_RISK: efeito limitado e reversível; policy define quando confirmação explícita é necessária.
-- SENSITIVE: consentimento contextual obrigatório, operação exata e backend recheck.
-- DESTRUCTIVE: preview detalhado, confirmação explícita e recuperação/backup quando aplicável.
-- UNKNOWN: deny.
-
-## Testes obrigatórios em M0009/M0017
-
-Input malformado, JSON profundo/excessivo, tool não registrada, permissão negada, approval ausente/expirada/replay/stale, troca de target/argumento, policy service indisponível, timeout, cancelamento, side effect duplicado, output malicioso e logs sem secret.
+Entrada malformada, tipo incorreto, payload excessivo, ferramenta não registrada, permissão negada, aprovação ausente/expirada/replay, timeout, cancelamento, output inválido, erro de ferramenta e log sem secret.
