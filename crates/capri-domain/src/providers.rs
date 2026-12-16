@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::net::IpAddr;
+use url::{Host, Url};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProviderValueError(pub &'static str);
@@ -145,16 +145,14 @@ impl ProviderEndpoint {
             || value.contains('?')
             || value.contains('#')
         {
-            return Err(ProviderValueError("endpoint inválido: formato, tamanho ou caracteres não permitidos"));
+            return Err(ProviderValueError(
+                "endpoint inválido: formato, tamanho ou caracteres não permitidos",
+            ));
         }
 
-        let (scheme, rest) = value
+        let (_, rest) = value
             .split_once("://")
             .ok_or(ProviderValueError("endpoint precisa ser uma URL absoluta"))?;
-        if scheme != "https" && scheme != "http" {
-            return Err(ProviderValueError("endpoint aceita somente HTTPS ou HTTP local"));
-        }
-
         let authority_end = rest.find('/').unwrap_or(rest.len());
         let authority = &rest[..authority_end];
         let path = &rest[authority_end..];
@@ -165,22 +163,38 @@ impl ProviderEndpoint {
             || path.to_ascii_lowercase().contains("%2e")
             || path.to_ascii_lowercase().contains("%2f")
         {
-            return Err(ProviderValueError("endpoint contém autoridade ou caminho inválido"));
+            return Err(ProviderValueError(
+                "endpoint contém autoridade ou caminho inválido",
+            ));
         }
 
-        let (host, port) = split_host_port(authority)?;
-        validate_host(host)?;
-        if let Some(port) = port {
-            let parsed = port
-                .parse::<u16>()
-                .map_err(|_| ProviderValueError("porta do endpoint deve estar entre 1 e 65535"))?;
-            if parsed == 0 {
-                return Err(ProviderValueError("porta do endpoint deve estar entre 1 e 65535"));
-            }
+        let parsed = Url::parse(&value)
+            .map_err(|_| ProviderValueError("endpoint não é uma URL válida"))?;
+        if parsed.scheme() != "https" && parsed.scheme() != "http" {
+            return Err(ProviderValueError(
+                "endpoint aceita somente HTTPS ou HTTP local",
+            ));
+        }
+        if !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err(ProviderValueError(
+                "endpoint não pode conter credenciais, query ou fragmento",
+            ));
         }
 
-        if scheme == "http" && !is_explicit_loopback(host) {
-            return Err(ProviderValueError("HTTP sem TLS é permitido somente para loopback local"));
+        let is_loopback = match parsed.host() {
+            Some(Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
+            Some(Host::Ipv4(host)) => host == std::net::Ipv4Addr::LOCALHOST,
+            Some(Host::Ipv6(host)) => host == std::net::Ipv6Addr::LOCALHOST,
+            None => false,
+        };
+        if parsed.scheme() == "http" && !is_loopback {
+            return Err(ProviderValueError(
+                "HTTP sem TLS é permitido somente para loopback local",
+            ));
         }
 
         Ok(Self(value))
@@ -189,68 +203,6 @@ impl ProviderEndpoint {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-fn split_host_port(authority: &str) -> Result<(&str, Option<&str>), ProviderValueError> {
-    if authority.starts_with('[') {
-        let end = authority
-            .find(']')
-            .ok_or(ProviderValueError("endereço IPv6 inválido"))?;
-        let host = &authority[1..end];
-        let remainder = &authority[end + 1..];
-        if remainder.is_empty() {
-            return Ok((host, None));
-        }
-        let port = remainder
-            .strip_prefix(':')
-            .ok_or(ProviderValueError("autoridade IPv6 contém sufixo inválido"))?;
-        if port.is_empty() {
-            return Err(ProviderValueError("porta vazia"));
-        }
-        return Ok((host, Some(port)));
-    }
-
-    match authority.matches(':').count() {
-        0 => Ok((authority, None)),
-        1 => {
-            let (host, port) = authority
-                .rsplit_once(':')
-                .ok_or(ProviderValueError("autoridade inválida"))?;
-            if host.is_empty() || port.is_empty() {
-                return Err(ProviderValueError("host ou porta vazios"));
-            }
-            Ok((host, Some(port)))
-        }
-        _ => Err(ProviderValueError("endereços IPv6 devem usar colchetes")),
-    }
-}
-
-fn validate_host(host: &str) -> Result<(), ProviderValueError> {
-    if host.parse::<IpAddr>().is_ok() {
-        return Ok(());
-    }
-    if host.is_empty() || host.len() > 253 || !host.is_ascii() {
-        return Err(ProviderValueError("host do endpoint inválido"));
-    }
-    for label in host.split('.') {
-        if label.is_empty()
-            || label.len() > 63
-            || label.starts_with('-')
-            || label.ends_with('-')
-            || !label
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-        {
-            return Err(ProviderValueError("host DNS do endpoint inválido"));
-        }
-    }
-    Ok(())
-}
-
-fn is_explicit_loopback(host: &str) -> bool {
-    host.eq_ignore_ascii_case("localhost")
-        || host == "127.0.0.1"
-        || host == "::1"
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
