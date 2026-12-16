@@ -14,8 +14,14 @@ pub struct ApplicationRuntime {
 }
 
 impl ApplicationRuntime {
-    pub const fn start() -> Self { Self { identity: CAPRI_IDENTITY } }
-    pub const fn identity(&self) -> ProductIdentity { self.identity }
+    pub const fn start() -> Self {
+        Self {
+            identity: CAPRI_IDENTITY,
+        }
+    }
+    pub const fn identity(&self) -> ProductIdentity {
+        self.identity
+    }
 }
 
 #[cfg(test)]
