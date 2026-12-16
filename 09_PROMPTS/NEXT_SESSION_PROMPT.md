@@ -1,38 +1,34 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0005 DONE / M0006 READY
+# PROMPT DE CONTINUIDADE — CAPRI 1.0 / M0004 IN_REVIEW
 
-Use o repositório GitHub como fonte persistente da verdade.
+Você é o agente de engenharia da Capri 1.0. Use o repositório GitHub como fonte persistente da verdade.
 
-**Repo:** https://github.com/macrifilho13-netizen/Capri  
-**Main atual:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004; integração de M0005 ainda pendente)  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR:** https://github.com/macrifilho13-netizen/Capri/pull/9 (OPEN, DRAFT; não mesclada)  
-**M0005:** DONE — 6/6 PASS.  
-**Próxima missão:** M0006 — Shell, navegação e estrutura visual; READY, mas ainda NÃO INICIADA.
+**Repositório:** https://github.com/macrifilho13-netizen/Capri  
+**Playbook:** 2.1.0  
+**Main verificada:** 3eab8a08f6e625ab51f4b0dee51218b7e3ca8ccc  
+**Branch ativa:** mission/M0004-windows-reproducible  
+**Missão:** M0004 — Ambiente Windows reproduzível  
+**Estado:** IN_REVIEW; AC-M0004-01..06: 6/6 PASS; PR #8 OPEN, não mesclada; CI push/pull_request revalidada  
+**Implementação funcional:** 0,0%; smoke crate não é a aplicação.
 
-## Autoridade e pré-condições
+## Autoridade e limites
 
-O usuário autorizou o fechamento formal de M0005. O fechamento técnico/documental foi concluído na branch da missão. Não converter PR #9 de Draft nem fazer merge: aprovação humana explícita continua obrigatória conforme HUMAN_APPROVALS.md. Não iniciar implementação M0006 antes de confirmar que a PR #9 foi aprovada e integrada à main. Não iniciar M0007 em paralelo. Working tree local original permanece NOT_VERIFIED; obter fotografia local antes de qualquer operação que a modifique.
+- O usuário autorizou o início da M0004; isso não autoriza merge.
+- Não fazer merge, release ou publicação sem autorização humana específica.
+- Não iniciar M0005 automaticamente. M0005 só pode ficar READY após M0004 DONE/merge e ainda exige comando explícito do usuário.
+- A working tree local original permanece NOT_VERIFIED.
+- Preservar os quatro primeiros runs de CI como histórico de falhas corrigidas. A correção do bootstrap explícito está no commit `2d0c8b56d616d8cd3cfdad950dca1e1716416211`, validada pelos runs #13 (push) e #14 (pull_request), ambos SUCCESS; a sincronização documental também passou nos runs #15/#16.
 
-## Estado comprovado de M0005
+## Estado técnico verificado
 
-Workspace de quatro crates, GPUI/gpui_platform 0.3.0, Cargo.lock v4, runtime inicial, root view, entrypoint, TestApp e smoke HWND/lifecycle. Infrastructure é fronteira independente.
+- Rust/Cargo 1.100.1; target x86_64-pc-windows-msvc.
+- MSVC 14.44.35207; Windows SDK 10.0.26100.0.
+- CI runner windows-2022, imagem 20261207.389.1, Windows Server 2022 Datacenter build 20348 / AMD64.
+- GPUI e gpui_platform 0.3.0 pareados; compile real permanece M0005.
+- rusqlite 0.44.0 bundled, libsqlite3-sys 0.41.0 / SQLite 3.55.0; lockfile de produção ainda depende do workspace.
+- Run #5: https://github.com/macrifilho13-netizen/Capri/actions/runs/49457507559
 
-- Run #55 push SUCCESS no job Windows x64 MSVC: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445.
-- Run #56 PR SUCCESS integral no commit de código `5bf991109b0abbda68b44321b3e34ec3edae282b`: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877.
-- Windows 11 Enterprise ARM64: fmt, Clippy, testes, build Release x64, captura PrintWindow e fechamento WM_CLOSE / ExitCode 0 aprovados.
-- PNG inspecionado e versionado: `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`.
-- AC-M0005-01..06: PASS.
-- Limites: Windows 11 ARM64 com binário x64 emulado; não declara Win10 22H2 ou hardware x64 nativo. Working tree local não inspecionada.
+## Próximo passo
 
-## Próxima etapa — somente após PR #9 integrada
+Concluir revisão da PR #8 e o closeout documental da M0004. Verifique as respostas às duas threads e a consistência dos seis critérios. Não faça merge sem autorização específica. M0005 continua bloqueada até M0004 DONE/merge e exige comando explícito do usuário mesmo depois disso.
 
-1. Verificar status da PR #9 e obter aprovação humana antes do merge; não assumir aprovação pela autorização anterior de desenvolvimento/fechamento.
-2. Após merge aprovado, confirmar que main contém o commit de M0005 e reler README.md, AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, governança, produto, arquitetura, roadmap, PROJECT_STATE, MISSION_BOARD e M0006.
-3. Confirmar branch/commit/working tree; criar branch exclusiva de M0006 a partir de main integrada.
-4. Executar exclusivamente **M0006 — Shell, navegação e estrutura visual** conforme `05_MISSIONS/M0006_SHELL_NAVEGACAO_E_ESTRUTURA_VISUAL.md`.
-5. Objetivo: implementar shell navegável, navegação lateral, área de conteúdo, regiões contextuais, design tokens, estados vazio/loading/error, foco/teclado/acessibilidade e validações de resize/DPI/contraste em alvos Windows.
-6. Não adicionar providers, conversa, tools, Skills, agentes, Browser/MCP, Computer Use, painel ou escopo de outras missões.
-7. Seguir DoD: mudanças incrementais, testes positivos/negativos/limites, logs sem segredos, evidências por AC, atualização de estado/board/riscos/backlog, relatório e próximo prompt. Não fazer merge/publicação sem aprovação humana.
-
-M0006 é a menor ordem entre as missões READY e é a próxima selecionada. READY não autoriza início automático antes da integração aprovada da dependência M0005.
+Leia no início: AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, README.md, governança, arquitetura, missão M0004, AC evidence, CURRENT_CONTEXT.md, PROJECT_STATE.md, MISSION_BOARD.md e RISK_REGISTER.md.

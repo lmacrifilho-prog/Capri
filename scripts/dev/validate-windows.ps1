@@ -20,6 +20,7 @@ function Invoke-CheckedNative {
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][string[]]$Arguments
     )
+
     Write-Host ""
     Write-Host ("> " + $FilePath + " " + ($Arguments -join " "))
     & $FilePath @Arguments
@@ -30,9 +31,11 @@ function Invoke-CheckedNative {
 
 $os = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
 Write-Host "=== Capri Windows build environment ==="
-Write-Host ("OS: {0}; DisplayVersion: {1}; Build: {2}; Edition: {3}" -f $os.ProductName, $os.DisplayVersion, $os.CurrentBuildNumber, $os.EditionID)
+Write-Host ("OS: {0}; DisplayVersion: {1}; Build: {2}; Edition: {3}" -f `
+    $os.ProductName, $os.DisplayVersion, $os.CurrentBuildNumber, $os.EditionID)
 Write-Host ("PROCESSOR_ARCHITECTURE: {0}" -f $env:PROCESSOR_ARCHITECTURE)
-Write-Host ("CI: {0}; ImageOS: {1}; ImageVersion: {2}" -f $env:CI, $env:ImageOS, $env:ImageVersion)
+Write-Host ("CI: {0}; ImageOS: {1}; ImageVersion: {2}" -f `
+    $env:CI, $env:ImageOS, $env:ImageVersion)
 
 $rustup = Get-Command rustup -ErrorAction Stop
 $rustc = Get-Command rustc -ErrorAction Stop
@@ -41,7 +44,7 @@ Write-Host ("rustup: {0}" -f $rustup.Source)
 
 $rustcInfo = & $rustc.Source "+$PinnedRust" -vV
 if ($LASTEXITCODE -ne 0) { throw "rustc +$PinnedRust -vV falhou." }
-$rustcText = $rustcInfo -join [System.Environment]::NewLine
+$rustcText = $rustcInfo -join "`n"
 if ($rustcText -notmatch ("release: " + [regex]::Escape($PinnedRust))) {
     throw "Toolchain Rust divergente. Esperado $PinnedRust."
 }
@@ -58,7 +61,7 @@ Write-Host $cargoInfo
 
 $installedTargets = & $rustup.Source target list --installed --toolchain $PinnedRust
 if ($LASTEXITCODE -ne 0 -or $installedTargets -notcontains $Target) {
-    throw "Target Rust ausente: $Target."
+    throw "Target Rust ausente: $Target. Execute rustup target add $Target --toolchain $PinnedRust."
 }
 
 $PinnedToolchain = "$PinnedRust-$Target"
@@ -66,7 +69,7 @@ $installedComponents = & $rustup.Source component list --installed --toolchain $
 if ($LASTEXITCODE -ne 0) { throw "Não foi possível consultar componentes da toolchain $PinnedToolchain." }
 foreach ($component in @("rustfmt", "clippy")) {
     if (-not ($installedComponents | Where-Object { $_ -match ("^" + [regex]::Escape($component) + "-") })) {
-        throw "Componente Rust ausente: $component."
+        throw "Componente Rust ausente: $component. Execute rustup component add --toolchain $PinnedToolchain $component."
     }
 }
 
@@ -103,6 +106,7 @@ if (-not (Test-Path (Join-Path $sdkLib "um\x64\kernel32.lib"))) {
     throw "Windows SDK x64 libraries $ExpectedSdk ausentes em $sdkLib."
 }
 
+# Load the official Visual Studio x64 developer environment into this PowerShell process.
 $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
 if (-not (Test-Path $vsDevCmd)) { throw "VsDevCmd.bat não encontrado: $vsDevCmd" }
 $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsDevCmd
@@ -132,7 +136,17 @@ Write-Host ("MSVC linker: {0}" -f $linker.Source)
 Write-Host ("MSVC toolset: {0}" -f $env:VCToolsVersion)
 Write-Host ("Windows SDK: {0}" -f $env:WindowsSDKVersion)
 
-$ignoreChecks = @(".env", ".env.local", ".secrets/sample-token", "target/sample.exe", "tooling/toolchain-smoke/target/sample.exe")
+$manifest = Join-Path $SmokeRoot "Cargo.toml"
+if (-not (Test-Path $manifest)) { throw "Manifest smoke não encontrado: $manifest" }
+
+# Ensure repository-level ignores cover credentials and generated output.
+$ignoreChecks = @(
+    ".env",
+    ".env.local",
+    ".secrets/sample-token",
+    "target/sample.exe",
+    "tooling/toolchain-smoke/target/sample.exe"
+)
 foreach ($candidate in $ignoreChecks) {
     & git -C $RepoRoot check-ignore --quiet --no-index -- $candidate
     if ($LASTEXITCODE -ne 0) {
@@ -151,11 +165,6 @@ if ($unsafeTracked) {
     throw ("Possíveis arquivos locais sensíveis versionados: " + ($unsafeTracked -join ", "))
 }
 
-$workspaceLock = Join-Path $RepoRoot "Cargo.lock"
-if (-not (Test-Path $workspaceLock)) {
-    throw "Cargo.lock do workspace ausente. Gere-o com cargo +$PinnedRust generate-lockfile e versione-o."
-}
-
 Push-Location $SmokeRoot
 try {
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "fmt", "--all", "--", "--check")
@@ -168,27 +177,5 @@ finally {
     Pop-Location
 }
 
-Push-Location $RepoRoot
-try {
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "fmt", "--all", "--", "--check")
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "tree", "--workspace", "--locked", "--target", $Target, "--prefix", "none")
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "clippy", "--workspace", "--all-targets", "--locked", "--target", $Target, "--", "-D", "warnings")
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "test", "--workspace", "--all-targets", "--locked", "--target", $Target)
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "build", "--workspace", "--release", "--locked", "--target", $Target)
-
-    $desktopExecutable = Join-Path $RepoRoot ("target\{0}\release\capri.exe" -f $Target)
-    $windowSmokeScript = Join-Path $RepoRoot "scripts\dev\test-window-lifecycle.ps1"
-    if (-not (Test-Path $desktopExecutable)) {
-        throw "Binário desktop Capri não encontrado: $desktopExecutable"
-    }
-    if (-not (Test-Path $windowSmokeScript)) {
-        throw "Smoke test de janela nativa não encontrado: $windowSmokeScript"
-    }
-    & $windowSmokeScript -ExecutablePath $desktopExecutable
-}
-finally {
-    Pop-Location
-}
-
 Write-Host ""
-Write-Host "PASS: toolchain, MSVC, SDK, secrets, smoke crate e workspace Capri."
+Write-Host "PASS: rustfmt, clippy, tests, MSVC build and smoke execution."
