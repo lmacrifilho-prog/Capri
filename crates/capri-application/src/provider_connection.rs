@@ -169,8 +169,9 @@ where
 
     /// Testa somente conectividade/identidade do modelo, sem enviar mensagens.
     ///
-    /// O deadline deve ser calculado pelo chamador antes de despachar o trabalho
-    /// para um worker fora da thread GPUI.
+    /// O timeout do perfil começa a contar quando este método é invocado.
+    /// O chamador deve despachá-lo em um worker fora da thread de render GPUI; o
+    /// tempo de fila anterior à invocação ainda não é contabilizado.
     pub fn test_connection(
         &self,
         profile: &ProviderProfile,
@@ -316,6 +317,7 @@ mod tests {
         result: Result<AdapterValidation, ProviderFailure>,
         calls: AtomicUsize,
         request_cancel_during_check: bool,
+        response_delay: Duration,
     }
 
     impl ProviderConnectionAdapter for FakeAdapter {
@@ -337,6 +339,9 @@ mod tests {
             }
             if self.request_cancel_during_check {
                 cancellation.request();
+            }
+            if !self.response_delay.is_zero() {
+                std::thread::sleep(self.response_delay);
             }
             self.result.clone()
         }
@@ -443,6 +448,7 @@ mod tests {
             }),
             calls: AtomicUsize::new(0),
             request_cancel_during_check: false,
+            response_delay: Duration::ZERO,
         }
     }
 
@@ -534,6 +540,28 @@ mod tests {
         assert_eq!(result, Err(ConnectionTestError::Timeout));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
         assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn adapter_success_after_deadline_is_rejected_without_connection_evidence() {
+        let catalog = catalog();
+        let profile = profile();
+        let mut adapter = adapter();
+        adapter.response_delay = Duration::from_millis(75);
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+        let deadline = Instant::now() + Duration::from_millis(50);
+
+        let result = service.test_connection_until(
+            &profile,
+            deadline,
+            &ProviderCancellation::new(),
+        );
+
+        assert_eq!(result, Err(ConnectionTestError::Timeout));
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
     }
 
     #[test]

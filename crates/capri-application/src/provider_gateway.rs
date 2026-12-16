@@ -486,6 +486,25 @@ mod tests {
         catalog
     }
 
+    fn catalog_without_authentication() -> SupportedModelCatalog {
+        let key = ProviderModelKey::new(
+            ProviderId::new("test-provider").unwrap(),
+            ModelId::new("test-model-v1").unwrap(),
+        );
+        let descriptor = ProviderModelDescriptor::new(
+            key,
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-16",
+            AuthenticationRequirement::None,
+            capabilities(),
+        )
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        catalog
+    }
+
     fn draft() -> ProviderProfileDraft {
         ProviderProfileDraft {
             id: ProfileId::new("test-profile").unwrap(),
@@ -608,6 +627,73 @@ mod tests {
         };
         assert_eq!(result, Err(ProviderSetupError::InvalidConfiguration));
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn adapter_mismatch_is_rejected_before_validation_or_persistence() {
+        let catalog = catalog();
+        let mut adapter = adapter();
+        adapter.provider_id = ProviderId::new("other-provider").unwrap();
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
+        let mut repository = FakeRepository::default();
+
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
+
+        assert_eq!(result, Err(ProviderSetupError::AdapterMismatch));
+        assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn unexpected_secret_for_no_auth_provider_is_rejected_before_adapter_or_persistence() {
+        let catalog = catalog_without_authentication();
+        let adapter = adapter();
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: true,
+        };
+        let mut repository = FakeRepository::default();
+
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
+
+        assert_eq!(result, Err(ProviderSetupError::UnexpectedSecret));
+        assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn repository_write_failure_does_not_return_or_activate_a_profile() {
+        let catalog = catalog();
+        let adapter = adapter();
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
+        let mut repository = FakeRepository {
+            failure: Some(RepositoryFailure::WriteFailed),
+            ..FakeRepository::default()
+        };
+
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
+
+        assert_eq!(result, Err(ProviderSetupError::RepositoryWriteFailed));
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(repository.last_state, None);
     }
 
     #[test]
