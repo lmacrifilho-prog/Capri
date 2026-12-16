@@ -19,8 +19,8 @@ use std::path::Path;
 use std::time::Duration;
 
 const SCHEMA_VERSION: i64 = 1;
-// SHA-256 of the normalized PROFILES_TABLE_SQL definition.
-const SCHEMA_CHECKSUM: &str = "9100e7a3a78dd2eefcfb26bbd48d6519de3b4c635f0f71ff2f8703f4498814ff";
+// SHA-256 of the exact UTF-8 bytes in PROFILES_TABLE_SQL.
+const SCHEMA_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
