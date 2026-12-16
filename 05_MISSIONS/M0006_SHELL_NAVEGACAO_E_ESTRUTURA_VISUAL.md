@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 05  
-**Estado inicial:** `BLOCKED`  
+**Estado atual:** `IN_PROGRESS`  
 **Dependências:** M0005  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -94,6 +94,31 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | M0006-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
 
 ## 11. Relatório de execução
+
+### Início da execução — 2026-12-15
+
+- Repositório: `https://github.com/macrifilho13-netizen/Capri`.
+- Branch exclusiva: `mission/M0006-shell-navigation-visual-shell`.
+- Commit-base: `8727a235b442af404482c375938dcc27c04ea7e0`, merge commit da PR #9 na `main`.
+- Dependência M0005: `DONE`, 6/6 critérios PASS e PR #9 MERGED.
+- CI da PR #9 no commit `d30070e`: Windows x64/MSVC PASS; Windows 11 Enterprise desktop smoke PASS.
+- CI pós-merge da main: run #59 (`49616334250`) SUCCESS no job Windows x64/MSVC; job Windows 11 desktop foi SKIPPED no evento push.
+- Working tree local original: `NOT_VERIFIED`; a integração GitHub não fornece fotografia do workspace local.
+- Resumo inicial: branch criada a partir da main integrada; escopo e arquitetura reconciliados.
+- Implementação inicial: shell desktop com navegação, rotas futuras marcadas como planejadas, padrões visuais e estados de apresentação; validação ainda pendente.
+- Critérios: 0/6 PASS; 0 FAIL; 6 NOT_VERIFIED até testes e evidências.
+- Estado atual: `IN_PROGRESS`.
+
+## Relatório de execução parcial — 2026-12-15
+
+- HEAD observado: 12b1ade728233e3f9e43ad58cf896d47ef6d5f1f. Branch: mission/M0006-shell-navigation-visual-shell. Base/main: 8727a235b442af404482c375938dcc27c04ea7e0.
+- PR #10: OPEN/DRAFT, sem merge; usada para disparar o runner gráfico Windows 11.
+- Working tree local: NOT_VERIFIED.
+- Implementação presente: shell de oito rotas, grupos de navegação, top bar, Overview e placeholders para missões futuras; estados Empty/Loading/Error; FocusHandles, Tab/Shift+Tab/Enter/Espaço, click; teste GPUI de navegação; tokens centralizados e teste automatizado de contraste.
+- Script smoke alterado para ler DPI, redimensionar, enviar Tab/Enter ao HWND verificado, capturar PrintWindow e encerrar via WM_CLOSE. Execução e inspeção da captura pendentes.
+- Histórico: falhas intermediárias de rustfmt e Clippy identificadas e corrigidas; causas documentadas em 07_STATE/EVIDENCE/M0006/START.md.
+- Push #74 (49625149127): IN_PROGRESS na última observação. PR #75 (49625164492): IN_PROGRESS; job Windows 11 ainda em teste/build, captura pendente.
+- Nenhum resultado final do HEAD atual observado. Critérios: 0/6 PASS, 0 FAIL, 6 NOT_VERIFIED. Estado: IN_PROGRESS.
 
 ## Relatório de execução (preencher ao concluir)
 

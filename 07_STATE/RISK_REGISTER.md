@@ -18,3 +18,18 @@
 | M0005-R4 | Evidência incompleta para AC-M0005 | Média | Alto | AC-01..06 PASS; logs #56 e PNG versionado em 07_STATE/EVIDENCE/M0005 | Engenharia | CLOSED |
 
 M0005 está DONE (6/6 PASS). M0005-R1 e R4 foram fechados pela execução #56 e evidência permanente versionada. R3 continua residual, limitado a cobertura de plataforma não executada; nenhuma alegação de compatibilidade Win10 22H2 ou hardware x64 nativo foi feita. Os riscos herdados R-001 a R-010 permanecem no escopo global e devem ser tratados pelas missões correspondentes.
+
+## Riscos específicos da M0006
+
+| ID | Risco | Prob. | Impacto | Mitigação | Dono | Estado |
+|---|---|---|---|---|---|---|
+| M0006-R1 | API de navegação, foco ou composição GPUI 0.3.0 pode divergir das premissas do shell | Média | Alto | Compilar no workspace pinado, cobrir com testes e concentrar detalhes GPUI em Desktop/Presentation | Engenharia | OPEN |
+| M0006-R2 | Evidência visual/teclado pode cobrir somente Windows 11 ARM64 com binário x64 emulado | Alta | Alto | Identificar SO/build/arquitetura/escala em cada evidência; manter Win10 22H2 e hardware x64 nativo como NOT_VERIFIED até teste real | Engenharia | OPEN |
+
+
+## Atualização M0006 — 2026-12-15
+
+- HEAD 12b1ade: erros de formatação e Clippy intermediários foram corrigidos; validação final ainda em andamento.
+- Push #74 / 49625149127 e PR #75 / 49625164492 estavam IN_PROGRESS na última observação.
+- Captura real M0006, navegação visível, resize e DPI ainda não foram confirmados; M0006-R1 e M0006-R2 permanecem OPEN.
+- Host gráfico Windows 11 Enterprise ARM64 executa o binário x64 em emulação; cobertura Win10 22H2 e Windows x64 nativo permanece NOT_VERIFIED.

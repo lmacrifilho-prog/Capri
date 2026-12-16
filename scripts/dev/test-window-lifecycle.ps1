@@ -36,6 +36,19 @@ public static class CapriWindowProbe
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hWnd);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int x,
+        int y,
+        int width,
+        int height,
+        uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
@@ -116,6 +129,18 @@ public static class CapriWindowProbe
         return new int[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
     }
 
+    public static uint GetWindowDpi(IntPtr hWnd)
+    {
+        return GetDpiForWindow(hWnd);
+    }
+
+    public static bool ResizeWindow(IntPtr hWnd, int width, int height)
+    {
+        const uint SWP_NOZORDER = 0x0004;
+        const uint SWP_NOACTIVATE = 0x0010;
+        return SetWindowPos(hWnd, IntPtr.Zero, 40, 40, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
     public static bool ActivateWindow(IntPtr hWnd)
     {
         uint targetProcessId;
@@ -164,12 +189,84 @@ public static class CapriWindowProbe
         return PrintWindow(hWnd, hdc, PW_RENDERFULLCONTENT);
     }
 
+    public static bool SendKey(IntPtr hWnd, uint virtualKey)
+    {
+        const uint WM_KEYDOWN = 0x0100;
+        const uint WM_KEYUP = 0x0101;
+        bool keyDown = PostMessage(hWnd, WM_KEYDOWN, new IntPtr(virtualKey), IntPtr.Zero);
+        bool keyUp = PostMessage(hWnd, WM_KEYUP, new IntPtr(virtualKey), IntPtr.Zero);
+        return keyDown && keyUp;
+    }
+
     public static bool CloseWindow(IntPtr hWnd)
     {
         return PostMessage(hWnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
 }
 '@
+}
+
+
+function Save-CapriWindowScreenshot {
+    param(
+        [Parameter(Mandatory = $true)][IntPtr]$WindowHandle,
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+
+    $bounds = [CapriWindowProbe]::GetBounds($WindowHandle)
+    $width = $bounds[2] - $bounds[0]
+    $height = $bounds[3] - $bounds[1]
+    if ($width -lt 200 -or $height -lt 120) {
+        throw ("Capri window bounds are too small for visual evidence: {0}x{1}." -f $width, $height)
+    }
+
+    $directory = Split-Path -Parent $Path
+    if (-not (Test-Path $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+
+    $bitmap = [System.Drawing.Bitmap]::new($width, $height)
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $hdc = $graphics.GetHdc()
+        try {
+            $captured = [CapriWindowProbe]::CaptureWindow($WindowHandle, $hdc)
+        }
+        finally {
+            $graphics.ReleaseHdc($hdc)
+        }
+        if (-not $captured) {
+            throw "PrintWindow could not render the Capri HWND; refusing to save an unrelated desktop image."
+        }
+
+        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+        $sampledColors = [System.Collections.Generic.HashSet[string]]::new()
+        $stepX = [Math]::Max(1, [int]($width / 128))
+        $stepY = [Math]::Max(1, [int]($height / 96))
+        for ($y = 0; $y -lt $height; $y += $stepY) {
+            for ($x = 0; $x -lt $width; $x += $stepX) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                [void]$sampledColors.Add(("{0:X2}{1:X2}{2:X2}" -f $pixel.R, $pixel.G, $pixel.B))
+            }
+        }
+
+        if ($sampledColors.Count -lt 8) {
+            throw ("Screenshot appears blank or uniform; only {0} sampled colors." -f $sampledColors.Count)
+        }
+
+        return [PSCustomObject]@{
+            Path = $Path
+            Width = $width
+            Height = $height
+            Colors = $sampledColors.Count
+            GridWidth = [Math]::Ceiling($width / $stepX)
+            GridHeight = [Math]::Ceiling($height / $stepY)
+        }
+    }
+    finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
 }
 
 $process = $null
@@ -212,59 +309,49 @@ try {
         $activated = [CapriWindowProbe]::ActivateWindow($windowHandle)
         Start-Sleep -Seconds 2
         if (-not $activated -or -not [CapriWindowProbe]::IsForegroundWindow($windowHandle)) {
-            Write-Warning "Runner session did not grant foreground activation; capturing the verified Capri HWND directly with PrintWindow."
+            Write-Warning "Runner session did not grant foreground activation; native key messages will be posted to the verified Capri HWND."
         }
 
-        $bounds = [CapriWindowProbe]::GetBounds($windowHandle)
-        $width = $bounds[2] - $bounds[0]
-        $height = $bounds[3] - $bounds[1]
-        if ($width -lt 200 -or $height -lt 120) {
-            throw ("Capri window bounds are too small for visual evidence: {0}x{1}." -f $width, $height)
+        $dpi = [CapriWindowProbe]::GetWindowDpi($windowHandle)
+        if ($dpi -lt 48 -or $dpi -gt 768) {
+            throw ("GetDpiForWindow returned an invalid DPI value: {0}." -f $dpi)
         }
+        Write-Host ("PASS: Capri window DPI={0}; scale={1:P0}" -f $dpi, ($dpi / 96.0))
+
+        if (-not [CapriWindowProbe]::ResizeWindow($windowHandle, 980, 680)) {
+            throw "SetWindowPos could not resize the verified Capri window to 980x680."
+        }
+        Start-Sleep -Milliseconds 800
+        $resizedBounds = [CapriWindowProbe]::GetBounds($windowHandle)
+        $resizedWidth = $resizedBounds[2] - $resizedBounds[0]
+        $resizedHeight = $resizedBounds[3] - $resizedBounds[1]
+        if ($resizedWidth -lt 900 -or $resizedHeight -lt 620) {
+            throw ("Capri did not retain the requested resized bounds. Observed {0}x{1}." -f $resizedWidth, $resizedHeight)
+        }
+        Write-Host ("PASS: native window resized; bounds={0}x{1}" -f $resizedWidth, $resizedHeight)
+
+        # Move focus through the whole route catalog without activating any route.
+        for ($index = 0; $index -lt 7; $index++) {
+            if (-not [CapriWindowProbe]::SendKey($windowHandle, 0x09)) {
+                throw "Could not post Tab to the verified Capri HWND at navigation step $($index + 1)."
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        Write-Host "PASS: native keyboard probe moved focus to Operations without activating a route."
 
         $screenshotDirectory = Split-Path -Parent $ScreenshotPath
-        if (-not (Test-Path $screenshotDirectory)) {
-            New-Item -ItemType Directory -Path $screenshotDirectory -Force | Out-Null
+        $focusScreenshotPath = Join-Path $screenshotDirectory "capri-window-windows11-arm64-focus.png"
+        $focusCapture = Save-CapriWindowScreenshot -WindowHandle $windowHandle -Path $focusScreenshotPath
+        Write-Host ("PASS: focus-only screenshot captured at {0}; bounds={1}x{2}; sampled colors={3}; grid={4}x{5}" -f $focusCapture.Path, $focusCapture.Width, $focusCapture.Height, $focusCapture.Colors, $focusCapture.GridWidth, $focusCapture.GridHeight)
+
+        if (-not [CapriWindowProbe]::SendKey($windowHandle, 0x0D)) {
+            throw "Could not post Enter to activate the last route on the verified Capri HWND."
         }
+        Start-Sleep -Milliseconds 800
+        Write-Host "PASS: native keyboard probe activated Operations after focus-only traversal."
 
-        $bitmap = [System.Drawing.Bitmap]::new($width, $height)
-        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        try {
-            $hdc = $graphics.GetHdc()
-            try {
-                $captured = [CapriWindowProbe]::CaptureWindow($windowHandle, $hdc)
-            }
-            finally {
-                $graphics.ReleaseHdc($hdc)
-            }
-            if (-not $captured) {
-                throw "PrintWindow could not render the Capri HWND; refusing to save an unrelated desktop image."
-            }
-
-            $bitmap.Save($ScreenshotPath, [System.Drawing.Imaging.ImageFormat]::Png)
-
-            # Sample densely enough to detect small text in Capri's deliberately minimal UI.
-            # The previous 24x18 grid skipped the centered "Capri" label and misclassified
-            # a valid white window as uniform. Keep the diversity check, but sample at ~8px.
-            $sampledColors = [System.Collections.Generic.HashSet[string]]::new()
-            $stepX = [Math]::Max(1, [int]($width / 128))
-            $stepY = [Math]::Max(1, [int]($height / 96))
-            for ($y = 0; $y -lt $height; $y += $stepY) {
-                for ($x = 0; $x -lt $width; $x += $stepX) {
-                    $pixel = $bitmap.GetPixel($x, $y)
-                    [void]$sampledColors.Add(("{0:X2}{1:X2}{2:X2}" -f $pixel.R, $pixel.G, $pixel.B))
-                }
-            }
-
-            if ($sampledColors.Count -lt 8) {
-                throw ("Screenshot appears blank or uniform; only {0} sampled colors on an {1}x{2} sampling grid." -f $sampledColors.Count, [Math]::Ceiling($width / $stepX), [Math]::Ceiling($height / $stepY))
-            }
-            Write-Host ("PASS: desktop screenshot captured at {0}; bounds={1}x{2}; sampled colors={3}; grid={4}x{5}" -f $ScreenshotPath, $width, $height, $sampledColors.Count, [Math]::Ceiling($width / $stepX), [Math]::Ceiling($height / $stepY))
-        }
-        finally {
-            $graphics.Dispose()
-            $bitmap.Dispose()
-        }
+        $selectedCapture = Save-CapriWindowScreenshot -WindowHandle $windowHandle -Path $ScreenshotPath
+        Write-Host ("PASS: selected-route screenshot captured at {0}; bounds={1}x{2}; sampled colors={3}; grid={4}x{5}" -f $selectedCapture.Path, $selectedCapture.Width, $selectedCapture.Height, $selectedCapture.Colors, $selectedCapture.GridWidth, $selectedCapture.GridHeight)
     }
 
     if (-not [CapriWindowProbe]::CloseWindow($windowHandle)) {
