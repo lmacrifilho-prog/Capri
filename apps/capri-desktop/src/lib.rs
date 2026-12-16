@@ -946,7 +946,7 @@ impl CapriRootView {
                         .role(Role::Group)
                         .accessibility_id("capri.providers.empty")
                         .aria_label("Nenhum provedor disponível")
-                        .aria_description("PD-M0002-01: nenhum provider/modelo foi aprovado para a versão 1.0. Windows Credential Manager não configurado; a política de persistência aguarda decisão explícita. Teste de conexão indisponível. Nenhuma credencial será solicitada e chamadas de rede permanecem desativadas.")
+                        .aria_description("PD-M0002-01: Nenhum provider/modelo foi aprovado para a versão 1.0. Windows Credential Manager não configurado; a política de persistência aguarda decisão explícita. Teste de conexão indisponível. Nenhuma credencial será solicitada e chamadas de rede permanecem desativadas.")
                         .flex()
                         .flex_col()
                         .gap_3()
