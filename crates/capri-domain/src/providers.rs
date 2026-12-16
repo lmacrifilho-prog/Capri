@@ -195,6 +195,11 @@ impl ProviderEndpoint {
                 "endpoint não pode conter credenciais, query ou fragmento",
             ));
         }
+        if parsed.port() == Some(0) {
+            return Err(ProviderValueError(
+                "porta do endpoint deve estar entre 1 e 65535",
+            ));
+        }
 
         let is_loopback = match parsed.host() {
             Some(Host::Domain(host)) => host.eq_ignore_ascii_case("localhost"),
