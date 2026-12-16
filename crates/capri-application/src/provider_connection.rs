@@ -16,7 +16,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Cancelamento cooperativo. O adapter deve consultá-lo durante o I/O.
 #[derive(Debug, Clone, Default)]
@@ -172,6 +172,18 @@ where
     /// O deadline deve ser calculado pelo chamador antes de despachar o trabalho
     /// para um worker fora da thread GPUI.
     pub fn test_connection(
+        &self,
+        profile: &ProviderProfile,
+        cancellation: &ProviderCancellation,
+    ) -> Result<ProviderConnectionEvidence, ConnectionTestError> {
+        let timeout = Duration::from_secs(u64::from(profile.request_timeout_seconds()));
+        let deadline = Instant::now()
+            .checked_add(timeout)
+            .ok_or(ConnectionTestError::Timeout)?;
+        self.test_connection_until(profile, deadline, cancellation)
+    }
+
+    fn test_connection_until(
         &self,
         profile: &ProviderProfile,
         deadline: Instant,
@@ -452,11 +464,7 @@ mod tests {
         let cancellation = ProviderCancellation::new();
 
         let evidence = service
-            .test_connection(
-                &profile,
-                Instant::now() + Duration::from_secs(10),
-                &cancellation,
-            )
+            .test_connection(&profile, &cancellation)
             .unwrap();
 
         assert_eq!(evidence.key(), profile.key());
@@ -491,11 +499,7 @@ mod tests {
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
         let evidence = service
-            .test_connection(
-                &alternate,
-                Instant::now() + Duration::from_secs(10),
-                &ProviderCancellation::new(),
-            )
+            .test_connection(&alternate, &ProviderCancellation::new())
             .unwrap();
 
         assert_eq!(evidence.endpoint(), alternate.endpoint());
@@ -509,11 +513,7 @@ mod tests {
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::DescriptorMismatch));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
@@ -527,7 +527,7 @@ mod tests {
         let adapter = adapter();
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
-        let result = service.test_connection(
+        let result = service.test_connection_until(
             &profile,
             Instant::now() - Duration::from_secs(1),
             &ProviderCancellation::new(),
@@ -548,11 +548,7 @@ mod tests {
         let cancellation = ProviderCancellation::new();
         assert!(cancellation.request());
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &cancellation,
-        );
+        let result = service.test_connection(&profile, &cancellation);
 
         assert_eq!(result, Err(ConnectionTestError::Cancelled));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
@@ -570,11 +566,7 @@ mod tests {
             reads: AtomicUsize::new(0),
         };
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::SecretNotFound));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
@@ -592,11 +584,7 @@ mod tests {
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::CapabilityMismatch));
     }
@@ -613,11 +601,7 @@ mod tests {
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::ApiRevisionMismatch));
     }
@@ -631,11 +615,7 @@ mod tests {
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::ProfileNotPending));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
@@ -652,11 +632,7 @@ mod tests {
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
-        let result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::OutcomeUnknown));
     }
@@ -669,11 +645,7 @@ mod tests {
         adapter.result = Err(ProviderFailure::new(ProviderFailureKind::Timeout, true));
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
-        let timeout_result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let timeout_result = service.test_connection(&profile, &ProviderCancellation::new());
         assert_eq!(timeout_result, Err(ConnectionTestError::Timeout));
 
         adapter.result = Err(ProviderFailure::new(
@@ -681,11 +653,7 @@ mod tests {
             false,
         ));
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
-        let auth_result = service.test_connection(
-            &profile,
-            Instant::now() + Duration::from_secs(10),
-            &ProviderCancellation::new(),
-        );
+        let auth_result = service.test_connection(&profile, &ProviderCancellation::new());
         assert_eq!(
             auth_result,
             Err(ConnectionTestError::AdapterFailure(ProviderFailure::new(
