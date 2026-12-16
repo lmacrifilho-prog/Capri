@@ -571,6 +571,25 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_secret_store_fails_closed_without_calling_provider() {
+        let catalog = catalog();
+        let profile = profile();
+        let adapter = adapter();
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: true,
+            reads: AtomicUsize::new(0),
+        };
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
+
+        assert_eq!(result, Err(ConnectionTestError::SecretStoreUnavailable));
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn adapter_capability_drift_is_rejected() {
         let catalog = catalog();
         let profile = profile();
