@@ -467,7 +467,9 @@ mod tests {
             repository.find_by_id(profile.id()),
             Err(RepositoryFailure::CorruptData)
         );
-    }    struct StaticProviderAdapter {
+    }
+
+    struct StaticProviderAdapter {
         provider_id: ProviderId,
         calls: AtomicUsize,
     }
