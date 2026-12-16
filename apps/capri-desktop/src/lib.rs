@@ -1288,6 +1288,7 @@ mod tests {
         let (view, cx) =
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
 
+        cx.simulate_accessibility_activation();
         view.update_in(cx, |view, window, _app| {
             view.active_route = AppRoute::Providers;
             window.refresh();
