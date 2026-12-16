@@ -82,30 +82,22 @@ impl ConnectionTestError {
             Self::AdapterMismatch => {
                 "O adaptador de conexão não corresponde ao provider configurado."
             }
-            Self::SecretRequired => {
-                "O teste exige uma credencial armazenada no cofre seguro."
-            }
+            Self::SecretRequired => "O teste exige uma credencial armazenada no cofre seguro.",
             Self::UnexpectedSecret => {
                 "O perfil contém uma credencial não prevista pelo contrato do provider."
             }
-            Self::SecretNotFound => {
-                "A referência de credencial não existe no cofre seguro."
-            }
+            Self::SecretNotFound => "A referência de credencial não existe no cofre seguro.",
             Self::SecretStoreUnavailable => {
                 "O cofre seguro está indisponível; o teste foi interrompido sem fallback."
             }
-            Self::Timeout => {
-                "O teste de conexão excedeu o prazo configurado."
-            }
+            Self::Timeout => "O teste de conexão excedeu o prazo configurado.",
             Self::Cancelled => {
                 "O teste foi cancelado antes de começar ou recebeu confirmação de cancelamento."
             }
             Self::OutcomeUnknown => {
                 "O cancelamento foi solicitado durante o teste, mas o resultado não pôde ser confirmado."
             }
-            Self::AdapterFailure(_) => {
-                "O provider recusou ou não concluiu o teste de conexão."
-            }
+            Self::AdapterFailure(failure) => failure.actionable_message(),
             Self::ApiRevisionMismatch => {
                 "A revisão de API retornada não corresponde à revisão verificada no catálogo."
             }
@@ -195,10 +187,7 @@ where
             return Err(ConnectionTestError::Timeout);
         }
 
-        let validation = match (
-            descriptor.authentication(),
-            profile.secret_reference(),
-        ) {
+        let validation = match (descriptor.authentication(), profile.secret_reference()) {
             (AuthenticationRequirement::None, None) => self
                 .adapter
                 .check_connection(
@@ -443,7 +432,10 @@ mod tests {
         assert_eq!(evidence.capabilities(), capabilities());
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
         assert_eq!(secrets.reads.load(Ordering::SeqCst), 1);
-        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
+        assert_eq!(
+            profile.state(),
+            ProviderProfileState::AwaitingConnectionTest
+        );
     }
 
     #[test]
@@ -566,7 +558,10 @@ mod tests {
         );
         assert_eq!(timeout_result, Err(ConnectionTestError::Timeout));
 
-        adapter.result = Err(ProviderFailure::new(ProviderFailureKind::Authentication, false));
+        adapter.result = Err(ProviderFailure::new(
+            ProviderFailureKind::Authentication,
+            false,
+        ));
         let service = ProviderConnectionTestService::new(&adapter, &secrets);
         let auth_result = service.test_connection(
             &descriptor,
