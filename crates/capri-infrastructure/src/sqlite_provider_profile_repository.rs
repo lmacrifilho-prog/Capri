@@ -328,7 +328,7 @@ mod tests {
         ProviderSecretStore, ProviderSetupError, ProviderSetupService, SecretStoreFailure,
     };
     use capri_domain::{
-        AuthenticationRequirement, CapabilityStatus, ModelCapabilities, ModelId,
+        AuthenticationRequirement, ModelCapabilities, ModelId,
         ProviderModelDescriptor, SupportedModelCatalog,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
