@@ -312,7 +312,7 @@ mod tests {
             if self.request_cancel_during_check {
                 cancellation.request();
             }
-            self.result
+            self.result.clone()
         }
     }
 
