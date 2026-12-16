@@ -249,36 +249,8 @@ where
         &mut self,
         draft: ProviderProfileDraft,
     ) -> Result<ProviderProfile, ProviderSetupError> {
-        let descriptor = self
-            .catalog
-            .get(&draft.key)
-            .ok_or(ProviderSetupError::UnsupportedProviderModel)?;
-
-        if self.adapter.provider_id() != draft.key.provider_id() {
-            return Err(ProviderSetupError::AdapterMismatch);
-        }
-
-        validate_secret_reference(
-            descriptor,
-            draft.secret_reference.as_ref(),
-            self.secret_store,
-        )?;
-
-        let validation = self
-            .adapter
-            .validate_configuration(
-                &draft.endpoint,
-                draft.key.model_id().as_str(),
-                Duration::from_secs(u64::from(draft.request_timeout_seconds)),
-            )
-            .map_err(|failure| ProviderSetupError::ProviderRejectedConfiguration(failure.kind()))?;
-
-        if validation.api_revision != descriptor.api_revision()
-            || validation.capabilities != descriptor.capabilities()
-        {
-            return Err(ProviderSetupError::InvalidConfiguration);
-        }
-
+        // Validate profile fields and timeouts before touching the secret store
+        // or invoking an adapter. Invalid local input must have no side effects.
         let profile = ProviderProfile::new_awaiting_connection_test(
             draft.id,
             draft.display_name,
@@ -288,6 +260,36 @@ where
             draft.request_timeout_seconds,
         )
         .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+
+        let descriptor = self
+            .catalog
+            .get(profile.key())
+            .ok_or(ProviderSetupError::UnsupportedProviderModel)?;
+
+        if self.adapter.provider_id() != profile.key().provider_id() {
+            return Err(ProviderSetupError::AdapterMismatch);
+        }
+
+        validate_secret_reference(
+            descriptor,
+            profile.secret_reference(),
+            self.secret_store,
+        )?;
+
+        let validation = self
+            .adapter
+            .validate_configuration(
+                profile.endpoint(),
+                profile.key().model_id().as_str(),
+                Duration::from_secs(u64::from(profile.request_timeout_seconds())),
+            )
+            .map_err(|failure| ProviderSetupError::ProviderRejectedConfiguration(failure.kind()))?;
+
+        if validation.api_revision != descriptor.api_revision()
+            || validation.capabilities != descriptor.capabilities()
+        {
+            return Err(ProviderSetupError::InvalidConfiguration);
+        }
 
         self.repository
             .save_awaiting_connection_test(&profile)
@@ -380,6 +382,7 @@ mod tests {
     struct FakeAdapter {
         provider_id: ProviderId,
         validation: Result<AdapterValidation, ProviderFailure>,
+        validation_calls: AtomicUsize,
     }
 
     impl ProviderConfigurationAdapter for FakeAdapter {
@@ -393,6 +396,7 @@ mod tests {
             _model_id: &str,
             _timeout: Duration,
         ) -> Result<AdapterValidation, ProviderFailure> {
+            self.validation_calls.fetch_add(1, Ordering::SeqCst);
             self.validation.clone()
         }
     }
@@ -506,6 +510,7 @@ mod tests {
                 api_revision: "api-v1".to_owned(),
                 capabilities: capabilities(),
             }),
+            validation_calls: AtomicUsize::new(0),
         }
     }
 
@@ -524,6 +529,29 @@ mod tests {
             setup.configure(draft())
         };
         assert_eq!(result, Err(ProviderSetupError::UnsupportedProviderModel));
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn invalid_profile_timeout_is_rejected_before_adapter_or_repository_access() {
+        let catalog = catalog();
+        let adapter = adapter();
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
+        let mut repository = FakeRepository::default();
+        let mut invalid_draft = draft();
+        invalid_draft.request_timeout_seconds = 0;
+
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(invalid_draft)
+        };
+
+        assert_eq!(result, Err(ProviderSetupError::InvalidConfiguration));
+        assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 0);
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
     }
 
