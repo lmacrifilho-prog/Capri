@@ -1,3 +1,0 @@
-# Prompt — revisão independente
-
-Atue como revisor independente da missão indicada. Leia AI_RULES, requisitos, arquitetura, política de segurança, diff completo e evidências. Não assuma que a descrição da implementação é verdadeira. Procure defeitos funcionais, bypass de policy, race conditions, bloqueio de UI, erros de persistência, exposição de dados, compatibilidade Windows, dependências/licenças e testes ausentes. Verifique cada critério de aceitação e classifique PASS/FAIL/NOT_VERIFIED/N/A_APPROVED com referência. Não altere código durante a revisão, a menos que exista pedido explícito de correção. Entregue findings ordenados por severidade, condições de aceite e riscos residuais. Aprovação de merge continua humana.
