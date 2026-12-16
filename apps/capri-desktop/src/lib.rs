@@ -1305,7 +1305,7 @@ mod tests {
         assert!(tree.contains("Nenhum provider/modelo foi aprovado"));
         assert!(tree.contains("PD-M0002-01"));
         assert!(tree.contains("Windows Credential Manager"));
-        assert!(tree.contains("TESTE DE CONEXÃO"));
+        assert!(tree.contains("Teste de conexão indisponível"));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
     }
