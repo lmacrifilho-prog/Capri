@@ -619,6 +619,9 @@ dependencies = [
 [[package]]
 name = "capri-domain"
 version = "0.1.0"
+dependencies = [
+ "url",
+]
 
 [[package]]
 name = "capri-infrastructure"
