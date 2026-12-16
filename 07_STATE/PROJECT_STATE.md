@@ -1,49 +1,69 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-15  
-**Fase:** P01 — Fundação concluída; próximo gate é P02.  
-**Missão concluída na branch:** M0005 — DONE (6/6 critérios PASS).  
-**Próxima missão selecionada:** M0006 — READY; ainda não iniciada.  
-**Main:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004; M0005 aguarda integração).  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR #9:** OPEN, DRAFT, merge pendente de aprovação humana.
+**Versão do playbook:** 2.1.0  
+**Data da atualização:** 2026-12-14  
+**Fase atual:** P00 — Descoberta e controle  
+**Missão ativa:** nenhuma — M0002 concluída; M0003 READY, ainda não iniciada  
+**Última missão concluída:** M0002 — DONE (M0001 também DONE)  
+**M0002:** DONE — 7/7 critérios PASS; PR #4 integrada e verificada  
+**Baseline aprovada:** CAPRI-1.0-RB-0.1 — ratificada por DEC-012 (2026-12-14)  
+**Implementação funcional confirmada:** 0,0%  
+**Branch principal:** main  
+**HEAD atual verificado de main após PR #4:** e401f4e46dfcb754f5b3b8429025d1525c8d2314  
+**Branch da missão concluída:** mission/M0002-requirements-baseline
+**Branch de sincronização documental do encerramento:** mission/M0002-closeout
+
+## Decisões vigentes
+
+- Aplicação desktop Capri até 1.0.
+- Rust + GPUI.
+- ChatGPT no navegador como interface de desenvolvimento.
+- Repositório privado macrifilho13-netizen/Capri.
+- Branch por missão, PR e merge somente com aprovação humana.
+- Windows 10 22H2 como alvo de compatibilidade; Windows 11 secundário, com risco de suporte (DEC-006).
+- Painel próprio de desenvolvimento/operação integrado.
+- Playbook exclusivamente Markdown.
+- DEC-011: AC-M0001-02 avalia preservação do estado remoto GitHub; working tree local segue NOT_VERIFIED.
+- DEC-012 registra a aprovação da baseline; detalhes de implementação listados em `OPEN_PRODUCT_DECISIONS.md` continuam pendentes e não foram tacitamente escolhidos.
+
+## Estado remoto do produto após M0001
+
+| Área | Estado observado no snapshot auditado |
+|---|---|
+| Repositório | Privado, acessível via integração GitHub |
+| Código Rust / Cargo | Não encontrado |
+| Aplicação GPUI | Não encontrada |
+| Build/testes de aplicação | Não identificados |
+| GitHub Actions | Nenhum workflow encontrado |
+| Providers, conversa, tools, Skills, agents | Não implementados no snapshot auditado |
+| Browser/MCP | Não implementados no snapshot auditado |
+| Computer Use | Não implementado no snapshot auditado |
+| Painel | Requisito aprovado; implementação não encontrada |
+| Working tree local original | NOT_VERIFIED |
 
 ## Estado das missões
 
-- M0001 DONE — 6/6.
-- M0002 DONE — 7/7.
-- M0003 DONE — 7/7 documental.
-- M0004 DONE — PR #8 integrada.
-- **M0005 DONE — 6/6 PASS; encerramento técnico/documental registrado na branch da missão.**
-- **M0006 READY — dependência M0005 satisfeita por evidência; não iniciada.**
-- M0007 READY — dependências M0005 e M0003 satisfeitas; não selecionada enquanto M0006 for a próxima na ordem.
-- M0008–M0019 BLOCKED pelas dependências restantes.
+- M0001: DONE — 6/6 critérios PASS; PR #2 e PR #3 integradas em main.
+- M0002: DONE — baseline aprovada; AC-M0002-01..07 PASS; PR #4 integrada em main (commit e401f4e46dfcb754f5b3b8429025d1525c8d2314).
+- M0003: READY — dependência M0002 concluída; missão ainda não iniciada, aguardando autorização explícita do usuário.
+- M0004–M0019: BLOCKED pelas dependências ainda não concluídas; nenhuma iniciada.
 
-## Estado técnico
+## Riscos e limitações
 
-| Área | Estado |
-|---|---|
-| Workspace | Quatro crates: Domain, Application, Infrastructure e Desktop |
-| Domain/Application | Identidade e runtime bootstrap puros; testes aprovados |
-| Infrastructure | Fronteira independente, sem I/O antecipado |
-| Desktop | Entry point, root view, TestApp e janela nativa GPUI |
-| GPUI | 0.3.0 pareado; Cargo.lock v4 |
-| CI final | #56 PR SUCCESS nos dois jobs; #55 push SUCCESS no job Windows x64 |
-| Interface | PNG da janela real versionado em `07_STATE/EVIDENCE/M0005/` e inspecionado |
-| Lifecycle | HWND, PrintWindow, WM_CLOSE e ExitCode 0 comprovados no Windows 11 runner |
-| Funcionalidades futuras | Providers, conversa, tools, Skills, agentes, Browser/MCP, Computer Use e storage fora da M0005 |
-
-## Integração e controle
-
-O estado DONE de M0005 corresponde à conclusão dos critérios e dos entregáveis na branch da missão. A PR #9 permanece OPEN/DRAFT e a main ainda aponta para o commit de M0004. Não fazer merge nem retirar o estado Draft sem aprovação humana explícita.
-
-M0006 está READY no quadro, mas sua execução/branch só deve começar após a integração aprovada da PR #9 à main e a confirmação de que a base de trabalho contém o commit de M0005. Executar uma missão por vez.
-
-## Limites
-
-Windows 11 Enterprise ARM64 com binário x64 emulado não é hardware x64 nativo. Windows 10 22H2 não foi testado nesta validação. Não declarar essas matrizes compatíveis com base nesta evidência. Working tree local original permanece NOT_VERIFIED. GPUI 0.3.0 é pré-1.0.
+1. Working tree local e alterações não publicadas permanecem NOT_VERIFIED.
+2. Windows 10 22H2 exige comunicação precisa de lifecycle/ESU e decisão de release.
+3. GPUI pré-1.0 requer revisão e pin em missão de arquitetura/fundação.
+4. Segurança, credenciais, tools/agents, Computer Use, storage, supply chain e distribuição permanecem riscos de produto.
+5. Snapshot auditado não contém CI ou testes de aplicação.
+6. Decisões materiais da baseline permanecem pendentes em OPEN_PRODUCT_DECISIONS.md.
 
 ## Histórico
 
-2026-12-15 — Run #56 SUCCESS no commit de código `5bf9911`: Windows x64 MSVC e Windows 11 ARM64; captura visual correta, PNG inspecionado, WM_CLOSE/ExitCode 0; M0005 encerrada 6/6 PASS na branch. PR #9 segue aberta em Draft aguardando aprovação de integração.
+| Data | Alteração | Evidência |
+|---|---|---|
+| 2026-12-14 | M0001 diagnóstico remoto concluído | 07_STATE/EVIDENCE/M0001/DIAGNOSTIC_REPORT.md |
+| 2026-12-14 | DEC-011 aprovada e aplicada | 01_GOVERNANCE/DECISION_LOG.md |
+| 2026-12-14 | PR #2 e PR #3 mescladas; M0001 DONE | 6ad03478ae23a64c860ed96446a3ef36ee9e7c99 |
+| 2026-12-14 | M0002 iniciada; baseline v0.1 preparada | 07_STATE/EVIDENCE/M0002/ACCEPTANCE_MATRIX.md |
+| 2026-12-14 | Usuário aprovou AC-M0002-07; baseline ratificada por DEC-012 | 01_GOVERNANCE/DECISION_LOG.md |
+| 2026-12-14 | PR #4 mesclada e main verificada; M0002 concluída (7/7 PASS) | e401f4e46dfcb754f5b3b8429025d1525c8d2314 |

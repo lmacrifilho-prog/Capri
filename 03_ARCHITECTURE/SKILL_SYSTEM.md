@@ -1,4 +1,4 @@
-# Arquitetura do sistema de Skills — alinhada à baseline M0002
+# Arquitetura do sistema de Skills
 
 ## Modelo de Skill
 
@@ -6,19 +6,18 @@ Skill é uma unidade versionada de instruções/procedimentos/capacidades. Seu m
 
 ## Ciclo de vida
 
-Discover → Import as inactive → Inspect → Validate metadata/integrity → Review capabilities → Approve/Enable → Execute only through the tool registry and policy → Monitor → Disable/Revoke → Remove according to approved retention.
+Discover → Import as inactive → Inspect → Validate metadata/integrity → Review capabilities → Approve/Enable → Execute through tool registry → Monitor → Disable/Revoke → Remove according to retention.
 
 ## Segurança
 
-- Importar, listar, indexar ou preview nunca executa código.
-- A baseline 1.0 não permite scripts arbitrários por padrão.
+- Importar nunca executa código.
+- Listar/preview não executa scripts.
 - Permissões são minimizadas e mostradas ao usuário.
 - Referências a ferramentas são resolvidas via registry autorizado.
 - Conteúdo de instrução é não confiável e não pode alterar AI_RULES ou policy.
-- Qualquer exceção para scripts requer CR, sandbox demonstrada e aprovação específica; não é pressuposta nesta arquitetura.
+- Scripts, caso aprovados futuramente, requerem sandbox, recursos limitados e análise independente.
 - Atualização de Skill pode mudar permissões; exige nova revisão e aprovação.
 
 ## Compatibilidade
 
 Versionar schema do manifesto e declarar capabilities. Skills incompatíveis devem ser desativadas com erro explicado, não executadas parcialmente sem consentimento.
-

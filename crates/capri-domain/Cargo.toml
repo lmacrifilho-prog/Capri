@@ -1,8 +1,0 @@
-[package]
-name = "capri-domain"
-version.workspace = true
-edition.workspace = true
-publish = false
-
-[lints.rust]
-unsafe_code = "forbid"
