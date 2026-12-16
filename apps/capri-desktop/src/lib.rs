@@ -933,6 +933,71 @@ impl CapriRootView {
                                 .child("Provedores, conversas, ferramentas e automações serão liberados por missões independentes, com validações próprias."),
                         ),
                 );
+        } else if self.active_route == AppRoute::Providers {
+            page = page
+                .child(Self::page_heading(
+                    "INTEGRAÇÕES",
+                    "Provedores",
+                    "Configure e acompanhe provedores somente depois que o contrato e as credenciais estiverem aprovados.",
+                ))
+                .child(
+                    div()
+                        .id("providers-empty-state")
+                        .role(Role::Group)
+                        .accessibility_id("capri.providers.empty")
+                        .aria_label("Nenhum provedor disponível")
+                        .aria_description("O catálogo e a persistência de credenciais ainda aguardam decisões explícitas. Nenhuma conexão externa está habilitada.")
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_5()
+                        .rounded_lg()
+                        .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                                .child("NENHUM PROVEDOR DISPONÍVEL"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(17.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("As integrações externas continuam desligadas."),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::OVERVIEW_TEXT))
+                                .child("Nenhum provider/modelo foi aprovado para a versão 1.0. A Capri não solicitará credenciais nem fará chamadas de rede até que o catálogo suportado e a política do cofre estejam definidos."),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .w_full()
+                        .gap_4()
+                        .child(Self::info_card(
+                            "CATÁLOGO SUPORTADO",
+                            "Aguardando decisão",
+                            "PD-M0002-01 precisa identificar o provider, o modelo, a revisão da API e as capabilities verificadas.",
+                            design_tokens::WARNING,
+                        ))
+                        .child(Self::info_card(
+                            "COFRE DE CREDENCIAIS",
+                            "Não configurado",
+                            "O escopo de persistência do Windows Credential Manager ainda não foi escolhido. Nenhuma credencial foi armazenada.",
+                            design_tokens::NEUTRAL_ACCENT,
+                        ))
+                        .child(Self::info_card(
+                            "TESTE DE CONEXÃO",
+                            "Indisponível",
+                            "Conectar e habilitar só serão oferecidos após catálogo aprovado, perfil persistido e cofre configurado.",
+                            design_tokens::WARNING,
+                        )),
+                )
+                .child(Self::render_feedback(ViewState::Empty));
         } else {
             let mission = self.active_route.owner_mission().unwrap_or("M0006");
             page = page
@@ -1214,6 +1279,33 @@ mod tests {
             assert!(bounds.size.width > px(0.0));
             assert!(bounds.size.height > px(0.0));
         }
+    }
+
+    #[gpui::test]
+    fn providers_page_explains_pending_decisions_without_enabling_external_actions(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+
+        view.update_in(cx, |view, window, _app| {
+            view.select_route(AppRoute::Providers, window);
+        });
+        cx.run_until_parked();
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the providers empty state");
+
+        assert!(tree.contains("Nenhum provedor disponível"));
+        assert!(tree.contains("Nenhum provider/modelo foi aprovado"));
+        assert!(tree.contains("PD-M0002-01"));
+        assert!(tree.contains("Windows Credential Manager"));
+        assert!(tree.contains("Teste de conexão"));
+        assert!(!tree.contains("Conectar agora"));
+        assert!(!tree.contains("Ativar provedor"));
     }
 
     #[gpui::test]
