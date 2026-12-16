@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado inicial:** `BLOCKED`  
+**Estado atual:** `IN_PROGRESS` — base de domínio, aplicação e adaptador Windows em implementação.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -90,24 +90,30 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0007-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
-| M0007-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
+| M0007-R1 | Provider/model 1.0 e capabilities ainda não aprovados | AC-01 não pode ser concluído sem decisão e documentação oficial | Manter catálogo vazio e não alegar suporte | OPEN |
+| M0007-R2 | Escopo de persistência do Credential Manager em aberto | Persistência silenciosa ou incompatível com expectativa do usuário | Exigir Session/Local/Enterprise explicitamente no construtor; não ativar globalmente | OPEN |
+| M0007-R3 | Perfil ainda não tem repositório durável/UI de ciclo de vida | Configuração não é funcional ponta a ponta | Não ativar perfil; concluir persistência e integração na UI | OPEN |
+| M0007-R4 | Testes atuais usam fakes e não validam API real nem Credential Manager em execução | Evidência insuficiente para AC-03/06 | CI Windows e testes reais opt-in após provider/model e persistência aprovados | OPEN |
+| M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+## Relatório de execução — atualização incremental
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
+- Data: 2026-12-16
+- Repo: `lmacrifilho-prog/Capri`
+- Branch: `mission/M0007-provider-configuration-lifecycle`
+- PR: #5 (Draft), https://github.com/lmacrifilho-prog/Capri/pull/5
+- Main base: `215d5e761eddf0e38ccab12f35755905bec025b1`
+- HEAD da atualização de CI em andamento: `8b00b866bff64eb0ccfd8c4905a4107fd2e36251`
+- Resumo: adicionados tipos de domínio ProviderId/ModelId/ProfileId, ProviderEndpoint, SecretReference redigida, catálogo vazio e capacidades Unknown por padrão; serviço de configuração com validação fail-closed; erros tipados; estado AwaitingConnectionTest; porta SecretStore; adaptador Windows Credential Manager com persistência explícita e buffers temporários zeroized.
+- Arquivos/artefatos alterados: `crates/capri-domain/src/providers.rs`, `crates/capri-domain/src/lib.rs`, `crates/capri-domain/Cargo.toml`, `crates/capri-application/src/provider_gateway.rs`, `crates/capri-application/src/lib.rs`, `crates/capri-infrastructure/src/windows_secret_store.rs`, `crates/capri-infrastructure/src/lib.rs`, `crates/capri-infrastructure/Cargo.toml`, `Cargo.lock`.
+- Validações executadas: testes determinísticos implementados no código; CI Windows run #38 no SHA informado encontra-se em execução. Runs anteriores falharam exclusivamente em `cargo fmt --check`, cujas divergências foram corrigidas; ainda não há resultado verde do HEAD atual.
 - Critérios aprovados: 0/6
 - Critérios reprovados: 0
 - Critérios não verificados: 6
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Bloqueios: seleção de provider/model para a 1.0 (PD-M0002-01); escolha de Persist Session/Local/Enterprise; repositório durável de perfis; integração UI; teste real opt-in de conectividade e validação de segredo em Windows.
+- Estado atual: `IN_PROGRESS`; não propor `DONE` enquanto houver AC não verificado.
 
 ## 12. Encerramento
 
