@@ -19,7 +19,7 @@
 | M0007-R1 | Provider/model nominal de 1.0 e capabilities ainda não aprovados | Alta | Alto | Manter catálogo vazio; resolver PD-M0002-01 antes de declarar suporte | OPEN |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Alta | Alto | Exigir Session/Local/Enterprise explicitamente; não ativar cofre global sem decisão | OPEN |
 | M0007-R3 | Perfil não tem repositório durável nem UI | Média | Alto | Implementar após decisões de armazenamento e UX; não ativar perfil | OPEN |
-| M0007-R4 | Testes atuais usam fakes e não validam provider real/CredMan real | Alta | Alto | Contract tests e smoke opt-in em Windows com serviço de teste | OPEN |
+| M0007-R4 | Testes de provider ainda usam fakes e não validam API real; Credential Manager tem apenas round-trip sintético Session no CI | Alta | Alto | Run #115 validou store/read/delete no Windows Server 2022 com segredo efêmero; concluir contract tests HTTP, redaction ponta a ponta e Persist aprovada | OPEN |
 | M0007-R5 | Teste de rede síncrono pode bloquear render GPUI | Média | Alto | Separar validação local de I/O e aprovar runtime/concorrência antes da integração | OPEN |
 
 M0006: seis critérios possuem evidência PASS versionada e integração confirmada. Riscos de plataforma/método continuam abertos como limitações residuais. M0007 permanece em andamento, sem AC promovido a PASS.
