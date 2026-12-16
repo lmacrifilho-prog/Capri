@@ -1,29 +1,48 @@
 # Estado persistente do projeto Capri
 
 **Atualizado:** 2026-12-16  
-**Fase:** P02 — Shell e navegação.  
-**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`.  
-**M0005:** DONE — 6/6 PASS, PR #9 integrada.  
-**M0006:** 6/6 AC PASS; em revisão final pré-merge.  
-**Branch:** `mission/M0006-shell-navigation-visual-structure`. Consulte o HEAD ativo na PR #11.  
-**PR #11:** OPEN/Draft, candidata definitiva. **PR #10:** OPEN/Draft, substituída.
+**Repositório:** https://github.com/lmacrifilho-prog/Capri  
+**Main:** 215d5e761eddf0e38ccab12f35755905bec025b1  
+**Fase ativa:** P02 — shell, navegação e serviços centrais.  
+**Missão ativa:** M0007 — Configuração e ciclo de vida dos provedores.  
+**Branch:** mission/M0007-provider-configuration-lifecycle  
+**PR:** #5 Draft — https://github.com/lmacrifilho-prog/Capri/pull/5.
 
-## Estado técnico
-| Área | Evidência |
+## Estado das missões
+- M0003: DONE, arquitetura e ADRs.
+- M0004: DONE, ambiente Windows reproduzível.
+- M0005: DONE, fundação GPUI, 6/6 PASS.
+- M0006: DONE, 6/6 AC PASS, PR #1 merged, CI pré e pós-merge SUCCESS.
+- M0007: IN_PROGRESS, base técnica parcial; 0/6 AC PASS até evidência integral.
+- M0008 em diante: aguardam dependências e gates da DAG.
+
+## Estado técnico de M0007
+| Área | Estado atual |
 |---|---|
-| Shell | Oito rotas em quatro grupos; run #154 e capturas inspecionadas |
-| Arquitetura | Fronteiras verificadas; GPUI somente em Desktop; unsafe_code proibido |
-| Estados | Empty/Loading/Error testados |
-| Teclado | Testes GPUI e smoke Tab/Enter via mensagens Win32; sem prova de teclado físico |
-| Resize | 1040×759 inicial; 811×592 menor; 1019×744 maior |
-| DPI/escala | 96 DPI físico; 1,5× simulado nos testes |
-| Contraste | Testes automatizados WCAG AA, 4,5:1 |
-| Windows 11 | Enterprise ARM64 com app x64 emulado |
-| Windows 10 22H2 | Não executado |
-| Windows x64 nativo | Não comprovado |
+| Tipos de provider/model/profile | Implementados no domínio |
+| Endpoint | Validação HTTPS; HTTP somente para loopback explícito |
+| Catálogo de modelos | Vazio por padrão; não há provider/model de produto aprovado |
+| Capabilities | Unknown por padrão, sem presumir suporte |
+| Configuração | Serviço valida catálogo, adaptador, secret reference e timeout antes de persistir |
+| Estado de perfil | Novo perfil fica AwaitingConnectionTest; não é automaticamente ativado |
+| Erros | Categorias tipadas e mensagens estáticas acionáveis |
+| Cofre Windows | Adapter Credential Manager inicial com Persist explicitamente escolhido no construtor |
+| Repositório durável de perfis | Não implementado |
+| UI de ciclo de vida | Não integrada |
+| Teste real de conectividade | Não implementado |
+| Runtime/concorrência de rede | Não escolhido nem implementado |
+| Testes de contrato reais | Não concluídos |
 
-## CI
-Run #157: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`. A sincronização documental subsequente requer confirmar o workflow no HEAD mais recente antes do merge.
+## Segurança e decisões
+- PD-M0002-01 permanece OPEN: provider/model nominal da versão 1.0, endpoint/API e capabilities.
+- ADR-CAPRI-013: Credential Manager é a direção aprovada; persistência Session/Local/Enterprise continua OPEN.
+- Nenhum provider/model ou modo de persistência foi ativado por inferência.
+- Não há fallback de credenciais para texto puro.
+- O adapter serializa acesso ao Credential Manager dentro do processo e usa Zeroizing nos buffers temporários que lê.
+- A integração real do Credential Manager requer validação em ambiente Windows apropriado, sem token real.
 
-## Integração
-Após CI verde no HEAD mais recente e revisão final do diff, tornar PR #11 pronta, mesclar conforme autorização prévia, verificar CI pós-merge e fechar PR #10 sem merge.
+## M0006 — evidência integrada
+PR #1 merged no commit 215d5e761eddf0e38ccab12f35755905bec025b1. Run #11 (pull_request) SUCCESS e run #12 (push pós-merge) SUCCESS. O job GUI do run #12 foi SKIPPED por condição do workflow; a evidência GUI permanece no run #11. Limitações de ARM64/x64 emulado, DPI e mensagens Win32 estão documentadas em 05_MISSIONS/M0006_SHELL_NAVEGACAO_E_ESTRUTURA_VISUAL.md.
+
+## Validação M0007
+A CI da PR #5 deve ser consultada no SHA atual da branch. Execuções anteriores de M0007 falharam por divergência de rustfmt, e a formatação foi corrigida em commits posteriores. Não presumir que a CI ficou verde: verificar os dois jobs no último HEAD antes de registrar PASS. 

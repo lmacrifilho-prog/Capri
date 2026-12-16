@@ -1,6 +1,6 @@
 # Backlog controlado
 
-Este arquivo recebe melhorias descobertas fora da missão ativa. Não é autorização para execução imediata. Itens que afetam a baseline são ligados ao registro `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`.
+Este arquivo recebe melhorias descobertas fora da missão ativa. Não é autorização para execução imediata. Itens que afetam a baseline são ligados ao registro 02_PRODUCT/OPEN_PRODUCT_DECISIONS.md.
 
 | ID | Item | Origem | Valor | Risco/dependência | Prioridade | Estado |
 |---|---|---|---|---|---|---|
@@ -9,6 +9,7 @@ Este arquivo recebe melhorias descobertas fora da missão ativa. Não é autoriz
 | B-003 | Escolher catálogo inicial de tools nativas e side effects | M0002 / PD-M0002-03 | Alto | permissões/risco; M0009 | Must decision | OPEN — catálogo pendente |
 | B-004 | Decidir execução de scripts em Skills | M0002 / PD-M0002-04 | Alto | sandbox/supply chain; M0010 | Must decision | OPEN — proposta restritiva aguardando aprovação |
 | B-005 | Confirmar subset browser/MCP, Computer Use, voz/avatar, instalação/update, Windows, ARM64, export/import e telemetria | M0002 / PD-M0002-05..13 | Alto | segurança/custo/privacidade/suporte e impacto na DAG | Must decisions por tema | OPEN — ver OPEN_PRODUCT_DECISIONS.md |
+| B-006 | Definir escopo de persistência do Windows Credential Manager para credenciais de provider | ADR-CAPRI-013 / M0007 | Alto | SESSION vs LOCAL_MACHINE vs ENTERPRISE, roaming/perfil e expectativa de retenção | Must decision | OPEN — exige decisão explícita |
 
 ## Regras
 

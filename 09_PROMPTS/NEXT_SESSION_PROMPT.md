@@ -1,23 +1,38 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0006
+# PROMPT DE CONTINUIDADE — CAPRI / M0007
 
-Repo: https://github.com/macrifilho13-netizen/Capri  
-Main base: `8727a235b442af404482c375938dcc27c04ea7e0`  
-Branch: `mission/M0006-shell-navigation-visual-structure`  
-PR #11: https://github.com/macrifilho13-netizen/Capri/pull/11 (OPEN/Draft).  
-PR #10: https://github.com/macrifilho13-netizen/Capri/pull/10 (OPEN/Draft; não mesclar).  
-M0006: 6/6 AC PASS; aguardando CI verde no HEAD documental mais recente e integração autorizada.
+Repo de destino: https://github.com/lmacrifilho-prog/Capri  
+Main integrada: 215d5e761eddf0e38ccab12f35755905bec025b1  
+Missão ativa: M0007 — Configuração e ciclo de vida dos provedores.  
+Branch: mission/M0007-provider-configuration-lifecycle  
+PR #5: https://github.com/lmacrifilho-prog/Capri/pull/5 (Draft; não mesclar enquanto algum AC estiver NOT_VERIFIED).
 
-## Evidência concluída
-Run #157 SUCCESS nos dois jobs, no HEAD anterior `d1023654b46523f9b865a6da11a110ec9a4814b5`. Run #154 SUCCESS no código e smoke Windows 11. Artefato `capri-windows11-desktop-49822717531` contém cinco PNGs e `metrics.txt`, todos inspecionados. Bounds 1040×759, 811×592 e 1019×744; DPI 96. Capturas mostram shell inicial, resize, foco em Painel operacional e rota ativa após Enter.
+## M0006 concluída
+PR #1 merged; merge commit 215d5e761eddf0e38ccab12f35755905bec025b1. CI de PR run #11 SUCCESS em 3bbd163b1617d45f4944775294a5bb89c8bb09db; CI pós-merge run #12 SUCCESS em 215d5e761eddf0e38ccab12f35755905bec025b1. GUI smoke completo está no run #11; no run #12 o GUI foi skipped conforme condição do evento push. Cinco PNGs e metrics inspecionados; SHA-256 do ZIP 40dcf2c75149dcaf4e6a2c183c6121b482525a39416aca854d6d79cdece8c428. Limites ARM64/x64 emulado, sem Win10/x64 nativo, DPI 96 e Win32 PostMessage documentados.
 
-## Limites
-Runner Windows 11 Enterprise ARM64 com binário x64 emulado. Windows 10 22H2 e hardware x64 nativo não comprovados. DPI físico 96; 1,5× simulado. `ForegroundActivationGranted=False`; smoke usa mensagens Win32 ao HWND, não teclado físico ou auditoria completa com leitor de tela.
+## Progresso parcial M0007
+- Tipos de domínio e catálogo vazio.
+- Endpoint HTTPS; HTTP restrito a loopback.
+- Capabilities Unknown por padrão.
+- Serviço de configuração fail-closed com validação prévia e perfil AwaitingConnectionTest.
+- Erros tipados com mensagens estáticas e sanitizadas.
+- Porta SecretStore e adapter Windows Credential Manager inicial com persistência explicitamente escolhida.
+- Testes determinísticos com fakes.
+- PR #5 permanece Draft, 0/6 AC PASS até conclusão e evidência integral.
 
-## Próximas ações
-1. Consultar o último workflow pull_request da PR #11 e confirmar ambos os jobs SUCCESS no SHA exato do HEAD.
-2. Revisar o diff completo contra a main `8727a235b442af404482c375938dcc27c04ea7e0` e confirmar 6/6 evidências e limitações.
-3. Se CI e revisão estiverem aprovados, converter #11 de Draft para Ready e mesclar usando o SHA esperado.
-4. Confirmar CI pós-merge na main; somente então encerrar #10 sem merge.
-5. Não iniciar M0007 antes de concluir a integração M0006.
+## Decisões que não devem ser presumidas
+- PD-M0002-01: provider/model nominal 1.0 permanece OPEN.
+- Persistência do Credential Manager Session/Local/Enterprise permanece OPEN.
+- Não reutilizar preferências históricas ou modelos instalados localmente como aprovação de produto.
+- Não armazenar credenciais em config/log/export ou em fallback plaintext.
 
-Não afirmar working tree local inspecionada. Não mascarar limitações. Se CI ou revisão falhar, manter a PR aberta e corrigir o problema antes do merge.
+## Próximos trabalhos
+1. Verificar os jobs CI no HEAD exato da PR #5; corrigir todas as falhas de fmt, Clippy, build, testes e GUI smoke.
+2. Revisar o provider gateway e fortalecer os testes de domínio e segurança.
+3. Definir registro/versionamento verificável de capabilities; não cadastrar modelo sem decisão e documentação oficial.
+4. Implementar repositório durável de perfis conforme as decisões aprovadas de storage e a missão de storage.
+5. Implementar fluxo UI cadastro/validação/teste/ativação/desativação/remoção sem bloquear a thread GPUI.
+6. Implementar contrato de teste de conexão com timeout e cancelamento reais, classificação de falhas e redaction.
+7. Validar o Windows Credential Manager em um ambiente Windows apropriado, após decisão de Persist; não usar segredos reais em CI.
+8. Criar evidências AC-01..AC-06 e só promover individualmente para PASS quando todos os requisitos forem demonstrados.
+
+Não declarar M0007 concluída enquanto houver qualquer AC não verificado. Não mesclar PR #5 sem novo gate explícito e DoD completo. Não afirmar observação do working tree local do usuário.

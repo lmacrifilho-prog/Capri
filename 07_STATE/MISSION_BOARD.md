@@ -1,23 +1,34 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-16  
-**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
-**Branch M0006:** `mission/M0006-shell-navigation-visual-structure`  
-**PR #11:** OPEN/Draft · **PR #10:** OPEN/Draft, substituída.
+**Repositório de trabalho:** https://github.com/lmacrifilho-prog/Capri  
+**Main integrada:** 215d5e761eddf0e38ccab12f35755905bec025b1  
+**Branch ativa:** mission/M0007-provider-configuration-lifecycle  
+**PR M0007:** #5 — Draft, sem merge.
 
 | ID | Fase | Estado | Progresso | Dependência | Observação |
 |---|---|---|---:|---|---|
 | M0001 | P00 | DONE | 100% (6/6) | — | Diagnóstico |
 | M0002 | P00 | DONE | 100% (7/7) | M0001 | Baseline |
 | M0003 | P00 | DONE | 100% (7/7 documental) | M0002 | Arquitetura/ADRs |
-| M0004 | P01 | DONE | 100% (6/6) | M0003 | PR #8 |
-| M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | PR #9 |
-| **M0006** | P02 | **IN_REVIEW** | **6/6 AC PASS** | M0005 | CI no novo HEAD documental e merge pendentes |
-| M0007 | P02 | READY | 0% | M0005, M0003 | Não iniciar |
-| M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Dependências pendentes |
+| M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
+| M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
+| **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI de PR #11 e CI pós-merge #12 SUCCESS |
+| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; CI do HEAD deve ser conferida antes de qualquer promoção |
+| M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
-## M0006
-- Run #157 pull_request: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS no HEAD documental anterior `d1023654b46523f9b865a6da11a110ec9a4814b5`.
-- Run #154: CI + smoke gráfico SUCCESS; cinco PNGs e métricas inspecionados.
-- ACs: 6 PASS; limitações de runner ARM64/x64 emulado, 96 DPI e método Win32 documentadas.
-- A atualização de consistência documental requer CI verde no HEAD mais recente antes do merge. Autorização do usuário já concedida.
+## M0006 — integração concluída
+- Repositório destino: lmacrifilho-prog/Capri.
+- PR #1: https://github.com/lmacrifilho-prog/Capri/pull/1 — merged.
+- Commit de merge na main: 215d5e761eddf0e38ccab12f35755905bec025b1.
+- CI de PR run #11: https://github.com/lmacrifilho-prog/Capri/actions/runs/49873647312 — SUCCESS no HEAD 3bbd163b1617d45f4944775294a5bb89c8bb09db.
+- CI pós-merge run #12: https://github.com/lmacrifilho-prog/Capri/actions/runs/49877130375 — SUCCESS no merge commit; job GUI skipped conforme filtro para evento push.
+- Artefato do smoke: ID 17036736064, cinco PNGs e arquivo de métricas inspecionados. SHA-256 do ZIP: 40dcf2c75149dcaf4e6a2c183c6121b482525a39416aca854d6d79cdece8c428.
+- Limitações: runner gráfico Windows 11 Enterprise ARM64 com aplicação x64 emulada; Windows x64 nativo e Windows 10 22H2 não demonstrados; DPI físico 96; escala 1,5× simulada; foco via mensagens Win32 não comprova teclado físico ou auditoria de leitor de tela.
+
+## M0007 — trabalho atual
+- Escopo: configuração e ciclo de vida dos provedores.
+- Branch: mission/M0007-provider-configuration-lifecycle.
+- PR #5: https://github.com/lmacrifilho-prog/Capri/pull/5.
+- Critérios AC-01 a AC-06 permanecem NOT_VERIFIED. Ver fichas em 07_STATE/EVIDENCE/M0007/.
+- Decisões ainda abertas: PD-M0002-01 (provider/model nominal 1.0) e escopo de persistência do Credential Manager (Session/Local/Enterprise).

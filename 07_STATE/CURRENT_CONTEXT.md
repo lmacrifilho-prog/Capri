@@ -1,22 +1,34 @@
-# Contexto atual da Capri — M0006
+# Contexto atual da Capri — M0007
 
 **Atualizado:** 2026-12-16 (America/Sao_Paulo)  
-**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
-**Branch:** `mission/M0006-shell-navigation-visual-structure`  
-**PR #11:** OPEN/Draft, candidata definitiva. **PR #10:** OPEN/Draft, substituída.  
-**M0006:** 6/6 AC PASS com evidência versionada. Consulte o HEAD ativo diretamente na PR #11.
+**Repo:** https://github.com/lmacrifilho-prog/Capri  
+**Main:** 215d5e761eddf0e38ccab12f35755905bec025b1  
+**Branch ativa:** mission/M0007-provider-configuration-lifecycle  
+**PR:** #5 Draft — https://github.com/lmacrifilho-prog/Capri/pull/5  
+**M0006:** DONE, PR #1 merged.  
+**M0007:** IN_PROGRESS; 0/6 AC PASS.
 
-## CI e evidências
-- Run #157: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS nos dois jobs, no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`.
-- Run #154: https://github.com/macrifilho13-netizen/Capri/actions/runs/49822717531 — SUCCESS nos dois jobs e smoke gráfico completo; artefato `capri-windows11-desktop-49822717531`.
-- Cinco PNGs e arquivo `metrics.txt` baixados e inspecionados.
-- Bounds: 1040×759 inicial, 811×592 menor, 1019×744 maior; DPI 96→96.
-- Captura de foco: foco visual em Painel operacional; captura selecionada: Painel operacional ativa após Enter.
-- Métricas registram `ForegroundActivationGranted=False`; smoke envia mensagens Win32 ao HWND, não teclado físico.
-- AC-01/04/05 referenciam as capturas do run #154. AC-02/03/06 foram cobertos pela mesma suíte de CI, incluindo testes de arquitetura, estados e tokens.
+## Implementado parcialmente
+- Tipos ProviderId, ModelId, ProfileId, SecretReference, ProviderEndpoint.
+- Catálogo vazio por padrão e capabilities Unknown.
+- Regras locais para HTTPS e HTTP loopback.
+- Serviço de configuração fail-closed: par não catalogado, adapter divergente, segredo ausente/inacessível, API revision/capability mismatch não cria perfil.
+- Perfil criado permanece AwaitingConnectionTest.
+- Falhas classificadas em autenticação, autorização, rate limit, rede, timeout, provider, validação, cancelamento, capability e falha interna.
+- Porta SecretStore com contains/store/with_secret/delete.
+- Adapter Windows Credential Manager exige CredentialPersistence explícito; opções Session, LocalMachine e Enterprise; nenhum Default.
+- Referência opaca tem Debug redigido; buffers lidos pelo adapter usam Zeroizing; operações são serializadas dentro do processo.
 
-## Limitações e riscos residuais
-Runner gráfico Windows 11 Enterprise ARM64 com binário x64 emulado; Windows x64 nativo e Windows 10 22H2 não comprovados. DPI físico 96 apenas; escala 1,5× simulada. Mensagens Win32 não equivalem a teclado físico ou auditoria de leitor de tela.
+## CI e correções
+PR #5 tem CI em andamento/recorrência de execução por commits sequenciais. Rounds #29 e #31 falharam em cargo fmt --check antes de compilação, sem evidência de falha funcional. A formatação foi aplicada em commits subsequentes; comparar sempre run head SHA com o SHA atual da PR. PR continua Draft.
 
-## Gate final
-O diff consolidado foi revisado. Um commit documental corrige referências antigas de HEAD/estado e descrições de evidência pendente; A validação de CI do HEAD atual deve ser conferida na aba Checks da PR #11, sempre comparando o SHA do run com o SHA atual da branch antes de qualquer merge. Após a integração, confirmar CI pós-merge e encerrar #10 sem merge. Não iniciar M0007 antes de concluir M0006.
+## Bloqueios para concluir
+1. PD-M0002-01: provider/model de 1.0, endpoint/API e capabilities sem aprovação.
+2. ADR-CAPRI-013: escopo de persistência Credential Manager não decidido.
+3. Ainda falta repositório durável para perfis e política aprovada de armazenamento.
+4. Ainda falta integração UI de cadastro, teste, habilitação, desabilitação, edição e remoção.
+5. Ainda faltam adaptadores de provider, teste real de conectividade, timeout/cancelamento de transporte e contract tests completos.
+6. Necessário validar Credential Manager em Windows real apropriado, sem segredo de produção.
+
+## Limitações de M0006
+A validação gráfica registrada usou runner Windows 11 Enterprise ARM64 e aplicação x64 emulada. Não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico 96; escala 1,5× apenas simulada. Smoke Win32 não comprova teclado físico nem leitor de tela completo.
