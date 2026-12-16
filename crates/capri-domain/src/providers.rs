@@ -115,9 +115,11 @@ impl SecretReference {
         let value = value.into();
         if value.is_empty()
             || value.len() > 200
-            || !value
-                .chars()
-                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '-' | '_' | '.' | '/'))
+            || !value.chars().all(|ch| {
+                ch.is_ascii_lowercase()
+                    || ch.is_ascii_digit()
+                    || matches!(ch, '-' | '_' | '.' | '/')
+            })
             || !value
                 .chars()
                 .next()
