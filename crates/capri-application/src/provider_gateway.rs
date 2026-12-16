@@ -565,7 +565,10 @@ mod tests {
             api_revision: "api-unverified".to_owned(),
             capabilities: ModelCapabilities::unknown(),
         });
-        let secrets = FakeSecretStore { exists: true, failure: false };
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
         let mut repository = FakeRepository::default();
         let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
         let result = setup.configure(draft());
@@ -578,7 +581,10 @@ mod tests {
     fn profile_is_persisted_only_after_validation_and_remains_pending() {
         let catalog = catalog();
         let adapter = adapter();
-        let secrets = FakeSecretStore { exists: true, failure: false };
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
         let mut repository = FakeRepository::default();
         let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
         let profile = setup.configure(draft()).unwrap();
@@ -602,7 +608,10 @@ mod tests {
             ProviderFailureKind::Authentication,
             false,
         ));
-        let secrets = FakeSecretStore { exists: true, failure: false };
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
         let mut repository = FakeRepository::default();
         let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
         let result = setup.configure(draft());
