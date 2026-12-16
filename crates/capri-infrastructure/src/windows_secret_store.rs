@@ -136,6 +136,7 @@ impl ProviderSecretStore for WindowsSecretStore {
 
 fn map_keyring_error(error: KeyringError) -> SecretStoreFailure {
     match error {
+        KeyringError::NoEntry => SecretStoreFailure::NotFound,
         KeyringError::NoStorageAccess(_) => SecretStoreFailure::AccessDenied,
         KeyringError::TooLong(_, _) => SecretStoreFailure::InvalidSecretLength,
         KeyringError::PlatformFailure(_) => SecretStoreFailure::Unavailable,
