@@ -115,10 +115,17 @@ impl SecretReference {
         let value = value.into();
         if value.is_empty()
             || value.len() > 200
-            || !value.is_ascii()
-            || value.chars().any(char::is_control)
+            || !value
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '-' | '_' | '.' | '/'))
+            || !value
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
         {
-            return Err(ProviderValueError("referência de segredo inválida"));
+            return Err(ProviderValueError(
+                "referência de segredo deve ser uma chave canônica ASCII em minúsculas",
+            ));
         }
         Ok(Self(value))
     }
@@ -282,6 +289,42 @@ impl ProviderModelKey {
     }
 }
 
+fn is_valid_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes
+            .iter()
+            .enumerate()
+            .any(|(index, byte)| !matches!(index, 4 | 7) && !byte.is_ascii_digit())
+    {
+        return false;
+    }
+
+    let year = u16::from(bytes[0] - b'0') * 1000
+        + u16::from(bytes[1] - b'0') * 100
+        + u16::from(bytes[2] - b'0') * 10
+        + u16::from(bytes[3] - b'0');
+    let month = u8::from(bytes[5] - b'0') * 10 + u8::from(bytes[6] - b'0');
+    let day = u8::from(bytes[8] - b'0') * 10 + u8::from(bytes[9] - b'0');
+
+    if year == 0 || !(1..=12).contains(&month) || day == 0 {
+        return false;
+    }
+
+    let leap_year = year % 400 == 0 || (year % 4 == 0 && year % 100 != 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return false,
+    };
+
+    day <= days_in_month
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderModelDescriptor {
     key: ProviderModelKey,
@@ -314,9 +357,9 @@ impl ProviderModelDescriptor {
                 "documentação do provider precisa usar HTTPS",
             ));
         }
-        if verified_at.len() < 10 || !verified_at.is_ascii() {
+        if !is_valid_iso_date(&verified_at) {
             return Err(ProviderValueError(
-                "verified_at precisa conter data ISO 8601",
+                "verified_at precisa ser uma data de calendário válida no formato YYYY-MM-DD",
             ));
         }
         Ok(Self {
@@ -552,6 +595,44 @@ mod tests {
         assert_eq!(
             catalog.insert(descriptor),
             Err(CatalogError::DuplicateProviderModel)
+        );
+    }
+
+    #[test]
+    fn secret_reference_rejects_noncanonical_windows_target_names() {
+        assert!(SecretReference::new("Capri/provider/token").is_err());
+        assert!(SecretReference::new("capri/provider token").is_err());
+        assert!(SecretReference::new("capri\\provider").is_err());
+        assert!(SecretReference::new("capri/provider/token").is_ok());
+    }
+
+    #[test]
+    fn descriptor_requires_a_real_iso_calendar_date() {
+        for invalid_date in ["2026-99-99", "2026-02-29", "2026-2-01", "verified-01"] {
+            assert!(
+                ProviderModelDescriptor::new(
+                    valid_key(),
+                    "api-v1",
+                    "https://docs.example.com/provider",
+                    invalid_date,
+                    AuthenticationRequirement::SecretReferenceRequired,
+                    ModelCapabilities::unknown(),
+                )
+                .is_err(),
+                "accepted invalid verification date {invalid_date}"
+            );
+        }
+
+        assert!(
+            ProviderModelDescriptor::new(
+                valid_key(),
+                "api-v1",
+                "https://docs.example.com/provider",
+                "2024-02-29",
+                AuthenticationRequirement::SecretReferenceRequired,
+                ModelCapabilities::unknown(),
+            )
+            .is_ok()
         );
     }
 
