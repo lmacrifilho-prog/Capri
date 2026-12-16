@@ -14,8 +14,12 @@ pub struct ProductIdentity {
 }
 
 impl ProductIdentity {
-    pub const fn name(self) -> &'static str { self.name }
-    pub const fn version(self) -> &'static str { self.version }
+    pub const fn name(self) -> &'static str {
+        self.name
+    }
+    pub const fn version(self) -> &'static str {
+        self.version
+    }
 }
 
 pub const CAPRI_IDENTITY: ProductIdentity = ProductIdentity {
