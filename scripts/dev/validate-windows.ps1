@@ -170,8 +170,6 @@ finally {
 
 Push-Location $RepoRoot
 try {
-    # TEMPORARY M0007 lockfile bootstrap: resolve newly pinned dependencies before locked gates.
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "check", "--package", "capri-infrastructure", "--target", $Target)
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "fmt", "--all", "--", "--check")
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "tree", "--workspace", "--locked", "--target", $Target, "--prefix", "none")
 
