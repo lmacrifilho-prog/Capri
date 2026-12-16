@@ -98,22 +98,24 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução — atualização incremental
+### Atualização validada — 2026-12-16
 
-- Data: 2026-12-16
-- Repo: `lmacrifilho-prog/Capri`
-- Branch: `mission/M0007-provider-configuration-lifecycle`
-- PR: #5 (Draft), https://github.com/lmacrifilho-prog/Capri/pull/5
-- Main base: `215d5e761eddf0e38ccab12f35755905bec025b1`
-- HEAD da atualização de CI em andamento: `8b00b866bff64eb0ccfd8c4905a4107fd2e36251`
-- Resumo: adicionados tipos de domínio ProviderId/ModelId/ProfileId, ProviderEndpoint, SecretReference redigida, catálogo vazio e capacidades Unknown por padrão; serviço de configuração com validação fail-closed; erros tipados; estado AwaitingConnectionTest; porta SecretStore; adaptador Windows Credential Manager com persistência explícita e buffers temporários zeroized.
-- Arquivos/artefatos alterados: `crates/capri-domain/src/providers.rs`, `crates/capri-domain/src/lib.rs`, `crates/capri-domain/Cargo.toml`, `crates/capri-application/src/provider_gateway.rs`, `crates/capri-application/src/lib.rs`, `crates/capri-infrastructure/src/windows_secret_store.rs`, `crates/capri-infrastructure/src/lib.rs`, `crates/capri-infrastructure/Cargo.toml`, `Cargo.lock`.
-- Validações executadas: testes determinísticos implementados no código; CI Windows run #38 no SHA informado encontra-se em execução. Runs anteriores falharam exclusivamente em `cargo fmt --check`, cujas divergências foram corrigidas; ainda não há resultado verde do HEAD atual.
-- Critérios aprovados: 0/6
-- Critérios reprovados: 0
-- Critérios não verificados: 6
-- Bloqueios: seleção de provider/model para a 1.0 (PD-M0002-01); escolha de Persist Session/Local/Enterprise; repositório durável de perfis; integração UI; teste real opt-in de conectividade e validação de segredo em Windows.
-- Estado atual: `IN_PROGRESS`; não propor `DONE` enquanto houver AC não verificado.
+- Repo: `lmacrifilho-prog/Capri`.
+- Branch: `mission/M0007-provider-configuration-lifecycle`.
+- PR: [#5](https://github.com/lmacrifilho-prog/Capri/pull/5), Draft, sem merge.
+- Main base: `215d5e761eddf0e38ccab12f35755905bec025b1`.
+- HEAD de código validado: `94380c6036ec4d80fcdfc4f563446f0b9598b04e`.
+- Correção nesta etapa: aplicação de rustfmt ao teste de lifecycle do Windows Credential Manager em `crates/capri-infrastructure/src/windows_secret_store.rs`.
+- Run [#114](https://github.com/lmacrifilho-prog/Capri/actions/runs/49913346314), evento push: SUCCESS no HEAD acima; job Windows x64 SUCCESS; job GUI SKIPPED pela condição do workflow para push.
+- Run [#115](https://github.com/lmacrifilho-prog/Capri/actions/runs/49913354056), evento pull_request: SUCCESS no mesmo HEAD; job Windows x64 e job Windows 11 desktop smoke SUCCESS.
+- No run #115 passaram 28 testes de aplicação, 15 testes GPUI/desktop, 11 testes de domínio e 3 testes de infraestrutura. O lifecycle test do Credential Manager completou com segredo sintético, referência efêmera e persistência Session no runner Windows x64.
+- Artefato gráfico #115: ID `17052542527`; seis PNGs e métricas extraídos, íntegros e inspecionados individualmente; SHA-256 do ZIP `46ae683e99581a72b60d5dcbe5242a1fd39c693db2df4ea665df691bae742e5d`.
+- Capturas: base/foco/Provedores/selecionada 1040×759; resize pequeno 811×592; resize grande 1019×744. DPI 96. `ForegroundActivationGranted=False`; PrintWindow foi usado no HWND validado.
+- Evidência detalhada: `07_STATE/EVIDENCE/M0007/CI-RUN-114-115-2026-12-16.md`.
+- Critérios aprovados: 0/6. Reprovados: 0. Não verificados: 6.
+- Limites: smoke gráfico em Windows 11 Enterprise ARM64 com binário x64 emulado; não demonstra Windows x64 nativo nem Windows 10 22H2. O teste Credential Manager com Session não decide a persistência de produção nem comprova LocalMachine/Enterprise.
+- Decisões/bloqueios: PD-M0002-01 continua OPEN; ADR-CAPRI-013 Persist continua OPEN; faltam provider/model nominal aprovado, repositório durável de perfis, UI CRUD/lifecycle, adapter HTTP real, contract tests de transporte e auditoria de redaction ponta a ponta.
+- Estado permanece `IN_PROGRESS`; não promover AC por sucesso genérico da CI.
 
 ## 12. Encerramento
 
