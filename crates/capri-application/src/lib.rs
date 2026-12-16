@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod provider_gateway;
+pub mod provider_connection;
 
 use capri_domain::{CAPRI_IDENTITY, ProductIdentity};
 
