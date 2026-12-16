@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod providers;
+pub use providers::*;
 
 /// Identidade imutável do produto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
