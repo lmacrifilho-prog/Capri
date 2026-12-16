@@ -36,7 +36,7 @@ ProviderFailureKind classifica Authentication, Authorization, RateLimit, Network
 - Sem repositório durável de perfis.
 - Sem UI de criação, teste, ativação, desativação e remoção.
 - Sem composição do CredentialManager em runtime; Persist ainda depende de decisão do produto.
-- Sem auditoria integral de export/log e sem teste real do Credential Manager no ambiente de CI.
+- A CI Windows #115 executou com sucesso um round-trip efêmero no Windows Credential Manager com segredo sintético e escopo explícito Session. Isso não valida LocalMachine/Enterprise nem substitui a auditoria ponta a ponta de logs, export e configuração; a decisão de Persist segue OPEN.
 - O serviço de configuração e testes são síncronos; I/O de provider não deve ser executado na thread de renderização GPUI. Runtime/concorrência permanece sujeito a decisão arquitetural.
 
 ## Decisões abertas
