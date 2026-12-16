@@ -978,24 +978,46 @@ impl CapriRootView {
                         .flex_wrap()
                         .w_full()
                         .gap_4()
-                        .child(Self::info_card(
-                            "CATÁLOGO SUPORTADO",
-                            "Aguardando decisão",
-                            "PD-M0002-01 precisa identificar o provider, o modelo, a revisão da API e as capabilities verificadas.",
-                            design_tokens::WARNING,
-                        ))
-                        .child(Self::info_card(
-                            "COFRE DE CREDENCIAIS",
-                            "Não configurado",
-                            "O escopo de persistência do Windows Credential Manager ainda não foi escolhido. Nenhuma credencial foi armazenada.",
-                            design_tokens::NEUTRAL_ACCENT,
-                        ))
-                        .child(Self::info_card(
-                            "TESTE DE CONEXÃO",
-                            "Indisponível",
-                            "Conectar e habilitar só serão oferecidos após catálogo aprovado, perfil persistido e cofre configurado.",
-                            design_tokens::WARNING,
-                        )),
+                        .child(
+                            div()
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.catalog-status")
+                                .aria_label(
+                                    "PD-M0002-01: nenhum provider/modelo foi aprovado para a versão 1.0.",
+                                )
+                                .child(Self::info_card(
+                                    "CATÁLOGO SUPORTADO",
+                                    "Aguardando decisão",
+                                    "PD-M0002-01 precisa identificar o provider, o modelo, a revisão da API e as capabilities verificadas.",
+                                    design_tokens::WARNING,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.credential-store-status")
+                                .aria_label(
+                                    "Windows Credential Manager não configurado; a política de persistência aguarda decisão explícita.",
+                                )
+                                .child(Self::info_card(
+                                    "COFRE DE CREDENCIAIS",
+                                    "Não configurado",
+                                    "O escopo de persistência do Windows Credential Manager ainda não foi escolhido. Nenhuma credencial foi armazenada.",
+                                    design_tokens::NEUTRAL_ACCENT,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.connection-test-status")
+                                .aria_label("Teste de conexão indisponível.")
+                                .child(Self::info_card(
+                                    "TESTE DE CONEXÃO",
+                                    "Indisponível",
+                                    "Conectar e habilitar só serão oferecidos após catálogo aprovado, perfil persistido e cofre configurado.",
+                                    design_tokens::WARNING,
+                                )),
+                        ),
                 )
                 .child(Self::render_feedback(ViewState::Empty));
         } else {
