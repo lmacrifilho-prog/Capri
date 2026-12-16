@@ -4,5 +4,5 @@
 
 #[cfg(windows)]
 pub mod windows_secret_store;
-pub mod sqlite_provider_profile_repository;
 
+pub mod sqlite_provider_profile_repository;
