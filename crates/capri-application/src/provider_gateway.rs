@@ -93,6 +93,7 @@ pub enum SecretStoreFailure {
     AccessDenied,
     CorruptEntry,
     InvalidSecretLength,
+    NotFound,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
