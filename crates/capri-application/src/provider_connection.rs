@@ -275,12 +275,10 @@ fn map_secret_store_failure(failure: SecretStoreFailure) -> ConnectionTestError 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::provider_gateway::{
-        AuthenticationRequirement, ProviderFailureKind, SecretStoreFailure,
-    };
+    use crate::provider_gateway::{ProviderFailureKind, SecretStoreFailure};
     use capri_domain::{
-        CapabilityStatus, ModelCapabilities, ModelId, ProfileId, ProviderEndpoint, ProviderId,
-        ProviderModelDescriptor, ProviderModelKey, SecretReference,
+        AuthenticationRequirement, CapabilityStatus, ModelCapabilities, ModelId, ProfileId,
+        ProviderEndpoint, ProviderId, ProviderModelDescriptor, ProviderModelKey, SecretReference,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
