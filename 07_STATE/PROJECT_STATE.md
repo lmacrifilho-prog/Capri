@@ -7,6 +7,7 @@
 **Missão ativa:** M0007 — Configuração e ciclo de vida dos provedores.  
 **Branch:** mission/M0007-provider-configuration-lifecycle  
 **PR:** #5 Draft — https://github.com/lmacrifilho-prog/Capri/pull/5.
+**Última reconciliação documental:** commit 33daf4185e2b1e48564efd2d65ba670ecee4e75c.
 
 ## Estado das missões
 - M0003: DONE, arquitetura e ADRs.
