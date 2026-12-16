@@ -30,7 +30,7 @@ Selecionar SQLite como engine local de referência, com arquivo no LocalAppData 
 
 WAL pode ser utilizado apenas em filesystem local no mesmo host. A versão efetiva deve ser >= 3.51.3 devido à correção do WAL-reset bug; M0004 deve fixar e inspecionar a versão compilada. A versão upstream observada em 2026-12-14 era 3.55.0.
 
-Esta decisão escolhe a engine e, em M0004, seleciona `rusqlite = { version = "=0.44.0", features = ["bundled"] }`. O wrapper usa `libsqlite3-sys 0.41.0` e incorpora SQLite `3.55.0`, acima do mínimo aprovado `3.51.3`. O pin é documental nesta etapa; o lockfile efetivo do workspace Capri e a confirmação por build/metadata ficam para M0005/M0008, quando o workspace de produção existir. A escolha não define política de retenção, criptografia adicional de todo o histórico, rotina periódica de backup ou duração do backup.
+Esta decisão escolhe a engine, não escolhe wrapper crate Rust, nem política de retenção, criptografia adicional de todo o histórico, rotina periódica de backup ou duração do backup.
 
 ## Consequências positivas
 
@@ -46,7 +46,7 @@ Arquivo sob perfil LocalAppData com ACL privada; anexos em diretório próprio e
 
 ## Plano de migração/rollback
 
-M0004 fixa `rusqlite 0.44.0` (MIT) com `bundled`; a fonte SQLite incorporada é domínio público. M0005/M0008 gerarão e validarão o lockfile do workspace de produção e confirmarão a versão compilada. M0005 cria apenas o esqueleto. M0008 implementa schema e migrations com testes de banco vazio/anterior, falha, crash, disco cheio, backup/restore e exclusão.
+M0004 fixa versão e wrapper depois de revisar manutenção, licença e build. M0005 cria apenas o esqueleto. M0008 implementa schema e migrations com testes de banco vazio/anterior, falha, crash, disco cheio, backup/restore e exclusão.
 
 ## Evidências e fontes
 
@@ -54,8 +54,6 @@ M0004 fixa `rusqlite 0.44.0` (MIT) com `bundled`; a fonte SQLite incorporada é 
 - https://www.sqlite.org/wal.html
 - https://sqlite.org/
 - https://www.sqlite.org/copyright.html
-- https://docs.rs/crate/rusqlite/0.44.0
-- https://docs.rs/crate/libsqlite3-sys/0.41.0
 - 03_ARCHITECTURE/STORAGE_AND_MIGRATIONS.md
 - 02_PRODUCT/OPEN_PRODUCT_DECISIONS.md, PD-M0002-02
 

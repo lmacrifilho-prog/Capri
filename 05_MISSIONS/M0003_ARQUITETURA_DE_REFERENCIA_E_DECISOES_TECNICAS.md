@@ -3,13 +3,11 @@
 **Fase:** P00  
 **Ordem:** 02  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** **DONE** — conclusão documental e integração verificadas  
+**Estado atual:** **IN_REVIEW**  
 **Iniciada em:** 2026-12-14 (America/Sao_Paulo)  
-**Branch de entrega:** `mission/M0003-architecture-reference`  
-**Branch de closeout:** `mission/M0003-closeout`  
-**Base de integração em main:** `83ad6ad7bd0ab062a4dfc764822f6f8968c48247` (merge da PR #6)  
-**HEAD da branch integrado:** `fe109167b0646328cda38390d7d1d47e804e0cfc`  
-**Merge commit verificado:** `83ad6ad7bd0ab062a4dfc764822f6f8968c48247`  
+**Branch:** `mission/M0003-architecture-reference`  
+**Base remota:** `main` em `b7288368d53eeb72cc72c6b7be70b75e6a47ee80`  
+**HEAD de trabalho observado:** `5149537131b25c3228b9876516b719e344db624b`  
 **Dependências:** M0002 — DONE, 7/7 PASS  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -92,48 +90,46 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Registrar comandos exatos, exit code e resumo de saída; sanitizar dados.
 - Se o recurso depender de serviço/credencial indisponível, registrar `NOT_VERIFIED` e impacto.
 
-## 10. Riscos residuais transferidos
+## 10. Riscos e bloqueios específicos
 
-| ID | Risco | Destino/mitigação | Estado |
-|---|---|---|---|
-| M0003-R1 | GPUI pré-1.0 e par de crates podem mudar; runtime Win10 22H2 não provado | Fixar GPUI/toolchain em M0004; build/smoke test em Win10 22H2 x64 e Win11 x64 em M0005 | OPEN — fora do escopo documental |
-| M0003-R2 | Policy/dispatcher ainda não implementados | Implementar e testar em M0009/M0017 | OPEN — implementação futura |
-| M0003-R3 | Criptografia integral, retention e backup não decididos | ADR-CAPRI-016 PROPOSED; decisão explícita do responsável de produto | OPEN — decisão necessária |
-| M0003-R4 | Credential Manager: limite de blob e CREDENTIALW.Persist ainda OPEN | Auditar API em M0004; resolver Persist e testar sessão/logoff/perfil em M0007 antes da aceitação do adapter | OPEN — subdecisão futura |
-| M0003-R5 | UI Automation varia por accessibility provider | Testes reais em M0013/M0014 | OPEN — validação futura |
-| M0003-R6 | Wrapper/SQLite e toolchain ainda não fixados | Pin e auditoria em M0004 | OPEN — dependência futura |
-| M0003-R7 | OCR pode reconhecer alvo incorretamente ou expor tela | Fallback local/delimitado/não confiável; sem egress/retenção; testes M0013/M0014 | OPEN — validação futura |
+| ID | Risco | Impacto | Mitigação/evidência | Estado |
+|---|---|---|---|---|
+| M0003-R1 | GPUI pré-1.0 e par de crates podem mudar | Regressão/build incompatível | Isolar Presentation; fixar gpui + gpui_platform e toolchain em M0004; smoke test em M0005 | OPEN — risco de evolução |
+| M0003-R2 | Policy/dispatcher ainda não implementados | Side effect pode escapar do contrato | Fluxo único documentado em ADR-CAPRI-011; implementar/testar em M0009 e M0017 | OPEN — implementação futura |
+| M0003-R3 | Criptografia integral, retention e backup não decididos | Exposição ou perda de histórico; expectativa de exclusão incorreta | ADR-CAPRI-016 PROPOSED; não implementar política antes de decisão do responsável de produto | OPEN — decisão necessária |
+| M0003-R4 | Credential Manager possui limite de blob e vínculo ao perfil/logon | Provider pode exigir segredo não suportado | Limite 2.560 bytes documentado; sem fallback plaintext; validar em M0007 | OPEN — teste futuro |
+| M0003-R5 | UI Automation varia conforme accessibility provider da aplicação alvo | Elemento pode estar ausente/stale ou ação não ser verificável | Worker MTA, snapshots, target fingerprint, postcondition; testes reais em M0013/M0014 | OPEN — validação futura |
+| M0003-R6 | Versões de wrapper/SQLite e toolchain ainda não fixadas | Build pode divergir da documentação consultada | Pin e auditoria de licença/versão efetiva em M0004 | OPEN — dependência de M0004 |
 
-Esses riscos permanecem registrados como residuais e são transferidos às missões responsáveis. O encerramento documental não equivale a aceitar risco de release nem a declarar implementação ou teste concluído.
+## 11. Relatório final de execução — submetido à revisão
 
-## 11. Relatório final de execução — DONE
-
-- **Data/ambiente:** 2026-12-15; execução documental remota via integração GitHub.
+- **Data/ambiente:** 2026-12-14; revisão documental remota via integração GitHub; verificação de fontes oficiais atuais.
 - **Repositório:** macrifilho13-netizen/Capri.
-- **Base de integração:** main em `83ad6ad7bd0ab062a4dfc764822f6f8968c48247`.
-- **PR de entrega:** [#6 — M0003](https://github.com/macrifilho13-netizen/Capri/pull/6), estado CLOSED/MERGED.
-- **Branch de entrega:** mission/M0003-architecture-reference.
-- **HEAD integrado da branch:** fe109167b0646328cda38390d7d1d47e804e0cfc.
-- **Merge commit:** 83ad6ad7bd0ab062a4dfc764822f6f8968c48247; confirmado como HEAD de main após o merge.
-- **Entregáveis:** arquitetura C4, modular monolith com quatro crates, mapa de domínios, contracts/ports, dataflows, data model, threat model, storage/secret handling, Windows/UIA, GPUI, concurrency, Skills, MCP/browser e agent orchestration.
-- **ADRs:** ADR-CAPRI-010..015 aprovados no escopo técnico da missão, com CREDENTIALW.Persist como subdecisão OPEN em ADR-013; ADR-CAPRI-016 PROPOSED para decisão explícita do responsável de produto.
+- **Base de main:** b7288368d53eeb72cc72c6b7be70b75e6a47ee80 (integração das PRs #4 e #5).
+- **Branch:** mission/M0003-architecture-reference.
+- **Último commit de evidência anterior à sincronização do estado:** f4461495c8c5b95efbd6632ff42dfcb435faadf4.
+- **Entregáveis:** arquitetura de referência C4, modular monolith com quatro crates, mapa de domínios, contracts/ports, dataflows, data model, threat model, storage/secret handling, Windows/UIA, GPUI, concurrency, Skills, MCP/browser e agent orchestration.
+- **ADRs:** ADR-CAPRI-010..015 APPROVED no escopo técnico da missão; ADR-CAPRI-016 PROPOSED para decisão explícita do responsável de produto.
 - **Evidências:** AC-M0003-01..07, individualizadas em 07_STATE/EVIDENCE/M0003; 7/7 PASS documental.
-- **Revisão:** três pontos de revisão (OCR fallback, CREDENTIALW.Persist e GPUI/Windows runtime) corrigidos/esclarecidos na branch; comentários respondidos e revisão COMMENT registrada; PR #6 mesclada após autorização expressa do usuário.
-- **Validações executadas:** leitura documental, revisão de consistência arquitetural, fontes oficiais GPUI/Rust/Microsoft/SQLite, conferência de diff, branches, PR e commit integrado via GitHub.
-- **Não executados:** Cargo build, rustfmt, clippy, testes unitários/integrados, teste Windows real, smoke test GPUI, teste UIA/COM, OCR real, CredMan ou SQLite em runtime. Nenhum código ou manifest Cargo foi criado.
+- **Validações executadas:** leitura integral dos documentos de entrada; revisão de consistência arquitetural; consulta a fontes oficiais GPUI, Rust, Microsoft Windows e SQLite; conferência de branches/commits remotos via GitHub.
+- **Não executados:** Cargo build, rustfmt, clippy, testes unitários/integrados, teste em Windows real, smoke test GPUI, teste UIA/COM, CredMan ou SQLite em runtime. Nenhum código ou manifest Cargo foi criado.
 - **Working tree local original:** NOT_VERIFIED.
-- **Implementação funcional confirmada:** permanece 0,0%; M0003 foi entrega documental/arquitetural.
-- **Riscos residuais:** M0003-R1..R7 permanecem no RISK_REGISTER.md, com validações e decisões atribuídas a missões futuras.
-- **Resultado:** M0003 DONE — 7/7 critérios PASS documental; integração remota confirmada.
+- **Implementação funcional confirmada:** permanece 0,0%; M0003 é entrega documental/arquitetural.
+- **Riscos residuais:** M0003-R1..R6 em RISK_REGISTER.md; retenção/criptografia/backup continuam sob decisão do responsável de produto.
+- **Estado proposto:** IN_REVIEW, aguardando revisão e merge autorizado da PR M0003.
 
 ## 12. Encerramento
 
-M0003 está formalmente concluída no escopo documental aprovado. Os sete critérios de aceitação têm evidências individuais; os três esclarecimentos da revisão foram tratados; a PR #6 foi mesclada com autorização expressa e o merge commit foi confirmado como HEAD de main.
+Os sete critérios de aceitação da M0003 estão PASS no nível arquitetural/documental, com evidências por AC. A missão permanece IN_REVIEW até revisão e integração autorizada da PR de M0003.
 
-O estado DONE não representa implementação funcional. Não houve criação de código Rust, Cargo build, testes de aplicação ou testes de runtime. CREDENTIALW.Persist permanece uma subdecisão OPEN; ADR-CAPRI-016 permanece PROPOSED; testes de GPUI/Windows, Computer Use/OCR e Credential Manager permanecem atribuídos às missões correspondentes.
+O estado PASS não representa implementação funcional. Não houve criação de código Rust, build, Cargo, testes de aplicação ou teste de runtime. As escolhas de política de criptografia adicional, retenção e backup seguem PROPOSED em ADR-CAPRI-016 e OPEN em OPEN_PRODUCT_DECISIONS.md.
 
-M0004 está READY, pois sua dependência M0003 foi concluída, mas permanece NOT_STARTED. Exige instrução explícita do usuário para começar. Esta conclusão não autoriza execução automática da missão seguinte.
+M0004 permanece BLOCKED até a M0003 estar formalmente DONE. Mesmo após a integração, não iniciar M0004 sem instrução explícita do usuário.
 
-## 13. Continuidade
+## 13. Prompt de execução
 
-O estado persistente, board, risco, contexto atual e prompt da próxima sessão foram sincronizados na branch `mission/M0003-closeout`. Essa sincronização será submetida em PR separada para revisão/merge humano.
+> ## Prompt autocontido para executar M0003
+
+Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
+
+Confirme repo/branch/commit/working tree e que dependências (M0002) estão `DONE` com evidências. Execute exclusivamente **M0003 — Arquitetura de referência e decisões técnicas**. Objetivo: Definir a arquitetura de referência que permite evoluir Capri sem acoplamento excessivo e com fronteiras seguras. Resultado esperado: Modelo de contexto/componentes/dados/fluxos, contratos de domínio, threat model e ADRs fundamentais. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
