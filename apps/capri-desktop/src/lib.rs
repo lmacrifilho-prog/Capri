@@ -980,6 +980,7 @@ impl CapriRootView {
                         .gap_4()
                         .child(
                             div()
+                                .id("providers-catalog-status")
                                 .role(Role::Group)
                                 .accessibility_id("capri.providers.catalog-status")
                                 .aria_label(
@@ -994,6 +995,7 @@ impl CapriRootView {
                         )
                         .child(
                             div()
+                                .id("providers-credential-store-status")
                                 .role(Role::Group)
                                 .accessibility_id("capri.providers.credential-store-status")
                                 .aria_label(
@@ -1008,6 +1010,7 @@ impl CapriRootView {
                         )
                         .child(
                             div()
+                                .id("providers-connection-test-status")
                                 .role(Role::Group)
                                 .accessibility_id("capri.providers.connection-test-status")
                                 .aria_label("Teste de conexão indisponível.")
