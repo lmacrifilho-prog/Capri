@@ -138,7 +138,7 @@ impl SqliteProviderProfileRepository {
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
-            version if version == SCHEMA_VERSION => {
+            SCHEMA_VERSION => {
                 let checksum: String = transaction
                     .query_row(
                         "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
@@ -323,8 +323,6 @@ fn map_write_error(error: rusqlite::Error) -> RepositoryFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_domain::{ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey};
-    use rusqlite::Connection;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn sample_profile(id: &str) -> ProviderProfile {
