@@ -4,26 +4,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod provider_gateway;
+
 use capri_domain::{CAPRI_IDENTITY, ProductIdentity};
 
-/// Estado mínimo inicializado pela camada de aplicação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
 }
 
 impl ApplicationRuntime {
-    /// Inicializa o núcleo da aplicação sem efeitos externos.
-    pub const fn start() -> Self {
-        Self {
-            identity: CAPRI_IDENTITY,
-        }
-    }
-
-    /// Identidade apresentada pela camada de apresentação.
-    pub const fn identity(&self) -> ProductIdentity {
-        self.identity
-    }
+    pub const fn start() -> Self { Self { identity: CAPRI_IDENTITY } }
+    pub const fn identity(&self) -> ProductIdentity { self.identity }
 }
 
 #[cfg(test)]
