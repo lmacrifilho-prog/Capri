@@ -119,9 +119,13 @@ impl ProviderSecretStore for WindowsSecretStore {
     where
         F: FnOnce(&[u8]) -> R,
     {
-        let _guard = self.lock()?;
-        let entry = self.entry(reference)?;
-        let secret = Zeroizing::new(entry.get_secret().map_err(map_keyring_error)?);
+        // Serialize only the Credential Manager call. Do not hold the global
+        // store lock while the consumer performs provider/network I/O.
+        let secret = {
+            let _guard = self.lock()?;
+            let entry = self.entry(reference)?;
+            Zeroizing::new(entry.get_secret().map_err(map_keyring_error)?)
+        };
         Ok(consume(secret.as_slice()))
     }
 
