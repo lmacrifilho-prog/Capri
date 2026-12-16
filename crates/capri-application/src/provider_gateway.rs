@@ -78,6 +78,7 @@ pub enum SecretStoreFailure {
     Unavailable,
     AccessDenied,
     CorruptEntry,
+    InvalidSecretLength,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +169,25 @@ pub trait ProviderConfigurationAdapter: Send + Sync {
 
 pub trait ProviderSecretStore {
     fn contains(&self, reference: &SecretReference) -> Result<bool, SecretStoreFailure>;
+
+    fn store(
+        &self,
+        reference: &SecretReference,
+        secret: &[u8],
+    ) -> Result<(), SecretStoreFailure>;
+
+    /// Disponibiliza o segredo somente durante o callback. Implementações devem
+    /// limpar o buffer temporário após o retorno e nunca registrá-lo em logs.
+    fn with_secret<R, F>(
+        &self,
+        reference: &SecretReference,
+        consume: F,
+    ) -> Result<R, SecretStoreFailure>
+    where
+        F: FnOnce(&[u8]) -> R,
+        Self: Sized;
+
+    fn delete(&self, reference: &SecretReference) -> Result<(), SecretStoreFailure>;
 }
 
 pub trait ProviderProfileRepository {
@@ -343,6 +363,29 @@ mod tests {
     impl ProviderSecretStore for FakeSecretStore {
         fn contains(&self, _reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
             if self.failure { Err(SecretStoreFailure::Unavailable) } else { Ok(self.exists) }
+        }
+
+        fn store(
+            &self,
+            _reference: &SecretReference,
+            _secret: &[u8],
+        ) -> Result<(), SecretStoreFailure> {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn with_secret<R, F>(
+            &self,
+            _reference: &SecretReference,
+            _consume: F,
+        ) -> Result<R, SecretStoreFailure>
+        where
+            F: FnOnce(&[u8]) -> R,
+        {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn delete(&self, _reference: &SecretReference) -> Result<(), SecretStoreFailure> {
+            Err(SecretStoreFailure::Unavailable)
         }
     }
 
