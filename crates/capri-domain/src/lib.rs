@@ -4,6 +4,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod providers;
+
 /// Identidade imutável do produto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProductIdentity {
@@ -12,18 +14,10 @@ pub struct ProductIdentity {
 }
 
 impl ProductIdentity {
-    /// Retorna o nome público do produto.
-    pub const fn name(self) -> &'static str {
-        self.name
-    }
-
-    /// Retorna a versão inicial do produto.
-    pub const fn version(self) -> &'static str {
-        self.version
-    }
+    pub const fn name(self) -> &'static str { self.name }
+    pub const fn version(self) -> &'static str { self.version }
 }
 
-/// Identidade da aplicação Capri.
 pub const CAPRI_IDENTITY: ProductIdentity = ProductIdentity {
     name: "Capri",
     version: env!("CARGO_PKG_VERSION"),
