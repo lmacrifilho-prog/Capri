@@ -308,8 +308,8 @@ fn is_valid_iso_date(value: &str) -> bool {
         + u16::from(bytes[1] - b'0') * 100
         + u16::from(bytes[2] - b'0') * 10
         + u16::from(bytes[3] - b'0');
-    let month = u8::from(bytes[5] - b'0') * 10 + u8::from(bytes[6] - b'0');
-    let day = u8::from(bytes[8] - b'0') * 10 + u8::from(bytes[9] - b'0');
+    let month = (bytes[5] - b'0') * 10 + (bytes[6] - b'0');
+    let day = (bytes[8] - b'0') * 10 + (bytes[9] - b'0');
 
     if year == 0 || !(1..=12).contains(&month) || day == 0 {
         return false;
