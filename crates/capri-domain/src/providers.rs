@@ -29,7 +29,9 @@ fn validate_identifier(value: &str, max_len: usize) -> Result<(), ProviderValueE
         || !chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/' | ':'))
         || value.chars().any(char::is_control)
     {
-        return Err(ProviderValueError("identificador contém caracteres inválidos"));
+        return Err(ProviderValueError(
+            "identificador contém caracteres inválidos",
+        ));
     }
     Ok(())
 }
@@ -45,9 +47,14 @@ impl ProviderId {
             || !value
                 .chars()
                 .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, '-' | '_'))
-            || !value.chars().next().is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+            || !value
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
         {
-            return Err(ProviderValueError("provider_id deve usar letras minúsculas, números, hífen ou underscore"));
+            return Err(ProviderValueError(
+                "provider_id deve usar letras minúsculas, números, hífen ou underscore",
+            ));
         }
         Ok(Self(value))
     }
@@ -65,7 +72,9 @@ impl ModelId {
         let value = value.into();
         validate_identifier(&value, 160)?;
         if value.trim() != value {
-            return Err(ProviderValueError("model_id não pode conter espaços externos"));
+            return Err(ProviderValueError(
+                "model_id não pode conter espaços externos",
+            ));
         }
         Ok(Self(value))
     }
@@ -140,7 +149,9 @@ impl ProviderEndpoint {
         if value.is_empty()
             || value.len() > 2048
             || !value.is_ascii()
-            || value.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+            || value
+                .chars()
+                .any(|ch| ch.is_control() || ch.is_whitespace())
             || value.contains('\\')
             || value.contains('?')
             || value.contains('#')
@@ -168,8 +179,8 @@ impl ProviderEndpoint {
             ));
         }
 
-        let parsed = Url::parse(&value)
-            .map_err(|_| ProviderValueError("endpoint não é uma URL válida"))?;
+        let parsed =
+            Url::parse(&value).map_err(|_| ProviderValueError("endpoint não é uma URL válida"))?;
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
             return Err(ProviderValueError(
                 "endpoint aceita somente HTTPS ou HTTP local",
@@ -251,7 +262,10 @@ pub struct ProviderModelKey {
 
 impl ProviderModelKey {
     pub fn new(provider_id: ProviderId, model_id: ModelId) -> Self {
-        Self { provider_id, model_id }
+        Self {
+            provider_id,
+            model_id,
+        }
     }
 
     pub fn provider_id(&self) -> &ProviderId {
@@ -291,10 +305,14 @@ impl ProviderModelDescriptor {
         }
         let docs_endpoint = ProviderEndpoint::parse(documentation_url.clone())?;
         if !docs_endpoint.as_str().starts_with("https://") {
-            return Err(ProviderValueError("documentação do provider precisa usar HTTPS"));
+            return Err(ProviderValueError(
+                "documentação do provider precisa usar HTTPS",
+            ));
         }
         if verified_at.len() < 10 || !verified_at.is_ascii() {
-            return Err(ProviderValueError("verified_at precisa conter data ISO 8601"));
+            return Err(ProviderValueError(
+                "verified_at precisa conter data ISO 8601",
+            ));
         }
         Ok(Self {
             key,
@@ -401,7 +419,9 @@ impl ProviderProfile {
             return Err(ProviderValueError("nome do perfil vazio ou inválido"));
         }
         if !(1..=600).contains(&request_timeout_seconds) {
-            return Err(ProviderValueError("timeout deve estar entre 1 e 600 segundos"));
+            return Err(ProviderValueError(
+                "timeout deve estar entre 1 e 600 segundos",
+            ));
         }
         Ok(Self {
             id,
@@ -484,7 +504,10 @@ mod tests {
             "ftp://api.example.com/v1",
             "https://",
         ] {
-            assert!(ProviderEndpoint::parse(endpoint).is_err(), "accepted {endpoint}");
+            assert!(
+                ProviderEndpoint::parse(endpoint).is_err(),
+                "accepted {endpoint}"
+            );
         }
     }
 
@@ -546,15 +569,20 @@ mod tests {
             60,
         )
         .unwrap();
-        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
-        assert!(ProviderProfile::new_awaiting_connection_test(
-            ProfileId::new("bad-timeout").unwrap(),
-            "Invalid timeout",
-            valid_key(),
-            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
-            None,
-            0,
-        )
-        .is_err());
+        assert_eq!(
+            profile.state(),
+            ProviderProfileState::AwaitingConnectionTest
+        );
+        assert!(
+            ProviderProfile::new_awaiting_connection_test(
+                ProfileId::new("bad-timeout").unwrap(),
+                "Invalid timeout",
+                valid_key(),
+                ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+                None,
+                0,
+            )
+            .is_err()
+        );
     }
 }
