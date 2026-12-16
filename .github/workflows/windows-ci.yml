@@ -1,0 +1,127 @@
+name: Windows toolchain and Capri workspace validation
+
+on:
+  push:
+    branches:
+      - main
+      - "mission/**"
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows_msvc:
+    name: Windows x64 MSVC / Rust 1.100.1
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout validated branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain and quality components
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+
+      - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
+        shell: pwsh
+        run: ./scripts/dev/validate-windows.ps1
+
+  windows_11_desktop:
+    if: github.event_name == 'pull_request'
+    name: Windows 11 Enterprise desktop / native GUI smoke
+    runs-on: windows-11-arm
+    timeout-minutes: 75
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout validated branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          persist-credentials: false
+
+      - name: Install Rust 1.100.1 and x64 target
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar Rust 1.100.1 nativo ARM64." }
+          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar target x86_64-pc-windows-msvc." }
+          rustc +1.100.1 -vV
+
+      - name: Configure Visual Studio x64 cross-linker on ARM64 host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe não encontrado." }
+          $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "Toolset MSVC x86/x64 não encontrado na imagem Windows 11 ARM64." }
+          $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
+          $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=arm64 && set' -f $vsDevCmd
+          $environmentLines = & $env:ComSpec /d /s /c $devCommand
+          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd falhou ao configurar host ARM64 / target x64." }
+          foreach ($line in $environmentLines) {
+            $separator = $line.IndexOf("=")
+            if ($separator -le 0) { continue }
+            $name = $line.Substring(0, $separator)
+            if ($name -match "^[A-Za-z_][A-Za-z0-9_]*$") {
+              [Environment]::SetEnvironmentVariable($name, $line.Substring($separator + 1), "Process")
+            }
+          }
+          Get-Command cl.exe -ErrorAction Stop
+          Get-Command link.exe -ErrorAction Stop
+          Write-Host ("MSVC host/target: {0} / {1}" -f $env:VSCMD_ARG_HOST_ARCH, $env:VSCMD_ARG_TGT_ARCH)
+
+      - name: Test and build Capri x64 on Windows 11 ARM64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt falhou." }
+          cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "cargo clippy falhou." }
+          cargo +1.100.1 test --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo test falhou." }
+          cargo +1.100.1 build --workspace --release --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
+
+      - name: Capture the Capri window on the Windows 11 desktop and close it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
+          $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
+
+      - name: Upload Windows 11 desktop screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-windows11-desktop-${{ github.run_id }}
+          path: ${{ runner.temp }}\capri-window-windows11-arm64.png
+          if-no-files-found: warn
+          retention-days: 7

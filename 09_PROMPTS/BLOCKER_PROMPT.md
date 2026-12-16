@@ -1,0 +1,3 @@
+# Prompt — resolver bloqueio
+
+Recupere a missão ativa, dependências, decisões e evidências. Descreva bloqueio com fato observado, comando/arquivo/saída, requisito afetado e impacto. Determine se é acesso, ambiente, bug, decisão, dependência externa ou divergência de estado. Procure alternativas seguras que preservem escopo. Não contorne autorização, segurança ou dependência. Se a solução exigir mudança material, preparar Change Request com alternativas e consequências. Atualizar registro de risco e próximo prompt. Perguntar ao usuário somente a informação/autorização indispensável que não possa ser inferida com segurança.

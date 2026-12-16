@@ -1,0 +1,3 @@
+# Prompt — auditoria arquitetural
+
+Compare arquitetura implementada com ADRs, componentes, dados, fluxos e threat model aprovados. Inspecione dependências reais e fluxos de execução. Identifique acoplamento UI/domínio, caminhos que contornem policy, segredos em claro, contratos implícitos, I/O bloqueante, cancelamento ausente, persistência insegura, API GPUI não pinada, integrações Windows não testadas e escopo não autorizado. Diferencie finding confirmado de hipótese. Para cada finding, indicar evidência, impacto, severidade, missão afetada e correção mínima. Não reestruturar o projeto sem CR.

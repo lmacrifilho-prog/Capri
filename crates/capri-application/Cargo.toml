@@ -1,0 +1,11 @@
+[package]
+name = "capri-application"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+capri-domain = { path = "../capri-domain" }
+
+[lints.rust]
+unsafe_code = "forbid"
