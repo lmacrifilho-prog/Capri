@@ -1,6 +1,6 @@
-//! Fronteira de adaptadores concretos da Capri.
-//!
-//! M0005 cria e compila esta fronteira, mas ainda não adiciona I/O ou adaptadores.
-//! Storage, providers e integrações pertencem às missões que definem seus contratos.
+//! Adaptadores concretos para os contratos de aplicação Capri.
 
 #![forbid(unsafe_code)]
+
+#[cfg(windows)]
+pub mod windows_secret_store;
