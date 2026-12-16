@@ -512,10 +512,8 @@ impl ProviderProfile {
         self.state
     }
 
-    pub fn mark_ready_after_connection_test(&mut self) {
-        self.state = ProviderProfileState::Ready;
-    }
-
+    /// Nenhuma transição pública para Ready é exposta antes de existir uma
+    /// evidência verificável de teste de conexão no gateway.
     pub fn disable(&mut self) {
         self.state = ProviderProfileState::Disabled;
     }
