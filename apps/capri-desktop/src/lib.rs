@@ -1289,7 +1289,8 @@ mod tests {
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
 
         view.update_in(cx, |view, window, _app| {
-            view.select_route(AppRoute::Providers, window);
+            view.active_route = AppRoute::Providers;
+            window.refresh();
         });
         cx.run_until_parked();
         let tree = cx
