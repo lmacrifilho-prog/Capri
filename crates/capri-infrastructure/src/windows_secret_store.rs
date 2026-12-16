@@ -177,11 +177,9 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock should be after the Unix epoch")
             .as_nanos();
-        let reference = SecretReference::new(format!(
-            "capri/test/ci-{}-{nonce}",
-            std::process::id()
-        ))
-        .expect("test reference should be valid");
+        let reference =
+            SecretReference::new(format!("capri/test/ci-{}-{nonce}", std::process::id()))
+                .expect("test reference should be valid");
         let synthetic_secret = b"capri-ephemeral-ci-secret";
 
         store
