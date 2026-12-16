@@ -9,21 +9,18 @@
 //! da thread de renderização GPUI. O adapter não altera journal_mode: essa decisão
 //! pertence à composição do banco compartilhado e à política de storage aprovada.
 
-use capri_application::provider_gateway::{
-    ProviderProfileRepository, RepositoryFailure,
-};
+use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
 use capri_domain::{
     ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
     ProviderProfileState, SecretReference,
 };
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::Path;
 use std::time::Duration;
 
 const SCHEMA_VERSION: i64 = 1;
 // SHA-256 of the normalized PROFILES_TABLE_SQL definition.
-const SCHEMA_CHECKSUM: &str =
-    "9100e7a3a78dd2eefcfb26bbd48d6519de3b4c635f0f71ff2f8703f4498814ff";
+const SCHEMA_CHECKSUM: &str = "9100e7a3a78dd2eefcfb26bbd48d6519de3b4c635f0f71ff2f8703f4498814ff";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -158,10 +155,12 @@ impl SqliteProviderProfileRepository {
             .map_err(|_| RepositoryFailure::WriteFailed)
     }
 
-    fn load_profile(&self, profile_id: &ProfileId) -> Result<Option<ProviderProfile>, RepositoryFailure> {
-        let sql = format!(
-            "SELECT {SELECT_PROFILE_COLUMNS} FROM provider_profiles WHERE profile_id = ?1"
-        );
+    fn load_profile(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
+        let sql =
+            format!("SELECT {SELECT_PROFILE_COLUMNS} FROM provider_profiles WHERE profile_id = ?1");
         let stored = self
             .connection
             .query_row(&sql, [profile_id.as_str()], read_stored_profile)
@@ -328,8 +327,8 @@ mod tests {
         ProviderSecretStore, ProviderSetupError, ProviderSetupService, SecretStoreFailure,
     };
     use capri_domain::{
-        AuthenticationRequirement, ModelCapabilities, ModelId,
-        ProviderModelDescriptor, SupportedModelCatalog,
+        AuthenticationRequirement, ModelCapabilities, ModelId, ProviderModelDescriptor,
+        SupportedModelCatalog,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -387,9 +386,7 @@ mod tests {
         let connection = Connection::open_in_memory().unwrap();
         let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
         let original = sample_profile("duplicate-profile");
-        repository
-            .save_awaiting_connection_test(&original)
-            .unwrap();
+        repository.save_awaiting_connection_test(&original).unwrap();
 
         let replacement = ProviderProfile::new_awaiting_connection_test(
             original.id().clone(),
@@ -416,9 +413,7 @@ mod tests {
         let connection = Connection::open_in_memory().unwrap();
         let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
         let profile = sample_profile("disabled-profile");
-        repository
-            .save_awaiting_connection_test(&profile)
-            .unwrap();
+        repository.save_awaiting_connection_test(&profile).unwrap();
 
         assert!(repository.set_disabled(profile.id()).unwrap());
         let mut expected_disabled = profile.clone();
@@ -583,13 +578,8 @@ mod tests {
             service.configure(valid_draft).unwrap()
         };
 
-        assert_eq!(
-            saved.state(),
-            ProviderProfileState::AwaitingConnectionTest
-        );
+        assert_eq!(saved.state(), ProviderProfileState::AwaitingConnectionTest);
         assert_eq!(repository.list_profiles().unwrap(), vec![saved]);
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
     }
-
 }
-
