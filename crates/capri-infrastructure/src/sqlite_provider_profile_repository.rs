@@ -1,0 +1,452 @@
+//! Repositório SQLite local para perfis de providers.
+//!
+//! O caller abre o arquivo SQLite no LocalAppData do usuário e entrega a conexão
+//! pronta. Este módulo não escolhe diretórios, política de backup ou persistência
+//! de credenciais. Somente SecretReference é armazenada; bytes de credenciais
+//! pertencem exclusivamente ao ProviderSecretStore.
+//!
+//! O acesso é síncrono. A composição deve executar operações de repositório fora
+//! da thread de renderização GPUI. O adapter não altera journal_mode: essa decisão
+//! pertence à composição do banco compartilhado e à política de storage aprovada.
+
+use capri_application::provider_gateway::{
+    ProviderProfileRepository, RepositoryFailure,
+};
+use capri_domain::{
+    ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
+    ProviderProfileState, SecretReference,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::path::Path;
+use std::time::Duration;
+
+const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_CHECKSUM: &str =
+    "9100e7a3a78dd2eefcfb26bbd48d6519de3b4c635f0f71ff2f8703f4498814ff";
+const MIGRATIONS_TABLE_SQL: &str = "
+CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
+    version INTEGER NOT NULL PRIMARY KEY,
+    checksum TEXT NOT NULL
+);";
+const PROFILES_TABLE_SQL: &str = "
+CREATE TABLE IF NOT EXISTS provider_profiles (
+    profile_id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    secret_reference TEXT,
+    request_timeout_seconds INTEGER NOT NULL
+        CHECK (request_timeout_seconds BETWEEN 1 AND 600),
+    state TEXT NOT NULL
+        CHECK (state IN ('awaiting_connection_test', 'disabled'))
+);";
+
+const SELECT_PROFILE_COLUMNS: &str = "
+profile_id, display_name, provider_id, model_id, endpoint,
+secret_reference, request_timeout_seconds, state";
+
+#[derive(Debug)]
+pub struct SqliteProviderProfileRepository {
+    connection: Connection,
+}
+
+#[derive(Debug)]
+struct StoredProfile {
+    profile_id: String,
+    display_name: String,
+    provider_id: String,
+    model_id: String,
+    endpoint: String,
+    secret_reference: Option<String>,
+    request_timeout_seconds: i64,
+    state: String,
+}
+
+impl SqliteProviderProfileRepository {
+    /// Abre um banco existente ou cria um novo arquivo no path informado.
+    ///
+    /// O chamador é responsável por resolver um caminho canônico dentro do
+    /// LocalAppData privado do usuário, aplicar as ACLs aprovadas e nunca usar
+    /// ProgramData, diretório do executável ou network share.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, RepositoryFailure> {
+        let connection = Connection::open(path).map_err(|_| RepositoryFailure::Unavailable)?;
+        Self::new(connection)
+    }
+
+    /// Constrói o adapter sobre uma conexão SQLite já aberta.
+    ///
+    /// Foreign keys ficam habilitadas nesta conexão e o busy timeout é limitado
+    /// a cinco segundos. A aplicação deve manter um writer lógico serializado.
+    pub fn new(connection: Connection) -> Result<Self, RepositoryFailure> {
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        connection
+            .pragma_update(None, "foreign_keys", true)
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+
+        let mut repository = Self { connection };
+        repository.initialize_schema()?;
+        Ok(repository)
+    }
+
+    fn initialize_schema(&mut self) -> Result<(), RepositoryFailure> {
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+
+        transaction
+            .execute_batch(MIGRATIONS_TABLE_SQL)
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
+
+        let current_version: i64 = transaction
+            .query_row(
+                "SELECT COALESCE(MAX(version), 0) FROM capri_provider_profile_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| RepositoryFailure::CorruptData)?;
+
+        match current_version {
+            0 => {
+                transaction
+                    .execute_batch(PROFILES_TABLE_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                         VALUES (?1, ?2)",
+                        params![SCHEMA_VERSION, SCHEMA_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+            }
+            version if version == SCHEMA_VERSION => {
+                let checksum: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
+                        [SCHEMA_VERSION],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
+                if checksum != SCHEMA_CHECKSUM {
+                    return Err(RepositoryFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(PROFILES_TABLE_SQL)
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
+            }
+            _ => return Err(RepositoryFailure::CorruptData),
+        }
+
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)
+    }
+
+    fn load_profile(&self, profile_id: &ProfileId) -> Result<Option<ProviderProfile>, RepositoryFailure> {
+        let sql = format!(
+            "SELECT {SELECT_PROFILE_COLUMNS} FROM provider_profiles WHERE profile_id = ?1"
+        );
+        let stored = self
+            .connection
+            .query_row(&sql, [profile_id.as_str()], read_stored_profile)
+            .optional()
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
+
+        stored.map(decode_stored_profile).transpose()
+    }
+}
+
+impl ProviderProfileRepository for SqliteProviderProfileRepository {
+    fn save_awaiting_connection_test(
+        &mut self,
+        profile: &ProviderProfile,
+    ) -> Result<(), RepositoryFailure> {
+        if profile.state() != ProviderProfileState::AwaitingConnectionTest {
+            return Err(RepositoryFailure::InvalidState);
+        }
+
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        let secret_reference = profile
+            .secret_reference()
+            .map(SecretReference::as_store_key);
+
+        transaction
+            .execute(
+                "INSERT INTO provider_profiles (
+                    profile_id, display_name, provider_id, model_id, endpoint,
+                    secret_reference, request_timeout_seconds, state
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'awaiting_connection_test')",
+                params![
+                    profile.id().as_str(),
+                    profile.display_name(),
+                    profile.key().provider_id().as_str(),
+                    profile.key().model_id().as_str(),
+                    profile.endpoint().as_str(),
+                    secret_reference,
+                    i64::from(profile.request_timeout_seconds())
+                ],
+            )
+            .map_err(map_write_error)?;
+
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)
+    }
+
+    fn find_by_id(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
+        self.load_profile(profile_id)
+    }
+
+    fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
+        let sql = format!(
+            "SELECT {SELECT_PROFILE_COLUMNS}
+             FROM provider_profiles
+             ORDER BY profile_id COLLATE BINARY"
+        );
+        let mut statement = self
+            .connection
+            .prepare(&sql)
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
+        let rows = statement
+            .query_map([], read_stored_profile)
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
+
+        let mut profiles = Vec::new();
+        for row in rows {
+            let stored = row.map_err(|_| RepositoryFailure::ReadFailed)?;
+            profiles.push(decode_stored_profile(stored)?);
+        }
+        Ok(profiles)
+    }
+
+    fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+        let changed = self
+            .connection
+            .execute(
+                "UPDATE provider_profiles
+                 SET state = 'disabled'
+                 WHERE profile_id = ?1 AND state = 'awaiting_connection_test'",
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
+        Ok(changed == 1)
+    }
+
+    fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+        let changed = self
+            .connection
+            .execute(
+                "DELETE FROM provider_profiles WHERE profile_id = ?1",
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
+        Ok(changed == 1)
+    }
+}
+
+fn read_stored_profile(row: &Row<'_>) -> rusqlite::Result<StoredProfile> {
+    Ok(StoredProfile {
+        profile_id: row.get(0)?,
+        display_name: row.get(1)?,
+        provider_id: row.get(2)?,
+        model_id: row.get(3)?,
+        endpoint: row.get(4)?,
+        secret_reference: row.get(5)?,
+        request_timeout_seconds: row.get(6)?,
+        state: row.get(7)?,
+    })
+}
+
+fn decode_stored_profile(stored: StoredProfile) -> Result<ProviderProfile, RepositoryFailure> {
+    let id = ProfileId::new(stored.profile_id).map_err(|_| RepositoryFailure::CorruptData)?;
+    let provider_id =
+        ProviderId::new(stored.provider_id).map_err(|_| RepositoryFailure::CorruptData)?;
+    let model_id = ModelId::new(stored.model_id).map_err(|_| RepositoryFailure::CorruptData)?;
+    let key = ProviderModelKey::new(provider_id, model_id);
+    let endpoint =
+        ProviderEndpoint::parse(stored.endpoint).map_err(|_| RepositoryFailure::CorruptData)?;
+    let secret_reference = stored
+        .secret_reference
+        .map(SecretReference::new)
+        .transpose()
+        .map_err(|_| RepositoryFailure::CorruptData)?;
+    let timeout = u16::try_from(stored.request_timeout_seconds)
+        .map_err(|_| RepositoryFailure::CorruptData)?;
+
+    let mut profile = ProviderProfile::new_awaiting_connection_test(
+        id,
+        stored.display_name,
+        key,
+        endpoint,
+        secret_reference,
+        timeout,
+    )
+    .map_err(|_| RepositoryFailure::CorruptData)?;
+
+    match stored.state.as_str() {
+        "awaiting_connection_test" => {}
+        "disabled" => profile.disable(),
+        _ => return Err(RepositoryFailure::CorruptData),
+    }
+    Ok(profile)
+}
+
+fn map_write_error(error: rusqlite::Error) -> RepositoryFailure {
+    match error.sqlite_error_code() {
+        Some(rusqlite::ffi::ErrorCode::ConstraintViolation) => RepositoryFailure::Conflict,
+        _ => RepositoryFailure::WriteFailed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capri_domain::{ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey};
+    use rusqlite::Connection;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn sample_profile(id: &str) -> ProviderProfile {
+        ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new(id).unwrap(),
+            format!("Profile {id}"),
+            ProviderModelKey::new(
+                ProviderId::new("example-provider").unwrap(),
+                ModelId::new("example-model-v1").unwrap(),
+            ),
+            ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            Some(SecretReference::new("capri/provider/example/default").unwrap()),
+            45,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn file_database_round_trips_profile_after_reopening_connection() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after the Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-provider-profiles-{}-{nonce}.sqlite3",
+            std::process::id()
+        ));
+
+        let profile = sample_profile("persistent-profile");
+        {
+            let mut repository =
+                SqliteProviderProfileRepository::open(&path).expect("repository should open");
+            repository
+                .save_awaiting_connection_test(&profile)
+                .expect("profile should be committed");
+        }
+
+        {
+            let repository =
+                SqliteProviderProfileRepository::open(&path).expect("database should reopen");
+            assert_eq!(
+                repository.find_by_id(profile.id()).unwrap(),
+                Some(profile.clone())
+            );
+            assert_eq!(repository.list_profiles().unwrap(), vec![profile]);
+        }
+
+        std::fs::remove_file(&path).expect("test database should be removed");
+    }
+
+    #[test]
+    fn duplicate_profile_id_is_a_conflict_and_does_not_overwrite_existing_profile() {
+        let connection = Connection::open_in_memory().unwrap();
+        let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let original = sample_profile("duplicate-profile");
+        repository
+            .save_awaiting_connection_test(&original)
+            .unwrap();
+
+        let mut replacement = sample_profile("duplicate-profile");
+        replacement = ProviderProfile::new_awaiting_connection_test(
+            replacement.id().clone(),
+            "Different name",
+            replacement.key().clone(),
+            replacement.endpoint().clone(),
+            replacement.secret_reference().cloned(),
+            90,
+        )
+        .unwrap();
+
+        assert_eq!(
+            repository.save_awaiting_connection_test(&replacement),
+            Err(RepositoryFailure::Conflict)
+        );
+        assert_eq!(
+            repository.find_by_id(original.id()).unwrap(),
+            Some(original)
+        );
+    }
+
+    #[test]
+    fn disabled_profile_round_trips_and_can_be_deleted_without_secret_side_effects() {
+        let connection = Connection::open_in_memory().unwrap();
+        let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let profile = sample_profile("disabled-profile");
+        repository
+            .save_awaiting_connection_test(&profile)
+            .unwrap();
+
+        assert!(repository.set_disabled(profile.id()).unwrap());
+        let mut expected_disabled = profile.clone();
+        expected_disabled.disable();
+        assert_eq!(
+            repository.find_by_id(profile.id()).unwrap(),
+            Some(expected_disabled)
+        );
+
+        assert!(repository.delete(profile.id()).unwrap());
+        assert!(!repository.delete(profile.id()).unwrap());
+        assert_eq!(repository.find_by_id(profile.id()).unwrap(), None);
+    }
+
+    #[test]
+    fn disabled_or_ready_profile_cannot_be_inserted_as_pending() {
+        let connection = Connection::open_in_memory().unwrap();
+        let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let mut disabled = sample_profile("disabled-insert");
+        disabled.disable();
+
+        assert_eq!(
+            repository.save_awaiting_connection_test(&disabled),
+            Err(RepositoryFailure::InvalidState)
+        );
+    }
+
+    #[test]
+    fn persisted_unknown_profile_state_fails_closed() {
+        let connection = Connection::open_in_memory().unwrap();
+        let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let profile = sample_profile("corrupt-state");
+        repository
+            .save_awaiting_connection_test(&profile)
+            .unwrap();
+
+        repository
+            .connection
+            .execute(
+                "UPDATE provider_profiles SET state = 'ready' WHERE profile_id = ?1",
+                [profile.id().as_str()],
+            )
+            .unwrap();
+
+        assert_eq!(
+            repository.find_by_id(profile.id()),
+            Err(RepositoryFailure::CorruptData)
+        );
+    }
+}
