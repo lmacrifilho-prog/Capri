@@ -1,9 +1,10 @@
 # M0006 — Shell, navegação e estrutura visual
 
-**Fase:** P02 · **Ordem:** 05 · **Estado:** IN_REVIEW — seis critérios aprovados; integração aguardando gate final.  
-**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
-**Branch:** `mission/M0006-shell-navigation-visual-structure` · **PR definitiva:** #11 OPEN/Draft.  
-**PR concorrente:** #10 OPEN/Draft, substituída; não mesclar.
+**Fase:** P02 · **Ordem:** 05 · **Estado:** DONE — 6/6 AC PASS, CI de PR e CI pós-merge concluídas.  
+**Base anterior ao merge:** `6c7268768ee5b4b2193a3fea494c23992761de52`  
+**Branch integrada:** `mission/M0006-shell-navigation-visual-structure` · **PR #1:** merged.  
+**Commit de merge na main:** `215d5e761eddf0e38ccab12f35755905bec025b1`.  
+**PR substituída #3:** fechada sem merge.
 
 ## Objetivo
 Entregar o shell desktop Capri 1.0 com oito áreas em quatro grupos, estados distintos, navegação por teclado, acessibilidade, design tokens e evidência reproduzível em Windows. Destinos futuros são placeholders, sem serviços simulados.
@@ -32,10 +33,11 @@ Entregar o shell desktop Capri 1.0 com oito áreas em quatro grupos, estados dis
 
 **Evidência gráfica:** run #154 SUCCESS, commit de código `a9ffd4f7d52ed1f1711e0bf23390d6910f1e1502`, artefato `capri-windows11-desktop-49822717531`. Capturas inicial, resize menor/maior, foco e seleção, mais métricas, foram baixadas e inspecionadas. As evidências AC-01/04/05 estão versionadas em `07_STATE/EVIDENCE/M0006/`.
 
-**CI:** run #157 SUCCESS no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`. Este commit sincroniza exclusivamente registros/documentação que estavam inconsistentes; o CI subsequente do novo HEAD documental é o gate final antes do merge. O HEAD ativo deve ser consultado diretamente na PR #11.
+**CI de PR:** run #11 SUCCESS no HEAD `3bbd163b1617d45f4944775294a5bb89c8bb09db`; jobs Windows x64 MSVC e Windows 11 desktop smoke concluídos com sucesso. Artefato `capri-windows11-desktop-49873647312`, ID `17036736064`, ZIP SHA-256 `40dcf2c75149dcaf4e6a2c183c6121b482525a39416aca854d6d79cdece8c428`; cinco PNGs e métricas inspecionados.  
+**CI pós-merge:** run #12 SUCCESS no commit `215d5e761eddf0e38ccab12f35755905bec025b1`; job Windows x64 SUCCESS e GUI smoke SKIPPED conforme condição do workflow para eventos push.
 
 ## Limites
 Runner Windows 11 Enterprise ARM64 com binário x64 emulado; não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico medido: 96; escala 1,5× apenas simulada em testes. O smoke envia mensagens Win32 ao HWND; `ForegroundActivationGranted=False`; não equivale a teclado físico ou auditoria completa com leitor de tela.
 
 ## Gate terminal
-Os seis ACs têm evidência PASS. Mesclar somente após CI verde no HEAD atual da PR, revisão final do diff e confirmação de que a PR segue baseada na main SHA `8727a235b442af404482c375938dcc27c04ea7e0`. A autorização prévia do usuário permite tornar #11 Ready e mesclar quando todos esses gates estiverem atendidos. Confirmar CI pós-merge e só então fechar #10 sem merge.
+Os seis ACs têm evidência PASS. PR #1 foi mesclada após CI verde e revisão no HEAD esperado. A CI pós-merge na main também concluiu SUCCESS. PR substituída #3 foi fechada sem merge. As limitações documentadas permanecem riscos residuais; não ampliam o escopo da evidência disponível.
