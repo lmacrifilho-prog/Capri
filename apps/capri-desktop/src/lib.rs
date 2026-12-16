@@ -17,6 +17,8 @@ gpui::actions!(
     [FocusNext, FocusPrevious, ActivateFocusedRoute]
 );
 
+const NAVIGATION_KEY_CONTEXT: &str = "CapriNavigation";
+
 /// Tokens visuais usados pela apresentação. Os valores correspondem a
 /// docs/M0006_SHELL_NAVIGATION.md e são protegidos por testes WCAG AA.
 mod design_tokens {
@@ -183,9 +185,10 @@ mod design_tokens {
             }
         }
 
-
         #[test]
         fn ui_design_system_documents_all_color_tokens_and_aliases() {
+            use super::*;
+
             let document = include_str!("../../../docs/UI_DESIGN_SYSTEM.md");
             let mut documented = std::collections::HashMap::new();
 
@@ -208,46 +211,46 @@ mod design_tokens {
             }
 
             let expected = [
-                ("ACCENT", 0x55C4B0),
-                ("BORDER", 0x263342),
-                ("CANVAS", 0x0C1118),
-                ("CARD_META", 0x8191A2),
-                ("CARD_TITLE", 0xE6EDF4),
-                ("EMPTY_ACCENT", 0x8EA5BC),
-                ("ENVIRONMENT_DESCRIPTION", 0x91A0B1),
-                ("ENVIRONMENT_TITLE", 0xDCE5ED),
-                ("ERROR", 0xD97777),
-                ("ERROR_SURFACE", 0x342326),
-                ("FEEDBACK_DESCRIPTION", 0xA7B4C1),
-                ("FEEDBACK_TITLE", 0xE8EEF4),
-                ("FOCUS_RING", 0x55C4B0),
-                ("GROUP_LABEL", 0x738397),
-                ("LOADING_ACCENT", 0x70BEB3),
-                ("LOADING_SURFACE", 0x1D2C36),
-                ("MUTED", 0x7F91A4),
-                ("NAV_BADGE_TEXT", 0xC4CFDA),
-                ("NAV_MARKER", 0x344252),
-                ("NAV_TEXT", 0xA9B5C3),
-                ("NEUTRAL_ACCENT", 0x8FA5C1),
-                ("OVERVIEW_ACCENT", 0x75CBBB),
-                ("OVERVIEW_SURFACE", 0x1A2B32),
-                ("OVERVIEW_TEXT", 0xA6B7C2),
-                ("PAGE_DESCRIPTION", 0xA0ADBB),
-                ("PAGE_EYEBROW", 0x70BEB3),
-                ("PLANNED_DESCRIPTION", 0xB3C1CD),
-                ("SECTION_DESCRIPTION", 0x8F9EAD),
-                ("SECTION_TITLE", 0xD7E0E9),
-                ("SIDEBAR", 0x121A24),
-                ("STATUS_SURFACE", 0x182A2E),
-                ("STATUS_TEXT", 0x79D5C3),
-                ("SURFACE", 0x182330),
-                ("SURFACE_ACTIVE", 0x25394A),
-                ("TEXT_PRIMARY", 0xEDF2F7),
-                ("TEXT_SECONDARY", 0x9BA8B8),
-                ("TOP_BAR_EYEBROW", 0x74869A),
-                ("TOP_BAR_SURFACE", 0x0F151E),
-                ("TOP_BAR_TEXT", 0xE8EEF4),
-                ("WARNING", 0xD9A85E),
+                ("ACCENT", ACCENT),
+                ("BORDER", BORDER),
+                ("CANVAS", CANVAS),
+                ("CARD_META", CARD_META),
+                ("CARD_TITLE", CARD_TITLE),
+                ("EMPTY_ACCENT", EMPTY_ACCENT),
+                ("ENVIRONMENT_DESCRIPTION", ENVIRONMENT_DESCRIPTION),
+                ("ENVIRONMENT_TITLE", ENVIRONMENT_TITLE),
+                ("ERROR", ERROR),
+                ("ERROR_SURFACE", ERROR_SURFACE),
+                ("FEEDBACK_DESCRIPTION", FEEDBACK_DESCRIPTION),
+                ("FEEDBACK_TITLE", FEEDBACK_TITLE),
+                ("FOCUS_RING", FOCUS_RING),
+                ("GROUP_LABEL", GROUP_LABEL),
+                ("LOADING_ACCENT", LOADING_ACCENT),
+                ("LOADING_SURFACE", LOADING_SURFACE),
+                ("MUTED", MUTED),
+                ("NAV_BADGE_TEXT", NAV_BADGE_TEXT),
+                ("NAV_MARKER", NAV_MARKER),
+                ("NAV_TEXT", NAV_TEXT),
+                ("NEUTRAL_ACCENT", NEUTRAL_ACCENT),
+                ("OVERVIEW_ACCENT", OVERVIEW_ACCENT),
+                ("OVERVIEW_SURFACE", OVERVIEW_SURFACE),
+                ("OVERVIEW_TEXT", OVERVIEW_TEXT),
+                ("PAGE_DESCRIPTION", PAGE_DESCRIPTION),
+                ("PAGE_EYEBROW", PAGE_EYEBROW),
+                ("PLANNED_DESCRIPTION", PLANNED_DESCRIPTION),
+                ("SECTION_DESCRIPTION", SECTION_DESCRIPTION),
+                ("SECTION_TITLE", SECTION_TITLE),
+                ("SIDEBAR", SIDEBAR),
+                ("STATUS_SURFACE", STATUS_SURFACE),
+                ("STATUS_TEXT", STATUS_TEXT),
+                ("SURFACE", SURFACE),
+                ("SURFACE_ACTIVE", SURFACE_ACTIVE),
+                ("TEXT_PRIMARY", TEXT_PRIMARY),
+                ("TEXT_SECONDARY", TEXT_SECONDARY),
+                ("TOP_BAR_EYEBROW", TOP_BAR_EYEBROW),
+                ("TOP_BAR_SURFACE", TOP_BAR_SURFACE),
+                ("TOP_BAR_TEXT", TOP_BAR_TEXT),
+                ("WARNING", WARNING),
             ];
 
             for (name, value) in expected {
@@ -425,6 +428,7 @@ pub struct CapriRootView {
     active_route: AppRoute,
     view_state: ViewState,
     navigation_focus: [FocusHandle; 8],
+    content_focus: FocusHandle,
     navigation_scroll: ScrollHandle,
     content_scroll: ScrollHandle,
     focused_route: Option<AppRoute>,
@@ -442,6 +446,7 @@ impl CapriRootView {
                     .tab_index(index as isize + 1)
                     .tab_stop(true)
             }),
+            content_focus: cx.focus_handle().tab_index(9).tab_stop(true),
             navigation_scroll: ScrollHandle::new(),
             content_scroll: ScrollHandle::new(),
             focused_route: Some(AppRoute::Overview),
@@ -648,6 +653,7 @@ impl CapriRootView {
                     .role(Role::Navigation)
                     .accessibility_id("capri.navigation")
                     .aria_label("Navegação principal")
+                    .key_context(NAVIGATION_KEY_CONTEXT)
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -1002,6 +1008,13 @@ impl Render for CapriRootView {
                             .role(Role::Main)
                             .accessibility_id("capri.main")
                             .aria_label("Conteúdo principal")
+                            .track_focus(&self.content_focus)
+                            .tab_stop(true)
+                            .focus_visible(|style| {
+                                style
+                                    .border_2()
+                                    .border_color(rgb(design_tokens::FOCUS_RING))
+                            })
                             .flex_1()
                             .min_w_0()
                             .h_full()
@@ -1014,17 +1027,21 @@ impl Render for CapriRootView {
     }
 }
 
+fn bind_shell_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("tab", FocusNext, None),
+        KeyBinding::new("shift-tab", FocusPrevious, None),
+        KeyBinding::new("enter", ActivateFocusedRoute, Some(NAVIGATION_KEY_CONTEXT)),
+        KeyBinding::new("space", ActivateFocusedRoute, Some(NAVIGATION_KEY_CONTEXT)),
+    ]);
+}
+
 /// Inicializa o runtime e executa o ciclo de vida da aplicação GPUI.
 pub fn run() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
-            cx.bind_keys([
-                KeyBinding::new("tab", FocusNext, None),
-                KeyBinding::new("shift-tab", FocusPrevious, None),
-                KeyBinding::new("enter", ActivateFocusedRoute, None),
-                KeyBinding::new("space", ActivateFocusedRoute, None),
-            ]);
+            bind_shell_keys(cx);
 
             let runtime = ApplicationRuntime::start();
             let initial_bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
@@ -1073,7 +1090,12 @@ mod tests {
     #[test]
     fn route_catalog_matches_product_area_and_mission_ownership() {
         let expected = [
-            (AppRoute::Overview, "Visão geral", "navigation-overview", None),
+            (
+                AppRoute::Overview,
+                "Visão geral",
+                "navigation-overview",
+                None,
+            ),
             (
                 AppRoute::Conversations,
                 "Conversas",
@@ -1092,8 +1114,18 @@ mod tests {
                 "navigation-tools",
                 Some("M0009"),
             ),
-            (AppRoute::Skills, "Skills", "navigation-skills", Some("M0010")),
-            (AppRoute::Agents, "Agentes", "navigation-agents", Some("M0011")),
+            (
+                AppRoute::Skills,
+                "Skills",
+                "navigation-skills",
+                Some("M0010"),
+            ),
+            (
+                AppRoute::Agents,
+                "Agentes",
+                "navigation-agents",
+                Some("M0011"),
+            ),
             (
                 AppRoute::ComputerUse,
                 "Computer Use",
@@ -1344,14 +1376,7 @@ mod tests {
     #[test]
     fn keyboard_navigation_moves_focus_and_activates_routes() {
         let mut app = TestApp::new();
-        app.update(|cx| {
-            cx.bind_keys([
-                KeyBinding::new("tab", FocusNext, None),
-                KeyBinding::new("shift-tab", FocusPrevious, None),
-                KeyBinding::new("enter", ActivateFocusedRoute, None),
-                KeyBinding::new("space", ActivateFocusedRoute, None),
-            ]);
-        });
+        app.update(bind_shell_keys);
 
         let mut window = app.open_window(|window, cx| {
             let view = CapriRootView::new(ApplicationRuntime::start(), cx);
@@ -1384,5 +1409,20 @@ mod tests {
             window.simulate_keystrokes("shift-tab space");
             assert_eq!(window.read(|view, _| view.active_route), expected_route);
         }
+    }
+
+    #[test]
+    fn enter_and_space_do_not_activate_navigation_outside_its_context() {
+        let mut app = TestApp::new();
+        app.update(bind_shell_keys);
+
+        let mut window = app.open_window(|window, cx| {
+            let view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            window.focus(&view.content_focus, cx);
+            view
+        });
+
+        window.simulate_keystrokes("space enter");
+        assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
     }
 }
