@@ -259,15 +259,16 @@ pub enum AuthenticationRequirement {
     SecretReferenceRequired,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CapabilityStatus {
+    #[default]
     Unknown,
     Supported,
     Unsupported,
 }
 
 /// Valores Unknown são deliberados; ausência de evidência não significa suporte.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ModelCapabilities {
     pub streaming: CapabilityStatus,
     pub tool_calling: CapabilityStatus,
@@ -287,12 +288,6 @@ impl ModelCapabilities {
             multimodal_output: CapabilityStatus::Unknown,
             cancellation: CapabilityStatus::Unknown,
         }
-    }
-}
-
-impl Default for ModelCapabilities {
-    fn default() -> Self {
-        Self::unknown()
     }
 }
 
