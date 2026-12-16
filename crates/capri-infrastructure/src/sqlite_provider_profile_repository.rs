@@ -323,6 +323,15 @@ fn map_write_error(error: rusqlite::Error) -> RepositoryFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_application::provider_gateway::{
+        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft,
+        ProviderSecretStore, ProviderSetupError, ProviderSetupService, SecretStoreFailure,
+    };
+    use capri_domain::{
+        AuthenticationRequirement, CapabilityStatus, ModelCapabilities, ModelId,
+        ProviderModelDescriptor, SupportedModelCatalog,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn sample_profile(id: &str) -> ProviderProfile {
@@ -458,5 +467,127 @@ mod tests {
             repository.find_by_id(profile.id()),
             Err(RepositoryFailure::CorruptData)
         );
+    }    struct StaticProviderAdapter {
+        provider_id: ProviderId,
+        calls: AtomicUsize,
     }
+
+    impl ProviderConfigurationAdapter for StaticProviderAdapter {
+        fn provider_id(&self) -> &ProviderId {
+            &self.provider_id
+        }
+
+        fn validate_configuration(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            _model_id: &str,
+            _timeout: Duration,
+        ) -> Result<AdapterValidation, ProviderFailure> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                capabilities: ModelCapabilities::unknown(),
+            })
+        }
+    }
+
+    struct NoSecretStore;
+
+    impl ProviderSecretStore for NoSecretStore {
+        fn contains(&self, _reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
+            Ok(false)
+        }
+
+        fn store(
+            &self,
+            _reference: &SecretReference,
+            _secret: &[u8],
+        ) -> Result<(), SecretStoreFailure> {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn with_secret<R, F>(
+            &self,
+            _reference: &SecretReference,
+            _consume: F,
+        ) -> Result<R, SecretStoreFailure>
+        where
+            F: FnOnce(&[u8]) -> R,
+        {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn delete(&self, _reference: &SecretReference) -> Result<(), SecretStoreFailure> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn setup_service_does_not_persist_invalid_configuration_and_saves_valid_profile_pending() {
+        let connection = Connection::open_in_memory().unwrap();
+        let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let provider_id = ProviderId::new("example-provider").unwrap();
+        let model_id = ModelId::new("example-model-v1").unwrap();
+        let key = ProviderModelKey::new(provider_id.clone(), model_id);
+        let descriptor = ProviderModelDescriptor::new(
+            key.clone(),
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-16",
+            AuthenticationRequirement::None,
+            ModelCapabilities::unknown(),
+        )
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        let adapter = StaticProviderAdapter {
+            provider_id,
+            calls: AtomicUsize::new(0),
+        };
+        let secrets = NoSecretStore;
+
+        let invalid_draft = ProviderProfileDraft {
+            id: ProfileId::new("invalid-profile").unwrap(),
+            display_name: "Invalid timeout".to_owned(),
+            key: key.clone(),
+            endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            secret_reference: None,
+            request_timeout_seconds: 0,
+        };
+        let invalid_result = {
+            let mut service =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            service.configure(invalid_draft)
+        };
+
+        assert_eq!(
+            invalid_result,
+            Err(ProviderSetupError::InvalidConfiguration)
+        );
+        assert!(repository.list_profiles().unwrap().is_empty());
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+
+        let valid_draft = ProviderProfileDraft {
+            id: ProfileId::new("valid-profile").unwrap(),
+            display_name: "Valid provider".to_owned(),
+            key,
+            endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            secret_reference: None,
+            request_timeout_seconds: 30,
+        };
+        let saved = {
+            let mut service =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            service.configure(valid_draft).unwrap()
+        };
+
+        assert_eq!(
+            saved.state(),
+            ProviderProfileState::AwaitingConnectionTest
+        );
+        assert_eq!(repository.list_profiles().unwrap(), vec![saved]);
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
+    }
+
 }
+
