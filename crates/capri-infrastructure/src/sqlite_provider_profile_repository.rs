@@ -21,6 +21,7 @@ use std::path::Path;
 use std::time::Duration;
 
 const SCHEMA_VERSION: i64 = 1;
+// SHA-256 of the normalized PROFILES_TABLE_SQL definition.
 const SCHEMA_CHECKSUM: &str =
     "9100e7a3a78dd2eefcfb26bbd48d6519de3b4c635f0f71ff2f8703f4498814ff";
 const MIGRATIONS_TABLE_SQL: &str = "
@@ -108,9 +109,24 @@ impl SqliteProviderProfileRepository {
                 |row| row.get(0),
             )
             .map_err(|_| RepositoryFailure::CorruptData)?;
+        let profile_table_exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM sqlite_master
+                    WHERE type = 'table' AND name = 'provider_profiles'
+                )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| RepositoryFailure::CorruptData)?;
 
         match current_version {
             0 => {
+                // Never adopt an unversioned table: its schema and data provenance
+                // cannot be proven, so fail closed rather than relabeling it.
+                if profile_table_exists {
+                    return Err(RepositoryFailure::CorruptData);
+                }
                 transaction
                     .execute_batch(PROFILES_TABLE_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
@@ -130,12 +146,9 @@ impl SqliteProviderProfileRepository {
                         |row| row.get(0),
                     )
                     .map_err(|_| RepositoryFailure::CorruptData)?;
-                if checksum != SCHEMA_CHECKSUM {
+                if checksum != SCHEMA_CHECKSUM || !profile_table_exists {
                     return Err(RepositoryFailure::CorruptData);
                 }
-                transaction
-                    .execute_batch(PROFILES_TABLE_SQL)
-                    .map_err(|_| RepositoryFailure::CorruptData)?;
             }
             _ => return Err(RepositoryFailure::CorruptData),
         }
@@ -371,13 +384,12 @@ mod tests {
             .save_awaiting_connection_test(&original)
             .unwrap();
 
-        let mut replacement = sample_profile("duplicate-profile");
-        replacement = ProviderProfile::new_awaiting_connection_test(
-            replacement.id().clone(),
+        let replacement = ProviderProfile::new_awaiting_connection_test(
+            original.id().clone(),
             "Different name",
-            replacement.key().clone(),
-            replacement.endpoint().clone(),
-            replacement.secret_reference().cloned(),
+            original.key().clone(),
+            original.endpoint().clone(),
+            original.secret_reference().cloned(),
             90,
         )
         .unwrap();
@@ -428,10 +440,10 @@ mod tests {
     }
 
     #[test]
-    fn persisted_unknown_profile_state_fails_closed() {
+    fn persisted_invalid_secret_reference_fails_closed() {
         let connection = Connection::open_in_memory().unwrap();
         let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
-        let profile = sample_profile("corrupt-state");
+        let profile = sample_profile("corrupt-reference");
         repository
             .save_awaiting_connection_test(&profile)
             .unwrap();
@@ -439,7 +451,7 @@ mod tests {
         repository
             .connection
             .execute(
-                "UPDATE provider_profiles SET state = 'ready' WHERE profile_id = ?1",
+                "UPDATE provider_profiles SET secret_reference = 'INVALID' WHERE profile_id = ?1",
                 [profile.id().as_str()],
             )
             .unwrap();
