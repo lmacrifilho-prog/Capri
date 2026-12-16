@@ -552,16 +552,16 @@ mod tests {
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let deadline = Instant::now() + Duration::from_millis(50);
 
-        let result = service.test_connection_until(
-            &profile,
-            deadline,
-            &ProviderCancellation::new(),
-        );
+        let result =
+            service.test_connection_until(&profile, deadline, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::Timeout));
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
         assert_eq!(secrets.reads.load(Ordering::SeqCst), 1);
-        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
+        assert_eq!(
+            profile.state(),
+            ProviderProfileState::AwaitingConnectionTest
+        );
     }
 
     #[test]
