@@ -100,6 +100,8 @@ pub enum SecretStoreFailure {
 pub enum RepositoryFailure {
     Unavailable,
     Conflict,
+    ReadFailed,
+    CorruptData,
     WriteFailed,
 }
 
@@ -115,6 +117,8 @@ pub enum ProviderSetupError {
     ProviderRejectedConfiguration(ProviderFailureKind),
     RepositoryUnavailable,
     RepositoryConflict,
+    RepositoryReadFailed,
+    RepositoryCorruptData,
     RepositoryWriteFailed,
 }
 
@@ -148,6 +152,12 @@ impl ProviderSetupError {
             Self::RepositoryUnavailable => "O armazenamento local de perfis está indisponível.",
             Self::RepositoryConflict => {
                 "Já existe um perfil com esse identificador. Escolha outro identificador."
+            }
+            Self::RepositoryReadFailed => {
+                "Não foi possível ler os perfis salvos. O estado persistido não foi alterado."
+            }
+            Self::RepositoryCorruptData => {
+                "O armazenamento contém um perfil incompatível ou inválido. A operação foi bloqueada."
             }
             Self::RepositoryWriteFailed => {
                 "Não foi possível persistir o perfil validado. Nenhum estado ativo foi criado."
@@ -211,10 +221,27 @@ pub trait ProviderSecretStore {
 }
 
 pub trait ProviderProfileRepository {
+    /// Insere um perfil novo somente no estado pendente; não substitui registros.
     fn save_awaiting_connection_test(
         &mut self,
         profile: &ProviderProfile,
     ) -> Result<(), RepositoryFailure>;
+
+    /// Lê um perfil sem expor credenciais; retorna None quando não existe.
+    fn find_by_id(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderProfile>, RepositoryFailure>;
+
+    /// Lista perfis em ordem estável para apresentação e reconciliação.
+    fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure>;
+
+    /// Desabilita um perfil pendente. Não habilita nem marca qualquer perfil Ready.
+    fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
+
+    /// Remove somente os metadados do perfil. A revogação do segredo é uma operação
+    /// separada do caso de uso, pois uma SecretReference pode ser compartilhada.
+    fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
 }
 
 pub struct ProviderSetupService<'a, A, S, R> {
@@ -321,6 +348,8 @@ const fn map_repository_failure(failure: RepositoryFailure) -> ProviderSetupErro
     match failure {
         RepositoryFailure::Unavailable => ProviderSetupError::RepositoryUnavailable,
         RepositoryFailure::Conflict => ProviderSetupError::RepositoryConflict,
+        RepositoryFailure::ReadFailed => ProviderSetupError::RepositoryReadFailed,
+        RepositoryFailure::CorruptData => ProviderSetupError::RepositoryCorruptData,
         RepositoryFailure::WriteFailed => ProviderSetupError::RepositoryWriteFailed,
     }
 }
@@ -454,6 +483,25 @@ mod tests {
             }
             self.last_state = Some(profile.state());
             Ok(())
+        }
+
+        fn find_by_id(
+            &self,
+            _profile_id: &ProfileId,
+        ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
+            Ok(None)
+        }
+
+        fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
+            Ok(Vec::new())
+        }
+
+        fn set_disabled(&mut self, _profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+            Ok(false)
+        }
+
+        fn delete(&mut self, _profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+            Ok(false)
         }
     }
 
