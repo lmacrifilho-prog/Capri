@@ -1376,7 +1376,7 @@ mod tests {
     #[test]
     fn keyboard_navigation_moves_focus_and_activates_routes() {
         let mut app = TestApp::new();
-        app.update(|cx| bind_shell_keys(cx));
+        app.update(bind_shell_keys);
 
         let mut window = app.open_window(|window, cx| {
             let view = CapriRootView::new(ApplicationRuntime::start(), cx);
@@ -1414,7 +1414,7 @@ mod tests {
     #[test]
     fn enter_and_space_do_not_activate_navigation_outside_its_context() {
         let mut app = TestApp::new();
-        app.update(|cx| bind_shell_keys(cx));
+        app.update(bind_shell_keys);
 
         let mut window = app.open_window(|window, cx| {
             let view = CapriRootView::new(ApplicationRuntime::start(), cx);
