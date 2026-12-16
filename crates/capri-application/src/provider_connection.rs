@@ -9,8 +9,8 @@ use crate::provider_gateway::{
     SecretStoreFailure,
 };
 use capri_domain::{
-    AuthenticationRequirement, ModelCapabilities, ProviderEndpoint, ProviderId,
-    ProviderModelKey, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
+    AuthenticationRequirement, ModelCapabilities, ProviderEndpoint, ProviderId, ProviderModelKey,
+    ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
 use std::sync::{
     Arc,
@@ -159,11 +159,7 @@ where
     A: ProviderConnectionAdapter,
     S: ProviderSecretStore,
 {
-    pub fn new(
-        catalog: &'a SupportedModelCatalog,
-        adapter: &'a A,
-        secret_store: &'a S,
-    ) -> Self {
+    pub fn new(catalog: &'a SupportedModelCatalog, adapter: &'a A, secret_store: &'a S) -> Self {
         Self {
             catalog,
             adapter,
