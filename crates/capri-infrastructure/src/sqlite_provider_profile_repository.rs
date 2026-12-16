@@ -446,9 +446,7 @@ mod tests {
         let connection = Connection::open_in_memory().unwrap();
         let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
         let profile = sample_profile("corrupt-reference");
-        repository
-            .save_awaiting_connection_test(&profile)
-            .unwrap();
+        repository.save_awaiting_connection_test(&profile).unwrap();
 
         repository
             .connection
