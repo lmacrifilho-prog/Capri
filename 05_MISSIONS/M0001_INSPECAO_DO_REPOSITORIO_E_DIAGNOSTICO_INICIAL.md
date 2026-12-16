@@ -3,7 +3,6 @@
 **Fase:** P00  
 **Ordem:** 00  
 **Estado inicial:** `READY`  
-**Estado final:** `DONE` (2026-12-14; PR #2 integrada em `main`).
 **Dependências:** Nenhuma  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -91,39 +90,44 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0001-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Divergências e ausências foram inventariadas no relatório; decisões técnicas continuam encaminhadas às missões próprias | CLOSED — diagnóstico concluído |
-| M0001-R2 | Evidência incompleta | Falsa conclusão | 6/6 critérios possuem evidência; AC-M0001-02 foi formalmente limitado ao estado remoto pela DEC-011, mantendo estado local `NOT_VERIFIED` | CLOSED — evidência aceita no escopo aprovado |
+| M0001-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
+| M0001-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
 
-## 11. Relatório de execução — encerramento
+## 11. Relatório de execução
 
-- **Data:** 2026-12-14 (horário local).
-- **Repositório:** `macrifilho13-netizen/Capri`.
-- **Branch principal após integração:** `main`.
-- **Commit de merge da PR #2:** `b9ebbb4d28e12b7018e58d2079afd39b888fd7bf`.
-- **PR #2:** merged, não draft, 15 arquivos documentais integrados.
-- **Resumo:** diagnóstico remoto concluído; DEC-011 revisou formalmente AC-M0001-02; todos os seis critérios foram aprovados no escopo vigente.
-- **Working tree local:** `NOT_VERIFIED`; não foi declarada limpa e não foi usada como objeto de modificação.
-- **Build/testes locais:** não executados. A árvore remota auditada não continha código Rust, `Cargo.toml`, aplicação GPUI ou testes de aplicação.
-- **Critérios aprovados:** 6/6 (100%).
-- **Critérios reprovados:** 0.
-- **Critérios não verificados no escopo dos seis ACs:** 0. A working tree e alterações locais permanecem `NOT_VERIFIED` fora do AC-M0001-02, conforme DEC-011.
-- **Riscos:** limitações e riscos de produto registrados em `07_STATE/RISK_REGISTER.md`; R-001 é limitação de escopo aceita; riscos de plataforma/GPUI/segurança permanecem para as missões correspondentes.
-- **Decisão de escopo:** DEC-011, aprovada pelo usuário.
-- **Estado final:** `DONE`.
+## Relatório de execução (preencher ao concluir)
+
+- Data/ambiente: 2026-12-14; inspeção remota por integração GitHub, sem working tree local.
+- Repo/branch/commit: macrifilho13-netizen/Capri; main em 87746ec1822ac9d6ae9d87d529ceab2cfd3a5710; branch de revisão mission/M0001-repository-diagnostic (HEAD vigente na PR #2).
+- Resumo: inventário remoto concluído; estado remoto preservado; AC-M0001-02 revisado por DEC-011; estado local permanece NOT_VERIFIED.
+- Arquivos/artefatos alterados: apenas documentos de governança, missão, estado, evidência, handoff e prompt na branch documental; lista exata na PR #2.
+- Validações executadas e resultados: consultas remotas de branches, commits, histórico, PRs, árvore e comparação da branch; nenhum build/teste local executado.
+- Critérios aprovados: 6/6 (100% no escopo formal vigente).
+- Critérios reprovados: 0
+- Critérios não verificados: 0 no escopo dos seis ACs; working tree e alterações locais permanecem NOT_VERIFIED fora do AC-M0001-02.
+- Riscos residuais: working tree local não observada; limitação aceita exclusivamente para M0001 por DEC-011; R-002 a R-012 conforme registro de riscos.
+- Decisões/CRs: DEC-011 — revisão formal de escopo do AC-M0001-02, autorizada pelo usuário.
+- Estado atual: `IN_REVIEW`; 6/6 AC PASS no escopo revisado; PR #2 aguarda revisão humana, sem merge.
 
 ## 12. Encerramento
 
-M0001 atende ao DoD aplicável a uma missão documental de descoberta: diagnóstico completo, revisão de consistência, alternativas registradas em DEC-011, evidências por critério, estado/board/riscos atualizados, PR descrita e integrada. Não havia código de aplicação para compilar ou testar; essa limitação foi registrada, sem declarar testes não executados como aprovados.
+Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
 
-A PR #2 foi mesclada em `main` com o commit `b9ebbb4d28e12b7018e58d2079afd39b888fd7bf`. Os riscos de produto ainda abertos não foram resolvidos por M0001 e permanecem encaminhados às missões próprias.
+## 13. Prompt de execução
 
-**M0001: DONE.** M0002 continua bloqueada para execução até instrução explícita do usuário. Não iniciar outra missão automaticamente.
+> ## Prompt autocontido para executar M0001
 
-## 13. Continuidade
+Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
-O estado consolidado do projeto e o próximo prompt estão em:
-- `07_STATE/CURRENT_CONTEXT.md`
-- `07_STATE/PROJECT_STATE.md`
-- `07_STATE/MISSION_BOARD.md`
-- `07_STATE/HANDOFFS/HANDOFF_M0001_BLOCKED_2026-12-14.md`
-- `09_PROMPTS/NEXT_SESSION_PROMPT.md`
+Confirme repositório, branch principal, commit-base, referências remotas e PRs. Inspecione a working tree local somente se o workspace original estiver acessível; caso contrário, mantenha `NOT_VERIFIED` e respeite o limite aprovado em DEC-011. Execute exclusivamente **M0001 — Inspeção do repositório e diagnóstico inicial**. Objetivo: Descobrir e documentar o estado real do repositório Capri antes de qualquer intervenção. Resultado esperado: Relatório factual com repo/commit, estrutura, tecnologia, build, testes, CI, segurança, componentes existentes, lacunas e riscos. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC no escopo vigente, atualize estado/board/risco/backlog/decisões, mantenha a limitação local explicitamente `NOT_VERIFIED`, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Não faça merge sem aprovação humana e não inicie M0002. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## 14. Revisão formal do AC-M0001-02 — DEC-011
+
+**Aprovada em:** 2026-12-14, por autorização explícita do usuário.
+
+O critério AC-M0001-02 passa a avaliar a preservação e documentação do estado **remoto** do GitHub: branch principal e commit-base, branches/referências remotas preexistentes, histórico remoto e PRs existentes, incluindo a comprovação de que as referências preexistentes não foram perdidas, sobrescritas ou reescritas durante M0001.
+
+A working tree local, arquivos não commitados e alterações ainda não publicadas permanecem fora do escopo verificável deste critério quando o workspace original não estiver acessível. Esses estados devem continuar identificados como `NOT_VERIFIED`; esta revisão não declara uma working tree limpa nem autoriza descartar ou sobrescrever alterações locais.
+
+A decisão e seus limites estão registrados em `01_GOVERNANCE/DECISION_LOG.md` (DEC-011).

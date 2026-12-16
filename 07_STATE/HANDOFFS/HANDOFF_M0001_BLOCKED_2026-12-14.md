@@ -1,21 +1,25 @@
-# Handoff — M0001 concluída
+# Handoff — M0001 em revisão após revisão formal do AC-M0001-02
 
-- Identificador: HANDOFF_M0001_DONE_2026-12-14.
-- Data: 2026-12-14.
-- Playbook: 2.1.0.
-- Tipo: COMPLETED.
-- Repositório: https://github.com/macrifilho13-netizen/Capri.
-- Branch principal: `main`.
-- Commit de integração da PR #2: `b9ebbb4d28e12b7018e58d2079afd39b888fd7bf`.
-- PR #2: [merged](https://github.com/macrifilho13-netizen/Capri/pull/2).
+- Identificador: HANDOFF_M0001_BLOCKED_2026-12-14 (nome do arquivo preservado para rastreabilidade histórica)
+- Data: 2026-12-14
+- Playbook: 2.1.0
+- Tipo: IN_REVIEW
+- Repositório: https://github.com/macrifilho13-netizen/Capri
+- Branch base: main
+- Commit-base auditado: `87746ec1822ac9d6ae9d87d529ceab2cfd3a5710`
+- Branch documental: `mission/M0001-repository-diagnostic`
+- PR: [#2](https://github.com/macrifilho13-netizen/Capri/pull/2)
+- Estado de merge: não mesclada; aguarda revisão humana.
 
-## 1. Resultado
+## 1. Resumo executivo
 
-**M0001 — Inspeção do repositório e diagnóstico inicial: DONE.**
+A inspeção do snapshot remoto do repositório foi concluída. A revisão formal do AC-M0001-02 foi autorizada pelo usuário e registrada em DEC-011. O critério agora cobre a baseline e a preservação do estado remoto GitHub; as referências remotas preexistentes foram preservadas.
 
-Todos os seis critérios estão PASS (100%). O AC-M0001-02 foi revisado por DEC-011 com autorização explícita do usuário e passou a verificar o estado remoto GitHub. O estado local permanece `NOT_VERIFIED`, não sendo declarado limpo.
+A working tree local e alterações não publicadas continuam `NOT_VERIFIED`. Essa limitação foi aceita somente como exclusão de escopo da inspeção M0001. Não declarar a árvore local limpa e não descartar/sobrescrever alterações locais.
 
-## 2. Critérios
+## 2. Estado da missão e critérios
+
+**M0001: IN_REVIEW — 6/6 critérios PASS (100%).**
 
 | Critério | Estado |
 |---|---|
@@ -26,32 +30,35 @@ Todos os seis critérios estão PASS (100%). O AC-M0001-02 foi revisado por DEC-
 | AC-M0001-05 | PASS |
 | AC-M0001-06 | PASS |
 
-## 3. Integração
+A PR #2 continua em Draft e aberta. Não houve merge. A revisão final e a integração em `main` exigem decisão humana.
 
-- PR #2 fechada como merged.
-- Commit de merge: `b9ebbb4d28e12b7018e58d2079afd39b888fd7bf`.
-- A branch `main` foi conferida e aponta para esse commit.
-- 15 arquivos documentais integrados.
-- Nenhum código, dependência, workflow ou arquivo de produto foi alterado.
+## 3. Estado remoto observado
 
-## 4. Diagnóstico e limitações
+- `main`: `87746ec1822ac9d6ae9d87d529ceab2cfd3a5710`.
+- `docs/import-playbook-2.1.0`: `56d31f350ba9161059c60a101303184768c3b167`.
+- PR #1: fechada sem merge.
+- Árvore: 136 entradas, 123 Markdown e 13 diretórios.
+- Zero arquivos .rs e zero Cargo.toml no snapshot auditado.
+- Nenhum arquivo .github/workflows ou status check reportado.
+- Working tree local e alterações não publicadas: NOT_VERIFIED.
 
-O snapshot remoto auditado continha 123 arquivos Markdown e 13 diretórios, sem arquivos Rust, Cargo.toml, GPUI app, testes de aplicação ou workflows. O produto ainda não possui implementação funcional confirmada.
+## 4. DEC-011 e limites
 
-Working tree local e alterações não publicadas: `NOT_VERIFIED`. Não executar alterações futuras no workspace local sem obter baseline e preservar mudanças existentes.
+O critério AC-M0001-02 foi revisto para verificar branch principal/commit-base, refs remotas preexistentes, histórico remoto e PRs existentes, com evidência de preservação durante M0001. O usuário autorizou expressamente essa revisão em 2026-12-14.
 
-Build, Cargo, lint e testes de aplicação não foram executados porque não havia aplicação no snapshot remoto nem acesso à working tree original.
+A revisão não prova o estado local. A working tree original não foi acessada, e nenhuma afirmação de limpeza local é feita. Antes de qualquer trabalho futuro que modifique um workspace local, obter uma nova baseline e preservar mudanças existentes.
 
-## 5. Riscos residuais
+## 5. Alterações e validações
 
-R-001 continua como limitação de observabilidade aceita apenas para M0001. R-002 a R-010 e R-012 permanecem riscos de produto para as missões correspondentes. R-011 foi fechado com a integração da PR #2.
+A PR altera exclusivamente documentos de governança da decisão, definição da missão, estado/evidência/handoff/prompt. Não contém código, dependências, workflow ou mudança de produto/arquitetura.
 
-## 6. Estado das missões
+Executado: inspeção remota do repositório, branches, commits, histórico, PRs, árvore, status checks, Actions e comparação da branch.
+Não executado: inspeção local, git status, build, Cargo, lint ou testes de aplicação.
 
-- M0001: DONE.
-- M0002: dependência técnica satisfeita, mas não iniciada; aguarda instrução explícita do usuário.
-- M0003–M0019: permanecem bloqueadas pela DAG.
+## 6. Próximo passo
+
+Revisar a PR #2 e decidir humanamente se deve ser integrada. Não chamar merge sem autorização expressa. Não iniciar M0002. Não implementar código nem criar workflow dentro de M0001.
 
 ## 7. Continuidade
 
-Nenhuma missão está ativa. Não iniciar M0002 automaticamente. O próximo prompt está em `09_PROMPTS/NEXT_SESSION_PROMPT.md`; aguardar instrução humana para iniciar a próxima missão.
+Na próxima sessão, consultar o HEAD atual da PR #2 e comparar com `main`. Ler este handoff, DEC-011, a missão M0001, o relatório e AC-M0001-02. Não reutilizar hashes de HEAD antigos. Preservar `main` no commit-base até decisão humana.
