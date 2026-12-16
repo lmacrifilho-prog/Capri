@@ -1,0 +1,601 @@
+//! Orquestração de configuração de providers.
+//!
+//! Este serviço é síncrono e não deve ser chamado na thread de render GPUI.
+//! A chamada externa de conectividade é separada da validação local e deve ser
+//! iniciada somente por uma ação explícita do usuário.
+
+use capri_domain::{
+    AuthenticationRequirement, ModelCapabilities, ProfileId, ProviderEndpoint, ProviderId,
+    ProviderModelDescriptor, ProviderModelKey, ProviderProfile, ProviderProfileState,
+    SecretReference, SupportedModelCatalog,
+};
+use std::fmt;
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderFailureKind {
+    Authentication,
+    Authorization,
+    RateLimit,
+    Network,
+    Timeout,
+    Provider,
+    Validation,
+    Cancelled,
+    CapabilityUnavailable,
+    Internal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderFailure {
+    kind: ProviderFailureKind,
+    retryable: bool,
+}
+
+impl ProviderFailure {
+    pub const fn new(kind: ProviderFailureKind, retryable: bool) -> Self {
+        Self { kind, retryable }
+    }
+
+    pub const fn kind(self) -> ProviderFailureKind {
+        self.kind
+    }
+
+    pub const fn retryable(self) -> bool {
+        self.retryable
+    }
+
+    /// Mensagem de UI deliberadamente estática: nunca incorpora resposta remota,
+    /// headers, endpoint completo, identificador de segredo ou token.
+    pub const fn actionable_message(self) -> &'static str {
+        match self.kind {
+            ProviderFailureKind::Authentication => {
+                "A credencial está ausente, inválida ou expirou. Atualize a credencial no cofre seguro e teste novamente."
+            }
+            ProviderFailureKind::Authorization => {
+                "O provedor recusou esta operação. Confira o acesso concedido à conta e ao modelo."
+            }
+            ProviderFailureKind::RateLimit => {
+                "O limite de solicitações do provedor foi atingido. Aguarde o intervalo indicado antes de tentar novamente."
+            }
+            ProviderFailureKind::Network => {
+                "Não foi possível alcançar o endpoint configurado. Verifique a conexão e o endereço do provedor."
+            }
+            ProviderFailureKind::Timeout => {
+                "O provedor não respondeu dentro do prazo configurado. Verifique o serviço antes de repetir a solicitação."
+            }
+            ProviderFailureKind::Provider => {
+                "O provedor retornou uma falha. Consulte o diagnóstico sanitizado e tente novamente somente se a operação for segura."
+            }
+            ProviderFailureKind::Validation => {
+                "A configuração ou a resposta não corresponde ao contrato esperado. Revise os campos e a versão da API."
+            }
+            ProviderFailureKind::Cancelled => {
+                "A operação foi cancelada. Uma resposta externa tardia ainda pode estar pendente."
+            }
+            ProviderFailureKind::CapabilityUnavailable => {
+                "O modelo não declara suporte verificado para esta capacidade."
+            }
+            ProviderFailureKind::Internal => {
+                "Ocorreu uma falha interna. Consulte o identificador de diagnóstico sem compartilhar credenciais."
+            }
+        }
+    }
+}
+
+impl fmt::Display for ProviderFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.actionable_message())
+    }
+}
+
+impl std::error::Error for ProviderFailure {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecretStoreFailure {
+    Unavailable,
+    AccessDenied,
+    CorruptEntry,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepositoryFailure {
+    Unavailable,
+    Conflict,
+    WriteFailed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderSetupError {
+    UnsupportedProviderModel,
+    AdapterMismatch,
+    InvalidConfiguration,
+    SecretRequired,
+    UnexpectedSecret,
+    SecretNotFound,
+    SecretStoreUnavailable,
+    ProviderRejectedConfiguration(ProviderFailureKind),
+    RepositoryUnavailable,
+    RepositoryConflict,
+    RepositoryWriteFailed,
+}
+
+impl ProviderSetupError {
+    pub const fn actionable_message(self) -> &'static str {
+        match self {
+            Self::UnsupportedProviderModel => {
+                "Este par provedor/modelo não está no catálogo verificado. Não é possível ativá-lo como suportado."
+            }
+            Self::AdapterMismatch => {
+                "O adaptador registrado não corresponde ao provedor/modelo configurado."
+            }
+            Self::InvalidConfiguration => {
+                "A configuração não passou pela validação local e não foi salva."
+            }
+            Self::SecretRequired => {
+                "Este provedor exige uma referência a uma credencial armazenada no cofre seguro."
+            }
+            Self::UnexpectedSecret => {
+                "Este provedor não exige credencial; remova a referência de segredo desnecessária."
+            }
+            Self::SecretNotFound => {
+                "A referência informada não existe no cofre seguro. A configuração não foi salva."
+            }
+            Self::SecretStoreUnavailable => {
+                "O cofre seguro está indisponível ou negou acesso. Nenhum fallback em texto puro será usado."
+            }
+            Self::ProviderRejectedConfiguration(_) => {
+                "O adaptador rejeitou a configuração. Revise o contrato e a revisão da API."
+            }
+            Self::RepositoryUnavailable => {
+                "O armazenamento local de perfis está indisponível."
+            }
+            Self::RepositoryConflict => {
+                "Já existe um perfil com esse identificador. Escolha outro identificador."
+            }
+            Self::RepositoryWriteFailed => {
+                "Não foi possível persistir o perfil validado. Nenhum estado ativo foi criado."
+            }
+        }
+    }
+}
+
+impl fmt::Display for ProviderSetupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.actionable_message())
+    }
+}
+
+impl std::error::Error for ProviderSetupError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderProfileDraft {
+    pub id: ProfileId,
+    pub display_name: String,
+    pub key: ProviderModelKey,
+    pub endpoint: ProviderEndpoint,
+    pub secret_reference: Option<SecretReference>,
+    pub request_timeout_seconds: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdapterValidation {
+    pub api_revision: String,
+    pub capabilities: ModelCapabilities,
+}
+
+pub trait ProviderConfigurationAdapter: Send + Sync {
+    fn provider_id(&self) -> &ProviderId;
+
+    /// Validação local; não deve enviar dados à rede nem testar conectividade.
+    fn validate_configuration(
+        &self,
+        endpoint: &ProviderEndpoint,
+        model_id: &str,
+        timeout: Duration,
+    ) -> Result<AdapterValidation, ProviderFailure>;
+}
+
+pub trait ProviderSecretStore {
+    fn contains(&self, reference: &SecretReference) -> Result<bool, SecretStoreFailure>;
+}
+
+pub trait ProviderProfileRepository {
+    fn save_awaiting_connection_test(
+        &mut self,
+        profile: &ProviderProfile,
+    ) -> Result<(), RepositoryFailure>;
+}
+
+pub struct ProviderSetupService<'a, A, S, R> {
+    catalog: &'a SupportedModelCatalog,
+    adapter: &'a A,
+    secret_store: &'a S,
+    repository: &'a mut R,
+}
+
+impl<'a, A, S, R> ProviderSetupService<'a, A, S, R>
+where
+    A: ProviderConfigurationAdapter,
+    S: ProviderSecretStore,
+    R: ProviderProfileRepository,
+{
+    pub fn new(
+        catalog: &'a SupportedModelCatalog,
+        adapter: &'a A,
+        secret_store: &'a S,
+        repository: &'a mut R,
+    ) -> Self {
+        Self {
+            catalog,
+            adapter,
+            secret_store,
+            repository,
+        }
+    }
+
+    /// Valida tudo antes de persistir. O perfil permanece aguardando teste de
+    /// conectividade; esta função não envia conteúdo nem marca o provedor Ready.
+    pub fn configure(
+        &mut self,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let descriptor = self
+            .catalog
+            .get(&draft.key)
+            .ok_or(ProviderSetupError::UnsupportedProviderModel)?;
+
+        if self.adapter.provider_id() != draft.key.provider_id() {
+            return Err(ProviderSetupError::AdapterMismatch);
+        }
+
+        validate_secret_reference(
+            descriptor,
+            draft.secret_reference.as_ref(),
+            self.secret_store,
+        )?;
+
+        let validation = self
+            .adapter
+            .validate_configuration(
+                &draft.endpoint,
+                draft.key.model_id().as_str(),
+                Duration::from_secs(u64::from(draft.request_timeout_seconds)),
+            )
+            .map_err(|failure| ProviderSetupError::ProviderRejectedConfiguration(failure.kind()))?;
+
+        if validation.api_revision != descriptor.api_revision()
+            || validation.capabilities != descriptor.capabilities()
+        {
+            return Err(ProviderSetupError::InvalidConfiguration);
+        }
+
+        let profile = ProviderProfile::new_awaiting_connection_test(
+            draft.id,
+            draft.display_name,
+            draft.key,
+            draft.endpoint,
+            draft.secret_reference,
+            draft.request_timeout_seconds,
+        )
+        .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+
+        self.repository
+            .save_awaiting_connection_test(&profile)
+            .map_err(map_repository_failure)?;
+
+        Ok(profile)
+    }
+}
+
+fn validate_secret_reference<S: ProviderSecretStore>(
+    descriptor: &ProviderModelDescriptor,
+    secret_reference: Option<&SecretReference>,
+    secret_store: &S,
+) -> Result<(), ProviderSetupError> {
+    match (descriptor.authentication(), secret_reference) {
+        (AuthenticationRequirement::None, None) => Ok(()),
+        (AuthenticationRequirement::None, Some(_)) => Err(ProviderSetupError::UnexpectedSecret),
+        (AuthenticationRequirement::SecretReferenceRequired, None) => {
+            Err(ProviderSetupError::SecretRequired)
+        }
+        (AuthenticationRequirement::SecretReferenceRequired, Some(reference)) => {
+            match secret_store.contains(reference) {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(ProviderSetupError::SecretNotFound),
+                Err(_) => Err(ProviderSetupError::SecretStoreUnavailable),
+            }
+        }
+    }
+}
+
+const fn map_repository_failure(failure: RepositoryFailure) -> ProviderSetupError {
+    match failure {
+        RepositoryFailure::Unavailable => ProviderSetupError::RepositoryUnavailable,
+        RepositoryFailure::Conflict => ProviderSetupError::RepositoryConflict,
+        RepositoryFailure::WriteFailed => ProviderSetupError::RepositoryWriteFailed,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CancellationState {
+    NotRequested,
+    Requested,
+    Confirmed,
+    OutcomeUnknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderOperationStatus {
+    pub cancellation: CancellationState,
+    pub terminal_failure: Option<ProviderFailureKind>,
+}
+
+impl ProviderOperationStatus {
+    pub const fn new() -> Self {
+        Self {
+            cancellation: CancellationState::NotRequested,
+            terminal_failure: None,
+        }
+    }
+
+    pub fn request_cancellation(&mut self) {
+        if self.cancellation == CancellationState::NotRequested {
+            self.cancellation = CancellationState::Requested;
+        }
+    }
+
+    pub fn confirm_cancellation(&mut self) {
+        self.cancellation = CancellationState::Confirmed;
+    }
+
+    pub fn mark_outcome_unknown(&mut self) {
+        self.cancellation = CancellationState::OutcomeUnknown;
+    }
+}
+
+impl Default for ProviderOperationStatus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capri_domain::{
+        CapabilityStatus, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
+        ProviderModelDescriptor, ProviderModelKey, SecretReference,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct FakeAdapter {
+        provider_id: ProviderId,
+        validation: Result<AdapterValidation, ProviderFailure>,
+    }
+
+    impl ProviderConfigurationAdapter for FakeAdapter {
+        fn provider_id(&self) -> &ProviderId {
+            &self.provider_id
+        }
+
+        fn validate_configuration(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            _model_id: &str,
+            _timeout: Duration,
+        ) -> Result<AdapterValidation, ProviderFailure> {
+            self.validation
+        }
+    }
+
+    struct FakeSecretStore {
+        exists: bool,
+        failure: bool,
+    }
+
+    impl ProviderSecretStore for FakeSecretStore {
+        fn contains(&self, _reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
+            if self.failure {
+                Err(SecretStoreFailure::Unavailable)
+            } else {
+                Ok(self.exists)
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeRepository {
+        writes: AtomicUsize,
+        last_state: Option<ProviderProfileState>,
+        failure: Option<RepositoryFailure>,
+    }
+
+    impl ProviderProfileRepository for FakeRepository {
+        fn save_awaiting_connection_test(
+            &mut self,
+            profile: &ProviderProfile,
+        ) -> Result<(), RepositoryFailure> {
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            if let Some(failure) = self.failure {
+                return Err(failure);
+            }
+            self.last_state = Some(profile.state());
+            Ok(())
+        }
+    }
+
+    fn capabilities() -> ModelCapabilities {
+        ModelCapabilities {
+            streaming: CapabilityStatus::Supported,
+            tool_calling: CapabilityStatus::Unsupported,
+            structured_output: CapabilityStatus::Supported,
+            multimodal_input: CapabilityStatus::Unsupported,
+            multimodal_output: CapabilityStatus::Unsupported,
+            cancellation: CapabilityStatus::Supported,
+        }
+    }
+
+    fn catalog() -> SupportedModelCatalog {
+        let provider_id = ProviderId::new("test-provider").unwrap();
+        let model_id = ModelId::new("test-model-v1").unwrap();
+        let key = ProviderModelKey::new(provider_id, model_id);
+        let descriptor = ProviderModelDescriptor::new(
+            key,
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-16",
+            AuthenticationRequirement::SecretReferenceRequired,
+            capabilities(),
+        )
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        catalog
+    }
+
+    fn draft() -> ProviderProfileDraft {
+        ProviderProfileDraft {
+            id: ProfileId::new("test-profile").unwrap(),
+            display_name: "Test provider".to_owned(),
+            key: ProviderModelKey::new(
+                ProviderId::new("test-provider").unwrap(),
+                ModelId::new("test-model-v1").unwrap(),
+            ),
+            endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            secret_reference: Some(SecretReference::new("capri/test/provider").unwrap()),
+            request_timeout_seconds: 30,
+        }
+    }
+
+    fn adapter() -> FakeAdapter {
+        FakeAdapter {
+            provider_id: ProviderId::new("test-provider").unwrap(),
+            validation: Ok(AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                capabilities: capabilities(),
+            }),
+        }
+    }
+
+    #[test]
+    fn invalid_unknown_model_is_not_persisted() {
+        let catalog = SupportedModelCatalog::default();
+        let adapter = adapter();
+        let secrets = FakeSecretStore { exists: true, failure: false };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        assert_eq!(
+            setup.configure(draft()),
+            Err(ProviderSetupError::UnsupportedProviderModel)
+        );
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn missing_secret_is_not_persisted() {
+        let catalog = catalog();
+        let adapter = adapter();
+        let secrets = FakeSecretStore { exists: false, failure: false };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        assert_eq!(setup.configure(draft()), Err(ProviderSetupError::SecretNotFound));
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn unavailable_secret_store_fails_closed() {
+        let catalog = catalog();
+        let adapter = adapter();
+        let secrets = FakeSecretStore { exists: false, failure: true };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        assert_eq!(
+            setup.configure(draft()),
+            Err(ProviderSetupError::SecretStoreUnavailable)
+        );
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn adapter_revision_or_capability_mismatch_is_not_persisted() {
+        let catalog = catalog();
+        let mut adapter = adapter();
+        adapter.validation = Ok(AdapterValidation {
+            api_revision: "api-unverified".to_owned(),
+            capabilities: ModelCapabilities::unknown(),
+        });
+        let secrets = FakeSecretStore { exists: true, failure: false };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        assert_eq!(
+            setup.configure(draft()),
+            Err(ProviderSetupError::InvalidConfiguration)
+        );
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn profile_is_persisted_only_after_validation_and_remains_pending() {
+        let catalog = catalog();
+        let adapter = adapter();
+        let secrets = FakeSecretStore { exists: true, failure: false };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        let profile = setup.configure(draft()).unwrap();
+        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            repository.last_state,
+            Some(ProviderProfileState::AwaitingConnectionTest)
+        );
+    }
+
+    #[test]
+    fn adapter_failure_maps_to_safe_actionable_error() {
+        let catalog = catalog();
+        let mut adapter = adapter();
+        adapter.validation = Err(ProviderFailure::new(ProviderFailureKind::Authentication, false));
+        let secrets = FakeSecretStore { exists: true, failure: false };
+        let mut repository = FakeRepository::default();
+        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+        assert_eq!(
+            setup.configure(draft()),
+            Err(ProviderSetupError::ProviderRejectedConfiguration(
+                ProviderFailureKind::Authentication
+            ))
+        );
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn failure_messages_do_not_embed_provider_payloads() {
+        for kind in [
+            ProviderFailureKind::Authentication,
+            ProviderFailureKind::Authorization,
+            ProviderFailureKind::RateLimit,
+            ProviderFailureKind::Network,
+            ProviderFailureKind::Timeout,
+            ProviderFailureKind::Provider,
+            ProviderFailureKind::Validation,
+            ProviderFailureKind::Cancelled,
+            ProviderFailureKind::CapabilityUnavailable,
+            ProviderFailureKind::Internal,
+        ] {
+            let message = ProviderFailure::new(kind, false).actionable_message();
+            assert!(!message.contains("Bearer "));
+            assert!(!message.contains("api_key="));
+        }
+    }
+
+    #[test]
+    fn cancellation_is_not_reported_as_confirmed_before_acknowledgement() {
+        let mut status = ProviderOperationStatus::new();
+        status.request_cancellation();
+        assert_eq!(status.cancellation, CancellationState::Requested);
+        status.mark_outcome_unknown();
+        assert_eq!(status.cancellation, CancellationState::OutcomeUnknown);
+        status.confirm_cancellation();
+        assert_eq!(status.cancellation, CancellationState::Confirmed);
+    }
+}
