@@ -518,9 +518,11 @@ mod tests {
             failure: false,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let result = setup.configure(draft());
-        drop(setup);
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
         assert_eq!(result, Err(ProviderSetupError::UnsupportedProviderModel));
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
     }
@@ -534,9 +536,11 @@ mod tests {
             failure: false,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let result = setup.configure(draft());
-        drop(setup);
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
         assert_eq!(result, Err(ProviderSetupError::SecretNotFound));
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
     }
@@ -550,9 +554,11 @@ mod tests {
             failure: true,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let result = setup.configure(draft());
-        drop(setup);
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
         assert_eq!(result, Err(ProviderSetupError::SecretStoreUnavailable));
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
     }
@@ -570,9 +576,11 @@ mod tests {
             failure: false,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let result = setup.configure(draft());
-        drop(setup);
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
         assert_eq!(result, Err(ProviderSetupError::InvalidConfiguration));
         assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
     }
@@ -586,9 +594,11 @@ mod tests {
             failure: false,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let profile = setup.configure(draft()).unwrap();
-        drop(setup);
+        let profile = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft()).unwrap()
+        };
         assert_eq!(
             profile.state(),
             ProviderProfileState::AwaitingConnectionTest
@@ -613,9 +623,11 @@ mod tests {
             failure: false,
         };
         let mut repository = FakeRepository::default();
-        let mut setup = ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
-        let result = setup.configure(draft());
-        drop(setup);
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.configure(draft())
+        };
         assert_eq!(
             result,
             Err(ProviderSetupError::ProviderRejectedConfiguration(
