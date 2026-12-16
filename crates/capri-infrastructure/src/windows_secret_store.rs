@@ -61,9 +61,7 @@ impl fmt::Debug for WindowsSecretStore {
 
 impl WindowsSecretStore {
     /// Inicializa o backend com escopo explícito e sem store global/default.
-    pub fn new(
-        persistence: CredentialPersistence,
-    ) -> Result<Self, WindowsSecretStoreInitError> {
+    pub fn new(persistence: CredentialPersistence) -> Result<Self, WindowsSecretStoreInitError> {
         let store: Arc<CredentialStore> =
             windows_native_keyring_store::Store::new().map_err(|_| WindowsSecretStoreInitError)?;
         Ok(Self { store, persistence })
@@ -76,13 +74,8 @@ impl WindowsSecretStore {
             ("target", target.as_str()),
         ]);
 
-        Entry::new_in_store_with_modifiers(
-            &self.store,
-            SERVICE_NAME,
-            USER_NAME,
-            &modifiers,
-        )
-        .map_err(map_keyring_error)
+        Entry::new_in_store_with_modifiers(&self.store, SERVICE_NAME, USER_NAME, &modifiers)
+            .map_err(map_keyring_error)
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'static, ()>, SecretStoreFailure> {
@@ -107,11 +100,7 @@ impl ProviderSecretStore for WindowsSecretStore {
         }
     }
 
-    fn store(
-        &self,
-        reference: &SecretReference,
-        secret: &[u8],
-    ) -> Result<(), SecretStoreFailure> {
+    fn store(&self, reference: &SecretReference, secret: &[u8]) -> Result<(), SecretStoreFailure> {
         if secret.is_empty() || secret.len() > MAX_CREDENTIAL_BLOB_BYTES {
             return Err(SecretStoreFailure::InvalidSecretLength);
         }
@@ -162,7 +151,10 @@ mod tests {
     fn persistence_mapping_is_explicit_and_has_no_implicit_default() {
         assert_eq!(CredentialPersistence::Session.keyring_value(), "Session");
         assert_eq!(CredentialPersistence::LocalMachine.keyring_value(), "Local");
-        assert_eq!(CredentialPersistence::Enterprise.keyring_value(), "Enterprise");
+        assert_eq!(
+            CredentialPersistence::Enterprise.keyring_value(),
+            "Enterprise"
+        );
     }
 
     #[test]
