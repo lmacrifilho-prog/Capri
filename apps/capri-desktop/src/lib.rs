@@ -1011,7 +1011,9 @@ impl Render for CapriRootView {
                             .track_focus(&self.content_focus)
                             .tab_stop(true)
                             .focus_visible(|style| {
-                                style.border_2().border_color(rgb(design_tokens::FOCUS_RING))
+                                style
+                                    .border_2()
+                                    .border_color(rgb(design_tokens::FOCUS_RING))
                             })
                             .flex_1()
                             .min_w_0()
