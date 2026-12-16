@@ -166,4 +166,41 @@ mod tests {
     fn credential_size_limit_is_2560_bytes() {
         assert_eq!(MAX_CREDENTIAL_BLOB_BYTES, 2560);
     }
+
+    #[test]
+    fn windows_credential_manager_round_trips_and_deletes_ephemeral_secret() {
+        // Session scope is used only for this synthetic CI fixture. It does
+        // not select the production persistence policy, which remains open.
+        let store = WindowsSecretStore::new(CredentialPersistence::Session)
+            .expect("Windows Credential Manager should initialize in the CI runner");
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock should be after the Unix epoch")
+            .as_nanos();
+        let reference = SecretReference::new(format!(
+            "capri/test/ci-{}-{nonce}",
+            std::process::id()
+        ))
+        .expect("test reference should be valid");
+        let synthetic_secret = b"capri-ephemeral-ci-secret";
+
+        store
+            .delete(&reference)
+            .expect("pre-test cleanup should be idempotent");
+        assert_eq!(store.contains(&reference), Ok(false));
+
+        let round_trip = (|| {
+            store.store(&reference, synthetic_secret)?;
+            if !store.contains(&reference)? {
+                return Err(SecretStoreFailure::Unavailable);
+            }
+            store.with_secret(&reference, |value| value == synthetic_secret)
+        })();
+
+        // Always attempt cleanup before asserting the round-trip result.
+        let cleanup = store.delete(&reference);
+        assert!(cleanup.is_ok(), "ephemeral credential cleanup must succeed");
+        assert_eq!(round_trip, Ok(true));
+        assert_eq!(store.contains(&reference), Ok(false));
+    }
 }
