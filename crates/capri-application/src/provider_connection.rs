@@ -606,6 +606,48 @@ mod tests {
     }
 
     #[test]
+    fn api_revision_drift_is_rejected() {
+        let catalog = catalog();
+        let profile = profile();
+        let mut adapter = adapter();
+        adapter.result = Ok(AdapterValidation {
+            api_revision: "api-v2".to_owned(),
+            capabilities: capabilities(),
+        });
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
+        let result = service.test_connection(
+            &profile,
+            Instant::now() + Duration::from_secs(10),
+            &ProviderCancellation::new(),
+        );
+
+        assert_eq!(result, Err(ConnectionTestError::ApiRevisionMismatch));
+    }
+
+    #[test]
+    fn disabled_profile_cannot_be_connection_tested_or_reactivated() {
+        let catalog = catalog();
+        let mut profile = profile();
+        profile.disable();
+        let adapter = adapter();
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
+        let result = service.test_connection(
+            &profile,
+            Instant::now() + Duration::from_secs(10),
+            &ProviderCancellation::new(),
+        );
+
+        assert_eq!(result, Err(ConnectionTestError::ProfileNotPending));
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+        assert_eq!(profile.state(), ProviderProfileState::Disabled);
+    }
+
+    #[test]
     fn cancellation_during_adapter_call_is_reported_as_outcome_unknown() {
         let catalog = catalog();
         let profile = profile();
