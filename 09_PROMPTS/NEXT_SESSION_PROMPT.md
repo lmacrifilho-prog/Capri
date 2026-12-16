@@ -1,38 +1,60 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0005 DONE / M0006 READY
+# PROMPT DE CONTINUIDADE — CAPRI 1.0 / M0002 EM REVISÃO
 
-Use o repositório GitHub como fonte persistente da verdade.
+Você é o agente de engenharia responsável pela Capri 1.0, aplicação desktop a ser construída integralmente em Rust + GPUI.
 
-**Repo:** https://github.com/macrifilho13-netizen/Capri  
-**Main atual:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004; integração de M0005 ainda pendente)  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR:** https://github.com/macrifilho13-netizen/Capri/pull/9 (OPEN, DRAFT; não mesclada)  
-**M0005:** DONE — 6/6 PASS.  
-**Próxima missão:** M0006 — Shell, navegação e estrutura visual; READY, mas ainda NÃO INICIADA.
+**Repositório:** https://github.com/macrifilho13-netizen/Capri  
+**Missão ativa:** M0002 — Requisitos e critérios de aceitação da 1.0  
+**Branch:** `mission/M0002-requirements-baseline`  
+**Base de branch:** `main` em `6ad03478ae23a64c860ed96446a3ef36ee9e7c99`  
+**Estado da missão:** IN_REVIEW — 7/7 critérios PASS; PR #4 aguarda merge  
+**Baseline:** `CAPRI-1.0-RB-0.1`, aprovada por DEC-012 em 2026-12-14  
+**Dependência:** M0001 DONE, comprovada por `07_STATE/EVIDENCE/M0001/CLOSEOUT.md`.
 
-## Autoridade e pré-condições
+## 1. Autoridade e escopo
 
-O usuário autorizou o fechamento formal de M0005. O fechamento técnico/documental foi concluído na branch da missão. Não converter PR #9 de Draft nem fazer merge: aprovação humana explícita continua obrigatória conforme HUMAN_APPROVALS.md. Não iniciar implementação M0006 antes de confirmar que a PR #9 foi aprovada e integrada à main. Não iniciar M0007 em paralelo. Working tree local original permanece NOT_VERIFIED; obter fotografia local antes de qualquer operação que a modifique.
+O usuário autorizou M0002 e aprovou AC-M0002-07; a baseline `CAPRI-1.0-RB-0.1` está formalmente aprovada por DEC-012. Executar somente M0002 até a PR #4 ser integrada. Não iniciar M0003, não implementar código, não adicionar dependências/workflows, não fazer merge, release ou publicação sem autorização específica.
 
-## Estado comprovado de M0005
+## 2. Estado e evidências
 
-Workspace de quatro crates, GPUI/gpui_platform 0.3.0, Cargo.lock v4, runtime inicial, root view, entrypoint, TestApp e smoke HWND/lifecycle. Infrastructure é fronteira independente.
+Ler:
+- `05_MISSIONS/M0002_REQUISITOS_E_CRITERIOS_DE_ACEITACAO_DA_1_0.md`
+- `02_PRODUCT/REQUIREMENT_BASELINE_1_0.md`
+- `02_PRODUCT/REQUIREMENTS.md`
+- `02_PRODUCT/V1_SCOPE.md`
+- `02_PRODUCT/USER_JOURNEYS.md`
+- `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`
+- `02_PRODUCT/PLATFORM_SUPPORT.md`
+- `02_PRODUCT/ERROR_CATALOG_AND_MESSAGES.md`
+- `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`
+- `07_STATE/EVIDENCE/M0002/ACCEPTANCE_MATRIX.md`
+- `07_STATE/CURRENT_CONTEXT.md`, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md`
+- `01_GOVERNANCE/DECISION_LOG.md`, `CHANGE_CONTROL.md`, `HUMAN_APPROVALS.md`, `DEFINITION_OF_DONE.md`
+- `04_ROADMAP/ROADMAP.md`, `PHASE_GATES.md`.
 
-- Run #55 push SUCCESS no job Windows x64 MSVC: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445.
-- Run #56 PR SUCCESS integral no commit de código `5bf991109b0abbda68b44321b3e34ec3edae282b`: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877.
-- Windows 11 Enterprise ARM64: fmt, Clippy, testes, build Release x64, captura PrintWindow e fechamento WM_CLOSE / ExitCode 0 aprovados.
-- PNG inspecionado e versionado: `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`.
-- AC-M0005-01..06: PASS.
-- Limites: Windows 11 ARM64 com binário x64 emulado; não declara Win10 22H2 ou hardware x64 nativo. Working tree local não inspecionada.
+Critérios atuais: AC-M0002-01..07 PASS. A evidência deve continuar distinguindo avaliação documental de teste funcional. A missão segue IN_REVIEW enquanto PR #4 não for integrada.
 
-## Próxima etapa — somente após PR #9 integrada
+## 3. Detalhes ainda pendentes
 
-1. Verificar status da PR #9 e obter aprovação humana antes do merge; não assumir aprovação pela autorização anterior de desenvolvimento/fechamento.
-2. Após merge aprovado, confirmar que main contém o commit de M0005 e reler README.md, AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, governança, produto, arquitetura, roadmap, PROJECT_STATE, MISSION_BOARD e M0006.
-3. Confirmar branch/commit/working tree; criar branch exclusiva de M0006 a partir de main integrada.
-4. Executar exclusivamente **M0006 — Shell, navegação e estrutura visual** conforme `05_MISSIONS/M0006_SHELL_NAVEGACAO_E_ESTRUTURA_VISUAL.md`.
-5. Objetivo: implementar shell navegável, navegação lateral, área de conteúdo, regiões contextuais, design tokens, estados vazio/loading/error, foco/teclado/acessibilidade e validações de resize/DPI/contraste em alvos Windows.
-6. Não adicionar providers, conversa, tools, Skills, agentes, Browser/MCP, Computer Use, painel ou escopo de outras missões.
-7. Seguir DoD: mudanças incrementais, testes positivos/negativos/limites, logs sem segredos, evidências por AC, atualização de estado/board/riscos/backlog, relatório e próximo prompt. Não fazer merge/publicação sem aprovação humana.
+Consulte `OPEN_PRODUCT_DECISIONS.md`. A baseline já aprovou os limites de segurança e escopo (por exemplo, Skills sem execução arbitrária por padrão, browser/MCP desligado por padrão, OBSERVE/ASSISTED_ACTION, ARM64 fora da matriz e telemetria de conteúdo desligada). Continuam pendentes escolhas nominais/técnicas e decisões de release, incluindo provider/model inicial, storage/retention específicos, catálogo de tools, voz/avatar, formato do instalador, updater opcional e aceitação do risco Windows.
 
-M0006 é a menor ordem entre as missões READY e é a próxima selecionada. READY não autoriza início automático antes da integração aprovada da dependência M0005.
+## 4. Limitações
+
+- Working tree local original: NOT_VERIFIED. Não declarar limpa nem sobrescrever arquivos locais.
+- M0001 auditou snapshot remoto sem código Rust, Cargo, aplicação GPUI, testes ou workflows.
+- Não houve build, lint ou teste de aplicação em M0002; não afirmar o contrário.
+- DEC-011 limitou apenas AC-M0001-02, não concede permissão para ignorar preservação local em trabalho futuro.
+
+## 5. Procedimento ao retomar
+
+1. Verificar branch, main e PR atual no GitHub.
+2. Apresentar resumo da baseline e decisões pendentes para revisão do responsável de produto.
+3. Perguntar somente o que não puder ser inferido; manter escolhas materiais pendentes até aprovação.
+4. Aplicar alterações aprovadas na branch M0002, atualizar docs e evidências.
+5. AC-M0002-07 está PASS; aprovação registrada em DEC-012. Não reduzir status sem nova decisão formal.
+6. Atualizar estado, board, riscos, backlog, handoff e este prompt.
+7. PR #4 já está aberta; revalidar o diff e solicitar aprovação específica antes de merge.
+8. Não iniciar M0003 automaticamente.
+
+## 6. Objetivo final
+
+Entregar uma baseline de requisitos 1.0 aprovada, verificável, priorizada e sem Must órfão, com decisões materiais e riscos claramente registrados. A baseline não declara a implementação concluída.

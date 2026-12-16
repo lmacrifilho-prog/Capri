@@ -3,7 +3,7 @@
 **Fase:** P00  
 **Ordem:** 01  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `DONE`  
+**Estado atual:** `IN_REVIEW`  
 **Dependências:** M0001 — DONE, evidência em `07_STATE/EVIDENCE/M0001/CLOSEOUT.md`.  
 **Branch de missão:** `mission/M0002-requirements-baseline`  
 **Base remota:** `main` em `6ad03478ae23a64c860ed96446a3ef36ee9e7c99`.  
@@ -83,32 +83,26 @@ Baseline de produto 1.0 com jornadas J1–J8, prioridades Must/Should/Could, inc
 | M0002-R2 | Rastreabilidade insuficiente entre Must e missão/teste | Requisito pode ficar sem implementação ou prova | Matriz individual para cada FR/NFR e AC exato | MITIGATED — revisão humana pendente |
 | M0002-R3 | Ciclo de vida do Windows 10 interpretado como suporte de segurança | Risco de release e comunicação enganosa | Matriz de SO e aviso de lifecycle com fontes oficiais Microsoft | MITIGATED — risco de produto permanece |
 
-## 9. Relatório final de execução
+## 9. Relatório de execução — parcial
 
-- **Data/ambiente:** 2026-12-14, revisão documental remota via integração GitHub; encerramento confirmado às 23:32:37 (America/Sao_Paulo).
+- **Data/ambiente:** 2026-12-14, revisão documental remota por integração GitHub.
 - **Repositório:** `macrifilho13-netizen/Capri`.
-- **Base inicial da missão:** `main` em `6ad03478ae23a64c860ed96446a3ef36ee9e7c99`.
-- **Branch da missão:** `mission/M0002-requirements-baseline`, head aprovado `dcb9b19db821a0f43b901eb939c68c63ecfd8d51`.
-- **PR:** [#4 — M0002: baseline aprovada de requisitos da Capri 1.0](https://github.com/macrifilho13-netizen/Capri/pull/4) — `CLOSED / MERGED`.
-- **Commit de integração:** `e401f4e46dfcb754f5b3b8429025d1525c8d2314`; verificado como HEAD de `main` após o merge.
-- **Escopo integrado:** 20 arquivos, 3 commits; alterações exclusivamente documentais e de governança.
-- **Critérios:** 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED.
-- **Validações executadas:** revisão documental, rastreabilidade e consistência da baseline; revalidação do estado da PR #4 após o merge e leitura direta da referência `main`.
-- **Não executados:** build, Cargo, lint, testes de aplicação, UI, runtime, provider, storage, Computer Use, testes Windows e instalação. M0002 é uma missão documental e não alterou código nem workflows.
-- **Working tree local original:** `NOT_VERIFIED`; a integração GitHub não a observa.
-- **Implementação funcional:** permanece em 0,0% confirmada; este encerramento não declara a aplicação implementada.
-- **Estado final:** `DONE`, após todos os AC PASS e integração autorizada/verificada da PR #4.
-
-A sincronização desta conclusão nos arquivos de estado está sendo preparada em branch documental separada, sem alteração direta de `main` e sem executar a missão seguinte.
+- **Base de `main`:** `6ad03478ae23a64c860ed96446a3ef36ee9e7c99`.
+- **Branch:** `mission/M0002-requirements-baseline`.
+- **PR:** [#4 — M0002: baseline de requisitos da Capri 1.0](https://github.com/macrifilho13-netizen/Capri/pull/4), aberta para revisão; não mesclada.
+- **Resumo:** baseline de requisitos 1.0 elaborada; jornadas detalhadas; matriz FR/NFR individual; decisões materiais registradas como pendentes; lifecycle Windows atualizado com fonte oficial.
+- **Critérios aprovados documentalmente:** 7/7.
+- **Critérios reprovados:** 0.
+- **Critérios não verificados:** 0.
+- **Validações executadas:** leitura das entradas de produto/arquitetura/governança; inspeção dos ACs das missões relacionadas; conferência documental de IDs e relações; pesquisa da documentação oficial Microsoft para Windows 10 ESU.
+- **Não executados:** build, Cargo, lint, testes de aplicação, UI, runtime, integração de provider, testes Windows e testes de instalação — fora do escopo de requisitos e sem aplicação implementada no snapshot auditado.
+- **Working tree local:** `NOT_VERIFIED`.
+- **Estado atual:** `IN_REVIEW` até integração da PR #4; os 7 critérios estão PASS. Merge requer autorização humana separada.
 
 ## 10. Encerramento
 
-M0002 está formalmente **DONE**: AC-M0002-01..07 estão PASS, a baseline `CAPRI-1.0-RB-0.1` foi aprovada por DEC-012 e a PR #4 foi integrada na `main` no commit `e401f4e46dfcb754f5b3b8429025d1525c8d2314`.
-
-M0003 passa a satisfazer sua dependência documental e fica **READY**, mas não foi iniciada neste chat. A prontidão da DAG não substitui autorização explícita do usuário para iniciar uma nova missão.
-
-A implementação funcional da Capri continua não confirmada (0,0% no snapshot auditado). Nenhum build ou teste de aplicação foi executado em M0002.
+AC-M0002-07 foi aprovado pelo usuário e os 7 critérios estão PASS. M0002 permanece `IN_REVIEW` enquanto a PR #4 não for integrada. A aprovação do critério não autoriza merge: solicitar aprovação específica para essa ação. Não iniciar M0003 neste chat.
 
 ## 11. Prompt de retomada
 
-Consultar `09_PROMPTS/NEXT_SESSION_PROMPT.md`. O próximo chat deve reconciliar a integração PR #4 e a atualização documental de encerramento. M0003 está READY, porém deve aguardar comando explícito do usuário para começar. Não iniciar implementação automaticamente.
+Consultar `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Enquanto M0002 não estiver DONE, o próximo chat deve retomar M0002, revisar feedback do usuário e não iniciar missão posterior.
