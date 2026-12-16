@@ -10,7 +10,7 @@ use crate::provider_gateway::{
 };
 use capri_domain::{
     AuthenticationRequirement, ModelCapabilities, ProviderEndpoint, ProviderId,
-    ProviderModelDescriptor, ProviderModelKey, ProviderProfile, ProviderProfileState,
+    ProviderModelKey, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
 use std::sync::{
     Arc,
@@ -120,6 +120,7 @@ impl std::error::Error for ConnectionTestError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderConnectionEvidence {
     key: ProviderModelKey,
+    endpoint: ProviderEndpoint,
     api_revision: String,
     capabilities: ModelCapabilities,
     checked_at: SystemTime,
@@ -128,6 +129,10 @@ pub struct ProviderConnectionEvidence {
 impl ProviderConnectionEvidence {
     pub fn key(&self) -> &ProviderModelKey {
         &self.key
+    }
+
+    pub fn endpoint(&self) -> &ProviderEndpoint {
+        &self.endpoint
     }
 
     pub fn api_revision(&self) -> &str {
@@ -144,6 +149,7 @@ impl ProviderConnectionEvidence {
 }
 
 pub struct ProviderConnectionTestService<'a, A, S> {
+    catalog: &'a SupportedModelCatalog,
     adapter: &'a A,
     secret_store: &'a S,
 }
@@ -153,8 +159,13 @@ where
     A: ProviderConnectionAdapter,
     S: ProviderSecretStore,
 {
-    pub fn new(adapter: &'a A, secret_store: &'a S) -> Self {
+    pub fn new(
+        catalog: &'a SupportedModelCatalog,
+        adapter: &'a A,
+        secret_store: &'a S,
+    ) -> Self {
         Self {
+            catalog,
             adapter,
             secret_store,
         }
@@ -166,7 +177,6 @@ where
     /// para um worker fora da thread GPUI.
     pub fn test_connection(
         &self,
-        descriptor: &ProviderModelDescriptor,
         profile: &ProviderProfile,
         deadline: Instant,
         cancellation: &ProviderCancellation,
@@ -174,9 +184,10 @@ where
         if profile.state() != ProviderProfileState::AwaitingConnectionTest {
             return Err(ConnectionTestError::ProfileNotPending);
         }
-        if profile.key() != descriptor.key() {
-            return Err(ConnectionTestError::DescriptorMismatch);
-        }
+        let descriptor = self
+            .catalog
+            .get(profile.key())
+            .ok_or(ConnectionTestError::DescriptorMismatch)?;
         if self.adapter.provider_id() != profile.key().provider_id() {
             return Err(ConnectionTestError::AdapterMismatch);
         }
@@ -188,16 +199,15 @@ where
         }
 
         let validation = match (descriptor.authentication(), profile.secret_reference()) {
-            (AuthenticationRequirement::None, None) => self
-                .adapter
-                .check_connection(
-                    profile.endpoint(),
-                    profile.key().model_id().as_str(),
-                    None,
-                    deadline,
-                    cancellation,
-                )
-                .map_err(map_adapter_failure)?,
+            (AuthenticationRequirement::None, None) => invoke_adapter(
+                self.adapter,
+                profile.endpoint(),
+                profile.key().model_id().as_str(),
+                None,
+                deadline,
+                cancellation,
+            )
+            .map_err(map_adapter_failure)?,
             (AuthenticationRequirement::None, Some(_)) => {
                 return Err(ConnectionTestError::UnexpectedSecret);
             }
@@ -207,7 +217,8 @@ where
             (AuthenticationRequirement::SecretReferenceRequired, Some(reference)) => self
                 .secret_store
                 .with_secret(reference, |secret| {
-                    self.adapter.check_connection(
+                    invoke_adapter(
+                        self.adapter,
                         profile.endpoint(),
                         profile.key().model_id().as_str(),
                         Some(secret),
@@ -236,11 +247,30 @@ where
 
         Ok(ProviderConnectionEvidence {
             key: profile.key().clone(),
+            endpoint: profile.endpoint().clone(),
             api_revision: validation.api_revision,
             capabilities: validation.capabilities,
             checked_at: SystemTime::now(),
         })
     }
+}
+
+fn invoke_adapter<A: ProviderConnectionAdapter>(
+    adapter: &A,
+    endpoint: &ProviderEndpoint,
+    model_id: &str,
+    secret: Option<&[u8]>,
+    deadline: Instant,
+    cancellation: &ProviderCancellation,
+) -> Result<AdapterValidation, ProviderFailure> {
+    if cancellation.is_requested() {
+        return Err(ProviderFailure::new(ProviderFailureKind::Cancelled, false));
+    }
+    if Instant::now() >= deadline {
+        return Err(ProviderFailure::new(ProviderFailureKind::Timeout, false));
+    }
+
+    adapter.check_connection(endpoint, model_id, secret, deadline, cancellation)
 }
 
 fn map_adapter_failure(failure: ProviderFailure) -> ConnectionTestError {
@@ -268,6 +298,7 @@ mod tests {
     use capri_domain::{
         AuthenticationRequirement, CapabilityStatus, ModelCapabilities, ModelId, ProfileId,
         ProviderEndpoint, ProviderId, ProviderModelDescriptor, ProviderModelKey, SecretReference,
+        SupportedModelCatalog,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
@@ -377,6 +408,12 @@ mod tests {
         .unwrap()
     }
 
+    fn catalog() -> SupportedModelCatalog {
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor()).unwrap();
+        catalog
+    }
+
     fn profile() -> ProviderProfile {
         ProviderProfile::new_awaiting_connection_test(
             ProfileId::new("test-profile").unwrap(),
@@ -411,23 +448,23 @@ mod tests {
 
     #[test]
     fn connection_test_returns_evidence_only_after_catalog_match() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let adapter = adapter();
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let cancellation = ProviderCancellation::new();
 
         let evidence = service
             .test_connection(
-                &descriptor,
                 &profile,
                 Instant::now() + Duration::from_secs(10),
                 &cancellation,
             )
             .unwrap();
 
-        assert_eq!(evidence.key(), descriptor.key());
+        assert_eq!(evidence.key(), profile.key());
+        assert_eq!(evidence.endpoint(), profile.endpoint());
         assert_eq!(evidence.api_revision(), "api-v1");
         assert_eq!(evidence.capabilities(), capabilities());
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
@@ -439,14 +476,62 @@ mod tests {
     }
 
     #[test]
-    fn expired_deadline_fails_before_secret_or_adapter_access() {
-        let descriptor = descriptor();
+    fn connection_evidence_is_bound_to_the_exact_profile_endpoint() {
+        let catalog = catalog();
+        let mut alternate = profile();
+        let alternate_endpoint =
+            ProviderEndpoint::parse("https://alternate.example.com/v1").unwrap();
+        alternate = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("alternate-profile").unwrap(),
+            "Alternate endpoint",
+            alternate.key().clone(),
+            alternate_endpoint,
+            alternate.secret_reference().cloned(),
+            30,
+        )
+        .unwrap();
+        let adapter = adapter();
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
+        let evidence = service
+            .test_connection(
+                &alternate,
+                Instant::now() + Duration::from_secs(10),
+                &ProviderCancellation::new(),
+            )
+            .unwrap();
+
+        assert_eq!(evidence.endpoint(), alternate.endpoint());
+    }
+
+    #[test]
+    fn unknown_provider_model_is_rejected_before_secret_or_adapter_access() {
+        let catalog = SupportedModelCatalog::default();
         let profile = profile();
         let adapter = adapter();
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
         let result = service.test_connection(
-            &descriptor,
+            &profile,
+            Instant::now() + Duration::from_secs(10),
+            &ProviderCancellation::new(),
+        );
+
+        assert_eq!(result, Err(ConnectionTestError::DescriptorMismatch));
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn expired_deadline_fails_before_secret_or_adapter_access() {
+        let catalog = catalog();
+        let profile = profile();
+        let adapter = adapter();
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+        let result = service.test_connection(
             &profile,
             Instant::now() - Duration::from_secs(1),
             &ProviderCancellation::new(),
@@ -459,16 +544,15 @@ mod tests {
 
     #[test]
     fn requested_cancellation_fails_before_secret_or_adapter_access() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let adapter = adapter();
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let cancellation = ProviderCancellation::new();
         assert!(cancellation.request());
 
         let result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &cancellation,
@@ -481,7 +565,7 @@ mod tests {
 
     #[test]
     fn missing_secret_fails_closed_without_calling_provider() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let adapter = adapter();
         let secrets = FakeSecretStore {
@@ -489,9 +573,8 @@ mod tests {
             failure: false,
             reads: AtomicUsize::new(0),
         };
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &ProviderCancellation::new(),
@@ -503,7 +586,7 @@ mod tests {
 
     #[test]
     fn adapter_capability_drift_is_rejected() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let mut adapter = adapter();
         adapter.result = Ok(AdapterValidation {
@@ -511,10 +594,9 @@ mod tests {
             capabilities: ModelCapabilities::unknown(),
         });
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
         let result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &ProviderCancellation::new(),
@@ -525,15 +607,14 @@ mod tests {
 
     #[test]
     fn cancellation_during_adapter_call_is_reported_as_outcome_unknown() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let mut adapter = adapter();
         adapter.request_cancel_during_check = true;
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
 
         let result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &ProviderCancellation::new(),
@@ -544,14 +625,13 @@ mod tests {
 
     #[test]
     fn adapter_timeout_and_authentication_errors_keep_their_categories() {
-        let descriptor = descriptor();
+        let catalog = catalog();
         let profile = profile();
         let mut adapter = adapter();
         adapter.result = Err(ProviderFailure::new(ProviderFailureKind::Timeout, true));
         let secrets = secret_store();
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let timeout_result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &ProviderCancellation::new(),
@@ -562,9 +642,8 @@ mod tests {
             ProviderFailureKind::Authentication,
             false,
         ));
-        let service = ProviderConnectionTestService::new(&adapter, &secrets);
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let auth_result = service.test_connection(
-            &descriptor,
             &profile,
             Instant::now() + Duration::from_secs(10),
             &ProviderCancellation::new(),
