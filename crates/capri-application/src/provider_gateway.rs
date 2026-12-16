@@ -270,11 +270,7 @@ where
             return Err(ProviderSetupError::AdapterMismatch);
         }
 
-        validate_secret_reference(
-            descriptor,
-            profile.secret_reference(),
-            self.secret_store,
-        )?;
+        validate_secret_reference(descriptor, profile.secret_reference(), self.secret_store)?;
 
         let validation = self
             .adapter
