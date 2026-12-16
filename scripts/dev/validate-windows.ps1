@@ -172,6 +172,12 @@ Push-Location $RepoRoot
 try {
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "fmt", "--all", "--", "--check")
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "tree", "--workspace", "--locked", "--target", $Target, "--prefix", "none")
+
+    $architectureBoundaryScript = Join-Path $RepoRoot "scripts\dev\test-architecture-boundaries.ps1"
+    if (-not (Test-Path -LiteralPath $architectureBoundaryScript -PathType Leaf)) {
+        throw "Validador de fronteiras arquiteturais ausente: $architectureBoundaryScript"
+    }
+    & $architectureBoundaryScript -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target -RepoRoot $RepoRoot
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "clippy", "--workspace", "--all-targets", "--locked", "--target", $Target, "--", "-D", "warnings")
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "test", "--workspace", "--all-targets", "--locked", "--target", $Target)
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "build", "--workspace", "--release", "--locked", "--target", $Target)

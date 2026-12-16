@@ -1,30 +1,22 @@
-# Contexto atual da Capri — M0005 concluída; próxima M0006
+# Contexto atual da Capri — M0006
 
-**Atualizado:** 2026-12-15 (America/Sao_Paulo)  
-**M0004:** DONE — PR #8 integrada; commit `002bf160344361b6191f7e3f6bceed31eaa69f8c`.  
-**M0005:** DONE — 6/6 critérios PASS na branch da missão.  
-**Próxima missão:** M0006 — Shell, navegação e estrutura visual (**READY; não iniciada**).  
-**Branch M0005:** `mission/M0005-gpui-app-foundation`.  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`.  
-**PR #9:** OPEN, DRAFT, sem merge. Main ainda está no commit de M0004; a integração requer aprovação humana.
+**Atualizado:** 2026-12-16 (America/Sao_Paulo)  
+**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
+**Branch:** `mission/M0006-shell-navigation-visual-structure`  
+**PR #11:** OPEN/Draft, candidata definitiva. **PR #10:** OPEN/Draft, substituída.  
+**M0006:** 6/6 AC PASS com evidência versionada. Consulte o HEAD ativo diretamente na PR #11.
 
-## Entrega M0005
+## CI e evidências
+- Run #157: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS nos dois jobs, no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`.
+- Run #154: https://github.com/macrifilho13-netizen/Capri/actions/runs/49822717531 — SUCCESS nos dois jobs e smoke gráfico completo; artefato `capri-windows11-desktop-49822717531`.
+- Cinco PNGs e arquivo `metrics.txt` baixados e inspecionados.
+- Bounds: 1040×759 inicial, 811×592 menor, 1019×744 maior; DPI 96→96.
+- Captura de foco: foco visual em Painel operacional; captura selecionada: Painel operacional ativa após Enter.
+- Métricas registram `ForegroundActivationGranted=False`; smoke envia mensagens Win32 ao HWND, não teclado físico.
+- AC-01/04/05 referenciam as capturas do run #154. AC-02/03/06 foram cobertos pela mesma suíte de CI, incluindo testes de arquitetura, estados e tokens.
 
-Workspace de quatro crates. GPUI/gpui_platform 0.3.0 pinados; Cargo.lock v4 versionado. Domain/Application sem I/O; Infrastructure é fronteira vazia e independente; Desktop tem entrypoint, root view, TestApp e janela nativa.
+## Limitações e riscos residuais
+Runner gráfico Windows 11 Enterprise ARM64 com binário x64 emulado; Windows x64 nativo e Windows 10 22H2 não comprovados. DPI físico 96 apenas; escala 1,5× simulada. Mensagens Win32 não equivalem a teclado físico ou auditoria de leitor de tela.
 
-## Evidência final
-
-- Run #55 push: SUCCESS no job Windows x64 MSVC — https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445.
-- Run #56 PR: SUCCESS integral — https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877.
-- Windows 11 ARM64: fmt, Clippy, testes e build Release x64 passaram.
-- Smoke visual: HWND Capri identificado, PrintWindow capturou a janela 1040×788, amostragem 130×99 / 14 cores; PNG inspecionado mostra a UI Capri.
-- Lifecycle: WM_CLOSE e ExitCode 0.
-- PNG versionado: `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`.
-
-## Limites e riscos residuais
-
-A execução de desktop usou Windows 11 Enterprise ARM64 com app x64 emulado; não comprova hardware x64 nativo nem Windows 10 22H2. Working tree local original continua NOT_VERIFIED. GPUI 0.3.0 é pré-1.0. Esses limites estão registrados no mission report e no RISK_REGISTER.
-
-## Próximo passo e autoridade
-
-M0006 está READY e é a próxima missão pela ordem. Antes de iniciar sua branch, obter aprovação humana para integrar a PR #9; não mesclar nem retirar o Draft automaticamente. Após o merge, confirmar que main contém M0005, recuperar o estado atualizado e executar exclusivamente M0006. M0007 também está READY pelas dependências, mas não deve ser executada em paralelo.
+## Gate final
+O diff consolidado foi revisado. Um commit documental corrige referências antigas de HEAD/estado e descrições de evidência pendente; A validação de CI do HEAD atual deve ser conferida na aba Checks da PR #11, sempre comparando o SHA do run com o SHA atual da branch antes de qualquer merge. Após a integração, confirmar CI pós-merge e encerrar #10 sem merge. Não iniciar M0007 antes de concluir M0006.

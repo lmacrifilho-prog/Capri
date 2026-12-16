@@ -1,122 +1,41 @@
 # M0006 — Shell, navegação e estrutura visual
 
-**Fase:** P02  
-**Ordem:** 05  
-**Estado inicial:** `BLOCKED`  
-**Dependências:** M0005  
-**Peso inicial:** 1 unidade no roadmap documental.
+**Fase:** P02 · **Ordem:** 05 · **Estado:** IN_REVIEW — seis critérios aprovados; integração aguardando gate final.  
+**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
+**Branch:** `mission/M0006-shell-navigation-visual-structure` · **PR definitiva:** #11 OPEN/Draft.  
+**PR concorrente:** #10 OPEN/Draft, substituída; não mesclar.
 
-## 1. Objetivo
+## Objetivo
+Entregar o shell desktop Capri 1.0 com oito áreas em quatro grupos, estados distintos, navegação por teclado, acessibilidade, design tokens e evidência reproduzível em Windows. Destinos futuros são placeholders, sem serviços simulados.
 
-Implementar a estrutura de navegação e composição visual principal da Capri.
+## Catálogo
+| Grupo | Destino | Missão | Disponibilidade |
+|---|---|---|---|
+| Workspace | Visão geral | M0006 | Inicial |
+| Workspace | Conversas | M0008 | Planejada |
+| Integrações | Provedores | M0007 | Planejada |
+| Capacidades | Ferramentas | M0009 | Planejada |
+| Capacidades | Skills | M0010 | Planejada |
+| Capacidades | Agentes | M0011 | Planejada |
+| Capacidades | Computer Use | M0013/M0014 | Planejada |
+| Sistema | Painel operacional | M0015 | Planejada |
 
-## 2. Resultado esperado
+## Critérios de aceitação
+| AC | Critério | Estado |
+|---|---|---|
+| AC-M0006-01 | Shell apresenta as áreas previstas sem navegação quebrada | **PASS** |
+| AC-M0006-02 | Views não duplicam regra de domínio nem policy | **PASS** |
+| AC-M0006-03 | Estados Empty/Loading/Error são distintos e úteis | **PASS** |
+| AC-M0006-04 | Navegação e foco funcionam por teclado | **PASS**, com limite Win32 documentado |
+| AC-M0006-05 | Resize/escala/contraste têm evidência no alvo identificado | **PASS**, limitado a 96 DPI físico + escala 1,5× simulada |
+| AC-M0006-06 | Design tokens e padrões estão documentados | **PASS** |
 
-Shell navegável com views estruturadas e tokens visuais consistentes.
+**Evidência gráfica:** run #154 SUCCESS, commit de código `a9ffd4f7d52ed1f1711e0bf23390d6910f1e1502`, artefato `capri-windows11-desktop-49822717531`. Capturas inicial, resize menor/maior, foco e seleção, mais métricas, foram baixadas e inspecionadas. As evidências AC-01/04/05 estão versionadas em `07_STATE/EVIDENCE/M0006/`.
 
-## 3. Por que esta missão existe
+**CI:** run #157 SUCCESS no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`. Este commit sincroniza exclusivamente registros/documentação que estavam inconsistentes; o CI subsequente do novo HEAD documental é o gate final antes do merge. O HEAD ativo deve ser consultado diretamente na PR #11.
 
-Esta missão transforma uma parte do roadmap em resultado verificável. Ela não autoriza executar trabalho de missões futuras. O foco é produzir a menor entrega completa que satisfaça os requisitos associados, mantenha a arquitetura e reduza os riscos descritos.
+## Limites
+Runner Windows 11 Enterprise ARM64 com binário x64 emulado; não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico medido: 96; escala 1,5× apenas simulada em testes. O smoke envia mensagens Win32 ao HWND; `ForegroundActivationGranted=False`; não equivale a teclado físico ou auditoria completa com leitor de tela.
 
-## 4. Entradas obrigatórias
-
-- `AI_RULES.md` e `AGENTS.md`.
-- `01_GOVERNANCE/OPERATING_CONTRACT.md`, `DEFINITION_OF_DONE.md`, `SECURITY_RULES.md`, `HUMAN_APPROVALS.md`.
-- `02_PRODUCT/PRODUCT_VISION.md`, `V1_SCOPE.md`, `REQUIREMENTS.md`, `ACCEPTANCE_TRACEABILITY.md`.
-- `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md` e documentos do domínio correspondente.
-- `04_ROADMAP/ROADMAP.md` e `PHASE_GATES.md`.
-- `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`.
-- Entregáveis/evidências de todas as dependências: M0005.
-
-## 5. Tarefas detalhadas
-
-1. Definir navegação, rotas e hierarquia da aplicação.
-2. Criar layout base: navegação lateral, área de conteúdo e regiões contextuais.
-3. Definir tokens de cor, tipografia, espaçamento, densidade e estados.
-4. Implementar estados vazios, carregamento, erro, foco e seleção.
-5. Garantir navegação por teclado, foco previsível e acessibilidade básica.
-6. Validar resize, DPI/escala, contraste e comportamento em Win10/Win11.
-7. Separar state de apresentação de serviços de domínio.
-
-## 6. Limites e não objetivos
-
-- Não implementar escopo pertencente a outra missão.
-- Não alterar baseline, arquitetura, permissões ou dependências críticas sem registrar decisão/CR.
-- Não presumir que API, versão ou serviço funciona sem verificar fonte oficial e testar.
-- Não descartar alteração preexistente do usuário.
-- Não transformar protótipo, mock ou stub em alegação de funcionalidade pronta.
-- Operações externas, destrutivas, privilegiadas, push, merge e publicação seguem `HUMAN_APPROVALS.md`.
-- Se o estado real contradisser o plano, documentar a divergência e solicitar decisão apenas se irreversível/material.
-
-## 7. Entregáveis
-
-- Artefato funcional/documental correspondente ao resultado esperado.
-- Testes e validações criados/ajustados dentro do escopo.
-- Documentação técnica e de uso pertinente.
-- Evidência por critério em `07_STATE/EVIDENCE/` ou local rastreável no repo.
-- Relatório de execução atualizado neste arquivo.
-- Atualização do estado, board, riscos, backlog e próximo prompt.
-
-## 8. Critérios de aceitação
-
-- [ ] **AC-M0006-01:** Shell apresenta áreas previstas sem navegação quebrada.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0006-02:** Views não duplicam regra de domínio nem policy.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0006-03:** Estados vazio/loading/error são distintos e úteis.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0006-04:** Navegação e foco funcionam por teclado em fluxos principais.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0006-05:** Resize/escala/contraste têm evidência em alvo Windows testado.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0006-06:** Design tokens e padrões estão documentados.
-  - Evidência: `07_STATE/EVIDENCE/M0006/AC-M0006-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-
-## 9. Plano de validação
-
-- Validar cada entregável contra critério associado.
-- Executar testes pertinentes em ambiente identificado; não substituir teste real por afirmação.
-- Cobrir fluxo positivo, negativo, limites, timeout/cancelamento e regressão quando aplicável.
-- Registrar comandos exatos, exit code e resumo de saída; sanitizar dados.
-- Se o recurso depender de serviço/credencial indisponível, registrar `NOT_VERIFIED` e impacto.
-
-## 10. Riscos e bloqueios específicos
-
-| ID | Risco | Impacto | Mitigação/evidência | Estado |
-|---|---|---|---|---|
-| M0006-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
-| M0006-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
-
-## 11. Relatório de execução
-
-## Relatório de execução (preencher ao concluir)
-
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/6
-- Critérios reprovados: 0
-- Critérios não verificados: 6
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
-
-## 12. Encerramento
-
-Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
-
-## 13. Prompt de execução
-
-> ## Prompt autocontido para executar M0006
-
-Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
-
-Confirme repo/branch/commit/working tree e que dependências (M0005) estão `DONE` com evidências. Execute exclusivamente **M0006 — Shell, navegação e estrutura visual**. Objetivo: Implementar a estrutura de navegação e composição visual principal da Capri. Resultado esperado: Shell navegável com views estruturadas e tokens visuais consistentes. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+## Gate terminal
+Os seis ACs têm evidência PASS. Mesclar somente após CI verde no HEAD atual da PR, revisão final do diff e confirmação de que a PR segue baseada na main SHA `8727a235b442af404482c375938dcc27c04ea7e0`. A autorização prévia do usuário permite tornar #11 Ready e mesclar quando todos esses gates estiverem atendidos. Confirmar CI pós-merge e só então fechar #10 sem merge.
