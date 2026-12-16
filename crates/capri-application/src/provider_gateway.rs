@@ -102,6 +102,7 @@ pub enum RepositoryFailure {
     Conflict,
     ReadFailed,
     CorruptData,
+    InvalidState,
     WriteFailed,
 }
 
@@ -119,6 +120,7 @@ pub enum ProviderSetupError {
     RepositoryConflict,
     RepositoryReadFailed,
     RepositoryCorruptData,
+    RepositoryInvalidState,
     RepositoryWriteFailed,
 }
 
@@ -158,6 +160,9 @@ impl ProviderSetupError {
             }
             Self::RepositoryCorruptData => {
                 "O armazenamento contém um perfil incompatível ou inválido. A operação foi bloqueada."
+            }
+            Self::RepositoryInvalidState => {
+                "O estado do perfil não permite esta operação. Nenhuma alteração foi persistida."
             }
             Self::RepositoryWriteFailed => {
                 "Não foi possível persistir o perfil validado. Nenhum estado ativo foi criado."
@@ -350,6 +355,7 @@ const fn map_repository_failure(failure: RepositoryFailure) -> ProviderSetupErro
         RepositoryFailure::Conflict => ProviderSetupError::RepositoryConflict,
         RepositoryFailure::ReadFailed => ProviderSetupError::RepositoryReadFailed,
         RepositoryFailure::CorruptData => ProviderSetupError::RepositoryCorruptData,
+        RepositoryFailure::InvalidState => ProviderSetupError::RepositoryInvalidState,
         RepositoryFailure::WriteFailed => ProviderSetupError::RepositoryWriteFailed,
     }
 }
