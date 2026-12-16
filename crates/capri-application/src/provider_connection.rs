@@ -92,7 +92,7 @@ impl ConnectionTestError {
             }
             Self::Timeout => "O teste de conexão excedeu o prazo configurado.",
             Self::Cancelled => {
-                "O teste foi cancelado antes de começar ou recebeu confirmação de cancelamento."
+                "O teste recebeu uma solicitação de cancelamento antes de iniciar a chamada ao provider."
             }
             Self::OutcomeUnknown => {
                 "O cancelamento foi solicitado durante o teste, mas o resultado não pôde ser confirmado."
@@ -478,15 +478,15 @@ mod tests {
     #[test]
     fn connection_evidence_is_bound_to_the_exact_profile_endpoint() {
         let catalog = catalog();
-        let mut alternate = profile();
+        let original = profile();
         let alternate_endpoint =
             ProviderEndpoint::parse("https://alternate.example.com/v1").unwrap();
-        alternate = ProviderProfile::new_awaiting_connection_test(
+        let alternate = ProviderProfile::new_awaiting_connection_test(
             ProfileId::new("alternate-profile").unwrap(),
             "Alternate endpoint",
-            alternate.key().clone(),
+            original.key().clone(),
             alternate_endpoint,
-            alternate.secret_reference().cloned(),
+            original.secret_reference().cloned(),
             30,
         )
         .unwrap();
