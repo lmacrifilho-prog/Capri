@@ -114,7 +114,9 @@ impl SecretReference {
         Ok(Self(value))
     }
 
-    pub(crate) fn as_store_key(&self) -> &str {
+    /// Identificador opaco usado como chave de entrada no SecretStore.
+    /// Não é o valor da credencial e não deve ser tratado como segredo.
+    pub fn as_store_key(&self) -> &str {
         &self.0
     }
 }
