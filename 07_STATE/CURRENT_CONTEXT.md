@@ -20,7 +20,7 @@
 - Referência opaca tem Debug redigido; buffers lidos pelo adapter usam Zeroizing; operações são serializadas dentro do processo.
 
 ## CI e correções
-PR #5 tem CI em andamento/recorrência de execução por commits sequenciais. Rounds #29 e #31 falharam em cargo fmt --check antes de compilação, sem evidência de falha funcional. A formatação foi aplicada em commits subsequentes; comparar sempre run head SHA com o SHA atual da PR. PR continua Draft.
+HEAD de código validado: `94380c6036ec4d80fcdfc4f563446f0b9598b04e`. Runs #114 (push) e #115 (pull_request) concluíram SUCCESS nesse mesmo SHA. No #115, ambos os jobs Windows x64 e Windows 11 desktop GUI smoke passaram; 28 testes de aplicação, 15 de desktop/GPUI, 11 de domínio e 3 de infraestrutura passaram. O Credential Manager round-trip efêmero com segredo sintético e escopo Session passou no job Windows x64. Artefato #115 ID `17052542527`, seis PNGs e métricas inspecionados; SHA-256 `46ae683e99581a72b60d5dcbe5242a1fd39c693db2df4ea665df691bae742e5d`. Capturas e limites estão descritos em `07_STATE/EVIDENCE/M0007/CI-RUN-114-115-2026-12-16.md`. A formatação que falhou no #113 foi corrigida no commit validado. PR #5 continua Draft.
 
 ## Bloqueios para concluir
 1. PD-M0002-01: provider/model de 1.0, endpoint/API e capabilities sem aprovação.
