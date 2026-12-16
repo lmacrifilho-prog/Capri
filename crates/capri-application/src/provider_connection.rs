@@ -463,9 +463,7 @@ mod tests {
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
         let cancellation = ProviderCancellation::new();
 
-        let evidence = service
-            .test_connection(&profile, &cancellation)
-            .unwrap();
+        let evidence = service.test_connection(&profile, &cancellation).unwrap();
 
         assert_eq!(evidence.key(), profile.key());
         assert_eq!(evidence.endpoint(), profile.endpoint());
