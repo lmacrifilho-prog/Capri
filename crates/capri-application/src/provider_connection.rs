@@ -215,8 +215,7 @@ where
                 None,
                 deadline,
                 cancellation,
-            )
-            .map_err(map_adapter_failure)?,
+            )?,
             (AuthenticationRequirement::None, Some(_)) => {
                 return Err(ConnectionTestError::UnexpectedSecret);
             }
@@ -235,8 +234,7 @@ where
                         cancellation,
                     )
                 })
-                .map_err(map_secret_store_failure)?
-                .map_err(map_adapter_failure)?,
+                .map_err(map_secret_store_failure)??,
         };
 
         // A late success after a cancellation request is not promoted to
@@ -271,15 +269,26 @@ fn invoke_adapter<A: ProviderConnectionAdapter>(
     secret: Option<&[u8]>,
     deadline: Instant,
     cancellation: &ProviderCancellation,
-) -> Result<AdapterValidation, ProviderFailure> {
+) -> Result<AdapterValidation, ConnectionTestError> {
     if cancellation.is_requested() {
-        return Err(ProviderFailure::new(ProviderFailureKind::Cancelled, false));
+        return Err(ConnectionTestError::Cancelled);
     }
     if Instant::now() >= deadline {
-        return Err(ProviderFailure::new(ProviderFailureKind::Timeout, false));
+        return Err(ConnectionTestError::Timeout);
     }
 
-    adapter.check_connection(endpoint, model_id, secret, deadline, cancellation)
+    let result = adapter.check_connection(endpoint, model_id, secret, deadline, cancellation);
+
+    // An adapter may report an unrelated failure after the request deadline.
+    // Deadline/cancellation state takes precedence over a late transport result.
+    if cancellation.is_requested() {
+        return Err(ConnectionTestError::OutcomeUnknown);
+    }
+    if Instant::now() >= deadline {
+        return Err(ConnectionTestError::Timeout);
+    }
+
+    result.map_err(map_adapter_failure)
 }
 
 fn map_adapter_failure(failure: ProviderFailure) -> ConnectionTestError {
@@ -547,10 +556,10 @@ mod tests {
         let catalog = catalog();
         let profile = profile();
         let mut adapter = adapter();
-        adapter.response_delay = Duration::from_millis(75);
+        adapter.response_delay = Duration::from_millis(600);
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
-        let deadline = Instant::now() + Duration::from_millis(50);
+        let deadline = Instant::now() + Duration::from_millis(500);
 
         let result =
             service.test_connection_until(&profile, deadline, &ProviderCancellation::new());
@@ -562,6 +571,40 @@ mod tests {
             profile.state(),
             ProviderProfileState::AwaitingConnectionTest
         );
+    }
+
+    #[test]
+    fn adapter_failure_after_deadline_is_classified_as_timeout() {
+        let catalog = catalog();
+        let profile = profile();
+        let mut adapter = adapter();
+        adapter.result = Err(ProviderFailure::new(ProviderFailureKind::Network, true));
+        adapter.response_delay = Duration::from_millis(600);
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+        let deadline = Instant::now() + Duration::from_millis(500);
+
+        let result =
+            service.test_connection_until(&profile, deadline, &ProviderCancellation::new());
+
+        assert_eq!(result, Err(ConnectionTestError::Timeout));
+        assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(secrets.reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn cancellation_during_adapter_error_is_reported_as_outcome_unknown() {
+        let catalog = catalog();
+        let profile = profile();
+        let mut adapter = adapter();
+        adapter.result = Err(ProviderFailure::new(ProviderFailureKind::Network, true));
+        adapter.request_cancel_during_check = true;
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
+
+        assert_eq!(result, Err(ConnectionTestError::OutcomeUnknown));
     }
 
     #[test]

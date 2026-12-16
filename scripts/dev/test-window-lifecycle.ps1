@@ -353,10 +353,26 @@ try {
         [CapriWindowProbe]::ResizeWindow($windowHandle, $width, $height)
         Start-Sleep -Milliseconds 700
 
-        # Confirm keyboard traversal does not change selection until Enter.
+        # Navigate to Provedores first and capture the actual M0007 empty state.
         $activated = [CapriWindowProbe]::ActivateWindow($windowHandle)
         Start-Sleep -Milliseconds 500
-        for ($index = 0; $index -lt 7; $index++) {
+        for ($index = 0; $index -lt 2; $index++) {
+            if (-not [CapriWindowProbe]::SendKey($windowHandle, 0x09)) {
+                throw "Could not post Tab while reaching Provedores (step $($index + 1))."
+            }
+            Start-Sleep -Milliseconds 150
+        }
+        if (-not [CapriWindowProbe]::SendKey($windowHandle, 0x0D)) {
+            throw "Could not post Enter to activate Provedores on the verified Capri HWND."
+        }
+        Start-Sleep -Milliseconds 800
+        $providersPath = "$ScreenshotPath.providers.png"
+        Save-CapriWindowCapture -Path $providersPath -ExpectedWidth $width -ExpectedHeight $height
+        Write-Host "PASS: native Tab/Enter selected Provedores; its M0007 empty state was captured."
+
+        # Continue forward from Provedores to Painel operacional without changing
+        # selection until Enter, preserving separate focus and selected captures.
+        for ($index = 0; $index -lt 5; $index++) {
             if (-not [CapriWindowProbe]::SendKey($windowHandle, 0x09)) {
                 throw "Could not post Tab to the verified Capri HWND at navigation step $($index + 1)."
             }
@@ -376,6 +392,8 @@ try {
         Write-Host "PASS: native Enter activated Painel operacional; focus and selected states were captured separately."
 
         @(
+            "ProvidersSelectedRoute=Provedores",
+            "ProvidersScreenshot=$providersPath",
             "KeyboardFocusRoute=Painel operacional",
             "KeyboardActivationKey=Enter",
             "KeyboardSelectedRoute=Painel operacional",

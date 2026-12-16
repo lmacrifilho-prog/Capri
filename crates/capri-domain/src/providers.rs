@@ -645,6 +645,24 @@ mod tests {
     }
 
     #[test]
+    fn provider_profile_debug_redacts_secret_reference() {
+        let reference_value = "capri/provider/local-ollama/default";
+        let profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("profile-debug").unwrap(),
+            "Debug profile",
+            valid_key(),
+            ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            Some(SecretReference::new(reference_value).unwrap()),
+            30,
+        )
+        .unwrap();
+
+        let rendered = format!("{profile:?}");
+        assert!(!rendered.contains(reference_value));
+        assert!(rendered.contains("redacted"));
+    }
+
+    #[test]
     fn profile_requires_bounded_timeout_and_starts_unactivated() {
         let profile = ProviderProfile::new_awaiting_connection_test(
             ProfileId::new("primary-provider").unwrap(),
