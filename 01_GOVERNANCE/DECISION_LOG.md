@@ -21,7 +21,7 @@ A decisão de testar compatibilidade com Windows 10 22H2 é preservada. A decis�
 
 ## Contexto GPUI
 
-Rust + GPUI é decisão aprovada. M0004 selecionou `gpui = "=0.3.0"` e `gpui_platform = "=0.3.0"` pareados; Rust 1.100.1/MSVC x64 foi validado em smoke CI. GPUI permanece pré-1.0 e sem garantia de MSRV; o build real do par no workspace da aplicação é gate M0005. Não usar wildcard nem presumir estabilidade.
+Rust + GPUI é decisão aprovada. A versão/tag/commit concreta de GPUI ainda é decisão técnica a ser fixada em M0003/M0004, após conferir upstream. Não usar wildcard nem presumir estabilidade pré-1.0.
 
 ## Template para decisão futura
 

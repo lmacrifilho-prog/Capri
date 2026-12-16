@@ -1,57 +1,122 @@
 # M0005 — Fundação da aplicação GPUI
 
-**Fase:** P01 | **Ordem:** 04  
-**Estado:** DONE — 6/6 critérios de aceitação PASS.  
-**Branch:** `mission/M0005-gpui-app-foundation`  
-**Commit de código validado:** `5bf991109b0abbda68b44321b3e34ec3edae282b`  
-**PR:** https://github.com/macrifilho13-netizen/Capri/pull/9 (OPEN, DRAFT; sem merge)  
-**Main ainda integrado em:** `002bf160344361b6191f7e3f6bceed31eaa69f8c` (M0004). A integração de M0005 aguarda aprovação humana.
+**Fase:** P01  
+**Ordem:** 04  
+**Estado inicial:** `BLOCKED`  
+**Dependências:** M0004  
+**Peso inicial:** 1 unidade no roadmap documental.
 
-## Resultado técnico
+## 1. Objetivo
 
-Workspace Cargo de quatro crates: Domain, Application, Infrastructure e Desktop. GPUI/gpui_platform estão pinados em 0.3.0, Cargo.lock v4 versionado. Domain e Application são puros; Infrastructure é fronteira independente; Desktop contém entrypoint, root view, TestApp e janela nativa Capri. Smoke crate M0004 segue excluído do workspace. A dependência Infrastructure não usada foi removida do manifest Desktop.
+Estabelecer o menor aplicativo GPUI real, compilável e executável, preservando a arquitetura aprovada.
 
-A validação do commit de código `5bf9911` passou no Windows Server 2022 x64 e no Windows 11 Enterprise ARM64, compilando e executando o binário x64 sob emulação no runner ARM64. O script de lifecycle permite foreground best-effort e captura diretamente o HWND verificado por PID e título via PrintWindow. A amostragem foi densificada para não classificar a interface minimalista como imagem uniforme.
+## 2. Resultado esperado
 
-## Critérios de aceitação
+Janela Capri mínima, entrypoint, ciclo de vida, estrutura inicial e smoke test.
 
-- [x] **AC-M0005-01 — PASS:** Janela GPUI Capri observada visualmente em desktop Windows 11 Enterprise ARM64. PNG versionado em `07_STATE/EVIDENCE/M0005/capri-run56-windows11-arm64.png`; 1040×788 px; PNG indexado de 16 cores (re-encoding visual sem alteração da janela); SHA-256 `c12d051ec0b9b8b1e97c5cf19850e3ebb664fdcb640442527a1751faeaa5c859`. O PNG original gerado pela CI permanece no artefato Actions #56 (ID `16912090396`). Inspeção confirmou barra de título “Capri” e conteúdo central “Capri”. Run #56 encontrou HWND do PID 2908, capturou com PrintWindow (14 cores amostradas na grade 130×99) e encerrou com ExitCode 0.
-- [x] **AC-M0005-02 — PASS:** Ciclo de vida iniciou, HWND visível foi encontrado, WM_CLOSE foi enviado e o processo terminou com ExitCode 0. Evidência final do desktop no job #56; smoke Windows Server também passou.
-- [x] **AC-M0005-03 — PASS:** GPUI/gpui_platform 0.3.0, Rust 1.100.1, target x86_64-pc-windows-msvc e Cargo.lock v4; comandos CI executados com `--locked`.
-- [x] **AC-M0005-04 — PASS:** CapriRootView apenas compõe elementos e projeta a identidade do runtime; nenhuma operação longa de rede, disco, SQL ou subprocesso na UI.
-- [x] **AC-M0005-05 — PASS:** `cargo fmt --all -- --check`, Clippy `--workspace --all-targets --locked`, `cargo test --workspace --all-targets --locked` e build Release foram aprovados no Windows 11 ARM64/x64 e na validação Windows x64 MSVC. TestApp e testes de workspace concluídos sem falhas.
-- [x] **AC-M0005-06 — PASS:** Fronteiras de quatro crates mantidas conforme ADR-CAPRI-010/014; GPUI restrita à crate Desktop; Infrastructure permanece independente.
+## 3. Por que esta missão existe
 
-## Evidência CI e histórico
+Esta missão transforma uma parte do roadmap em resultado verificável. Ela não autoriza executar trabalho de missões futuras. O foco é produzir a menor entrega completa que satisfaça os requisitos associados, mantenha a arquitetura e reduza os riscos descritos.
 
-- #37 push: https://github.com/macrifilho13-netizen/Capri/actions/runs/49465201199 — SUCCESS (baseline).
-- #38 PR: https://github.com/macrifilho13-netizen/Capri/actions/runs/49465206358 — SUCCESS (baseline).
-- #45 PR: https://github.com/macrifilho13-netizen/Capri/actions/runs/49586213252 — build/lifecycle passaram; captura OOBE do Windows rejeitada, corretamente, como evidência visual.
-- #51 PR: https://github.com/macrifilho13-netizen/Capri/actions/runs/49592052493 — build/test passaram; captura interrompida porque o runner não concedeu foreground.
-- #54 PR: https://github.com/macrifilho13-netizen/Capri/actions/runs/49598146103 — falhou na validação de diversidade da amostragem antiga (três cores em grade espaçada); a imagem posteriormente inspecionada mostrava a janela Capri, mas o script encerrou antes de WM_CLOSE. Falso negativo do validador corrigido.
-- #55 push: https://github.com/macrifilho13-netizen/Capri/actions/runs/49602315445 — SUCCESS no job Windows x64 MSVC; o job visual é PR-only e foi pulado no evento push.
-- **#56 PR:** https://github.com/macrifilho13-netizen/Capri/actions/runs/49602334877 — **SUCCESS integral**, commit de código `5bf991109b0abbda68b44321b3e34ec3edae282b`. Job Windows x64 MSVC / Rust 1.100.1 e job Windows 11 Enterprise desktop / native GUI smoke concluídos com sucesso. O log confirma build Release, HWND visível, captura PNG, envio do artefato e `WM_CLOSE` com `ExitCode=0`.
-- Artefato CI: `capri-windows11-desktop-49602334877`, ID `16912090396`, digest ZIP SHA-256 `928a13e6fa381c133d73b5ed0dec1cd05870a8973ebb3f1362b724b7f62669bb`; retenção do Actions até 2026-12-22. A imagem também foi adicionada ao repositório para retenção permanente.
+## 4. Entradas obrigatórias
 
-## Limites e riscos residuais
+- `AI_RULES.md` e `AGENTS.md`.
+- `01_GOVERNANCE/OPERATING_CONTRACT.md`, `DEFINITION_OF_DONE.md`, `SECURITY_RULES.md`, `HUMAN_APPROVALS.md`.
+- `02_PRODUCT/PRODUCT_VISION.md`, `V1_SCOPE.md`, `REQUIREMENTS.md`, `ACCEPTANCE_TRACEABILITY.md`.
+- `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md` e documentos do domínio correspondente.
+- `04_ROADMAP/ROADMAP.md` e `PHASE_GATES.md`.
+- `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`.
+- Entregáveis/evidências de todas as dependências: M0004.
 
-A evidência de desktop é Windows 11 Enterprise ARM64 com binário x64 sob emulação; não demonstra hardware x64 nativo nem Windows 10 22H2. Não declarar compatibilidade dessas matrizes sem validação adicional. GPUI 0.3.0 permanece pré-1.0. Working tree local original não foi inspecionada e continua NOT_VERIFIED; isso não altera o resultado remoto desta missão.
+## 5. Tarefas detalhadas
 
-O risco de captura ausente e o de evidência incompleta foram encerrados por #56 e pelo PNG versionado. O limite de matriz Windows 10/hardware x64 permanece registrado como risco residual, fora da alegação coberta pelo AC-M0005-01.
+1. Inspecionar template/repo existente antes de criar estrutura.
+2. Criar ou ajustar entrypoint GPUI conforme API da revisão fixada.
+3. Inicializar Application, janela e root view sem lógica de domínio acoplada.
+4. Implementar estados de inicialização/erro/encerramento mínimos.
+5. Garantir que falhas sejam apresentadas sem panic desnecessário.
+6. Adicionar smoke test ou procedimento manual reproduzível.
+7. Registrar limitações de backend Windows e possíveis mudanças GPUI.
 
-## Relatório de encerramento
+## 6. Limites e não objetivos
 
-- Data: 2026-12-15 (America/Sao_Paulo).
-- Repo/branch: `macrifilho13-netizen/Capri`, `mission/M0005-gpui-app-foundation`.
-- Commit de código validado: `5bf991109b0abbda68b44321b3e34ec3edae282b`.
-- Resultado: workspace de quatro crates e aplicação GPUI mínima validados; 6/6 ACs PASS.
-- Mudança corretiva: amostragem de pixels da captura ajustada de grade 24×18 para aproximadamente 130×99, mantendo a verificação contra imagem uniforme.
-- Evidências finais: runs #55/#56, logs dos dois jobs da #56 e PNG versionado.
-- Critérios: 6 PASS, 0 FAIL, 0 NOT_VERIFIED.
-- Risco residual: Windows 10 22H2 e hardware x64 nativo ainda sem teste neste gate; working tree local não verificada; GPUI pré-1.0.
-- PR #9 permanece OPEN/DRAFT e sem merge por controle de aprovação humana. M0005 está concluída tecnicamente/documentalmente nesta branch; a integração à main continua pendente.
-- Estado final: `DONE`.
+- Não implementar escopo pertencente a outra missão.
+- Não alterar baseline, arquitetura, permissões ou dependências críticas sem registrar decisão/CR.
+- Não presumir que API, versão ou serviço funciona sem verificar fonte oficial e testar.
+- Não descartar alteração preexistente do usuário.
+- Não transformar protótipo, mock ou stub em alegação de funcionalidade pronta.
+- Operações externas, destrutivas, privilegiadas, push, merge e publicação seguem `HUMAN_APPROVALS.md`.
+- Se o estado real contradisser o plano, documentar a divergência e solicitar decisão apenas se irreversível/material.
 
-## Próximo passo
+## 7. Entregáveis
 
-M0006 — Shell, navegação e estrutura visual fica `READY`, mas **não foi iniciada nesta missão**. Criar sua branch de trabalho somente após revisão/aprovação humana e integração da PR #9 à main. M0007 também satisfaz suas dependências documentais, mas M0006 é a próxima missão selecionada pela ordem do roadmap. Não iniciar duas missões em paralelo.
+- Artefato funcional/documental correspondente ao resultado esperado.
+- Testes e validações criados/ajustados dentro do escopo.
+- Documentação técnica e de uso pertinente.
+- Evidência por critério em `07_STATE/EVIDENCE/` ou local rastreável no repo.
+- Relatório de execução atualizado neste arquivo.
+- Atualização do estado, board, riscos, backlog e próximo prompt.
+
+## 8. Critérios de aceitação
+
+- [ ] **AC-M0005-01:** Aplicação abre janela GPUI no ambiente-alvo testado.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-01.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+- [ ] **AC-M0005-02:** Ciclo de vida inicia e encerra sem crash conhecido.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-02.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+- [ ] **AC-M0005-03:** Versão/revisão GPUI é pinada e reproduzível.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-03.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+- [ ] **AC-M0005-04:** UI não contém operações de rede/disco longas.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-04.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+- [ ] **AC-M0005-05:** Testes/smoke demonstram execução e resultado.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-05.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+- [ ] **AC-M0005-06:** Estrutura inicial segue fronteiras aprovadas em M0003.
+  - Evidência: `07_STATE/EVIDENCE/M0005/AC-M0005-06.md` ou referência equivalente.
+  - Estado inicial: `NOT_VERIFIED`.
+
+## 9. Plano de validação
+
+- Validar cada entregável contra critério associado.
+- Executar testes pertinentes em ambiente identificado; não substituir teste real por afirmação.
+- Cobrir fluxo positivo, negativo, limites, timeout/cancelamento e regressão quando aplicável.
+- Registrar comandos exatos, exit code e resumo de saída; sanitizar dados.
+- Se o recurso depender de serviço/credencial indisponível, registrar `NOT_VERIFIED` e impacto.
+
+## 10. Riscos e bloqueios específicos
+
+| ID | Risco | Impacto | Mitigação/evidência | Estado |
+|---|---|---|---|---|
+| M0005-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
+| M0005-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
+
+## 11. Relatório de execução
+
+## Relatório de execução (preencher ao concluir)
+
+- Data/ambiente: pendente
+- Repo/branch/commit: pendente
+- Resumo: pendente
+- Arquivos/artefatos alterados: pendente
+- Validações executadas e resultados: pendente
+- Critérios aprovados: 0/6
+- Critérios reprovados: 0
+- Critérios não verificados: 6
+- Riscos residuais: pendente
+- Decisões/CRs: pendente
+- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+
+## 12. Encerramento
+
+Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
+
+## 13. Prompt de execução
+
+> ## Prompt autocontido para executar M0005
+
+Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
+
+Confirme repo/branch/commit/working tree e que dependências (M0004) estão `DONE` com evidências. Execute exclusivamente **M0005 — Fundação da aplicação GPUI**. Objetivo: Estabelecer o menor aplicativo GPUI real, compilável e executável, preservando a arquitetura aprovada. Resultado esperado: Janela Capri mínima, entrypoint, ciclo de vida, estrutura inicial e smoke test. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.

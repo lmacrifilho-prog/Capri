@@ -1,6 +1,6 @@
 # ADR-CAPRI-014 — GPUI isolada na fronteira de apresentação
 
-- Estado: APPROVED — decisão arquitetural; baseline selecionada em M0004, build do workspace real pendente em M0005.
+- Estado: APPROVED — decisão arquitetural; pin de versão pendente em M0004.
 - Data: 2026-12-14.
 - Responsáveis/aprovador: Engenharia Capri.
 - Missões relacionadas: M0003, M0004, M0005, M0006.
@@ -28,7 +28,7 @@ Contraria DEC-002 e não é necessário para resolver o problema atual.
 
 Adotar B. GPUI é a camada de shell/apresentação e composition root. Não importar GPUI nos crates Domain ou Application. View não executa I/O, SQL, provider ou ação de sistema; recebe eventos tipados e usa use cases.
 
-A baseline M0004 seleciona `gpui = "=0.3.0"` e `gpui_platform = "=0.3.0"`, ambos pareados na mesma release, publicados sob Apache-2.0 e ainda pré-1.0. A toolchain-base é Rust `1.100.1`, target `x86_64-pc-windows-msvc`, MSVC `14.44.35207` e Windows SDK `10.0.26100.0`. A versão GPUI é um pin de crate exato, não um commit de repositório; o par real será adicionado ao manifest do workspace e compilado em M0005. A documentação upstream não garante MSRV; logo, a compatibilidade com Rust 1.100.1 só será confirmada por build de M0005.
+A documentação consultada em 2026-12-14 apresentava GPUI 0.3.0, Apache-2.0, suporte Windows, sem garantia de MSRV e ainda pré-1.0. M0004 deve selecionar versão/revisão imutável e toolchain compatível após revisar upstream e testar.
 
 ## Consequências positivas
 
@@ -44,15 +44,12 @@ A UI não é autorização; backend revalida. Não bloquear render thread. Acess
 
 ## Plano de migração/rollback
 
-M0004 fixa os pins de crate/toolchain. M0005 adiciona o par ao workspace real, compila a versão escolhida e prova uma janela mínima. M0006 valida shell e UX. Não escolher API não verificada nesta missão.
+M0004 fixa revisão/toolchain. M0005 prova uma janela mínima. M0006 valida shell e UX. Não escolher API não verificada nesta missão.
 
 ## Evidências e fontes
 
 - https://docs.rs/gpui/latest/gpui/
 - https://github.com/zed-industries/gpui
-- https://docs.rs/crate/gpui/0.3.0
-- https://docs.rs/crate/gpui_platform/0.3.0
-- https://gpui.rs/docs/reference/versioning/
 - 03_ARCHITECTURE/GPUI_UI_GUIDELINES.md
 - DEC-002 em 01_GOVERNANCE/DECISION_LOG.md
 
