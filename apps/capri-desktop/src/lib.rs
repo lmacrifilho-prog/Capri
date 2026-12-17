@@ -863,26 +863,7 @@ impl CapriRootView {
                     .text_size(px(12.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child(description),
-            );
-
-        if let ProviderProfileInventory::Loaded(profiles) = &self.provider_profile_inventory {
-            for profile in profiles {
-                panel = panel.child(self.provider_profile_row(profile, cx));
-            }
-        }
-
-        if let Some(notice) = &self.provider_profile_notice {
-            panel = panel.child(
-                div()
-                    .role(Role::Status)
-                    .aria_label(notice.clone())
-                    .text_size(px(11.))
-                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(notice.clone()),
-            );
-        }
-
-        panel
+            )
     }
 
     fn disable_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
@@ -981,7 +962,7 @@ impl CapriRootView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let profile_id = profile.profile_id.clone();
-        let is_delete_pending = self.pending_profile_deletion.as_deref() == Some(&profile_id);
+        let is_delete_pending = self.pending_profile_deletion.as_deref() == Some(profile_id.as_str());
 
         let mut row = div()
             .role(Role::Group)
@@ -1141,7 +1122,7 @@ impl CapriRootView {
             }
         };
 
-        div()
+        let mut panel = div()
             .id("providers-profile-inventory")
             .role(Role::Group)
             .accessibility_id("capri.providers.profile-inventory")
@@ -1169,7 +1150,26 @@ impl CapriRootView {
                     .text_size(px(12.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child(description),
-            )
+            );
+
+        if let ProviderProfileInventory::Loaded(profiles) = &self.provider_profile_inventory {
+            for profile in profiles {
+                panel = panel.child(self.provider_profile_row(profile, cx));
+            }
+        }
+
+        if let Some(notice) = &self.provider_profile_notice {
+            panel = panel.child(
+                div()
+                    .role(Role::Group)
+                    .aria_label(notice.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice.clone()),
+            );
+        }
+
+        panel
     }
 
     fn render_feedback(state: ViewState) -> impl IntoElement {
