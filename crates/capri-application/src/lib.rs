@@ -254,6 +254,14 @@ impl ProviderModelCandidate {
         Self::new(descriptor, endpoint)
     }
 
+    #[cfg(test)]
+    pub fn new_for_test(
+        descriptor: ProviderModelDescriptor,
+        endpoint: ProviderEndpoint,
+    ) -> Self {
+        Self::new(descriptor, endpoint)
+    }
+
     pub fn provider_id(&self) -> &str {
         self.descriptor.key().provider_id().as_str()
     }
