@@ -447,7 +447,14 @@ impl ProviderGatewayRuntime {
             .clone();
         let service =
             ProviderConnectionTestService::new(&catalog, self.connection.as_ref(), &NoSecretStore);
-        service.test_connection(&profile, cancellation)
+        let evidence = service.test_connection(&profile, cancellation)?;
+        let persisted = repository
+            .persist_connection_evidence_and_mark_ready(&profile_id, &evidence)
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?;
+        if !persisted {
+            return Err(ConnectionTestError::DescriptorMismatch);
+        }
+        Ok(evidence)
     }
 }
 
