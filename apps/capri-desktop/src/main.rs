@@ -201,9 +201,13 @@ mod tests {
                 Some(saved.clone())
             );
             assert_eq!(repository.list_profiles().unwrap(), vec![saved.clone()]);
+            assert_eq!(
+                repository.set_disabled_by_id("invalid!"),
+                Err(capri_application::provider_gateway::RepositoryFailure::InvalidState)
+            );
 
             assert!(
-                repository.set_disabled(saved.id()).unwrap(),
+                repository.set_disabled_by_id(saved.id().as_str()).unwrap(),
                 "a pending profile should transition to Disabled"
             );
             let mut disabled = saved;
@@ -229,7 +233,7 @@ mod tests {
                 Some(disabled_profile.clone())
             );
             assert!(
-                repository.delete(disabled_profile.id()).unwrap(),
+                repository.delete_by_id(disabled_profile.id().as_str()).unwrap(),
                 "the persisted profile should be removable through the runtime handle"
             );
             assert_eq!(repository.find_by_id(disabled_profile.id()).unwrap(), None);

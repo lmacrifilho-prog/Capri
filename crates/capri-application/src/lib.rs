@@ -47,6 +47,8 @@ impl ProviderProfileStatus {
 /// secret material. Desktop views consume this DTO rather than domain objects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderProfileSummary {
+    /// Opaque local profile ID. It is not a credential or provider secret.
+    pub profile_id: String,
     pub display_name: String,
     pub provider_id: String,
     pub model_id: String,
@@ -64,6 +66,7 @@ impl From<ProviderProfile> for ProviderProfileSummary {
         };
 
         Self {
+            profile_id: profile.id().as_str().to_owned(),
             display_name: profile.display_name().to_owned(),
             provider_id: profile.key().provider_id().as_str().to_owned(),
             model_id: profile.key().model_id().as_str().to_owned(),
@@ -148,8 +151,22 @@ impl ProviderProfileRepositoryHandle {
         self.lock()?.set_disabled(profile_id)
     }
 
+    /// Parses a UI-supplied opaque identifier before disabling a pending profile.
+    pub fn set_disabled_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
+        let profile_id =
+            ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        self.set_disabled(&profile_id)
+    }
+
     pub fn delete(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
         self.lock()?.delete(profile_id)
+    }
+
+    /// Removes profile metadata only; credential revocation remains a separate operation.
+    pub fn delete_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
+        let profile_id =
+            ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        self.delete(&profile_id)
     }
 }
 
@@ -249,6 +266,7 @@ mod tests {
 
         let summary = ProviderProfileSummary::from(profile);
 
+        assert_eq!(summary.profile_id, "summary-profile");
         assert_eq!(summary.display_name, "Summary sample");
         assert_eq!(summary.provider_id, "test-provider");
         assert_eq!(summary.model_id, "test-model-v1");

@@ -436,6 +436,8 @@ impl ViewState {
 pub struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
+    pending_profile_deletion: Option<String>,
+    provider_profile_notice: Option<String>,
     active_route: AppRoute,
     view_state: ViewState,
     navigation_focus: [FocusHandle; 8],
@@ -462,6 +464,8 @@ impl CapriRootView {
         let view = Self {
             runtime,
             provider_profile_inventory,
+            pending_profile_deletion: None,
+            provider_profile_notice: None,
             active_route: AppRoute::Overview,
             view_state: ViewState::Empty,
             navigation_focus: std::array::from_fn(|index| {
@@ -520,6 +524,11 @@ impl CapriRootView {
     #[cfg(test)]
     fn set_provider_profile_inventory(&mut self, inventory: ProviderProfileInventory) {
         self.provider_profile_inventory = inventory;
+    }
+
+    #[cfg(test)]
+    fn set_pending_profile_deletion(&mut self, profile_id: Option<String>) {
+        self.pending_profile_deletion = profile_id;
     }
 
     fn focused_navigation_route(&self, window: &Window) -> Option<AppRoute> {
@@ -854,10 +863,251 @@ impl CapriRootView {
                     .text_size(px(12.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child(description),
-            )
+            );
+
+        if let ProviderProfileInventory::Loaded(profiles) = &self.provider_profile_inventory {
+            for profile in profiles {
+                panel = panel.child(self.provider_profile_row(profile, cx));
+            }
+        }
+
+        if let Some(notice) = &self.provider_profile_notice {
+            panel = panel.child(
+                div()
+                    .role(Role::Status)
+                    .aria_label(notice.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice.clone()),
+            );
+        }
+
+        panel
     }
 
-    fn provider_profile_inventory_panel(&self) -> impl IntoElement {
+    fn disable_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let action = repository.set_disabled_by_id(&profile_id);
+            let profiles = repository.list_profile_summaries();
+            (action, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (action, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.provider_profile_notice = Some(match action {
+                    Ok(true) => "Perfil desativado.".to_owned(),
+                    Ok(false) => {
+                        "O perfil não está pendente ou já não existe.".to_owned()
+                    }
+                    Err(_) => "Não foi possível desativar o perfil.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn request_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        self.pending_profile_deletion = Some(profile_id);
+        self.provider_profile_notice = None;
+        cx.notify();
+    }
+
+    fn cancel_profile_deletion(&mut self, cx: &mut Context<Self>) {
+        self.pending_profile_deletion = None;
+        cx.notify();
+    }
+
+    fn confirm_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local não está disponível.".to_owned());
+            self.pending_profile_deletion = None;
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let action = repository.delete_by_id(&profile_id);
+            let profiles = repository.list_profile_summaries();
+            (action, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (action, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.pending_profile_deletion = None;
+                view.provider_profile_notice = Some(match action {
+                    Ok(true) => {
+                        "Metadados do perfil removidos. A credencial do cofre não foi revogada."
+                            .to_owned()
+                    }
+                    Ok(false) => "O perfil não existe mais.".to_owned(),
+                    Err(_) => "Não foi possível remover os metadados do perfil.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn provider_profile_row(
+        &self,
+        profile: &ProviderProfileSummary,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let profile_id = profile.profile_id.clone();
+        let is_delete_pending = self.pending_profile_deletion.as_deref() == Some(&profile_id);
+
+        let mut row = div()
+            .role(Role::Group)
+            .aria_label(format!(
+                "Perfil {}. Provedor {}. Modelo {}. Estado {}.",
+                profile.display_name,
+                profile.provider_id,
+                profile.model_id,
+                profile.status.label()
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::STATUS_SURFACE))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(profile.display_name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "{} / {} — {}",
+                        profile.provider_id,
+                        profile.model_id,
+                        profile.status.label()
+                    )),
+            );
+
+        if profile.status == ProviderProfileStatus::AwaitingConnectionTest {
+            let disable_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .role(Role::Button)
+                    .tab_stop(true)
+                    .aria_label(format!("Desativar perfil {}", profile.display_name))
+                    .aria_keyshortcuts("Enter Space")
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.disable_provider_profile(disable_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Desativar"),
+            );
+        }
+
+        if is_delete_pending {
+            let confirm_id = profile_id.clone();
+            row = row
+                .child(
+                    div()
+                        .role(Role::Group)
+                        .aria_label("Confirmar remoção apenas dos metadados do perfil")
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child("A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada."),
+                        )
+                        .child(
+                            div()
+                                .role(Role::Button)
+                                .tab_stop(true)
+                                .aria_label("Cancelar remoção do perfil")
+                                .on_click(cx.listener(|view, _event, _window, cx| {
+                                    view.cancel_profile_deletion(cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::SURFACE))
+                                .child("Cancelar"),
+                        )
+                        .child(
+                            div()
+                                .role(Role::Button)
+                                .tab_stop(true)
+                                .aria_label(format!("Confirmar remoção dos metadados de {}", profile.display_name))
+                                .on_click(cx.listener(move |view, _event, _window, cx| {
+                                    view.confirm_profile_deletion(confirm_id.clone(), cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::WARNING))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Confirmar remoção"),
+                        ),
+                );
+        } else {
+            let request_id = profile_id;
+            let display_name = profile.display_name.clone();
+            row = row.child(
+                div()
+                    .role(Role::Button)
+                    .tab_stop(true)
+                    .aria_label(format!("Remover metadados do perfil {}", display_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.request_profile_deletion(request_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Remover metadados"),
+            );
+        }
+
+        row
+    }
+
+    fn provider_profile_inventory_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (title, description, accessible) = match &self.provider_profile_inventory {
             ProviderProfileInventory::NotConfigured => (
                 "Não carregado".to_owned(),
@@ -882,22 +1132,12 @@ impl CapriRootView {
                 "Nenhum perfil local salvo.".to_owned(),
             ),
             ProviderProfileInventory::Loaded(profiles) => {
-                let entries = profiles
-                    .iter()
-                    .map(|profile| {
-                        format!(
-                            "{} — {} / {} — {}",
-                            profile.display_name,
-                            profile.provider_id,
-                            profile.model_id,
-                            profile.status.label()
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" · ");
                 let title = format!("{} perfil(is) salvo(s)", profiles.len());
-                let accessible = format!("Perfis locais salvos: {entries}");
-                (title, entries, accessible)
+                (
+                    title,
+                    "Perfis locais carregados. Nenhum perfil é ativado automaticamente.".to_owned(),
+                    format!("{} perfil(is) local(is) salvo(s)", profiles.len()),
+                )
             }
         };
 
@@ -976,7 +1216,7 @@ impl CapriRootView {
             )
     }
 
-    fn render_content(&self) -> Div {
+    fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
         if self.active_route == AppRoute::Overview {
@@ -1179,7 +1419,7 @@ impl CapriRootView {
                                 )),
                         ),
                 )
-                .child(self.provider_profile_inventory_panel())
+                .child(self.provider_profile_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
         } else {
             let mission = self.active_route.owner_mission().unwrap_or("M0006");
@@ -1269,7 +1509,7 @@ impl Render for CapriRootView {
                             .overflow_y_scroll()
                             .track_scroll(&self.content_scroll)
                             .p_8()
-                            .child(self.render_content()),
+                            .child(self.render_content(cx)),
                     ),
             )
     }
@@ -1477,12 +1717,14 @@ mod tests {
             view.active_route = AppRoute::Providers;
             view.set_provider_profile_inventory(ProviderProfileInventory::Loaded(vec![
                 ProviderProfileSummary {
+                    profile_id: "inventory-profile".to_owned(),
                     display_name: "Inventory sample".to_owned(),
                     provider_id: "test-provider".to_owned(),
                     model_id: "test-model-v1".to_owned(),
                     status: ProviderProfileStatus::AwaitingConnectionTest,
                 },
             ]));
+            view.set_pending_profile_deletion(Some("inventory-profile".to_owned()));
             window.refresh();
         });
         cx.run_until_parked();
@@ -1498,6 +1740,9 @@ mod tests {
         assert!(tree.contains("test-provider"));
         assert!(tree.contains("test-model-v1"));
         assert!(tree.contains("Aguardando teste"));
+        assert!(tree.contains("Desativar"));
+        assert!(tree.contains("Confirmar remoção"));
+        assert!(tree.contains("credencial no Windows Credential Manager não será apagada"));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
     }
