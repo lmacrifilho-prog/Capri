@@ -723,12 +723,19 @@ mod tests {
             ModelCapabilities::unknown(),
         )
         .unwrap();
-        assert!(descriptor
-            .clone()
-            .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
-            .is_ok());
+        assert!(
+            descriptor
+                .clone()
+                .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
+                .is_ok()
+        );
         for invalid in ["sha256:short", "sha256:GGGG", "md5:0123"] {
-            assert!(descriptor.clone().with_model_digest(Some(invalid.to_owned())).is_err());
+            assert!(
+                descriptor
+                    .clone()
+                    .with_model_digest(Some(invalid.to_owned()))
+                    .is_err()
+            );
         }
     }
 
