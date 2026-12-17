@@ -7,8 +7,8 @@
 use crate::provider_connection::ProviderConnectionEvidence;
 use capri_domain::{
     AuthenticationRequirement, ModelCapabilities, ProfileId, ProviderEndpoint, ProviderId,
-    ProviderModelDescriptor, ProviderModelKey, ProviderProfile, SecretReference,
-    SupportedModelCatalog,
+    ProviderModelDescriptor, ProviderModelKey, ProviderProfile, ProviderProfileState,
+    SecretReference, SupportedModelCatalog,
 };
 use std::fmt;
 use std::time::Duration;
@@ -329,6 +329,11 @@ where
         profile_id: &ProfileId,
         mut draft: ProviderProfileDraft,
     ) -> Result<ProviderProfile, ProviderSetupError> {
+        let existing = self
+            .repository
+            .find_by_id(profile_id)
+            .map_err(map_repository_failure)?
+            .ok_or(ProviderSetupError::RepositoryConflict)?;
         if existing.state() == ProviderProfileState::Disabled {
             return Err(ProviderSetupError::InvalidConfiguration);
         }
