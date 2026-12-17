@@ -1,6 +1,6 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-16  
+**Atualizado:** 2026-12-17  
 **Repositório de trabalho:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** 215d5e761eddf0e38ccab12f35755905bec025b1  
 **Branch ativa:** mission/M0007-provider-configuration-lifecycle  
@@ -14,7 +14,7 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI de PR #11 e CI pós-merge #12 SUCCESS |
-| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; runs #114/#115 SUCCESS no HEAD de código 94380c6; seis capturas e métricas de #115 inspecionadas |
+| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; runs #114/#115 SUCCESS no HEAD 94380c6; run #152 SUCCESS no HEAD 11c6dfb, com seis PNGs e métricas inspecionados; adapter SQLite agora implementado, ainda sem composição no runtime |
 | M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
 ## M0006 — integração concluída
@@ -34,9 +34,9 @@
 - Decisões ainda abertas: PD-M0002-01 (provider/model nominal 1.0) e escopo de persistência do Credential Manager (Session/Local/Enterprise).
 
 
-### M0007 — validação de CI em 2026-12-16
+### M0007 — validação de CI e evolução em 2026-12-17
 - Run #114 (push): SUCCESS no HEAD de código `94380c6036ec4d80fcdfc4f563446f0b9598b04e`; job GUI SKIPPED pela condição do evento.
 - Run #115 (pull_request): SUCCESS no mesmo HEAD; jobs Windows x64 e Windows 11 desktop smoke SUCCESS.
 - Artefato #115: ID `17052542527`, SHA-256 `46ae683e99581a72b60d5dcbe5242a1fd39c693db2df4ea665df691bae742e5d`; seis PNGs e métricas inspecionados.
 - Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-114-115-2026-12-16.md`.
-- Os seis AC continuam `NOT_VERIFIED`; o resultado verde da CI não supre os gates de produto, transporte e ciclo de vida.
+- Run #152: [SUCCESS](https://github.com/lmacrifilho-prog/Capri/actions/runs/49918338832) no HEAD `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, evento `pull_request`, ambos os jobs SUCCESS; artefato ID `17054624766`, SHA-256 `a5d989770ae99f1597c3891ec978bca90ae5e4be719c226abaf235bfb2be4cb5`; seis PNGs e métricas inspecionados individualmente. Evidência acrescentada em `CI-RUN-114-115-2026-12-16.md`.
