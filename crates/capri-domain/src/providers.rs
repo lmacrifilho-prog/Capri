@@ -339,7 +339,11 @@ fn validate_model_digest(value: &str) -> Result<(), ProviderValueError> {
     let Some(hash) = value.strip_prefix("sha256:") else {
         return Err(ProviderValueError("model digest precisa usar sha256"));
     };
-    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+    if hash.len() != 64
+        || !hash
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return Err(ProviderValueError("model digest SHA-256 inválido"));
     }
     Ok(())
@@ -422,8 +426,13 @@ impl ProviderModelDescriptor {
         self.model_digest.as_deref()
     }
 
-    pub fn with_model_digest(mut self, model_digest: Option<String>) -> Result<Self, ProviderValueError> {
-        if let Some(digest) = model_digest.as_deref() { validate_model_digest(digest)?; }
+    pub fn with_model_digest(
+        mut self,
+        model_digest: Option<String>,
+    ) -> Result<Self, ProviderValueError> {
+        if let Some(digest) = model_digest.as_deref() {
+            validate_model_digest(digest)?;
+        }
         self.model_digest = model_digest;
         Ok(self)
     }
@@ -536,8 +545,13 @@ impl ProviderProfile {
         self.model_digest.as_deref()
     }
 
-    pub fn with_model_digest(mut self, model_digest: Option<String>) -> Result<Self, ProviderValueError> {
-        if let Some(digest) = model_digest.as_deref() { validate_model_digest(digest)?; }
+    pub fn with_model_digest(
+        mut self,
+        model_digest: Option<String>,
+    ) -> Result<Self, ProviderValueError> {
+        if let Some(digest) = model_digest.as_deref() {
+            validate_model_digest(digest)?;
+        }
         self.model_digest = model_digest;
         Ok(self)
     }
@@ -701,11 +715,18 @@ mod tests {
     #[test]
     fn model_digest_requires_a_canonical_sha256_value() {
         let descriptor = ProviderModelDescriptor::new(
-            valid_key(), "ollama/0.13.0",
-            "https://docs.ollama.com/api-reference/show-model-details.md", "2026-12-17",
-            AuthenticationRequirement::None, ModelCapabilities::unknown()
-        ).unwrap();
-        assert!(descriptor.clone().with_model_digest(Some(format!("sha256:{}", "a".repeat(64)))).is_ok());
+            valid_key(),
+            "ollama/0.13.0",
+            "https://docs.ollama.com/api-reference/show-model-details.md",
+            "2026-12-17",
+            AuthenticationRequirement::None,
+            ModelCapabilities::unknown(),
+        )
+        .unwrap();
+        assert!(descriptor
+            .clone()
+            .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
+            .is_ok());
         for invalid in ["sha256:short", "sha256:GGGG", "md5:0123"] {
             assert!(descriptor.clone().with_model_digest(Some(invalid.to_owned())).is_err());
         }
