@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use gpui::prelude::*;
@@ -1562,7 +1563,6 @@ pub fn run(runtime: ApplicationRuntime) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_application::ProviderProfileStatus;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
 
