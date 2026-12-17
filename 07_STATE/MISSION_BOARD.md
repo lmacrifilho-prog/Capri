@@ -14,7 +14,7 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI de PR #11 e CI pós-merge #12 SUCCESS |
-| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; SQLite já composto no runtime Windows; GPUI tem descoberta local Ollama sob demanda, criação de perfil pendente, teste sem mensagens, desativação e remoção; CI atual #282 no HEAD 25ce1bd4 em execução; catálogo de produto e Persist ainda OPEN |
+| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; DEC-013 aprova Ollama local e modelos dinâmicos; SQLite schema 2 persiste digest SHA-256 e revalida tags; edição de perfil, evidência persistida, auditoria end-to-end e Persist de providers autenticados permanecem pendentes; CI do HEAD atual aguardando |
 | M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
 ## M0006 — integração concluída
@@ -31,7 +31,7 @@
 - Branch: mission/M0007-provider-configuration-lifecycle.
 - PR #5: https://github.com/lmacrifilho-prog/Capri/pull/5.
 - Critérios AC-01 a AC-06 permanecem NOT_VERIFIED. Ver fichas em 07_STATE/EVIDENCE/M0007/.
-- Decisões ainda abertas: PD-M0002-01 (provider/model nominal 1.0) e escopo de persistência do Credential Manager (Session/Local/Enterprise).
+- DEC-013 aprovou PD-M0002-01: Ollama local como provider inicial, modelos dinâmicos e sem modelo global fixo. Escopo CREDENTIALW.Persist (Session/Local/Enterprise) permanece OPEN para providers autenticados.
 
 
 ### M0007 — validação de CI e evolução em 2026-12-17
@@ -57,3 +57,11 @@
 - A evidência de conexão não é persistida e não promove perfil a Ready. Edição de perfil e lifecycle completo continuam pendentes.
 - Runs #276, #282, #292 e #303 falharam em validações anteriores (rustfmt, tipos ou fronteira arquitetural); as correções correspondentes estão no HEAD atual `4e7d58a15a202439a5d0c414d29becb189879fdc`. Run [#308](https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224) (pull_request) está em execução nos jobs Windows x64 e Windows 11 GUI; aguardar conclusão, inspecionar capturas/artefato e não reutilizar evidência de HEAD antigo.
 - AC-M0007-01..06 permanecem NOT_VERIFIED; provider/model nominal da versão 1.0 (PD-M0002-01) e escopo CredentialPersistence (ADR-CAPRI-013) não foram decididos.
+
+### M0007 — digest imutável e migração SQLite — 2026-12-17
+
+- O digest do Ollama vem de `GET /api/tags` como 64 caracteres SHA-256 hexadecimais sem prefixo. A Capri normaliza para `sha256:<hex>`, persiste em descriptor/perfil e compara novamente no teste de conexão.
+- Descoberta reconsulta o inventário após /api/show e rejeita snapshots mistos. Teste de conexão reconsulta /api/tags antes/depois de /api/show.
+- SQLite schema 2 adiciona model_digest; migração v1→v2 mantém perfis antigos com NULL, sem criar identidade inferida. Teste de migração verifica a preservação.
+- Testes cobrem digest ausente/mutável, mismatch na Application e migração v1. O resultado final depende da CI no HEAD atual e inspeção do artefato Windows GUI.
+- ACs M0007 permanecem NOT_VERIFIED; M0008+ seguem bloqueadas.
