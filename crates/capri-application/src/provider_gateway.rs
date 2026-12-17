@@ -802,6 +802,7 @@ mod tests {
         };
 
         assert_eq!(edited.id(), &profile_id);
+        assert_eq!(edited.revision(), existing.revision() + 1);
         assert_eq!(edited.key().model_id().as_str(), "test-model-v2");
         assert_eq!(edited.model_digest(), Some(new_digest.as_str()));
         assert_eq!(edited.display_name(), "Updated provider");
