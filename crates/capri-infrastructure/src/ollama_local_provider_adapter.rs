@@ -19,9 +19,8 @@ use capri_domain::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::sync::Mutex;
-use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::{Host, Url};
 
@@ -84,14 +83,7 @@ impl OllamaLocalProviderAdapter {
             .checked_add(timeout)
             .ok_or_else(|| failure(ProviderFailureKind::Timeout, false))?;
         let version = self.server_version(endpoint, deadline, None)?;
-        let tags = request_json(
-            endpoint,
-            "GET",
-            "/api/tags",
-            None,
-            deadline,
-            None,
-        )?;
+        let tags = request_json(endpoint, "GET", "/api/tags", None, deadline, None)?;
         let models = tags
             .get("models")
             .and_then(Value::as_array)
@@ -200,7 +192,6 @@ impl OllamaLocalProviderAdapter {
         )
     }
 }
-
 
 impl ProviderModelDiscoveryAdapter for OllamaLocalProviderAdapter {
     fn provider_id(&self) -> &ProviderId {
@@ -318,6 +309,7 @@ fn parse_local_endpoint(endpoint: &ProviderEndpoint) -> Result<LocalEndpoint, Pr
         || parsed.password().is_some()
         || parsed.query().is_some()
         || parsed.fragment().is_some()
+        || (parsed.path() != "/" && !parsed.path().is_empty())
     {
         return Err(failure(ProviderFailureKind::Validation, false));
     }
@@ -345,7 +337,7 @@ fn parse_local_endpoint(endpoint: &ProviderEndpoint) -> Result<LocalEndpoint, Pr
     Ok(LocalEndpoint {
         addresses,
         host_header,
-        base_path: parsed.path().trim_end_matches('/').to_owned(),
+        base_path: String::new(),
     })
 }
 
@@ -484,10 +476,10 @@ fn response_has_complete_content_length(response: &[u8]) -> Result<bool, Provide
     };
     let header = std::str::from_utf8(&response[..header_end])
         .map_err(|_| failure(ProviderFailureKind::Validation, false))?;
-    if header
-        .lines()
-        .any(|line| line.to_ascii_lowercase().starts_with("transfer-encoding: chunked"))
-    {
+    if header.lines().any(|line| {
+        line.to_ascii_lowercase()
+            .starts_with("transfer-encoding: chunked")
+    }) {
         return Ok(false);
     }
 
@@ -513,9 +505,10 @@ fn decode_http_response(raw: &[u8]) -> Result<(u16, Vec<u8>), ProviderFailure> {
         .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
     let body = &raw[header_end + 4..];
 
-    let chunked = header
-        .lines()
-        .any(|line| line.to_ascii_lowercase().starts_with("transfer-encoding: chunked"));
+    let chunked = header.lines().any(|line| {
+        line.to_ascii_lowercase()
+            .starts_with("transfer-encoding: chunked")
+    });
     if chunked {
         return Ok((status, decode_chunked_body(body)?));
     }
@@ -598,8 +591,7 @@ fn utc_calendar_date() -> String {
     let year_of_era =
         (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let mut year = year_of_era + era * 400;
-    let day_of_year = day_of_era
-        - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_part = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_part + 2) / 5 + 1;
     let month = month_part + if month_part < 10 { 3 } else { -9 };
@@ -610,12 +602,14 @@ fn utc_calendar_date() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::BufRead;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::thread;
     use std::thread::JoinHandle;
 
     fn endpoint_for_server() -> (ProviderEndpoint, TcpListener) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .expect("loopback listener should bind");
+        let listener =
+            TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("loopback listener should bind");
         let address = listener.local_addr().unwrap();
         let endpoint = ProviderEndpoint::parse(format!("http://{address}"))
             .expect("loopback endpoint should be valid");
@@ -687,6 +681,42 @@ mod tests {
     }
 
     #[test]
+    fn local_connection_test_rechecks_server_and_model_without_chat_content() {
+        let mut responses = discovery_responses();
+        responses.push((200, r#"{"version":"0.13.0"}"#.to_owned()));
+        responses.push((
+            200,
+            r#"{"capabilities":["completion","tools","vision"]}"#.to_owned(),
+        ));
+        let (endpoint, worker) = fake_ollama(responses);
+        let adapter = OllamaLocalProviderAdapter::new();
+        adapter
+            .discover_models(&endpoint, Duration::from_secs(3))
+            .expect("discovery should seed the local candidate");
+
+        let evidence = adapter
+            .check_connection(
+                &endpoint,
+                "qwen3.5:2b",
+                None,
+                Instant::now() + Duration::from_secs(3),
+                &ProviderCancellation::new(),
+            )
+            .expect("connection test should verify server and model identity");
+        let requests = worker.join().unwrap();
+
+        assert_eq!(requests.len(), 5);
+        assert!(requests[3].0.starts_with("GET /api/version "));
+        assert!(requests[4].0.starts_with("POST /api/show "));
+        assert!(requests[4].1.contains("qwen3.5:2b"));
+        assert!(requests[4].1.contains("verbose"));
+        assert!(!requests.iter().any(|(_, body)| body.contains("messages")));
+        assert_eq!(evidence.api_revision, "ollama/0.13.0");
+        assert_eq!(evidence.capabilities.tool_calling, CapabilityStatus::Supported);
+        assert_eq!(evidence.capabilities.multimodal_input, CapabilityStatus::Supported);
+    }
+
+    #[test]
     fn discovers_versioned_models_and_only_explicit_capabilities() {
         let (endpoint, worker) = fake_ollama(discovery_responses());
         let adapter = OllamaLocalProviderAdapter::new();
@@ -694,6 +724,12 @@ mod tests {
         let models = adapter
             .discover_models(&endpoint, Duration::from_secs(2))
             .expect("local model discovery should succeed");
+
+        let cached = adapter
+            .validate_configuration(&endpoint, "qwen3.5:2b", Duration::from_secs(2))
+            .expect("discovery snapshot should permit local configuration validation");
+        assert_eq!(cached.api_revision, "ollama/0.13.0");
+        assert_eq!(cached.capabilities.tool_calling, CapabilityStatus::Supported);
 
         let requests = worker.join().unwrap();
         assert_eq!(requests.len(), 3);
@@ -707,10 +743,22 @@ mod tests {
         assert_eq!(models[0].key().model_id().as_str(), "qwen3.5:2b");
         assert_eq!(models[0].api_revision(), "ollama/0.13.0");
         assert_eq!(models[0].documentation_url(), OLLAMA_DOCUMENTATION_URL);
-        assert_eq!(models[0].capabilities().tool_calling, CapabilityStatus::Supported);
-        assert_eq!(models[0].capabilities().multimodal_input, CapabilityStatus::Supported);
-        assert_eq!(models[0].capabilities().structured_output, CapabilityStatus::Unknown);
-        assert_eq!(models[0].capabilities().cancellation, CapabilityStatus::Unknown);
+        assert_eq!(
+            models[0].capabilities().tool_calling,
+            CapabilityStatus::Supported
+        );
+        assert_eq!(
+            models[0].capabilities().multimodal_input,
+            CapabilityStatus::Supported
+        );
+        assert_eq!(
+            models[0].capabilities().structured_output,
+            CapabilityStatus::Unknown
+        );
+        assert_eq!(
+            models[0].capabilities().cancellation,
+            CapabilityStatus::Unknown
+        );
     }
 
     #[test]
@@ -729,11 +777,8 @@ mod tests {
     fn configuration_validation_requires_a_recent_discovery_snapshot() {
         let adapter = OllamaLocalProviderAdapter::new();
         let endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap();
-        let result = adapter.validate_configuration(
-            &endpoint,
-            "qwen3.5:2b",
-            Duration::from_secs(5),
-        );
+        let result =
+            adapter.validate_configuration(&endpoint, "qwen3.5:2b", Duration::from_secs(5));
         assert_eq!(result.unwrap_err().kind(), ProviderFailureKind::Validation);
     }
 
@@ -743,6 +788,10 @@ mod tests {
         let endpoint = ProviderEndpoint::parse("https://ollama.com/api").unwrap();
         let result = adapter.discover_models(&endpoint, Duration::from_secs(1));
         assert_eq!(result.unwrap_err().kind(), ProviderFailureKind::Validation);
+
+        let path_endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434/api").unwrap();
+        let path_result = adapter.discover_models(&path_endpoint, Duration::from_secs(1));
+        assert_eq!(path_result.unwrap_err().kind(), ProviderFailureKind::Validation);
     }
 
     #[test]
@@ -753,14 +802,12 @@ mod tests {
         let cancellation = ProviderCancellation::new();
         cancellation.request();
 
-        let cancelled = adapter.check_connection(
-            &endpoint,
-            "qwen3.5:2b",
-            None,
-            deadline,
-            &cancellation,
+        let cancelled =
+            adapter.check_connection(&endpoint, "qwen3.5:2b", None, deadline, &cancellation);
+        assert_eq!(
+            cancelled.unwrap_err().kind(),
+            ProviderFailureKind::Cancelled
         );
-        assert_eq!(cancelled.unwrap_err().kind(), ProviderFailureKind::Cancelled);
 
         let credentialed = adapter.check_connection(
             &endpoint,
@@ -769,15 +816,30 @@ mod tests {
             deadline,
             &ProviderCancellation::new(),
         );
-        assert_eq!(credentialed.unwrap_err().kind(), ProviderFailureKind::Validation);
+        assert_eq!(
+            credentialed.unwrap_err().kind(),
+            ProviderFailureKind::Validation
+        );
     }
 
     #[test]
     fn http_statuses_are_mapped_to_safe_failure_categories() {
-        assert_eq!(http_status_failure(401).kind(), ProviderFailureKind::Authentication);
-        assert_eq!(http_status_failure(403).kind(), ProviderFailureKind::Authorization);
-        assert_eq!(http_status_failure(429).kind(), ProviderFailureKind::RateLimit);
-        assert_eq!(http_status_failure(503).kind(), ProviderFailureKind::Provider);
+        assert_eq!(
+            http_status_failure(401).kind(),
+            ProviderFailureKind::Authentication
+        );
+        assert_eq!(
+            http_status_failure(403).kind(),
+            ProviderFailureKind::Authorization
+        );
+        assert_eq!(
+            http_status_failure(429).kind(),
+            ProviderFailureKind::RateLimit
+        );
+        assert_eq!(
+            http_status_failure(503).kind(),
+            ProviderFailureKind::Provider
+        );
     }
 
     #[test]
