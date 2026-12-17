@@ -16,10 +16,13 @@
 | M0006-R2 | Evidência de foco não equivale a teclado físico | Média | Médio | Documentar PostMessage e ForegroundActivationGranted=False | OPEN |
 | M0006-R3 | DPI físico limitado ao runner de 96 DPI | Média | Médio | Escala 1,5× coberta apenas por teste simulado | OPEN |
 | M0006-R4 | CI pós-merge precisava confirmação | Média | Alto | Run #12 SUCCESS; risco de integração encerrado | CLOSED |
-| M0007-R1 | Provider/model nominal de 1.0 e capabilities ainda não aprovados | Alta | Alto | Manter catálogo vazio; resolver PD-M0002-01 antes de declarar suporte | OPEN |
+| M0007-R1 | Identidade de tag mutable e capabilities precisam de verificação por modelo | Média | Alto | DEC-013 aprovada; fixar digest SHA-256, revalidar em descoberta/conexão e manter capabilities sem evidência como Unknown | MITIGATED — CI pendente |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Alta | Alto | Exigir Session/Local/Enterprise explicitamente; não ativar cofre global sem decisão | OPEN |
 | M0007-R3 | SQLite e lifecycle básico (criar pendente/listar/desativar/remover metadados) já estão compostos, mas edição, evidência persistida e transição Ready ainda faltam | Média | Alto | Manter perfis não ativáveis; implementar edição e persistência de evidência somente com gates de catálogo, segurança e teste | OPEN |
 | M0007-R4 | Adapter Ollama local foi adicionado, mas ainda precisa CI completa e contract tests mais amplos; Persist e redaction ponta a ponta seguem abertos | Alta | Alto | Validar discovery/check local em CI e completar timeout/cancelamento durante I/O, classes HTTP, schema, sanitização e auditoria de logs/export/backup/dumps | OPEN |
-| M0007-R5 | A UI despacha descoberta e teste local em background; cancelamento ainda é cooperativo e não há controle iniciado pelo usuário nem comprovação do timeout em todas as fases de I/O | Média | Alto | Completar testes de deadline/cancelamento durante connect/write/read e expor ação de cancelar antes de declarar AC-06 PASS | OPEN |
+| M0007-R5 | A UI oferece cancelamento do teste e leitura checa token; connect/write continuam limitados por deadline sem interrupção cooperativa no meio | Média | Alto | Manter limite explícito, provar cancelamento durante read e executar testes Windows; completar connect/write se o transporte suportar cancelamento seguro | OPEN |
 
 M0006: seis critérios possuem evidência PASS versionada e integração confirmada. Riscos de plataforma/método continuam abertos como limitações residuais. M0007 permanece em andamento, sem AC promovido a PASS.
+
+
+| M0007-R6 | Tag Ollama pode mudar entre listagem e leitura de metadados | Média | Alto | Digest persistido, inventário relido após show e conexão revalida antes/depois de show; falha sem evidência se divergir | MITIGATED — CI pendente |
