@@ -41,3 +41,9 @@
 - PD-M0002-01: provider/model, endpoint/API, custo, privacidade, autenticação e capabilities da 1.0.
 - ADR-CAPRI-013: o uso do Windows Credential Manager está aprovado; CREDENTIALW.Persist/escopo Session/LocalMachine/Enterprise continua OPEN.
 - Runtime/worker para operações externas deve respeitar ADRs e ser testado antes de integrar na UI.
+
+## Nota de integração — revisão 2026-12-17
+
+O adapter `SqliteProviderProfileRepository` foi adicionado após a versão inicial deste documento. Ele implementa persistência local e tem testes de round-trip de arquivo/reabertura, conflito de ID, desativação/exclusão e dados corrompidos. Portanto, não é correto afirmar que o repositório durável inexiste. O que falta é sua composição no `ApplicationRuntime`, seleção/validação do path privado sob LocalAppData e demonstração de ACLs; a tela Provedores ainda não consome o adapter nem disponibiliza CRUD.
+
+A CI #152 passou no HEAD `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, com smoke gráfico Windows 11 e artefato de seis capturas mais métricas inspecionados. Os registros documentais posteriores a esse run requerem uma CI no HEAD documental final. ACs continuam `NOT_VERIFIED`.
