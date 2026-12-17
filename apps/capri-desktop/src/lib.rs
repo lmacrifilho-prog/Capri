@@ -1034,6 +1034,11 @@ impl CapriRootView {
                         .gap_2()
                         .child(
                             div()
+                                .id("profile-delete-warning")
+                                .role(Role::Group)
+                                .aria_label(
+                                    "A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada.",
+                                )
                                 .text_size(px(11.))
                                 .text_color(rgb(design_tokens::WARNING))
                                 .child(
