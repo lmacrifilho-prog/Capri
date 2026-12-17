@@ -445,9 +445,8 @@ impl CapriRootView {
         } else {
             match runtime.provider_profile_storage_status() {
                 ProviderProfileStorageStatus::Unavailable => ProviderProfileInventory::Unavailable,
-                ProviderProfileStorageStatus::NotConfigured | ProviderProfileStorageStatus::Ready => {
-                    ProviderProfileInventory::NotConfigured
-                }
+                ProviderProfileStorageStatus::NotConfigured
+                | ProviderProfileStorageStatus::Ready => ProviderProfileInventory::NotConfigured,
             }
         };
 
