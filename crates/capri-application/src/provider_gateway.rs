@@ -268,7 +268,7 @@ pub struct ProviderSetupService<'a, A: ?Sized, S, R: ?Sized> {
     repository: &'a mut R,
 }
 
-impl<'a, A, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
+impl<'a, A: ?Sized, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
 where
     A: ProviderConfigurationAdapter + ?Sized,
     S: ProviderSecretStore,
