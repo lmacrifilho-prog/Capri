@@ -1,46 +1,43 @@
 # Implementação incremental — Provider Gateway
 
 **Missão:** M0007 — Configuração e ciclo de vida dos provedores.  
-**Estado:** arquitetura inicial implementada parcialmente; não representa aprovação de provider/model nem conclusão de M0007.
+**Estado:** fundação de domínio/aplicação e adapters SQLite/Windows implementados parcialmente; ainda não é funcionalidade integrada nem aprovação de provider/model.
 
-## Fluxo atual
-
+## Fluxo e contratos atuais
 1. O domínio representa ProviderId, ModelId, ProfileId, ProviderModelKey, ProviderModelDescriptor e ProviderProfile.
-2. SupportedModelCatalog começa vazio. Não há provider/model implicitamente confiável.
-3. CapabilityStatus começa em Unknown para streaming, tool calling, structured output, multimodal input/output e cancellation.
-4. ProviderEndpoint aplica validação local: URL HTTPS para hosts remotos; HTTP apenas para localhost, 127.0.0.1 e ::1; rejeita userinfo, query, fragment, portas inválidas, caminhos dot e formatos não permitidos.
-5. ProviderSetupService exige que o par conste do catálogo, que o adaptador corresponda ao provider, que a referência de segredo exista no SecretStore e que API revision/capabilities coincidam com o descriptor.
-6. O perfil só é salvo pelo contrato ProviderProfileRepository::save_awaiting_connection_test e permanece AwaitingConnectionTest. A configuração local não equivale a conectividade nem a prontidão operacional.
+2. SupportedModelCatalog começa vazio; capabilities começam Unknown. Nenhum provider/model é implicitamente confiável.
+3. ProviderEndpoint valida HTTPS remoto, HTTP apenas loopback explícito, e rejeita userinfo/query/fragment/portas inválidas.
+4. ProviderSetupService exige par presente no catálogo, adapter correspondente, referência de segredo acessível e revisão de API/capabilities consistentes; perfil persistido começa AwaitingConnectionTest.
+5. ProviderConnectionTestService verifica o catálogo, resolve segredo pelo callback SecretStore, impõe deadline, consulta cancellation cooperativa e retorna evidência sem ativar o perfil.
 
-## Segurança de credenciais
+## Adapters concretos existentes
+- `SqliteProviderProfileRepository`: adapter rusqlite 0.44.0 bundled, schema com versão/checksum, create/list/find/disable/delete e testes de round-trip de arquivo/reabertura, conflito/duplicidade e dados inválidos.
+- Limite SQLite: `open(path)` recebe caminho do chamador; a composição deve resolver LocalAppData privado, ACLs, política de backup e writer lógico serializado. Não está conectado ao ApplicationRuntime.
+- `WindowsSecretStore`: Windows Credential Manager via keyring; escopo CredentialPersistence precisa ser fornecido explicitamente; buffers lidos são Zeroizing; máximo 2560 bytes; sem fallback plaintext.
+- `CredentialPersistence::Session` foi exercitado com segredo sintético efêmero no runner Windows. Persist de produção continua OPEN em ADR-CAPRI-013; LocalMachine/Enterprise e disponibilidade após logoff/login não estão demonstrados.
 
-- SecretReference é referência opaca; seu Debug redige o conteúdo.
-- A porta ProviderSecretStore oferece contains/store/with_secret/delete.
-- O adaptador inicial Windows usa windows-native-keyring-store/keyring-core, depende de escopo CredentialPersistence explícito e não possui Default.
-- O adaptador mapeia Session, LocalMachine e Enterprise para as opções do backend; nenhuma persistência deve ser escolhida implicitamente pela composição.
-- Buffers temporários retornados pelo cofre são encapsulados em Zeroizing.
-- O acesso do processo ao backend é serializado com Mutex porque o backend documenta cautela para acessos concorrentes à mesma entrada.
-- O limite de segredo definido pelo Windows Credential Manager é 2.560 bytes; o adapter rejeita vazio e acima do limite.
-- Não há fallback plaintext. Nenhum segredo real pode entrar em teste, log, export ou código-fonte.
+## Erros e segurança
+- ProviderFailureKind classifica Authentication, Authorization, RateLimit, Network, Timeout, Provider, Validation, Cancelled, CapabilityUnavailable e Internal.
+- Mensagens públicas são estáticas e não incorporam corpo, headers, tokens ou endpoint sensível.
+- SecretReference é opaca e Debug redigido; SQLite guarda somente referência, nunca bytes do segredo.
+- O teste de conectividade não envia conteúdo de conversa e não muda estado Ready.
 
-## Erros e ciclo de vida
+## Lacunas de integração
+- Nenhum provider/model nominal aprovado; PD-M0002-01 permanece OPEN e o catálogo fica vazio por segurança.
+- Não há ProviderConnectionAdapter HTTP concreto; implementações encontradas são fakes nos módulos de teste.
+- Sem transporte com DNS/TLS/HTTP status/schema real, timeout de I/O e cancelamento efetivo do request.
+- Sem worker/runtime para garantir operações de rede fora da thread de renderização GPUI.
+- SQLite e WindowsSecretStore não são compostos no ApplicationRuntime; o desktop não injeta os serviços.
+- Tela Provedores é estado vazio informativo; não oferece CRUD, teste, conexão, desativação ou remoção integrada.
+- Contract tests contra servidor simulado e integração opt-in real ainda não existem.
+- Redaction ponta a ponta de logs/config/export ainda não foi demonstrada.
 
-ProviderFailureKind classifica Authentication, Authorization, RateLimit, Network, Timeout, Provider, Validation, Cancelled, CapabilityUnavailable e Internal. As mensagens públicas são literais e não incorporam corpo, headers, tokens ou endpoints sensíveis. ProviderOperationStatus distingue NotRequested, Requested, Confirmed e OutcomeUnknown para não declarar cancelamento antes de confirmação.
-
-## Limites da implementação atual
-
-- Sem provider/model nominal aprovado (PD-M0002-01 permanece OPEN).
-- Sem catálogo populado a partir de documentação oficial versionada.
-- Sem adaptadores HTTP reais, discovery API ou teste de conectividade.
-- Sem timeout/cancelamento de transporte ou streaming real.
-- Sem repositório durável de perfis.
-- Sem UI de criação, teste, ativação, desativação e remoção.
-- Sem composição do CredentialManager em runtime; Persist ainda depende de decisão do produto.
-- A CI Windows #115 executou com sucesso um round-trip efêmero no Windows Credential Manager com segredo sintético e escopo explícito Session. Isso não valida LocalMachine/Enterprise nem substitui a auditoria ponta a ponta de logs, export e configuração; a decisão de Persist segue OPEN.
-- O serviço de configuração e testes são síncronos; I/O de provider não deve ser executado na thread de renderização GPUI. Runtime/concorrência permanece sujeito a decisão arquitetural.
+## Evidências CI
+- Runs #114/#115 passaram no HEAD `94380c6036ec4d80fcdfc4f563446f0b9598b04e`; no #115 passaram testes de aplicação/domínio/infraestrutura/GPUI e round-trip Session sintético.
+- Run #152 passou em `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, evento pull_request, incluindo Windows x64 e smoke gráfico Windows 11; artefato ID `17054624766`, SHA-256 `a5d989770ae99f1597c3891ec978bca90ae5e4be719c226abaf235bfb2be4cb5`.
+- Os resultados CI validam somente os SHAs e ambientes explicitados; não promovem AC sem gates próprios.
 
 ## Decisões abertas
-
-- PD-M0002-01: provider/model, endpoint/API, custo, privacidade, autenticação e capabilities da versão 1.0.
-- ADR-CAPRI-013: direção de usar Windows Credential Manager aprovada; escopo Session/Local/Enterprise ainda não decidido.
-- Políticas de persistência dos perfis devem respeitar as decisões da missão de storage e não podem ser improvisadas nesta camada.
+- PD-M0002-01: provider/model, endpoint/API, custo, privacidade, autenticação e capabilities da 1.0.
+- ADR-CAPRI-013: o uso do Windows Credential Manager está aprovado; CREDENTIALW.Persist/escopo Session/LocalMachine/Enterprise continua OPEN.
+- Runtime/worker para operações externas deve respeitar ADRs e ser testado antes de integrar na UI.
