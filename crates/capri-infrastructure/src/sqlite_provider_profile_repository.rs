@@ -65,7 +65,7 @@ CREATE TABLE provider_connection_evidence (
     checked_at_unix_ms INTEGER NOT NULL
 );
 ";
-const MIGRATION_V3_CHECKSUM: &str = "c1c49cb4a10b678ca977c038a9c4d16d5a9a6e3a7c0a8f1a4e49a1f80c3d2a1f";
+const MIGRATION_V3_CHECKSUM: &str = "526abe48093a9807635812380a95c740f00b6dc9b5c12830da01e6f54465abf9";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
