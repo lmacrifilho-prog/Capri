@@ -475,8 +475,8 @@ mod tests {
             provider_id: ProviderId::new("test-provider").unwrap(),
             result: Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: capabilities()
-                model_digest: None,,
+                capabilities: capabilities(),
+                model_digest: None,
             }),
             calls: AtomicUsize::new(0),
             request_cancel_during_check: false,
@@ -690,8 +690,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.result = Ok(AdapterValidation {
             api_revision: "api-v1".to_owned(),
-            capabilities: ModelCapabilities::unknown()
-            model_digest: None,,
+            capabilities: ModelCapabilities::unknown(),
+            model_digest: None,
         });
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
@@ -708,8 +708,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.result = Ok(AdapterValidation {
             api_revision: "api-v2".to_owned(),
-            capabilities: capabilities()
-            model_digest: None,,
+            capabilities: capabilities(),
+            model_digest: None,
         });
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
