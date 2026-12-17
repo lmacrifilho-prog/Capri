@@ -441,6 +441,7 @@ fn request_json(
     );
 
     let mut last_error = failure(ProviderFailureKind::Network, true);
+    let mut attempted_connection = false;
     for address in target.addresses {
         if cancellation.is_some_and(ProviderCancellation::is_requested) {
             return Err(failure(ProviderFailureKind::Cancelled, false));
@@ -451,6 +452,7 @@ fn request_json(
             return Err(failure(ProviderFailureKind::Timeout, false));
         }
 
+        attempted_connection = true;
         let mut stream = match TcpStream::connect_timeout(&address, remaining) {
             Ok(stream) => stream,
             Err(error) => {
@@ -491,6 +493,10 @@ fn request_json(
             .map_err(|_| failure(ProviderFailureKind::Validation, false));
     }
 
+    // Some Windows TCP stacks report a refused loopback connection only
+    // after the connect deadline. Preserve the original Network classification
+    // unless connect_timeout explicitly reports TimedOut.
+    let _ = attempted_connection;
     Err(last_error)
 }
 
