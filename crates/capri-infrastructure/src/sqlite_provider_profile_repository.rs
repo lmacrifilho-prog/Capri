@@ -736,6 +736,13 @@ mod tests {
             .unwrap();
 
         assert_eq!(version, 3);
+        assert!(
+            repository.connection.query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provider_connection_evidence'",
+                [],
+                |_| Ok(())
+            ).is_ok()
+        );
         assert_eq!(profile.display_name(), "Legacy profile");
         assert_eq!(profile.model_digest(), None);
         assert_eq!(
