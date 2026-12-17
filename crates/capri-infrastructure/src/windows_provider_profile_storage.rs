@@ -5,6 +5,7 @@
 //! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
 
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+use capri_application::provider_gateway::ProviderProfileRepository;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
