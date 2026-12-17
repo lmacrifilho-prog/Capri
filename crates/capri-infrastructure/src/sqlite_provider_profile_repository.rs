@@ -819,6 +819,7 @@ mod tests {
             repository.find_by_id(profile.id()).unwrap(),
             Some(expected_disabled)
         );
+        assert!(repository.connection_evidence(profile.id()).unwrap().is_none());
 
         assert!(repository.delete(profile.id()).unwrap());
         assert!(!repository.delete(profile.id()).unwrap());
