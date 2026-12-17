@@ -36,6 +36,9 @@ mod tests {
     use super::*;
     use capri_application::ProviderProfileStorageStatus;
     use capri_application::provider_gateway::RepositoryFailure;
+    use capri_domain::{
+        ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
+    };
     use capri_infrastructure::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -50,9 +53,26 @@ mod tests {
         ))
     }
 
+    fn sample_profile() -> ProviderProfile {
+        ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("runtime-profile").unwrap(),
+            "Runtime integration profile",
+            ProviderModelKey::new(
+                ProviderId::new("example-provider").unwrap(),
+                ModelId::new("example-model-v1").unwrap(),
+            ),
+            ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            None,
+            30,
+        )
+        .expect("the synthetic test profile should be valid")
+    }
+
     #[test]
-    fn startup_composes_and_exposes_the_durable_profile_repository() {
+    fn startup_composes_durable_profile_crud_and_reopens_persisted_state() {
         let path = unique_database_path();
+        let profile = sample_profile();
+        let mut disabled_profile = profile.clone();
 
         {
             let runtime = compose_runtime(|| SqliteProviderProfileRepository::open(&path));
@@ -64,21 +84,51 @@ mod tests {
             let repository = runtime
                 .provider_profile_repository()
                 .expect("a successful storage open must be exposed by the runtime");
+            repository
+                .save_awaiting_connection_test(&profile)
+                .expect("the composed repository should persist a pending profile");
+            assert_eq!(
+                repository.find_by_id(profile.id()).unwrap(),
+                Some(profile.clone())
+            );
+            assert_eq!(repository.list_profiles().unwrap(), vec![profile.clone()]);
+
             assert!(
-                repository
-                    .list_profiles()
-                    .expect("the composed repository should be readable")
-                    .is_empty()
+                repository.set_disabled(profile.id()).unwrap(),
+                "a pending profile should transition to Disabled"
+            );
+            disabled_profile.disable();
+            assert_eq!(
+                repository.find_by_id(profile.id()).unwrap(),
+                Some(disabled_profile.clone())
             );
         }
 
+        {
+            let runtime = compose_runtime(|| SqliteProviderProfileRepository::open(&path));
+            assert_eq!(
+                runtime.provider_profile_storage_status(),
+                ProviderProfileStorageStatus::Ready
+            );
+            let repository = runtime
+                .provider_profile_repository()
+                .expect("the repository should be composed again after restart");
+            assert_eq!(
+                repository.find_by_id(profile.id()).unwrap(),
+                Some(disabled_profile)
+            );
+            assert!(
+                repository.delete(profile.id()).unwrap(),
+                "the persisted profile should be removable through the runtime handle"
+            );
+            assert_eq!(repository.find_by_id(profile.id()).unwrap(), None);
+        }
+
         let reopened = SqliteProviderProfileRepository::open(&path)
-            .expect("the runtime database should remain reopenable");
+            .expect("the database should remain valid after deletion");
         assert!(
-            reopened
-                .list_profiles()
-                .expect("the reopened database should be readable")
-                .is_empty()
+            reopened.list_profiles().unwrap().is_empty(),
+            "deletion through the runtime handle must survive another database open"
         );
         drop(reopened);
         std::fs::remove_file(path).expect("test database should be removed");

@@ -18,6 +18,7 @@ gpui = { workspace = true }
 gpui_platform = { workspace = true }
 
 [dev-dependencies]
+capri-domain = { path = "../../crates/capri-domain" }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [lints.rust]
