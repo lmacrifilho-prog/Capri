@@ -11,10 +11,9 @@
 
 use capri_application::provider_connection::ProviderConnectionEvidence;
 use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
-use capri_domain::{CapabilityStatus, ModelCapabilities};
 use capri_domain::{
-    ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
-    ProviderProfileState, SecretReference,
+    CapabilityStatus, ModelCapabilities, ModelId, ProfileId, ProviderEndpoint, ProviderId,
+    ProviderModelKey, ProviderProfile, ProviderProfileState, SecretReference,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::Path;
