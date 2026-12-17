@@ -553,6 +553,28 @@ mod tests {
             Ok(Vec::new())
         }
 
+        fn update_awaiting_connection_test(
+            &mut self,
+            _profile: &ProviderProfile,
+        ) -> Result<bool, RepositoryFailure> {
+            Ok(false)
+        }
+
+        fn persist_connection_evidence_and_mark_ready(
+            &mut self,
+            _profile_id: &ProfileId,
+            _evidence: &ProviderConnectionEvidence,
+        ) -> Result<bool, RepositoryFailure> {
+            Ok(false)
+        }
+
+        fn connection_evidence(
+            &self,
+            _profile_id: &ProfileId,
+        ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+            Ok(None)
+        }
+
         fn set_disabled(&mut self, _profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
             Ok(false)
         }
