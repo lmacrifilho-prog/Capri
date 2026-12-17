@@ -8,7 +8,7 @@ pub mod provider_connection;
 pub mod provider_gateway;
 
 use capri_domain::{
-    CAPRI_IDENTITY, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
+    CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
 use provider_connection::{
@@ -175,6 +175,61 @@ impl ProviderProfileRepositoryHandle {
     }
 }
 
+/// Capability status exposed by the application presentation contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderCapabilityStatus {
+    Unknown,
+    Supported,
+    Unsupported,
+}
+
+impl From<CapabilityStatus> for ProviderCapabilityStatus {
+    fn from(value: CapabilityStatus) -> Self {
+        match value {
+            CapabilityStatus::Unknown => Self::Unknown,
+            CapabilityStatus::Supported => Self::Supported,
+            CapabilityStatus::Unsupported => Self::Unsupported,
+        }
+    }
+}
+
+/// Presentation-safe candidate returned by explicit provider discovery.
+/// Domain descriptors and endpoint values remain encapsulated in Application.
+#[derive(Debug, Clone)]
+pub struct ProviderModelCandidate {
+    descriptor: ProviderModelDescriptor,
+    endpoint: ProviderEndpoint,
+}
+
+impl ProviderModelCandidate {
+    fn new(descriptor: ProviderModelDescriptor, endpoint: ProviderEndpoint) -> Self {
+        Self {
+            descriptor,
+            endpoint,
+        }
+    }
+
+    pub fn provider_id(&self) -> &str {
+        self.descriptor.key().provider_id().as_str()
+    }
+
+    pub fn model_id(&self) -> &str {
+        self.descriptor.key().model_id().as_str()
+    }
+
+    pub fn api_revision(&self) -> &str {
+        self.descriptor.api_revision()
+    }
+
+    pub fn tool_calling(&self) -> ProviderCapabilityStatus {
+        self.descriptor.capabilities().tool_calling.into()
+    }
+
+    pub fn multimodal_input(&self) -> ProviderCapabilityStatus {
+        self.descriptor.capabilities().multimodal_input.into()
+    }
+}
+
 /// Serviços de provider disponíveis depois de uma descoberta explícita.
 #[derive(Clone)]
 pub struct ProviderGatewayRuntime {
@@ -244,7 +299,7 @@ impl ProviderGatewayRuntime {
         &self,
         endpoint: &ProviderEndpoint,
         timeout: Duration,
-    ) -> Result<Vec<ProviderModelDescriptor>, ProviderFailure> {
+    ) -> Result<Vec<ProviderModelCandidate>, ProviderFailure> {
         let provider_id = self.discovery.provider_id();
         if provider_id != self.configuration.provider_id()
             || provider_id != self.connection.provider_id()
@@ -267,7 +322,35 @@ impl ProviderGatewayRuntime {
             .lock()
             .map_err(|_| ProviderFailure::new(ProviderFailureKind::Internal, false))?;
         *current = catalog;
-        Ok(descriptors)
+        Ok(descriptors
+            .into_iter()
+            .map(|descriptor| {
+                ProviderModelCandidate::new(descriptor, endpoint.clone())
+            })
+            .collect())
+    }
+
+    /// Validates and persists an explicitly selected discovery candidate.
+    /// The profile remains AwaitingConnectionTest and no credential is stored here.
+    pub fn configure_candidate(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        candidate: &ProviderModelCandidate,
+        profile_id: &str,
+        display_name: String,
+        request_timeout_seconds: u16,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        let draft = ProviderProfileDraft {
+            id,
+            display_name,
+            key: candidate.descriptor.key().clone(),
+            endpoint: candidate.endpoint.clone(),
+            secret_reference: None,
+            request_timeout_seconds,
+        };
+        self.configure_profile(repository, draft)
     }
 
     /// Valida e persiste metadados; o perfil continua aguardando teste de conexão.
@@ -288,11 +371,13 @@ impl ProviderGatewayRuntime {
     pub fn test_connection(
         &self,
         repository: &ProviderProfileRepositoryHandle,
-        profile_id: &ProfileId,
+        profile_id: &str,
         cancellation: &ProviderCancellation,
     ) -> Result<ProviderConnectionEvidence, ConnectionTestError> {
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ConnectionTestError::ProfileNotFound)?;
         let profile = repository
-            .find_by_id(profile_id)
+            .find_by_id(&profile_id)
             .map_err(|_| ConnectionTestError::RepositoryUnavailable)?
             .ok_or(ConnectionTestError::ProfileNotFound)?;
         let catalog = self
