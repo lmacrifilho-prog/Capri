@@ -1021,7 +1021,6 @@ mod tests {
             ).is_ok()
         );
         assert_eq!(profile.display_name(), "Legacy profile");
-        assert_eq!(profile.revision(), 1);
         assert_eq!(profile.model_digest(), None);
         assert_eq!(profile.revision(), 1);
         assert_eq!(
@@ -1042,13 +1041,13 @@ mod tests {
         ));
 
         let profile = sample_profile("persistent-profile");
+        let evidence = verified_evidence(&profile);
         {
             let mut repository =
                 SqliteProviderProfileRepository::open(&path).expect("repository should open");
             repository
                 .save_awaiting_connection_test(&profile)
                 .expect("profile should be committed");
-            let evidence = verified_evidence(&profile);
             assert!(
                 repository
                     .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
@@ -1115,6 +1114,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
 
