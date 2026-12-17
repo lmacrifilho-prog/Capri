@@ -475,14 +475,16 @@ impl CapriRootView {
             }
         };
 
+        let provider_model_discovery = if runtime.provider_gateway().is_some() {
+            ProviderModelDiscoveryState::NotRequested
+        } else {
+            ProviderModelDiscoveryState::NotAvailable
+        };
+
         let view = Self {
             runtime,
             provider_profile_inventory,
-            provider_model_discovery: if runtime.provider_gateway().is_some() {
-                ProviderModelDiscoveryState::NotRequested
-            } else {
-                ProviderModelDiscoveryState::NotAvailable
-            },
+            provider_model_discovery,
             pending_profile_deletion: None,
             provider_profile_notice: None,
             active_route: AppRoute::Overview,
@@ -921,6 +923,199 @@ impl CapriRootView {
         .detach();
     }
 
+    fn discover_local_models(&mut self, cx: &mut Context<Self>) {
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("A descoberta local de providers não está composta neste ambiente.".to_owned());
+            cx.notify();
+            return;
+        };
+        let endpoint = match ProviderEndpoint::parse("http://127.0.0.1:11434") {
+            Ok(endpoint) => endpoint,
+            Err(_) => {
+                self.provider_profile_notice =
+                    Some("O endpoint local configurado não passou pela validação.".to_owned());
+                cx.notify();
+                return;
+            }
+        };
+
+        self.provider_model_discovery = ProviderModelDiscoveryState::Loading;
+        self.provider_profile_notice =
+            Some("Consultando somente o Ollama local em 127.0.0.1:11434.".to_owned());
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            gateway.discover_models(&endpoint, std::time::Duration::from_secs(8))
+        });
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(models) => {
+                        let count = models.len();
+                        view.provider_model_discovery =
+                            ProviderModelDiscoveryState::Loaded(models);
+                        view.provider_profile_notice = Some(if count == 0 {
+                            "Ollama respondeu, mas não há modelos locais instalados.".to_owned()
+                        } else {
+                            format!("{count} modelo(s) local(is) encontrado(s). Eles são candidatos observados, não aprovação automática para a versão 1.0.")
+                        });
+                    }
+                    Err(error) => {
+                        view.provider_model_discovery = ProviderModelDiscoveryState::Failed;
+                        view.provider_profile_notice =
+                            Some(error.actionable_message().to_owned());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn profile_id_for_local_model(model_id: &str) -> Option<ProfileId> {
+        let mut value = String::from("ollama-");
+        let mut separator_pending = false;
+        for character in model_id.chars() {
+            if value.len() >= 78 {
+                break;
+            }
+            if character.is_ascii_alphanumeric() {
+                value.push(character.to_ascii_lowercase());
+                separator_pending = false;
+            } else if !separator_pending && value.len() > 7 {
+                value.push('-');
+                separator_pending = true;
+            }
+        }
+        while value.ends_with('-') {
+            value.pop();
+        }
+        ProfileId::new(value).ok()
+    }
+
+    fn create_local_provider_profile(
+        &mut self,
+        descriptor: ProviderModelDescriptor,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de configuração de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        let model_id = descriptor.key().model_id().as_str().to_owned();
+        let Some(profile_id) = Self::profile_id_for_local_model(&model_id) else {
+            self.provider_profile_notice =
+                Some("Não foi possível gerar um identificador local seguro para este modelo.".to_owned());
+            cx.notify();
+            return;
+        };
+        let display_suffix: String = model_id.chars().take(108).collect();
+        let draft = ProviderProfileDraft {
+            id: profile_id,
+            display_name: format!("Ollama - {display_suffix}"),
+            key: descriptor.key().clone(),
+            endpoint: match ProviderEndpoint::parse("http://127.0.0.1:11434") {
+                Ok(endpoint) => endpoint,
+                Err(_) => {
+                    self.provider_profile_notice =
+                        Some("O endpoint local não passou pela validação.".to_owned());
+                    cx.notify();
+                    return;
+                }
+            },
+            secret_reference: None,
+            request_timeout_seconds: 45,
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = Some("Salvando perfil local como pendente de teste.".to_owned());
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let result = gateway.configure_profile(&repository, draft);
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.provider_profile_notice = Some(match result {
+                    Ok(profile) => format!(
+                        "Perfil {} criado como Aguardando teste. Nenhum modelo foi ativado.",
+                        profile.display_name()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn test_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de teste de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Ok(profile_id) = ProfileId::new(profile_id) else {
+            self.provider_profile_notice = Some("O identificador do perfil é inválido.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_notice =
+            Some("Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada.".to_owned());
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            gateway.test_connection(
+                &repository,
+                &profile_id,
+                &ProviderCancellation::new(),
+            )
+        });
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_notice = Some(match result {
+                    Ok(evidence) => format!(
+                        "Conexão verificada nesta sessão ({}). O perfil permanece pendente e não foi ativado; a evidência ainda não é persistida.",
+                        evidence.api_revision()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn request_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
         self.pending_profile_deletion = Some(profile_id);
         self.provider_profile_notice = None;
@@ -1017,6 +1212,26 @@ impl CapriRootView {
             );
 
         if profile.status == ProviderProfileStatus::AwaitingConnectionTest {
+            let test_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("pt-{profile_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Testar conexão do perfil {}", profile.display_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.test_provider_profile(test_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Testar conexão"),
+            );
+
             let disable_id = profile_id.clone();
             row = row.child(
                 div()
