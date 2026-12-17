@@ -671,10 +671,7 @@ mod tests {
             ProfileId::new("profile-debug").unwrap(),
             "Debug profile",
             valid_key(),
-            ProviderEndpoint::parse(
-                "https://private.example.com/v1/tenant-token-marker",
-            )
-            .unwrap(),
+            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap(),
             Some(SecretReference::new(reference_value).unwrap()),
             30,
         )
