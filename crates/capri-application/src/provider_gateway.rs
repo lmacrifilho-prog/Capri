@@ -260,7 +260,7 @@ impl<'a, A, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
 where
     A: ProviderConfigurationAdapter,
     S: ProviderSecretStore,
-    R: ProviderProfileRepository + ?Sized,
+    R: ProviderProfileRepository,
 {
     pub fn new(
         catalog: &'a SupportedModelCatalog,
