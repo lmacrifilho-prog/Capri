@@ -13,7 +13,7 @@ use capri_domain::{
 };
 use provider_connection::{
     ConnectionTestError, ProviderCancellation, ProviderConnectionAdapter,
-    ProviderConnectionEvidence, ProviderConnectionTestService,
+    PersistedConnectionEvidence, ProviderConnectionEvidence, ProviderConnectionTestService,
 };
 use provider_gateway::{
     ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
@@ -188,7 +188,7 @@ impl ProviderProfileRepositoryHandle {
     pub fn connection_evidence(
         &self,
         profile_id: &ProfileId,
-    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+    ) -> Result<Option<PersistedConnectionEvidence>, RepositoryFailure> {
         self.lock()?.connection_evidence(profile_id)
     }
 
