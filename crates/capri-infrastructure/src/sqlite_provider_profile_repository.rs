@@ -456,42 +456,51 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             "SELECT e.provider_id, e.model_id, e.endpoint, e.api_revision,
                     e.model_digest, e.streaming, e.tool_calling, e.structured_output,
                     e.multimodal_input, e.multimodal_output, e.cancellation,
-                    e.checked_at_unix_ms, p.profile_id
+                    e.checked_at_unix_ms, p.profile_id, p.provider_id, p.model_id,
+                    p.endpoint, p.model_digest, p.state
              FROM provider_connection_evidence e
              JOIN provider_profiles p ON p.profile_id = e.profile_id
              WHERE e.profile_id = ?1 AND p.state = 'ready'",
             [profile_id.as_str()],
             |row| {
                 Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?,
-                    row.get::<_, String>(9)?,
-                    row.get::<_, String>(10)?,
-                    row.get::<_, i64>(11)?,
-                    row.get::<_, String>(12)?,
+                    row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?, row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?, row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?, row.get::<_, String>(9)?,
+                    row.get::<_, String>(10)?, row.get::<_, i64>(11)?,
+                    row.get::<_, String>(12)?, row.get::<_, String>(13)?,
+                    row.get::<_, String>(14)?, row.get::<_, String>(15)?,
+                    row.get::<_, Option<String>>(16)?, row.get::<_, String>(17)?,
                 ))
             },
         ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
-        let Some((provider_id, model_id, endpoint, api_revision, digest, streaming, tool_calling,
-                  structured_output, multimodal_input, multimodal_output, cancellation,
-                  checked_at_ms, stored_profile_id)) = row else {
+        let Some((e_provider, e_model, e_endpoint, api_revision, digest,
+                  streaming, tool_calling, structured_output, multimodal_input,
+                  multimodal_output, cancellation, checked_at_ms, stored_profile_id,
+                  p_provider, p_model, p_endpoint, p_digest, p_state)) = row else {
             return Ok(None);
         };
-        let provider_id = ProviderId::new(provider_id)
+        if stored_profile_id != profile_id.as_str()
+            || p_state != "ready"
+            || e_provider != p_provider
+            || e_model != p_model
+            || e_endpoint != p_endpoint
+            || p_digest.as_deref() != Some(digest.as_str())
+        {
+            return Err(RepositoryFailure::CorruptData);
+        }
+        if !digest.starts_with("sha256:") {
+            return Err(RepositoryFailure::CorruptData);
+        }
+        let provider_id = ProviderId::new(e_provider)
             .map_err(|_| RepositoryFailure::CorruptData)?;
-        let model_id = ModelId::new(model_id)
+        let model_id = ModelId::new(e_model)
             .map_err(|_| RepositoryFailure::CorruptData)?;
-        let endpoint = ProviderEndpoint::parse(endpoint)
+        let endpoint = ProviderEndpoint::parse(e_endpoint)
             .map_err(|_| RepositoryFailure::CorruptData)?;
         let key = ProviderModelKey::new(provider_id, model_id);
-        let model_digest = format!("sha256:{}", digest);
         let millis = u64::try_from(checked_at_ms)
             .map_err(|_| RepositoryFailure::CorruptData)?;
         let checked_at = UNIX_EPOCH + Duration::from_millis(millis);
@@ -500,7 +509,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             key,
             endpoint,
             api_revision,
-            model_digest,
+            digest,
             ModelCapabilities {
                 streaming: parse_capability_status(&streaming)?,
                 tool_calling: parse_capability_status(&tool_calling)?,
@@ -511,9 +520,6 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             },
             checked_at,
         );
-        if stored_profile_id != profile_id.as_str() {
-            return Err(RepositoryFailure::CorruptData);
-        }
         Ok(Some(evidence))
     }
 
