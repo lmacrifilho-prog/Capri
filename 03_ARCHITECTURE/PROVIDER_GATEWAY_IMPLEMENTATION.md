@@ -1,54 +1,66 @@
-# Implementação incremental — Provider Gateway
+# Provider Gateway — implementação e limites da M0007
 
-**Missão:** M0007 — Configuração e ciclo de vida dos provedores.  
-**Estado:** fundação de domínio/aplicação e adapters SQLite/Windows implementados parcialmente; ainda não é funcionalidade integrada nem aprovação de provider/model.
+**Atualizado:** 2026-12-17  
+**Branch:** mission/M0007-provider-configuration-lifecycle  
+**PR:** #5 — Draft; não integrada.
 
-## Fluxo e contratos atuais
-1. O domínio representa ProviderId, ModelId, ProfileId, ProviderModelKey, ProviderModelDescriptor e ProviderProfile.
-2. SupportedModelCatalog começa vazio; capabilities começam Unknown. Nenhum provider/model é implicitamente confiável.
-3. ProviderEndpoint valida HTTPS remoto, HTTP apenas loopback explícito, e rejeita userinfo/query/fragment/portas inválidas.
-4. ProviderSetupService exige par presente no catálogo, adapter correspondente, referência de segredo acessível e revisão de API/capabilities consistentes; perfil persistido começa AwaitingConnectionTest.
-5. ProviderConnectionTestService verifica o catálogo, resolve segredo pelo callback SecretStore, impõe deadline, consulta cancellation cooperativa e retorna evidência sem ativar o perfil.
+## Arquitetura atual
 
-## Adapters concretos existentes
-- `SqliteProviderProfileRepository`: adapter rusqlite 0.44.0 bundled, schema com versão/checksum, create/list/find/disable/delete e testes de round-trip de arquivo/reabertura, conflito/duplicidade e dados inválidos.
-- Limite SQLite: `open(path)` recebe caminho do chamador; a composição deve resolver LocalAppData privado, ACLs, política de backup e writer lógico serializado. Não está conectado ao ApplicationRuntime.
-- `WindowsSecretStore`: Windows Credential Manager via keyring; escopo CredentialPersistence precisa ser fornecido explicitamente; buffers lidos são Zeroizing; máximo 2560 bytes; sem fallback plaintext.
-- `CredentialPersistence::Session` foi exercitado com segredo sintético efêmero no runner Windows. Persist de produção continua OPEN em ADR-CAPRI-013; LocalMachine/Enterprise e disponibilidade após logoff/login não estão demonstrados.
+A UI depende da camada Application. Os tipos de domínio ProviderEndpoint, ProviderProfile, ProviderModelDescriptor e ProfileId não são usados diretamente pela view GPUI. A Application expõe DTOs de apresentação (ProviderModelCandidate, ProviderCapabilityStatus, ProviderProfileSummary) e casos de uso para descoberta/configuração/teste.
 
-## Erros e segurança
-- ProviderFailureKind classifica Authentication, Authorization, RateLimit, Network, Timeout, Provider, Validation, Cancelled, CapabilityUnavailable e Internal.
-- Mensagens públicas são estáticas e não incorporam corpo, headers, tokens ou endpoint sensível.
-- SecretReference é opaca e Debug redigido; ProviderEndpoint tem Debug manual `ProviderEndpoint([redacted])`, ocultando host/caminho; testes verificam também o Debug do ProviderProfile. SQLite guarda somente referência, nunca bytes do segredo.
-- O teste de conectividade não envia conteúdo de conversa e não muda estado Ready.
+A composição Windows é feita no entry point apps/capri-desktop/src/main.rs:
+- abre SQLite pelo windows_provider_profile_storage::open_default_repository();
+- valida diretório sob LocalAppData e ACLs;
+- falha fechado quando o repositório não pode ser aberto;
+- injeta OllamaLocalProviderAdapter nas portas de descoberta, validação e teste de conexão.
 
-## Lacunas de integração
-- Nenhum provider/model nominal aprovado; PD-M0002-01 permanece OPEN e o catálogo fica vazio por segurança.
-- Não há ProviderConnectionAdapter HTTP concreto; implementações encontradas são fakes nos módulos de teste.
-- Sem transporte com DNS/TLS/HTTP status/schema real, timeout de I/O e cancelamento efetivo do request.
-- Sem worker/runtime para garantir operações de rede fora da thread de renderização GPUI.
-- SQLite e WindowsSecretStore não são compostos no ApplicationRuntime; o desktop não injeta os serviços.
-- Tela Provedores é estado vazio informativo; não oferece CRUD, teste, conexão, desativação ou remoção integrada.
-- Contract tests contra servidor simulado e integração opt-in real ainda não existem.
-- Redaction ponta a ponta de logs/config/export ainda não foi demonstrada.
+O runtime não faz chamadas de rede durante startup.
 
-## Evidências CI
-- Runs #114/#115 passaram no HEAD `94380c6036ec4d80fcdfc4f563446f0b9598b04e`; no #115 passaram testes de aplicação/domínio/infraestrutura/GPUI e round-trip Session sintético.
-- Run #152 passou em `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, evento pull_request, incluindo Windows x64 e smoke gráfico Windows 11; artefato ID `17054624766`, SHA-256 `a5d989770ae99f1597c3891ec978bca90ae5e4be719c226abaf235bfb2be4cb5`.
-- Os resultados CI validam somente os SHAs e ambientes explicitados; não promovem AC sem gates próprios.
+## Fluxo local Ollama
 
-## Decisões abertas
-- PD-M0002-01: provider/model, endpoint/API, custo, privacidade, autenticação e capabilities da 1.0.
-- ADR-CAPRI-013: o uso do Windows Credential Manager está aprovado; CREDENTIALW.Persist/escopo Session/LocalMachine/Enterprise continua OPEN.
-- Runtime/worker para operações externas deve respeitar ADRs e ser testado antes de integrar na UI.
+OllamaLocalProviderAdapter aceita apenas HTTP em loopback (127.0.0.1, ::1 ou localhost), porta padrão 11434 e path raiz. Não segue redirects, não aceita endpoints remotos/HTTPS, não envia Authorization/API key e não envia conteúdo de conversa.
 
-## Nota de integração — revisão 2026-12-17
+A descoberta ocorre somente quando o usuário clica:
+1. GET /api/version;
+2. GET /api/tags;
+3. POST /api/show por modelo listado.
 
-O adapter `SqliteProviderProfileRepository` foi adicionado após a versão inicial deste documento. Ele implementa persistência local e tem testes de round-trip de arquivo/reabertura, conflito de ID, desativação/exclusão e dados corrompidos. Portanto, não é correto afirmar que o repositório durável inexiste. O que falta é sua composição no `ApplicationRuntime`, seleção/validação do path privado sob LocalAppData e demonstração de ACLs; a tela Provedores ainda não consome o adapter nem disponibiliza CRUD.
+A versão do servidor é vinculada à revisão ollama/{version}. Cada modelo vira um candidato contextual ao computador, não uma aprovação nominal do catálogo da Capri 1.0. A UI apresenta candidatos e capabilities que o provider declara. Mapeamento atual: tools → tool calling e vision → multimodal input; outros recursos permanecem Unknown.
 
-A CI #152 passou no HEAD `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, com smoke gráfico Windows 11 e artefato de seis capturas mais métricas inspecionados. Os registros documentais posteriores a esse run requerem uma CI no HEAD documental final. ACs continuam `NOT_VERIFIED`.
+O contrato usa documentação oficial do Ollama:
+- version: https://docs.ollama.com/api-reference/get-version.md
+- tags: https://docs.ollama.com/api/tags.md
+- show/capabilities: https://docs.ollama.com/api-reference/show-model-details.md
+- tool calling: https://docs.ollama.com/capabilities/tool-calling.md
+- vision: https://docs.ollama.com/capabilities/vision.md
 
+## Configuração e lifecycle entregue
 
-## Evidência de redaction no run #166
+- ProviderSetupService valida catálogo, par provider/model, adapter, segredo, timeout, revisão e capabilities antes de persistir.
+- Perfis criados começam AwaitingConnectionTest.
+- SqliteProviderProfileRepository implementa insert/list/find/disable/delete, com migration versionada/checksum e testes de reabertura/duplicidade/estado inválido.
+- A UI permite descobrir candidatos, criar perfil pendente, listar, testar conexão, desativar e remover somente os metadados.
+- Operações de banco e rede são despachadas no background executor.
+- O teste consulta a versão e identidade do modelo, sem enviar mensagens. Sucesso não ativa o perfil e a evidência ainda é transitória.
 
-A implementação de Debug redigido de `ProviderEndpoint` e os testes `provider_endpoint_debug_redacts_host_and_path` e `provider_profile_debug_redacts_secret_reference` passaram no run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209), HEAD `9589b52d1710e6d34e2721f3a0d44236bcecbce2`. A CI totalizou 64 testes de workspace sem falhas, além do smoke de toolchain; Rustfmt, Clippy e release builds passaram. Isto cobre Debug, não substitui auditoria de logs de runtime, config serializada, export, backup ou crash dumps.
+## Credenciais
+
+SQLite guarda somente SecretReference opaca. O adapter Windows Credential Manager usa buffers Zeroizing, exige CredentialPersistence explícito e não possui fallback plaintext. A composição atual do caminho Ollama usa NoSecretStore, que recusa leitura/gravação de segredos.
+
+A decisão CREDENTIALW.Persist (Session, LocalMachine ou Enterprise) continua OPEN em ADR-CAPRI-013 para providers autenticados. Não foi escolhido um default silencioso.
+
+## Limitações que mantêm ACs NOT_VERIFIED
+
+- AC-01: PD-M0002-01 ainda precisa aprovar provider/model nominal para a versão 1.0. Descoberta local é somente um candidato.
+- AC-02: edição de perfil, persistência da evidência e transição segura para Ready ainda não foram implementadas; faltam testes ponta a ponta de composição/UI/rollback.
+- AC-03: redaction de Debug, ausência de segredo em SQLite e SecretStore sem fallback estão cobertos parcialmente; faltam auditorias de logs, configuração serializada, export, backup e crash dumps. Persist continua OPEN para provedores autenticados.
+- AC-04: status HTTP são classificados, mas faltam contract tests para todos os status, JSON/schema inválido, retryability e sanitização de respostas.
+- AC-05: somente as capabilities explicitamente fornecidas pelo Ollama são mapeadas; streaming, structured output, multimodal output e cancelamento permanecem Unknown.
+- AC-06: fake server cobre discovery e check de identidade com sucesso; faltam timeout/cancelamento durante connect/write/read, respostas parciais/chunked/JSON inválido e cancelamento iniciado pela UI.
+
+## CI e evidência histórica
+
+- Run #166 (HEAD 9589b52d1710e6d34e2721f3a0d44236bcecbce2) passou Windows x64 e Windows 11 GUI; é evidência histórica, não valida o código adicionado depois.
+- Runs #276, #282, #292 e #303 falharam antes dos testes por diferenças de rustfmt ou compilação/arquitetura descritas no estado da PR.
+- Run #306 (PR) no HEAD bdbe6f52ac030e5886cfb3ff09879b48f6f2a077 estava em execução na última atualização; requer ambos os jobs verdes e inspeção do artefato GUI.
+- Todas as seis fichas AC permanecem NOT_VERIFIED.
