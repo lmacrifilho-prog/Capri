@@ -181,7 +181,8 @@ impl ProviderProfileRepositoryHandle {
         profile_id: &ProfileId,
         evidence: &ProviderConnectionEvidence,
     ) -> Result<bool, RepositoryFailure> {
-        self.lock()?.persist_connection_evidence_and_mark_ready(profile_id, evidence)
+        self.lock()?
+            .persist_connection_evidence_and_mark_ready(profile_id, evidence)
     }
 
     pub fn connection_evidence(
@@ -441,7 +442,8 @@ impl ProviderGatewayRuntime {
             secret_reference: existing.secret_reference().cloned(),
             request_timeout_seconds: existing.request_timeout_seconds(),
         };
-        let catalog = self.catalog
+        let catalog = self
+            .catalog
             .lock()
             .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
             .clone();
