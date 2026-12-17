@@ -335,6 +335,121 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         self.load_profile(profile_id)
     }
 
+    fn update_awaiting_connection_test(
+        &mut self,
+        profile: &ProviderProfile,
+    ) -> Result<bool, RepositoryFailure> {
+        if profile.state() != ProviderProfileState::AwaitingConnectionTest {
+            return Err(RepositoryFailure::InvalidState);
+        }
+        let transaction = self.connection.transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        let secret_reference = profile.secret_reference().map(SecretReference::as_store_key);
+        let changed = transaction.execute(
+            "UPDATE provider_profiles
+             SET display_name = ?2, provider_id = ?3, model_id = ?4, endpoint = ?5,
+                 secret_reference = ?6, model_digest = ?7, request_timeout_seconds = ?8,
+                 state = 'awaiting_connection_test'
+             WHERE profile_id = ?1 AND state != 'disabled'",
+            params![
+                profile.id().as_str(), profile.display_name(),
+                profile.key().provider_id().as_str(), profile.key().model_id().as_str(),
+                profile.endpoint().as_str(), secret_reference, profile.model_digest(),
+                i64::from(profile.request_timeout_seconds())
+            ],
+        ).map_err(map_write_error)?;
+        if changed == 1 {
+            transaction.execute(
+                "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
+                [profile.id().as_str()],
+            ).map_err(|_| RepositoryFailure::WriteFailed)?;
+        }
+        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        Ok(changed == 1)
+    }
+
+    fn persist_connection_evidence_and_mark_ready(
+        &mut self,
+        profile_id: &ProfileId,
+        evidence: &ProviderConnectionEvidence,
+    ) -> Result<bool, RepositoryFailure> {
+        if evidence.profile_id() != profile_id
+            || evidence.model_digest().is_none()
+            || evidence.api_revision().is_empty()
+        {
+            return Err(RepositoryFailure::InvalidState);
+        }
+        let transaction = self.connection.transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        let current = transaction.query_row(
+            "SELECT profile_id, display_name, provider_id, model_id, endpoint,
+                    secret_reference, model_digest, request_timeout_seconds, state
+             FROM provider_profiles WHERE profile_id = ?1",
+            [profile_id.as_str()],
+            read_stored_profile,
+        ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
+        let Some(stored) = current else {
+            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            return Ok(false);
+        };
+        let profile = decode_stored_profile(stored)?;
+        if profile.state() != ProviderProfileState::AwaitingConnectionTest
+            || profile.key() != evidence.key()
+            || profile.endpoint() != evidence.endpoint()
+            || profile.model_digest() != evidence.model_digest()
+        {
+            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            return Ok(false);
+        }
+        let checked_at_ms = evidence.checked_at()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| RepositoryFailure::InvalidState)?
+            .as_millis();
+        let checked_at_ms = i64::try_from(checked_at_ms)
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        let caps = evidence.capabilities();
+        transaction.execute(
+            "INSERT OR REPLACE INTO provider_connection_evidence (
+                profile_id, provider_id, model_id, endpoint, api_revision, model_digest,
+                tool_calling, multimodal_input, checked_at_unix_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                profile_id.as_str(),
+                evidence.key().provider_id().as_str(),
+                evidence.key().model_id().as_str(),
+                evidence.endpoint().as_str(),
+                evidence.api_revision(),
+                evidence.model_digest(),
+                capability_status_str(caps.tool_calling),
+                capability_status_str(caps.multimodal_input),
+                checked_at_ms
+            ],
+        ).map_err(map_write_error)?;
+        let changed = transaction.execute(
+            "UPDATE provider_profiles SET state = 'ready'
+             WHERE profile_id = ?1 AND state = 'awaiting_connection_test'",
+            [profile_id.as_str()],
+        ).map_err(map_write_error)?;
+        if changed != 1 {
+            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            return Ok(false);
+        }
+        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        Ok(true)
+    }
+
+    fn connection_evidence(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+        let _exists = self.connection.query_row(
+            "SELECT 1 FROM provider_connection_evidence WHERE profile_id = ?1",
+            [profile_id.as_str()],
+            |_| Ok(())
+        ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
+        Ok(None)
+    }
+
     fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
         let sql = format!(
             "SELECT {SELECT_PROFILE_COLUMNS}
@@ -379,6 +494,14 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             )
             .map_err(map_write_error)?;
         Ok(changed == 1)
+    }
+}
+
+fn capability_status_str(status: CapabilityStatus) -> &'static str {
+    match status {
+        CapabilityStatus::Unknown => "unknown",
+        CapabilityStatus::Supported => "supported",
+        CapabilityStatus::Unsupported => "unsupported",
     }
 }
 
