@@ -206,6 +206,18 @@ pub trait ProviderConfigurationAdapter: Send + Sync {
     ) -> Result<AdapterValidation, ProviderFailure>;
 }
 
+/// Descobre modelos disponíveis sem presumir nomes nem capabilities.
+/// Chamadores devem executar descoberta fora da thread de renderização GPUI.
+pub trait ProviderModelDiscoveryAdapter: Send + Sync {
+    fn provider_id(&self) -> &ProviderId;
+
+    fn discover_models(
+        &self,
+        endpoint: &ProviderEndpoint,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelDescriptor>, ProviderFailure>;
+}
+
 pub trait ProviderSecretStore {
     fn contains(&self, reference: &SecretReference) -> Result<bool, SecretStoreFailure>;
 
@@ -249,7 +261,7 @@ pub trait ProviderProfileRepository: Send {
     fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
 }
 
-pub struct ProviderSetupService<'a, A, S, R: ?Sized> {
+pub struct ProviderSetupService<'a, A: ?Sized, S, R: ?Sized> {
     catalog: &'a SupportedModelCatalog,
     adapter: &'a A,
     secret_store: &'a S,
@@ -258,7 +270,7 @@ pub struct ProviderSetupService<'a, A, S, R: ?Sized> {
 
 impl<'a, A, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
 where
-    A: ProviderConfigurationAdapter,
+    A: ProviderConfigurationAdapter + ?Sized,
     S: ProviderSecretStore,
     R: ProviderProfileRepository,
 {
