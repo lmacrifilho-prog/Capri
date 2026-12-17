@@ -1160,22 +1160,8 @@ fn bind_shell_keys(cx: &mut App) {
     ]);
 }
 
-#[cfg(windows)]
-fn create_application_runtime() -> ApplicationRuntime {
-    match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
-        Ok(repository) => ApplicationRuntime::with_provider_profile_repository(repository),
-        Err(_) => ApplicationRuntime::with_provider_profile_storage_unavailable(),
-    }
-}
-
-#[cfg(not(windows))]
-fn create_application_runtime() -> ApplicationRuntime {
-    ApplicationRuntime::with_provider_profile_storage_unavailable()
-}
-
-/// Inicializa armazenamento local com falha segura antes de iniciar a thread GPUI.
-pub fn run() {
-    let runtime = create_application_runtime();
+/// Inicia a aplicação usando o runtime já composto pelo ponto de entrada do desktop.
+pub fn run(runtime: ApplicationRuntime) {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
