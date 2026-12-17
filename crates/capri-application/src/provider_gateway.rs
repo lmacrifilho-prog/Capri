@@ -4,7 +4,7 @@
 //! A chamada externa de conectividade é separada da validação local e deve ser
 //! iniciada somente por uma ação explícita do usuário.
 
-use crate::provider_connection::ProviderConnectionEvidence;
+use crate::provider_connection::{PersistedConnectionEvidence, ProviderConnectionEvidence};
 use capri_domain::{
     AuthenticationRequirement, ModelCapabilities, ProfileId, ProviderEndpoint, ProviderId,
     ProviderModelDescriptor, ProviderModelKey, ProviderProfile, ProviderProfileState,
@@ -276,7 +276,7 @@ pub trait ProviderProfileRepository: Send {
     fn connection_evidence(
         &self,
         profile_id: &ProfileId,
-    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure>;
+    ) -> Result<Option<PersistedConnectionEvidence>, RepositoryFailure>;
 
     /// Desabilita um perfil pendente. Não habilita nem marca qualquer perfil Ready.
     fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
@@ -621,7 +621,7 @@ mod tests {
         fn connection_evidence(
             &self,
             _profile_id: &ProfileId,
-        ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+        ) -> Result<Option<PersistedConnectionEvidence>, RepositoryFailure> {
             Ok(None)
         }
 
