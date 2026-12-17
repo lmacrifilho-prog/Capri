@@ -438,12 +438,60 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         &self,
         profile_id: &ProfileId,
     ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
-        let _exists = self.connection.query_row(
-            "SELECT 1 FROM provider_connection_evidence WHERE profile_id = ?1",
+        let row = self.connection.query_row(
+            "SELECT e.provider_id, e.model_id, e.endpoint, e.api_revision,
+                    e.model_digest, e.tool_calling, e.multimodal_input,
+                    e.checked_at_unix_ms, p.profile_id
+             FROM provider_connection_evidence e
+             JOIN provider_profiles p ON p.profile_id = e.profile_id
+             WHERE e.profile_id = ?1 AND p.state = 'ready'",
             [profile_id.as_str()],
-            |_| Ok(())
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, i64>(7)?,
+                    row.get::<_, String>(8)?,
+                ))
+            },
         ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
-        Ok(None)
+        let Some((provider_id, model_id, endpoint, api_revision, digest, tool_calling,
+                  multimodal_input, checked_at_ms, stored_profile_id)) = row else {
+            return Ok(None);
+        };
+        let provider_id = ProviderId::new(provider_id)
+            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let model_id = ModelId::new(model_id)
+            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let endpoint = ProviderEndpoint::parse(endpoint)
+            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let key = ProviderModelKey::new(provider_id, model_id);
+        let model_digest = format!("sha256:{}", digest);
+        let millis = u64::try_from(checked_at_ms)
+            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let checked_at = UNIX_EPOCH + Duration::from_millis(millis);
+        let evidence = ProviderConnectionEvidence::from_persisted(
+            profile_id.clone(),
+            key,
+            endpoint,
+            api_revision,
+            model_digest,
+            ModelCapabilities {
+                tool_calling: parse_capability_status(&tool_calling)?,
+                multimodal_input: parse_capability_status(&multimodal_input)?,
+                ..ModelCapabilities::unknown()
+            },
+            checked_at,
+        );
+        if stored_profile_id != profile_id.as_str() {
+            return Err(RepositoryFailure::CorruptData);
+        }
+        Ok(Some(evidence))
     }
 
     fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
@@ -490,6 +538,15 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             )
             .map_err(map_write_error)?;
         Ok(changed == 1)
+    }
+}
+
+fn parse_capability_status(value: &str) -> Result<CapabilityStatus, RepositoryFailure> {
+    match value {
+        "unknown" => Ok(CapabilityStatus::Unknown),
+        "supported" => Ok(CapabilityStatus::Supported),
+        "unsupported" => Ok(CapabilityStatus::Unsupported),
+        _ => Err(RepositoryFailure::CorruptData),
     }
 }
 
