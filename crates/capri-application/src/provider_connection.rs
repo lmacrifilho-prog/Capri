@@ -139,6 +139,29 @@ pub struct ProviderConnectionEvidence {
 }
 
 impl ProviderConnectionEvidence {
+    /// Reconstructs a validated evidence record from a trusted repository row.
+    /// The repository must call this only after loading and matching the row
+    /// against the corresponding Ready profile.
+    pub fn from_persisted(
+        profile_id: capri_domain::ProfileId,
+        key: ProviderModelKey,
+        endpoint: ProviderEndpoint,
+        api_revision: String,
+        model_digest: String,
+        capabilities: ModelCapabilities,
+        checked_at: SystemTime,
+    ) -> Self {
+        Self {
+            profile_id,
+            key,
+            endpoint,
+            api_revision,
+            model_digest: Some(model_digest),
+            capabilities,
+            checked_at,
+        }
+    }
+
     pub fn profile_id(&self) -> &capri_domain::ProfileId {
         &self.profile_id
     }
