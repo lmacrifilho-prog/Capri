@@ -139,6 +139,15 @@ impl OllamaLocalProviderAdapter {
             descriptors.push(descriptor);
         }
 
+        // Re-read the inventory after all /api/show calls. A mutable tag that
+        // changed while metadata was collected must not produce a mixed snapshot.
+        let tags_after = request_json(endpoint, "GET", "/api/tags", None, deadline, None)?;
+        for ((_, model_name), discovered) in &new_cache {
+            if model_digest_for_name(&tags_after, model_name)? != discovered.model_digest {
+                return Err(failure(ProviderFailureKind::Validation, false));
+            }
+        }
+
         descriptors.sort_by(|left, right| {
             left.key()
                 .model_id()
@@ -276,6 +285,17 @@ impl ProviderConnectionAdapter for OllamaLocalProviderAdapter {
         )?;
         let model_digest = model_digest_for_name(&tags, model_id)?;
         let show = self.show_model(endpoint, model_id, deadline, Some(cancellation))?;
+        let tags_after = request_json(
+            endpoint,
+            "GET",
+            "/api/tags",
+            None,
+            deadline,
+            Some(cancellation),
+        )?;
+        if model_digest_for_name(&tags_after, model_id)? != model_digest {
+            return Err(failure(ProviderFailureKind::Validation, false));
+        }
 
         Ok(AdapterValidation {
             api_revision: format!("ollama/{version}"),
@@ -291,7 +311,7 @@ fn parse_model_digest(model: &Value) -> Result<String, ProviderFailure> {
         .and_then(Value::as_str)
         .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
     validate_ollama_digest(digest)?;
-    Ok(digest.to_owned())
+    Ok(format!("sha256:{digest}"))
 }
 
 fn model_digest_for_name(tags: &Value, model_id: &str) -> Result<String, ProviderFailure> {
@@ -313,9 +333,7 @@ fn model_digest_for_name(tags: &Value, model_id: &str) -> Result<String, Provide
 }
 
 fn validate_ollama_digest(digest: &str) -> Result<(), ProviderFailure> {
-    let Some(hash) = digest.strip_prefix("sha256:") else {
-        return Err(failure(ProviderFailureKind::Validation, false));
-    };
+    let hash = digest;
     if hash.len() != 64
         || !hash
             .bytes()
@@ -763,11 +781,15 @@ mod tests {
             (200, r#"{"version":"0.13.0"}"#.to_owned()),
             (
                 200,
-                r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
+                r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
             ),
             (
                 200,
                 r#"{"capabilities":["completion","tools","vision"]}"#.to_owned(),
+            ),
+            (
+                200,
+                r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
             ),
         ]
     }
@@ -778,11 +800,15 @@ mod tests {
         responses.push((200, r#"{"version":"0.13.0"}"#.to_owned()));
         responses.push((
             200,
-            r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
+            r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
         ));
         responses.push((
             200,
             r#"{"capabilities":["completion","tools","vision"]}"#.to_owned(),
+        ));
+        responses.push((
+            200,
+            r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
         ));
         let (endpoint, worker) = fake_ollama(responses);
         let adapter = OllamaLocalProviderAdapter::new();
@@ -801,12 +827,13 @@ mod tests {
             .expect("connection test should verify server and model identity");
         let requests = worker.join().unwrap();
 
-        assert_eq!(requests.len(), 6);
-        assert!(requests[3].0.starts_with("GET /api/version "));
-        assert!(requests[4].0.starts_with("GET /api/tags "));
-        assert!(requests[5].0.starts_with("POST /api/show "));
-        assert!(requests[5].1.contains("qwen3.5:2b"));
-        assert!(requests[5].1.contains("verbose"));
+        assert_eq!(requests.len(), 8);
+        assert!(requests[4].0.starts_with("GET /api/version "));
+        assert!(requests[5].0.starts_with("GET /api/tags "));
+        assert!(requests[6].0.starts_with("POST /api/show "));
+        assert!(requests[6].1.contains("qwen3.5:2b"));
+        assert!(requests[6].1.contains("verbose"));
+        assert!(requests[7].0.starts_with("GET /api/tags "));
         assert!(!requests.iter().any(|(_, body)| body.contains("messages")));
         assert_eq!(evidence.api_revision, "ollama/0.13.0");
         assert_eq!(
@@ -821,6 +848,21 @@ mod tests {
             evidence.capabilities.multimodal_input,
             CapabilityStatus::Supported
         );
+    }
+
+    #[test]
+    fn discovery_rejects_tag_digest_that_changes_during_model_inspection() {
+        let (endpoint, worker) = fake_ollama(vec![
+            (200, r#"{"version":"0.13.0"}"#.to_owned()),
+            (200, r#"{"models":[{"name":"qwen3.5:2b","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned()),
+            (200, r#"{"capabilities":["completion"]}"#.to_owned()),
+            (200, r#"{"models":[{"name":"qwen3.5:2b","digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}"#.to_owned()),
+        ]);
+        let error = OllamaLocalProviderAdapter::new()
+            .discover_models(&endpoint, Duration::from_secs(2))
+            .expect_err("discovery must reject a tag that changes during metadata inspection");
+        assert_eq!(error.kind(), ProviderFailureKind::Validation);
+        worker.join().unwrap();
     }
 
     #[test]
