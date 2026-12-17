@@ -33,10 +33,11 @@
 - Limitações gráficas: Windows 11 Enterprise ARM64 com aplicação x64 emulada; não comprova Win10 22H2 nem Windows x64 nativo. DPI 96; `ForegroundActivationGranted=False`, sem provar teclado físico nem leitor de tela completo.
 
 ## Última CI para o código atual
-- HEAD de código: 25ce1bd4d2ef411bd051264f4155aa93a56294be.
-- Run #282 (pull_request) e run #281 (push) estão em execução; não reutilizar o resultado anterior do run #276, que falhou exclusivamente no cargo fmt --check do novo adapter.
-- O run #276 pertence ao HEAD anterior 0ee80eba855c97b29eb4433df65de51a53494729; os dois jobs pararam no formatter e não produziram smoke gráfico/capturas.
-- O adaptador local acrescentou testes com servidor simulado para descoberta e identidade/conexão; essa validação ainda aguarda CI verde no HEAD atual.
+- HEAD de código em validação: 4e7d58a15a202439a5d0c414d29becb189879fdc.
+- Run #308 (pull_request): https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224; os jobs Windows x64 e Windows 11 Enterprise GUI smoke estão em execução no mesmo HEAD.
+- Run #306 (pull_request) falhou no HEAD bdbe6f52ac030e5886cfb3ff09879b48f6f2a077 durante compilação dos testes do adaptador; o erro era uso de getters em AdapterValidation, corrigido no commit 4e7d58a1.
+- A execução #308 ainda precisa terminar Clippy/testes/build e, no job GUI, capturar a janela e carregar o artefato; nenhum resultado PASS ou captura foi presumido.
+- O run #303 falhou anteriormente por três diffs de rustfmt; o HEAD atual inclui as correções desses pontos.
 - Limitações gráficas herdadas: Windows 11 Enterprise ARM64 com app x64 emulada; não comprova Windows 10 22H2 nem Windows x64 nativo.
 
 ## Bloqueios
