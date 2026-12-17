@@ -785,6 +785,66 @@ mod tests {
     }
 
     #[test]
+    fn successful_connection_evidence_survives_reopen_and_edit_invalidates_it() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock should be after Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-provider-evidence-{}-{nonce}.sqlite3",
+            std::process::id()
+        ));
+        let profile = sample_profile("evidence-profile");
+        let evidence = ProviderConnectionEvidence::from_persisted(
+            profile.id().clone(),
+            profile.key().clone(),
+            profile.endpoint().clone(),
+            "api-v1".to_owned(),
+            profile.model_digest().unwrap().to_owned(),
+            ModelCapabilities::unknown(),
+            SystemTime::now(),
+        );
+        {
+            let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
+            repository.save_awaiting_connection_test(&profile).unwrap();
+            assert!(repository
+                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                .unwrap());
+            let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
+            assert_eq!(ready.state(), ProviderProfileState::Ready);
+            assert_eq!(
+                repository.connection_evidence(profile.id()).unwrap(),
+                Some(evidence.clone())
+            );
+        }
+        {
+            let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
+            let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
+            assert_eq!(ready.state(), ProviderProfileState::Ready);
+            assert_eq!(
+                repository.connection_evidence(profile.id()).unwrap(),
+                Some(evidence)
+            );
+
+            let edited = ready.edited_awaiting_connection_test(
+                "Edited display name",
+                ready.key().clone(),
+                ready.endpoint().clone(),
+                ready.model_digest().map(str::to_owned),
+                ready.secret_reference().cloned(),
+                90,
+            ).unwrap();
+            assert!(repository.update_awaiting_connection_test(&edited).unwrap());
+            let pending = repository.find_by_id(profile.id()).unwrap().unwrap();
+            assert_eq!(pending.id(), profile.id());
+            assert_eq!(pending.display_name(), "Edited display name");
+            assert_eq!(pending.state(), ProviderProfileState::AwaitingConnectionTest);
+            assert!(repository.connection_evidence(profile.id()).unwrap().is_none());
+        }
+        std::fs::remove_file(&path).expect("test database should be removed");
+    }
+
+    #[test]
     fn duplicate_profile_id_is_a_conflict_and_does_not_overwrite_existing_profile() {
         let connection = Connection::open_in_memory().unwrap();
         let mut repository = SqliteProviderProfileRepository::new(connection).unwrap();
