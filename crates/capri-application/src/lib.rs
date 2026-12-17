@@ -154,6 +154,53 @@ impl ProviderProfileRepositoryHandle {
             .collect())
     }
 
+    /// Edit a profile while preserving its immutable ID. The resulting profile
+    /// is always pending and the repository invalidates all prior evidence.
+    pub fn edit_profile(
+        &self,
+        profile_id: &ProfileId,
+        display_name: impl Into<String>,
+        key: capri_domain::ProviderModelKey,
+        endpoint: ProviderEndpoint,
+        model_digest: Option<String>,
+        secret_reference: Option<capri_domain::SecretReference>,
+        request_timeout_seconds: u16,
+    ) -> Result<bool, RepositoryFailure> {
+        let mut repository = self.lock()?;
+        let Some(current) = repository.find_by_id(profile_id)? else {
+            return Ok(false);
+        };
+        let edited = current
+            .edited_awaiting_connection_test(
+                display_name,
+                key,
+                endpoint,
+                model_digest,
+                secret_reference,
+                request_timeout_seconds,
+            )
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        repository.update_awaiting_connection_test(&edited)
+    }
+
+    /// Persists a connection attestation only when it belongs to the current
+    /// profile revision. The repository performs the state and evidence write
+    /// in one transaction.
+    pub fn persist_connection_evidence_and_mark_ready(
+        &self,
+        profile_id: &ProfileId,
+        evidence: &ProviderConnectionEvidence,
+    ) -> Result<bool, RepositoryFailure> {
+        self.lock()?.persist_connection_evidence_and_mark_ready(profile_id, evidence)
+    }
+
+    pub fn connection_evidence(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+        self.lock()?.connection_evidence(profile_id)
+    }
+
     pub fn set_disabled(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
         self.lock()?.set_disabled(profile_id)
     }
