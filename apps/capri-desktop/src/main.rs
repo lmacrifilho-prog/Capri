@@ -2,7 +2,9 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{ApplicationRuntime, provider_gateway::ProviderProfileRepository};
+use capri_application::ApplicationRuntime;
+#[cfg(test)]
+use capri_application::provider_gateway::ProviderProfileRepository;
 
 #[cfg(test)]
 fn compose_runtime<R, E>(open_repository: impl FnOnce() -> Result<R, E>) -> ApplicationRuntime
