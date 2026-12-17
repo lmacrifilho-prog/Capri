@@ -69,6 +69,7 @@ pub enum ConnectionTestError {
     OutcomeUnknown,
     AdapterFailure(ProviderFailure),
     ApiRevisionMismatch,
+    ModelDigestMismatch,
     CapabilityMismatch,
 }
 
@@ -107,6 +108,9 @@ impl ConnectionTestError {
             Self::ApiRevisionMismatch => {
                 "A revisão de API retornada não corresponde à revisão verificada no catálogo."
             }
+            Self::ModelDigestMismatch => {
+                "O conteúdo do modelo mudou desde a descoberta. Faça uma nova descoberta e crie um perfil atualizado."
+            }
             Self::CapabilityMismatch => {
                 "As capabilities retornadas não correspondem às capabilities verificadas no catálogo."
             }
@@ -128,6 +132,7 @@ pub struct ProviderConnectionEvidence {
     key: ProviderModelKey,
     endpoint: ProviderEndpoint,
     api_revision: String,
+    model_digest: Option<String>,
     capabilities: ModelCapabilities,
     checked_at: SystemTime,
 }
@@ -143,6 +148,10 @@ impl ProviderConnectionEvidence {
 
     pub fn api_revision(&self) -> &str {
         &self.api_revision
+    }
+
+    pub fn model_digest(&self) -> Option<&str> {
+        self.model_digest.as_deref()
     }
 
     pub fn capabilities(&self) -> ModelCapabilities {
@@ -206,6 +215,9 @@ where
         if self.adapter.provider_id() != profile.key().provider_id() {
             return Err(ConnectionTestError::AdapterMismatch);
         }
+        if profile.model_digest() != descriptor.model_digest() {
+            return Err(ConnectionTestError::DescriptorMismatch);
+        }
         if cancellation.is_requested() {
             return Err(ConnectionTestError::Cancelled);
         }
@@ -254,6 +266,9 @@ where
         if validation.api_revision != descriptor.api_revision() {
             return Err(ConnectionTestError::ApiRevisionMismatch);
         }
+        if validation.model_digest.as_deref() != descriptor.model_digest() {
+            return Err(ConnectionTestError::ModelDigestMismatch);
+        }
         if validation.capabilities != descriptor.capabilities() {
             return Err(ConnectionTestError::CapabilityMismatch);
         }
@@ -262,6 +277,7 @@ where
             key: profile.key().clone(),
             endpoint: profile.endpoint().clone(),
             api_revision: validation.api_revision,
+            model_digest: validation.model_digest,
             capabilities: validation.capabilities,
             checked_at: SystemTime::now(),
         })
@@ -459,7 +475,8 @@ mod tests {
             provider_id: ProviderId::new("test-provider").unwrap(),
             result: Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: capabilities(),
+                capabilities: capabilities()
+                model_digest: None,,
             }),
             calls: AtomicUsize::new(0),
             request_cancel_during_check: false,
@@ -673,7 +690,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.result = Ok(AdapterValidation {
             api_revision: "api-v1".to_owned(),
-            capabilities: ModelCapabilities::unknown(),
+            capabilities: ModelCapabilities::unknown()
+            model_digest: None,,
         });
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
@@ -690,7 +708,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.result = Ok(AdapterValidation {
             api_revision: "api-v2".to_owned(),
-            capabilities: capabilities(),
+            capabilities: capabilities()
+            model_digest: None,,
         });
         let secrets = secret_store();
         let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
@@ -698,6 +717,26 @@ mod tests {
         let result = service.test_connection(&profile, &ProviderCancellation::new());
 
         assert_eq!(result, Err(ConnectionTestError::ApiRevisionMismatch));
+    }
+
+    #[test]
+    fn model_digest_drift_is_rejected_after_connection_recheck() {
+        let digest_before = format!("sha256:{}", "a".repeat(64));
+        let digest_after = format!("sha256:{}", "b".repeat(64));
+        let descriptor = descriptor().with_model_digest(Some(digest_before.clone())).unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        let profile = profile().with_model_digest(Some(digest_before)).unwrap();
+        let mut adapter = adapter();
+        adapter.result = Ok(AdapterValidation {
+            api_revision: "api-v1".to_owned(),
+            model_digest: Some(digest_after),
+            capabilities: capabilities(),
+        });
+        let secrets = secret_store();
+        let service = ProviderConnectionTestService::new(&catalog, &adapter, &secrets);
+        let result = service.test_connection(&profile, &ProviderCancellation::new());
+        assert_eq!(result, Err(ConnectionTestError::ModelDigestMismatch));
     }
 
     #[test]
