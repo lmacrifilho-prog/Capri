@@ -433,7 +433,6 @@ impl ProviderGatewayRuntime {
         profile_id: &str,
         candidate: &ProviderModelCandidate,
         display_name: String,
-        request_timeout_seconds: u16,
     ) -> Result<ProviderProfile, ProviderSetupError> {
         let id = ProfileId::new(profile_id.to_owned())
             .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
@@ -444,7 +443,11 @@ impl ProviderGatewayRuntime {
             model_digest: candidate.descriptor.model_digest().map(str::to_owned),
             endpoint: candidate.endpoint.clone(),
             secret_reference: None,
-            request_timeout_seconds,
+            request_timeout_seconds: repository
+                .find_by_id(&id)
+                .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+                .ok_or(ProviderSetupError::RepositoryConflict)?
+                .request_timeout_seconds(),
         };
         let catalog = self.catalog
             .lock()
