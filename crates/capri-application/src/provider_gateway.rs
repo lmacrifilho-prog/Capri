@@ -319,45 +319,6 @@ where
         &mut self,
         draft: ProviderProfileDraft,
     ) -> Result<ProviderProfile, ProviderSetupError> {
-        self.validate_draft(draft, None)
-    }
-
-    /// Edits a profile only after validating the replacement model identity,
-    /// endpoint, authentication reference and provider configuration.
-    pub fn edit(
-        &mut self,
-        profile_id: &ProfileId,
-        mut draft: ProviderProfileDraft,
-    ) -> Result<ProviderProfile, ProviderSetupError> {
-        let existing = self
-            .repository
-            .find_by_id(profile_id)
-            .map_err(map_repository_failure)?
-            .ok_or(ProviderSetupError::RepositoryConflict)?;
-        if existing.state() == ProviderProfileState::Disabled {
-            return Err(ProviderSetupError::InvalidConfiguration);
-        }
-        let edited = existing
-            .edited_awaiting_connection_test(
-                draft.display_name.clone(),
-                draft.key.clone(),
-                draft.endpoint.clone(),
-                draft.model_digest.clone(),
-                draft.secret_reference.clone(),
-                draft.request_timeout_seconds,
-            )
-            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
-        draft.id = edited.id().clone();
-        self.validate_draft(draft, Some(profile_id))
-    }
-
-    fn validate_draft(
-        &mut self,
-        draft: ProviderProfileDraft,
-        update_id: Option<&ProfileId>,
-    ) -> Result<ProviderProfile, ProviderSetupError> {
-        // Validate profile fields and timeouts before touching the secret store
-        // or invoking an adapter. Invalid local input must have no side effects.
         let model_digest = draft.model_digest.clone();
         let profile = ProviderProfile::new_awaiting_connection_test(
             draft.id,
@@ -370,7 +331,42 @@ where
         .map_err(|_| ProviderSetupError::InvalidConfiguration)?
         .with_model_digest(model_digest)
         .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        self.validate_profile(profile, None)
+    }
 
+    /// Edita um perfil preservando o ID e avançando sua revisão monotônica.
+    pub fn edit(
+        &mut self,
+        profile_id: &ProfileId,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let existing = self
+            .repository
+            .find_by_id(profile_id)
+            .map_err(map_repository_failure)?
+            .ok_or(ProviderSetupError::RepositoryConflict)?;
+        if existing.state() == ProviderProfileState::Disabled {
+            return Err(ProviderSetupError::InvalidConfiguration);
+        }
+        let edited = existing
+            .edited_awaiting_connection_test(
+                draft.display_name,
+                draft.key,
+                draft.endpoint,
+                draft.model_digest,
+                draft.secret_reference,
+                draft.request_timeout_seconds,
+            )
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        self.validate_profile(edited, Some(profile_id))
+    }
+
+    fn validate_profile(
+        &mut self,
+        profile: ProviderProfile,
+        update_id: Option<&ProfileId>,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        // Validate profile identity and provider configuration before persistence.
         let descriptor = self
             .catalog
             .get(profile.key())
