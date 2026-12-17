@@ -5,9 +5,7 @@
 //! A descoberta é uma ação explícita do chamador e usa /api/version, /api/tags
 //! e /api/show para não presumir modelos ou capabilities instalados.
 
-use capri_application::provider_connection::{
-    ProviderCancellation, ProviderConnectionAdapter,
-};
+use capri_application::provider_connection::{ProviderCancellation, ProviderConnectionAdapter};
 use capri_application::provider_gateway::{
     AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
     ProviderModelDiscoveryAdapter,
@@ -735,7 +733,10 @@ mod tests {
             .validate_configuration(&endpoint, "qwen3.5:2b", Duration::from_secs(2))
             .expect("discovery snapshot should permit local configuration validation");
         assert_eq!(cached.api_revision, "ollama/0.13.0");
-        assert_eq!(cached.capabilities.tool_calling, CapabilityStatus::Supported);
+        assert_eq!(
+            cached.capabilities.tool_calling,
+            CapabilityStatus::Supported
+        );
 
         let requests = worker.join().unwrap();
         assert_eq!(requests.len(), 3);
@@ -797,7 +798,10 @@ mod tests {
 
         let path_endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434/api").unwrap();
         let path_result = adapter.discover_models(&path_endpoint, Duration::from_secs(1));
-        assert_eq!(path_result.unwrap_err().kind(), ProviderFailureKind::Validation);
+        assert_eq!(
+            path_result.unwrap_err().kind(),
+            ProviderFailureKind::Validation
+        );
     }
 
     #[test]
