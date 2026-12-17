@@ -851,6 +851,19 @@ mod tests {
     }
 
     #[test]
+    fn discovery_rejects_models_without_an_immutable_digest() {
+        let (endpoint, worker) = fake_ollama(vec![
+            (200, r#"{"version":"0.13.0"}"#.to_owned()),
+            (200, r#"{"models":[{"name":"qwen3.5:2b"}]}"#.to_owned()),
+        ]);
+        let error = OllamaLocalProviderAdapter::new()
+            .discover_models(&endpoint, Duration::from_secs(2))
+            .expect_err("a model without a digest must not enter the local catalog");
+        assert_eq!(error.kind(), ProviderFailureKind::Validation);
+        worker.join().unwrap();
+    }
+
+    #[test]
     fn discovery_rejects_tag_digest_that_changes_during_model_inspection() {
         let (endpoint, worker) = fake_ollama(vec![
             (200, r#"{"version":"0.13.0"}"#.to_owned()),
