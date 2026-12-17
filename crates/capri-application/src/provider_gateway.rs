@@ -401,7 +401,8 @@ where
             if profile.id() != profile_id {
                 return Err(ProviderSetupError::InvalidConfiguration);
             }
-            let updated = self.repository
+            let updated = self
+                .repository
                 .update_awaiting_connection_test(&profile)
                 .map_err(map_repository_failure)?;
             if !updated {
