@@ -392,7 +392,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         &mut self,
         profile: &ProviderProfile,
     ) -> Result<(), RepositoryFailure> {
-        if profile.state() != ProviderProfileState::AwaitingConnectionTest {
+        if profile.state() != ProviderProfileState::AwaitingConnectionTest || profile.revision() != 1 {
             return Err(RepositoryFailure::InvalidState);
         }
 
@@ -456,7 +456,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
              SET display_name = ?2, provider_id = ?3, model_id = ?4, endpoint = ?5,
                  secret_reference = ?6, model_digest = ?7, request_timeout_seconds = ?8,
                  state = 'awaiting_connection_test', profile_revision = ?9
-             WHERE profile_id = ?1 AND state != 'disabled'",
+             WHERE profile_id = ?1 AND state != 'disabled' AND profile_revision + 1 = ?9",
                 params![
                     profile.id().as_str(),
                     profile.display_name(),
@@ -1021,6 +1021,7 @@ mod tests {
             ).is_ok()
         );
         assert_eq!(profile.display_name(), "Legacy profile");
+        assert_eq!(profile.revision(), 1);
         assert_eq!(profile.model_digest(), None);
         assert_eq!(profile.revision(), 1);
         assert_eq!(
@@ -1065,6 +1066,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(persisted.model_digest(), evidence.model_digest());
+            assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
             assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
@@ -1100,6 +1102,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
         }
