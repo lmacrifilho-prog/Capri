@@ -979,7 +979,6 @@ impl CapriRootView {
                 &profile_id,
                 &candidate,
                 display_name,
-                45,
             );
             let profiles = repository.list_profile_summaries();
             (result, profiles)
