@@ -940,6 +940,20 @@ mod tests {
     }
 
     #[test]
+    fn explicit_capability_list_marks_only_unlisted_known_features_unsupported() {
+        let capabilities = model_capabilities(&json!({
+            "capabilities": ["completion", "vision"]
+        }));
+
+        assert_eq!(capabilities.streaming, CapabilityStatus::Unknown);
+        assert_eq!(capabilities.tool_calling, CapabilityStatus::Unsupported);
+        assert_eq!(capabilities.structured_output, CapabilityStatus::Unknown);
+        assert_eq!(capabilities.multimodal_input, CapabilityStatus::Supported);
+        assert_eq!(capabilities.multimodal_output, CapabilityStatus::Unknown);
+        assert_eq!(capabilities.cancellation, CapabilityStatus::Unknown);
+    }
+
+    #[test]
     fn configuration_validation_requires_a_recent_discovery_snapshot() {
         let adapter = OllamaLocalProviderAdapter::new();
         let endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap();
