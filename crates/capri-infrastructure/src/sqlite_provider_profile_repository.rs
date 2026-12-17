@@ -274,7 +274,21 @@ impl SqliteProviderProfileRepository {
             .optional()
             .map_err(|_| RepositoryFailure::ReadFailed)?;
 
-        stored.map(decode_stored_profile).transpose()
+        let Some(stored) = stored else {
+            return Ok(None);
+        };
+        let profile = decode_stored_profile(stored)?;
+        if profile.state() == ProviderProfileState::Ready {
+            let evidence = self.connection_evidence(profile_id)?
+                .ok_or(RepositoryFailure::CorruptData)?;
+            if evidence.key() != profile.key()
+                || evidence.endpoint() != profile.endpoint()
+                || evidence.model_digest() != profile.model_digest()
+            {
+                return Err(RepositoryFailure::CorruptData);
+            }
+        }
+        Ok(Some(profile))
     }
 }
 
@@ -521,6 +535,19 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         for row in rows {
             let stored = row.map_err(|_| RepositoryFailure::ReadFailed)?;
             profiles.push(decode_stored_profile(stored)?);
+        }
+        drop(statement);
+        for profile in &profiles {
+            if profile.state() == ProviderProfileState::Ready {
+                let evidence = self.connection_evidence(profile.id())?
+                    .ok_or(RepositoryFailure::CorruptData)?;
+                if evidence.key() != profile.key()
+                    || evidence.endpoint() != profile.endpoint()
+                    || evidence.model_digest() != profile.model_digest()
+                {
+                    return Err(RepositoryFailure::CorruptData);
+                }
+            }
         }
         Ok(profiles)
     }
