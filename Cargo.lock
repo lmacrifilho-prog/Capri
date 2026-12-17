@@ -5757,6 +5757,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "win-desktop-utils"
+version = "0.5.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90ccc7073a8ab68843f3c6ccf45e84ee209cc07ae77ee41e51e7832b6f37b39e"
+dependencies = [
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5786,15 +5795,6 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
-
-[[package]]
-name = "win-desktop-utils"
-version = "0.5.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90ccc7073a8ab68843f3c6ccf45e84ee209cc07ae77ee41e51e7832b6f37b39e"
-dependencies = [
- "windows 0.62.2",
-]
 
 [[package]]
 name = "windows"
