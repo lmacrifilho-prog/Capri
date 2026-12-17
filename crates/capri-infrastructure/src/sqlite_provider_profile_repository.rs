@@ -531,8 +531,8 @@ mod tests {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: ModelCapabilities::unknown()
-                model_digest: None,,
+                capabilities: ModelCapabilities::unknown(),
+                model_digest: None,
             })
         }
     }
@@ -596,6 +596,7 @@ mod tests {
             id: ProfileId::new("invalid-profile").unwrap(),
             display_name: "Invalid timeout".to_owned(),
             key: key.clone(),
+            model_digest: None,
             endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
             secret_reference: None,
             request_timeout_seconds: 0,
@@ -617,6 +618,7 @@ mod tests {
             id: ProfileId::new("valid-profile").unwrap(),
             display_name: "Valid provider".to_owned(),
             key,
+            model_digest: None,
             endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
             secret_reference: None,
             request_timeout_seconds: 30,
