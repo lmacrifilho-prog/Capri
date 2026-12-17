@@ -938,10 +938,7 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            gateway.discover_models_at(
-                "http://127.0.0.1:11434",
-                std::time::Duration::from_secs(8),
-            )
+            gateway.discover_models_at("http://127.0.0.1:11434", std::time::Duration::from_secs(8))
         });
 
         cx.spawn(async move |this, cx| {
@@ -1026,13 +1023,8 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let result = gateway.configure_candidate(
-                &repository,
-                &candidate,
-                &profile_id,
-                display_name,
-                45,
-            );
+            let result =
+                gateway.configure_candidate(&repository, &candidate, &profile_id, display_name, 45);
             let profiles = repository.list_profile_summaries();
             (result, profiles)
         });
