@@ -1243,7 +1243,10 @@ impl CapriRootView {
                                 .role(Role::Button)
                                 .focusable()
                                 .tab_stop(true)
-                                .aria_label(format!("Cancelar teste de conexão do perfil {}", profile.display_name))
+                                .aria_label(format!(
+                                    "Cancelar teste de conexão do perfil {}",
+                                    profile.display_name
+                                ))
                                 .on_click(cx.listener(move |view, _event, _window, cx| {
                                     view.cancel_provider_profile_test(cancel_id.clone(), cx);
                                 }))
@@ -1276,7 +1279,10 @@ impl CapriRootView {
                             .role(Role::Button)
                             .focusable()
                             .tab_stop(true)
-                            .aria_label(format!("Testar conexão do perfil {}", profile.display_name))
+                            .aria_label(format!(
+                                "Testar conexão do perfil {}",
+                                profile.display_name
+                            ))
                             .on_click(cx.listener(move |view, _event, _window, cx| {
                                 view.test_provider_profile(test_id.clone(), cx);
                             }))
@@ -2271,9 +2277,8 @@ mod tests {
             .expect("GPUI should expose the active provider test cancellation");
         assert!(initial_tree.contains("Cancelar teste"));
 
-        view.update_in(cx, |view, window, app| {
+        view.update(cx, |view, app| {
             view.cancel_provider_profile_test("inventory-profile".to_owned(), app);
-            window.refresh();
         });
         assert!(cancellation.is_requested());
         cx.run_until_parked();

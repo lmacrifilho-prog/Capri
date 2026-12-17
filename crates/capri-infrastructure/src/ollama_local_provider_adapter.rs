@@ -689,9 +689,9 @@ mod tests {
         let worker = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let request = read_fake_request(&stream);
-            let body = r#"{\"version\":\"0.13.0\"}"#;
+            let body = r#"{"version":"0.13.0"}"#;
             let response = format!(
-                "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len() + 12
             );
             stream.write_all(response.as_bytes()).unwrap();
@@ -961,8 +961,7 @@ mod tests {
 
     #[test]
     fn response_timeout_is_classified_by_the_real_transport() {
-        let (endpoint, _request_seen, worker) =
-            fake_silent_server(Duration::from_millis(250));
+        let (endpoint, _request_seen, worker) = fake_silent_server(Duration::from_millis(250));
         let error = request_json(
             &endpoint,
             "GET",
@@ -978,8 +977,7 @@ mod tests {
 
     #[test]
     fn cancellation_during_response_read_is_observed_by_the_transport() {
-        let (endpoint, request_seen, worker) =
-            fake_silent_server(Duration::from_millis(300));
+        let (endpoint, request_seen, worker) = fake_silent_server(Duration::from_millis(300));
         let cancellation = ProviderCancellation::new();
         let thread_cancellation = cancellation.clone();
         let thread_endpoint = endpoint.clone();
