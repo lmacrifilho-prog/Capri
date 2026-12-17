@@ -56,6 +56,8 @@ pub trait ProviderConnectionAdapter: Send + Sync {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnectionTestError {
     ProfileNotPending,
+    ProfileNotFound,
+    RepositoryUnavailable,
     DescriptorMismatch,
     AdapterMismatch,
     SecretRequired,
@@ -73,6 +75,8 @@ pub enum ConnectionTestError {
 impl ConnectionTestError {
     pub const fn actionable_message(self) -> &'static str {
         match self {
+            Self::ProfileNotFound => "O perfil solicitado não existe no armazenamento local.",
+            Self::RepositoryUnavailable => "Não foi possível consultar o armazenamento local de perfis.",
             Self::ProfileNotPending => {
                 "Somente perfis aguardando teste de conexão podem ser testados."
             }
@@ -148,7 +152,7 @@ impl ProviderConnectionEvidence {
     }
 }
 
-pub struct ProviderConnectionTestService<'a, A, S> {
+pub struct ProviderConnectionTestService<'a, A: ?Sized, S> {
     catalog: &'a SupportedModelCatalog,
     adapter: &'a A,
     secret_store: &'a S,
@@ -156,7 +160,7 @@ pub struct ProviderConnectionTestService<'a, A, S> {
 
 impl<'a, A, S> ProviderConnectionTestService<'a, A, S>
 where
-    A: ProviderConnectionAdapter,
+    A: ProviderConnectionAdapter + ?Sized,
     S: ProviderSecretStore,
 {
     pub fn new(catalog: &'a SupportedModelCatalog, adapter: &'a A, secret_store: &'a S) -> Self {
