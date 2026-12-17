@@ -4,6 +4,7 @@
 
 use capri_application::{ApplicationRuntime, provider_gateway::ProviderProfileRepository};
 
+#[cfg(test)]
 fn compose_runtime<R, E>(open_repository: impl FnOnce() -> Result<R, E>) -> ApplicationRuntime
 where
     R: ProviderProfileRepository + 'static,
