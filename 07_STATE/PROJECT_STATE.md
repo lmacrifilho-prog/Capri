@@ -48,7 +48,7 @@
 - ProviderModelDiscoveryAdapter e ProviderGatewayRuntime conectam descoberta dinâmica, validação de configuração e teste de conexão.
 - OllamaLocalProviderAdapter consulta somente loopback após ação do usuário. Descobre versão/modelos/capabilities explicitamente reportadas; não presume modelo oficial, não aceita API key, não envia conteúdo de conversa e não executa no startup.
 - A UI apresenta candidatos e capabilities conhecidas, cria perfis AwaitingConnectionTest, permite teste, desativação e remoção de metadados. Teste bem-sucedido não ativa perfil e sua evidência ainda não é persistida.
-- O teste HTTP usa servidor local simulado para sequência de discovery e check_connection. A CI #276 identificou apenas diferenças de rustfmt no novo arquivo; elas foram corrigidas. Run #282 (pull_request) e #281 (push) estão em curso no SHA atual e precisam terminar antes de reivindicar validação.
+- O teste HTTP usa servidor local simulado para sequência de discovery e check_connection. A CI #306 identificou erro nos testes do adapter: os campos de AdapterValidation foram acessados como getters; o código foi corrigido no commit 4e7d58a1. Run #308 (pull_request) está em execução no HEAD 4e7d58a15a202439a5d0c414d29becb189879fdc; ambos os jobs ainda precisam terminar.
 - PD-M0002-01 e ADR-CAPRI-013 continuam OPEN. A descoberta de Ollama não equivale a aprovação de produto para 1.0.
 
 ## Segurança e decisões
@@ -75,7 +75,7 @@
 3. Completar CRUD de perfis (edição), persistência da evidência de conexão e transição controlada para Ready após validação.
 4. Completar contract tests de HTTP, timeout real durante conexão/escrita/leitura, cancelamento durante I/O e respostas parciais/chunked/JSON inválido.
 5. Auditar logs, configuração, export, backup e crash dumps; integrar Credential Manager no gateway apenas após política aprovada.
-6. Concluir CI #282 no HEAD atual, revisar artefato gráfico/capturas e atualizar cada AC individualmente com evidência vinculada.
+6. Concluir CI #308 no HEAD atual, revisar artefato gráfico/capturas e atualizar cada AC individualmente com evidência vinculada.
 
 ## Limitações de M0006
 
