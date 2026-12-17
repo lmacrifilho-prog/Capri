@@ -2424,6 +2424,26 @@ mod tests {
         }
     }
 
+    fn test_provider_candidate(model_id: &str) -> ProviderModelCandidate {
+        use capri_domain::{
+            CapabilityStatus, ModelCapabilities, ModelId, ProviderId, ProviderModelDescriptor,
+            ProviderModelKey, ProviderEndpoint,
+        };
+        let provider_id = ProviderId::new("ollama").unwrap();
+        let model_id = ModelId::new(model_id).unwrap();
+        let descriptor = ProviderModelDescriptor::new(
+            ProviderModelKey::new(provider_id, model_id),
+            "api-test".to_owned(),
+            Some(format!("sha256:{}", "a".repeat(64))),
+            ModelCapabilities {
+                tool_calling: CapabilityStatus::Supported,
+                ..ModelCapabilities::unknown()
+            },
+        ).unwrap();
+        let endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap();
+        ProviderModelCandidate::new_for_test(descriptor, endpoint)
+    }
+
     #[gpui::test]
     fn providers_page_renders_application_inventory_without_enabling_external_actions(
         cx: &mut TestAppContext,
@@ -2443,6 +2463,9 @@ mod tests {
                     status: ProviderProfileStatus::AwaitingConnectionTest,
                 },
             ]));
+            view.provider_model_discovery = ProviderModelDiscoveryState::Loaded(
+                vec![test_provider_candidate("candidate-model")],
+            );
             view.set_pending_profile_deletion(Some("inventory-profile".to_owned()));
             window.refresh();
         });
@@ -2460,6 +2483,7 @@ mod tests {
         assert!(tree.contains("test-model-v1"));
         assert!(tree.contains("Aguardando teste"));
         assert!(tree.contains("Testar conexão"));
+        assert!(tree.contains("Editar modelo"));
         assert!(tree.contains("Desativar"));
         assert!(tree.contains("Confirmar remoção"));
         assert!(tree.contains("credencial no Windows Credential Manager não será apagada"));
