@@ -1230,7 +1230,7 @@ impl CapriRootView {
                             div()
                                 .id(SharedString::from(format!("pt-cancelling-{profile_id}")))
                                 .role(Role::Group)
-                                .aria_label("Cancelamento solicitado; aguardando o adapter")
+                                .aria_label("Cancelando teste; aguardando o adapter alcançar o próximo ponto de verificação")
                                 .text_size(px(11.))
                                 .text_color(rgb(design_tokens::WARNING))
                                 .child("Cancelando teste..."),
@@ -2290,7 +2290,7 @@ mod tests {
                 window.debug_a11y_tree_json()
             })
             .expect("GPUI should expose the pending cancellation state");
-        assert!(cancelled_tree.contains("Cancelando teste..."));
+        assert!(cancelled_tree.contains("Cancelando teste"));
         assert!(!cancelled_tree.contains("Cancelar teste"));
     }
 

@@ -177,3 +177,11 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - O teste `provider_connection_test_can_be_cancelled_from_profile_row` consultava a árvore de acessibilidade sem ativar o mecanismo de acessibilidade GPUI. O teste agora chama `simulate_accessibility_activation()` antes de renderizar.
 - O teste `providers_page_explains_pending_decisions_without_enabling_external_actions` esperava texto visual de filhos dentro de grupos com `aria_label`; a árvore expõe os rótulos/descrições acessíveis dos grupos. As asserções agora verificam DEC-013, o estado sem modelo global fixo e o estado do Credential Manager por seus rótulos acessíveis.
 - O novo HEAD precisa repetir a CI em Windows x64 e Windows 11 GUI. O run #318 não produziu capturas; ACs permanecem NOT_VERIFIED.
+
+
+### Validação #321/#322 e ajuste do estado acessível de cancelamento — 2026-12-17
+
+- O run #322 (PR) executou Rustfmt, Clippy, smoke de toolchain e todos os testes de Application (30/30 PASS). O teste da página vazia de provedores passou após alinhar as asserções com os rótulos/descrições acessíveis.
+- Nos testes Desktop/GPUI, 16/17 passaram; a única falha nos dois ambientes Windows foi a asserção sobre o estado de cancelamento: o grupo expunha “Cancelamento solicitado; aguardando o adapter”, enquanto o teste esperava “Cancelando teste...”.
+- O rótulo acessível do estado foi alterado para “Cancelando teste; aguardando o adapter alcançar o próximo ponto de verificação” e a asserção agora verifica o prefixo acessível. O texto visual permanece “Cancelando teste...”.
+- Run #321 push não inclui smoke gráfico; run #322 PR terminou FAILURE e não produziu captura, pois os testes falharam antes da etapa gráfica. O novo commit precisa de CI completa.
