@@ -436,18 +436,18 @@ impl ProviderGatewayRuntime {
     ) -> Result<ProviderProfile, ProviderSetupError> {
         let id = ProfileId::new(profile_id.to_owned())
             .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        let existing = repository
+            .find_by_id(&id)
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .ok_or(ProviderSetupError::RepositoryConflict)?;
         let draft = ProviderProfileDraft {
             id: id.clone(),
             display_name,
             key: candidate.descriptor.key().clone(),
             model_digest: candidate.descriptor.model_digest().map(str::to_owned),
             endpoint: candidate.endpoint.clone(),
-            secret_reference: None,
-            request_timeout_seconds: repository
-                .find_by_id(&id)
-                .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
-                .ok_or(ProviderSetupError::RepositoryConflict)?
-                .request_timeout_seconds(),
+            secret_reference: existing.secret_reference().cloned(),
+            request_timeout_seconds: existing.request_timeout_seconds(),
         };
         let catalog = self.catalog
             .lock()
