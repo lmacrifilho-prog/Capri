@@ -568,8 +568,50 @@ impl ProviderProfile {
         self.state
     }
 
-    /// Nenhuma transição pública para Ready é exposta antes de existir uma
-    /// evidência verificável de teste de conexão no gateway.
+    /// Rebuilds editable metadata while preserving the immutable profile ID.
+    /// Every edit returns to AwaitingConnectionTest, invalidating prior evidence.
+    #[allow(clippy::too_many_arguments)]
+    pub fn edited_awaiting_connection_test(
+        &self,
+        display_name: impl Into<String>,
+        key: ProviderModelKey,
+        endpoint: ProviderEndpoint,
+        model_digest: Option<String>,
+        secret_reference: Option<SecretReference>,
+        request_timeout_seconds: u16,
+    ) -> Result<Self, ProviderValueError> {
+        if self.state == ProviderProfileState::Disabled {
+            return Err(ProviderValueError("perfil desativado não pode ser editado"));
+        }
+        Self::new_awaiting_connection_test(
+            self.id.clone(),
+            display_name,
+            key,
+            endpoint,
+            secret_reference,
+            request_timeout_seconds,
+        )?
+        .with_model_digest(model_digest)
+    }
+
+    /// Applies a Ready state only after the application layer validates and
+    /// persists matching connection evidence in the same repository transaction.
+    pub fn mark_ready_after_verified_connection(&mut self) -> Result<(), ProviderValueError> {
+        if self.state != ProviderProfileState::AwaitingConnectionTest {
+            return Err(ProviderValueError("somente perfil pendente pode ficar pronto"));
+        }
+        self.state = ProviderProfileState::Ready;
+        Ok(())
+    }
+
+    /// Returns a Ready profile to pending after an edit or invalidated evidence.
+    pub fn require_connection_test(&mut self) {
+        if self.state == ProviderProfileState::Ready {
+            self.state = ProviderProfileState::AwaitingConnectionTest;
+        }
+    }
+
+    /// Disable an existing profile. Disabled profiles cannot be tested or edited.
     pub fn disable(&mut self) {
         self.state = ProviderProfileState::Disabled;
     }
