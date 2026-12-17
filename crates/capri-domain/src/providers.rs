@@ -568,6 +568,20 @@ impl ProviderProfile {
         self.state
     }
 
+    pub fn mark_ready_after_verified_connection(&mut self) -> Result<(), ProviderValueError> {
+        if self.state != ProviderProfileState::AwaitingConnectionTest {
+            return Err(ProviderValueError("somente perfil pendente pode ficar pronto"));
+        }
+        self.state = ProviderProfileState::Ready;
+        Ok(())
+    }
+
+    pub fn require_connection_test(&mut self) {
+        if self.state == ProviderProfileState::Ready {
+            self.state = ProviderProfileState::AwaitingConnectionTest;
+        }
+    }
+
     /// Rebuilds editable metadata while preserving the immutable profile ID.
     /// Every edit returns to AwaitingConnectionTest, invalidating prior evidence.
     #[allow(clippy::too_many_arguments)]
