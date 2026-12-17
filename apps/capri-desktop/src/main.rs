@@ -41,8 +41,8 @@ mod tests {
     };
     use capri_domain::{
         AuthenticationRequirement, ModelCapabilities, ModelId, ProfileId, ProviderEndpoint,
-        ProviderId, ProviderModelDescriptor, ProviderModelKey, ProviderProfile,
-        ProviderProfileState, SupportedModelCatalog,
+        ProviderId, ProviderModelDescriptor, ProviderModelKey, ProviderProfileState,
+        SecretReference, SupportedModelCatalog,
     };
     use capri_infrastructure::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -72,13 +72,13 @@ mod tests {
     struct NoSecretStore;
 
     impl ProviderSecretStore for NoSecretStore {
-        fn contains(&self, _reference: &capri_domain::SecretReference) -> Result<bool, SecretStoreFailure> {
+        fn contains(&self, _reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
             Ok(false)
         }
 
         fn store(
             &self,
-            _reference: &capri_domain::SecretReference,
+            _reference: &SecretReference,
             _secret: &[u8],
         ) -> Result<(), SecretStoreFailure> {
             Err(SecretStoreFailure::Unavailable)
@@ -86,7 +86,7 @@ mod tests {
 
         fn with_secret<R, F>(
             &self,
-            _reference: &capri_domain::SecretReference,
+            _reference: &SecretReference,
             _consume: F,
         ) -> Result<R, SecretStoreFailure>
         where
@@ -95,10 +95,7 @@ mod tests {
             Err(SecretStoreFailure::Unavailable)
         }
 
-        fn delete(
-            &self,
-            _reference: &capri_domain::SecretReference,
-        ) -> Result<(), SecretStoreFailure> {
+        fn delete(&self, _reference: &SecretReference) -> Result<(), SecretStoreFailure> {
             Ok(())
         }
     }
@@ -114,12 +111,14 @@ mod tests {
         ))
     }
 
-    fn setup_fixture() -> (
-        SupportedModelCatalog,
-        StaticProviderAdapter,
-        NoSecretStore,
-        ProviderModelKey,
-    ) {
+    struct SetupFixture {
+        catalog: SupportedModelCatalog,
+        adapter: StaticProviderAdapter,
+        secrets: NoSecretStore,
+        key: ProviderModelKey,
+    }
+
+    fn setup_fixture() -> SetupFixture {
         let provider_id = ProviderId::new("example-provider").unwrap();
         let key = ProviderModelKey::new(
             provider_id.clone(),
@@ -137,12 +136,12 @@ mod tests {
         let mut catalog = SupportedModelCatalog::default();
         catalog.insert(descriptor).unwrap();
 
-        (
+        SetupFixture {
             catalog,
-            StaticProviderAdapter { provider_id },
-            NoSecretStore,
+            adapter: StaticProviderAdapter { provider_id },
+            secrets: NoSecretStore,
             key,
-        )
+        }
     }
 
     fn draft(
@@ -163,7 +162,7 @@ mod tests {
     #[test]
     fn startup_composes_validated_profile_lifecycle_and_reopens_persisted_state() {
         let path = unique_database_path();
-        let (catalog, adapter, secrets, key) = setup_fixture();
+        let fixture = setup_fixture();
 
         let disabled_profile = {
             let runtime = compose_runtime(|| SqliteProviderProfileRepository::open(&path));
@@ -177,10 +176,10 @@ mod tests {
                 .expect("a successful storage open must be exposed by the runtime");
 
             let invalid = repository.configure_profile(
-                &catalog,
-                &adapter,
-                &secrets,
-                draft("invalid-timeout", &key, 0),
+                &fixture.catalog,
+                &fixture.adapter,
+                &fixture.secrets,
+                draft("invalid-timeout", &fixture.key, 0),
             );
             assert_eq!(invalid, Err(ProviderSetupError::InvalidConfiguration));
             assert!(
@@ -190,10 +189,10 @@ mod tests {
 
             let saved = repository
                 .configure_profile(
-                    &catalog,
-                    &adapter,
-                    &secrets,
-                    draft("runtime-profile", &key, 30),
+                    &fixture.catalog,
+                    &fixture.adapter,
+                    &fixture.secrets,
+                    draft("runtime-profile", &fixture.key, 30),
                 )
                 .expect("a valid catalogued profile should be saved as pending");
             assert_eq!(saved.state(), ProviderProfileState::AwaitingConnectionTest);
