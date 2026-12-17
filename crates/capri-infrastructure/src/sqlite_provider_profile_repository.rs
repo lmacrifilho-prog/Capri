@@ -559,15 +559,12 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     }
 
     fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-        let changed = self
-            .connection
-            .execute(
-                "UPDATE provider_profiles
-                 SET state = 'disabled'
-                 WHERE profile_id = ?1 AND state = 'awaiting_connection_test'",
-                [profile_id.as_str()],
-            )
-            .map_err(map_write_error)?;
+        let changed = self.connection.execute(
+            "UPDATE provider_profiles
+             SET state = 'disabled'
+             WHERE profile_id = ?1 AND state IN ('awaiting_connection_test', 'ready')",
+            [profile_id.as_str()],
+        ).map_err(map_write_error)?;
         Ok(changed == 1)
     }
 
