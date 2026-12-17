@@ -1078,7 +1078,7 @@ impl CapriRootView {
                         ),
                 );
         } else {
-            let request_id = profile_id;
+            let request_id = profile_id.clone();
             let display_name = profile.display_name.clone();
             row = row.child(
                 div()
