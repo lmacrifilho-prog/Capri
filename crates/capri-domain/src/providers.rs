@@ -634,6 +634,61 @@ mod tests {
     }
 
     #[test]
+    fn editing_profile_preserves_immutable_id_and_invalidates_ready_state() {
+        let mut original = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("immutable-profile-id").unwrap(),
+            "Original profile",
+            valid_key(),
+            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+            None,
+            30,
+        )
+        .unwrap()
+        .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
+        .unwrap();
+        original.mark_ready_after_verified_connection().unwrap();
+
+        let edited = original
+            .edited_awaiting_connection_test(
+                "Renamed profile",
+                valid_key(),
+                ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+                Some(format!("sha256:{}", "a".repeat(64))),
+                None,
+                45,
+            )
+            .unwrap();
+
+        assert_eq!(edited.id().as_str(), "immutable-profile-id");
+        assert_eq!(edited.display_name(), "Renamed profile");
+        assert_eq!(edited.request_timeout_seconds(), 45);
+        assert_eq!(edited.state(), ProviderProfileState::AwaitingConnectionTest);
+    }
+
+    #[test]
+    fn disabled_profile_cannot_be_edited() {
+        let mut profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("disabled-profile").unwrap(),
+            "Disabled profile",
+            valid_key(),
+            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+            None,
+            30,
+        )
+        .unwrap();
+        profile.disable();
+
+        assert!(profile.edited_awaiting_connection_test(
+            "Renamed",
+            valid_key(),
+            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+            None,
+            None,
+            30,
+        ).is_err());
+    }
+
+    #[test]
     fn provider_endpoint_debug_redacts_host_and_path() {
         let endpoint =
             ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap();
