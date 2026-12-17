@@ -378,7 +378,15 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         evidence: &ProviderConnectionEvidence,
     ) -> Result<bool, RepositoryFailure> {
         if evidence.profile_id() != profile_id
-            || evidence.model_digest().is_none()
+            || evidence.model_digest().is_none_or(|digest| {
+                let Some(hash) = digest.strip_prefix("sha256:") else {
+                    return true;
+                };
+                hash.len() != 64
+                    || !hash
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
             || evidence.api_revision().is_empty()
         {
             return Err(RepositoryFailure::InvalidState);
