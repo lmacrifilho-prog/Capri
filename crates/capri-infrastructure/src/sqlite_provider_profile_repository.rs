@@ -1105,7 +1105,10 @@ mod tests {
                 .connection_evidence(profile.id())
                 .unwrap()
                 .unwrap();
-            assert_eq!(persisted.model_digest(), Some(evidence.model_digest().unwrap()));
+            assert_eq!(
+                persisted.model_digest(),
+                Some(evidence.model_digest().unwrap())
+            );
             assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
@@ -1118,7 +1121,10 @@ mod tests {
                 .connection_evidence(profile.id())
                 .unwrap()
                 .unwrap();
-            assert_eq!(persisted.model_digest(), Some(evidence.model_digest().unwrap()));
+            assert_eq!(
+                persisted.model_digest(),
+                Some(evidence.model_digest().unwrap())
+            );
             assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
