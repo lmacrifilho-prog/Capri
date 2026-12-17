@@ -156,31 +156,21 @@ impl ProviderProfileRepositoryHandle {
 
     /// Edit a profile while preserving its immutable ID. The resulting profile
     /// is always pending and the repository invalidates all prior evidence.
-    pub fn edit_profile(
+    pub fn edit_profile<A, S>(
         &self,
+        catalog: &SupportedModelCatalog,
+        adapter: &A,
+        secret_store: &S,
         profile_id: &ProfileId,
-        display_name: impl Into<String>,
-        key: capri_domain::ProviderModelKey,
-        endpoint: ProviderEndpoint,
-        model_digest: Option<String>,
-        secret_reference: Option<capri_domain::SecretReference>,
-        request_timeout_seconds: u16,
-    ) -> Result<bool, RepositoryFailure> {
-        let mut repository = self.lock()?;
-        let Some(current) = repository.find_by_id(profile_id)? else {
-            return Ok(false);
-        };
-        let edited = current
-            .edited_awaiting_connection_test(
-                display_name,
-                key,
-                endpoint,
-                model_digest,
-                secret_reference,
-                request_timeout_seconds,
-            )
-            .map_err(|_| RepositoryFailure::InvalidState)?;
-        repository.update_awaiting_connection_test(&edited)
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError>
+    where
+        A: ProviderConfigurationAdapter + ?Sized,
+        S: ProviderSecretStore,
+    {
+        let mut repository = self.lock().map_err(ProviderSetupError::from)?;
+        ProviderSetupService::new(catalog, adapter, secret_store, repository.as_mut())
+            .edit(profile_id, draft)
     }
 
     /// Persists a connection attestation only when it belongs to the current
