@@ -96,6 +96,19 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | M0007-R4 | ProviderConnectionAdapter ainda usa fakes; não existe transporte HTTP real; Credential Manager tem somente round-trip sintético Session na CI | Evidência insuficiente para AC-03/06 | Runs #115/#152 validam CI e lifecycle observado; adicionar adapter real, contract tests, redaction ponta a ponta e resolver Persist antes de produção | OPEN |
 | M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
+### Atualização de implementação — gateway local e CI #308 (2026-12-17)
+
+- Repo: lmacrifilho-prog/Capri.
+- Branch: mission/M0007-provider-configuration-lifecycle.
+- PR: #5 Draft, sem merge.
+- HEAD de código em validação: 4e7d58a15a202439a5d0c414d29becb189879fdc.
+- A view GPUI foi desacoplada do Domain e recebe ProviderModelCandidate/ProviderCapabilityStatus da camada Application. A criação/configuração de candidatos e parsing do endpoint ficam encapsulados no serviço de Application; a arquitetura segue Desktop → Application.
+- O erro de compilação observado no run #306 era teste do Ollama acessando AdapterValidation como se tivesse getters. O teste agora consulta os campos públicos api_revision e capabilities.
+- Run #308 (pull_request): https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224. No último registro, toolchain/checkout estavam SUCCESS; Windows x64 e Windows 11 GUI continuavam em execução; não há ainda conclusão nem artefato.
+- Run #306 (HEAD bdbe6f5) falhou em compile/test por AdapterValidation; não valida o HEAD atual.
+- Critérios AC-M0007-01..06 continuam NOT_VERIFIED; critérios não devem ser promovidos por CI verde genérica.
+- Pendências: PD-M0002-01 (provider/model 1.0), ADR-CAPRI-013 Persist para providers autenticados, edição/persistência de evidência/lifecycle Ready, contract tests ampliados e auditoria ponta a ponta de logs/config/export/backup/dumps.
+
 ## 11. Relatório de execução
 
 ### Atualização validada — 2026-12-16
