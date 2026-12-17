@@ -17,7 +17,7 @@ use capri_domain::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Mutex;
 use std::thread;
@@ -587,7 +587,7 @@ fn utc_calendar_date() -> String {
     let month_part = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * month_part + 2) / 5 + 1;
     let month = month_part + if month_part < 10 { 3 } else { -9 };
-    year += i64::from(month <= 2);
+    year += if month <= 2 { 1 } else { 0 };
     format!("{year:04}-{month:02}-{day:02}")
 }
 
@@ -699,18 +699,6 @@ mod tests {
 
     #[test]
     fn absent_capability_metadata_remains_unknown() {
-        let (_, worker) = fake_ollama(vec![
-            (200, r#"{"version":"0.13.0"}"#.to_owned()),
-            (
-                200,
-                r#"{"models":[{"name":"local-text:latest"}]}"#.to_owned(),
-            ),
-            (200, r#"{"details":{"family":"example"}} "#.to_owned()),
-        ]);
-        let (endpoint, _listener) = endpoint_for_server();
-        // This test only exercises capability parsing; endpoint is loopback.
-        let _ = worker;
-        let _ = endpoint;
         assert_eq!(
             model_capabilities(&json!({})).tool_calling,
             CapabilityStatus::Unknown
