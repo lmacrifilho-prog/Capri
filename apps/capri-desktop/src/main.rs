@@ -196,7 +196,10 @@ mod tests {
                 )
                 .expect("a valid catalogued profile should be saved as pending");
             assert_eq!(saved.state(), ProviderProfileState::AwaitingConnectionTest);
-            assert_eq!(repository.find_by_id(saved.id()).unwrap(), Some(saved.clone()));
+            assert_eq!(
+                repository.find_by_id(saved.id()).unwrap(),
+                Some(saved.clone())
+            );
             assert_eq!(repository.list_profiles().unwrap(), vec![saved.clone()]);
 
             assert!(
@@ -205,7 +208,10 @@ mod tests {
             );
             let mut disabled = saved;
             disabled.disable();
-            assert_eq!(repository.find_by_id(disabled.id()).unwrap(), Some(disabled.clone()));
+            assert_eq!(
+                repository.find_by_id(disabled.id()).unwrap(),
+                Some(disabled.clone())
+            );
             disabled
         };
 
