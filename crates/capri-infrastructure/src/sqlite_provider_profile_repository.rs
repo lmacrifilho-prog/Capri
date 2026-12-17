@@ -344,7 +344,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     profile_id, display_name, provider_id, model_id, endpoint,
                     secret_reference, model_digest, request_timeout_seconds, state
                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test')",
-                    params![
+                params![
                     profile.id().as_str(),
                     profile.display_name(),
                     profile.key().provider_id().as_str(),
@@ -532,7 +532,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
              FROM provider_connection_evidence e
              JOIN provider_profiles p ON p.profile_id = e.profile_id
              WHERE e.profile_id = ?1 AND p.state = 'ready'",
-            [profile_id.as_str()],
+                [profile_id.as_str()],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
