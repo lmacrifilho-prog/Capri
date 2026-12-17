@@ -2426,8 +2426,8 @@ mod tests {
 
     fn test_provider_candidate(model_id: &str) -> ProviderModelCandidate {
         use capri_domain::{
-            CapabilityStatus, ModelCapabilities, ModelId, ProviderId, ProviderModelDescriptor,
-            ProviderModelKey, ProviderEndpoint,
+            CapabilityStatus, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
+            ProviderModelDescriptor, ProviderModelKey,
         };
         let provider_id = ProviderId::new("ollama").unwrap();
         let model_id = ModelId::new(model_id).unwrap();
@@ -2439,7 +2439,8 @@ mod tests {
                 tool_calling: CapabilityStatus::Supported,
                 ..ModelCapabilities::unknown()
             },
-        ).unwrap();
+        )
+        .unwrap();
         let endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap();
         ProviderModelCandidate::new_for_test(descriptor, endpoint)
     }
