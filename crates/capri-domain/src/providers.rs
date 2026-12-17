@@ -487,6 +487,7 @@ pub struct ProviderProfile {
     model_digest: Option<String>,
     secret_reference: Option<SecretReference>,
     request_timeout_seconds: u16,
+    revision: u64,
     state: ProviderProfileState,
 }
 
@@ -521,6 +522,7 @@ impl ProviderProfile {
             model_digest: None,
             secret_reference,
             request_timeout_seconds,
+            revision: 1,
             state: ProviderProfileState::AwaitingConnectionTest,
         })
     }
@@ -564,6 +566,20 @@ impl ProviderProfile {
         self.request_timeout_seconds
     }
 
+    /// Monotonic profile revision. Any edit invalidates evidence from older revisions.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Restores a validated revision from the persistent repository.
+    pub fn with_persisted_revision(mut self, revision: u64) -> Result<Self, ProviderValueError> {
+        if revision == 0 {
+            return Err(ProviderValueError("revisão de perfil inválida"));
+        }
+        self.revision = revision;
+        Ok(self)
+    }
+
     pub fn state(&self) -> ProviderProfileState {
         self.state
     }
@@ -599,6 +615,10 @@ impl ProviderProfile {
         if self.state == ProviderProfileState::Disabled {
             return Err(ProviderValueError("perfil desativado não pode ser editado"));
         }
+        let next_revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(ProviderValueError("revisão de perfil excedida"))?;
         Self::new_awaiting_connection_test(
             self.id.clone(),
             display_name,
@@ -607,7 +627,8 @@ impl ProviderProfile {
             secret_reference,
             request_timeout_seconds,
         )?
-        .with_model_digest(model_digest)
+        .with_model_digest(model_digest)?
+        .with_persisted_revision(next_revision)
     }
 
     /// Disable an existing profile. Disabled profiles cannot be tested or edited.
