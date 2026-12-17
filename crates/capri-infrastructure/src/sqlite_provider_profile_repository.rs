@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
     model_id TEXT NOT NULL,
     endpoint TEXT NOT NULL,
     secret_reference TEXT,
+    model_digest TEXT,
     request_timeout_seconds INTEGER NOT NULL
         CHECK (request_timeout_seconds BETWEEN 1 AND 600),
     state TEXT NOT NULL
