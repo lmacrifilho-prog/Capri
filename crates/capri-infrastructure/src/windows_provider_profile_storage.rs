@@ -6,7 +6,9 @@
 
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
-use seaworthy_fsguard::windows::{SecurityDescriptor, audit_directory, create_directory, process_user};
+use seaworthy_fsguard::windows::{
+    SecurityDescriptor, audit_directory, create_directory, process_user,
+};
 use std::path::Path;
 
 const APPLICATION_DIRECTORY: &str = "Capri";
@@ -78,7 +80,8 @@ fn ensure_private_application_directory(
     }
 
     if !application_directory.exists() {
-        let sddl = format!("O:{user_sid}D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+        let sddl =
+            format!("O:{user_sid}D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
         let descriptor = SecurityDescriptor::from_sddl(&sddl)
             .map_err(|_| ProviderProfileStorageError::DirectoryCreationFailed)?;
 
