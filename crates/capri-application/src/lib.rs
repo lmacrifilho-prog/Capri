@@ -12,8 +12,8 @@ use capri_domain::{
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
 use provider_connection::{
-    ConnectionTestError, ProviderCancellation, ProviderConnectionAdapter,
-    PersistedConnectionEvidence, ProviderConnectionEvidence, ProviderConnectionTestService,
+    ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
+    ProviderConnectionAdapter, ProviderConnectionEvidence, ProviderConnectionTestService,
 };
 use provider_gateway::{
     ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
