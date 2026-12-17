@@ -570,7 +570,9 @@ impl ProviderProfile {
 
     pub fn mark_ready_after_verified_connection(&mut self) -> Result<(), ProviderValueError> {
         if self.state != ProviderProfileState::AwaitingConnectionTest {
-            return Err(ProviderValueError("somente perfil pendente pode ficar pronto"));
+            return Err(ProviderValueError(
+                "somente perfil pendente pode ficar pronto",
+            ));
         }
         self.state = ProviderProfileState::Ready;
         Ok(())
@@ -678,14 +680,18 @@ mod tests {
         .unwrap();
         profile.disable();
 
-        assert!(profile.edited_awaiting_connection_test(
-            "Renamed",
-            valid_key(),
-            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
-            None,
-            None,
-            30,
-        ).is_err());
+        assert!(
+            profile
+                .edited_awaiting_connection_test(
+                    "Renamed",
+                    valid_key(),
+                    ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+                    None,
+                    None,
+                    30,
+                )
+                .is_err()
+        );
     }
 
     #[test]
