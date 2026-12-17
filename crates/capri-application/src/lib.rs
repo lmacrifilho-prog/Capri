@@ -449,6 +449,15 @@ impl ProviderGatewayRuntime {
             &id,
             draft,
         )
+        .map_err(|error| match error {
+            ProviderSetupError::RepositoryUnavailable
+            | ProviderSetupError::RepositoryReadFailed
+            | ProviderSetupError::RepositoryWriteFailed
+            | ProviderSetupError::RepositoryCorruptData
+            | ProviderSetupError::RepositoryInvalidState
+            | ProviderSetupError::RepositoryConflict => error,
+            _ => ProviderSetupError::InvalidConfiguration,
+        })
     }
 
     /// Testa endpoint e modelo sem enviar mensagens de conversa nem ativar perfil.
