@@ -319,6 +319,32 @@ where
         &mut self,
         draft: ProviderProfileDraft,
     ) -> Result<ProviderProfile, ProviderSetupError> {
+        self.validate_draft(draft, None)
+    }
+
+    /// Edits a profile only after validating the replacement model identity,
+    /// endpoint, authentication reference and provider configuration.
+    pub fn edit(
+        &mut self,
+        profile_id: &ProfileId,
+        mut draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let existing = self.repository
+            .find_by_id(profile_id)
+            .map_err(map_repository_failure)?
+            .ok_or(ProviderSetupError::RepositoryConflict)?;
+        if existing.state() == ProviderProfileState::Disabled {
+            return Err(ProviderSetupError::InvalidConfiguration);
+        }
+        draft.id = profile_id.clone();
+        self.validate_draft(draft, Some(profile_id))
+    }
+
+    fn validate_draft(
+        &mut self,
+        draft: ProviderProfileDraft,
+        update_id: Option<&ProfileId>,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
         // Validate profile fields and timeouts before touching the secret store
         // or invoking an adapter. Invalid local input must have no side effects.
         let model_digest = draft.model_digest.clone();
@@ -365,9 +391,21 @@ where
             return Err(ProviderSetupError::InvalidConfiguration);
         }
 
-        self.repository
-            .save_awaiting_connection_test(&profile)
-            .map_err(map_repository_failure)?;
+        if let Some(profile_id) = update_id {
+            let updated = self.repository
+                .update_awaiting_connection_test(&profile)
+                .map_err(map_repository_failure)?;
+            if !updated {
+                return Err(ProviderSetupError::RepositoryConflict);
+            }
+            if profile.id() != profile_id {
+                return Err(ProviderSetupError::InvalidConfiguration);
+            }
+        } else {
+            self.repository
+                .save_awaiting_connection_test(&profile)
+                .map_err(map_repository_failure)?;
+        }
 
         Ok(profile)
     }
