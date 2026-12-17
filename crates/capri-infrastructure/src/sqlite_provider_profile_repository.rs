@@ -11,8 +11,7 @@
 
 use capri_application::provider_connection::ProviderConnectionEvidence;
 use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
-use capri_domain::ModelCapabilities;
-use capri_domain::CapabilityStatus;
+use capri_domain::{CapabilityStatus, ModelCapabilities};
 use capri_domain::{
     ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
     ProviderProfileState, SecretReference,
@@ -78,7 +77,18 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
     request_timeout_seconds INTEGER NOT NULL
         CHECK (request_timeout_seconds BETWEEN 1 AND 600),
     state TEXT NOT NULL
-        CHECK (state IN ('awaiting_connection_test', 'disabled'))
+        CHECK (state IN ('awaiting_connection_test', 'ready', 'disabled'))
+);
+CREATE TABLE IF NOT EXISTS provider_connection_evidence (
+    profile_id TEXT NOT NULL PRIMARY KEY,
+    provider_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    api_revision TEXT NOT NULL,
+    model_digest TEXT NOT NULL,
+    tool_calling TEXT NOT NULL,
+    multimodal_input TEXT NOT NULL,
+    checked_at_unix_ms INTEGER NOT NULL
 );";
 
 const SELECT_PROFILE_COLUMNS: &str = "
@@ -186,6 +196,13 @@ impl SqliteProviderProfileRepository {
                         [MIGRATION_V2_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction.execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction.execute(
+                    "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                     VALUES (3, ?1)",
+                    [MIGRATION_V3_CHECKSUM],
+                ).map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             1 => {
                 let checksum: String = transaction
@@ -208,6 +225,13 @@ impl SqliteProviderProfileRepository {
                         [MIGRATION_V2_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction.execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction.execute(
+                    "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                     VALUES (3, ?1)",
+                    [MIGRATION_V3_CHECKSUM],
+                ).map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             2 => {
                 let checksum_v1: String = transaction
