@@ -947,13 +947,21 @@ mod tests {
 
     fn verified_evidence(profile: &ProviderProfile) -> ProviderConnectionEvidence {
         let digest = profile.model_digest().unwrap().to_owned();
+        let capabilities = ModelCapabilities {
+            streaming: CapabilityStatus::Supported,
+            tool_calling: CapabilityStatus::Unsupported,
+            structured_output: CapabilityStatus::Unknown,
+            multimodal_input: CapabilityStatus::Supported,
+            multimodal_output: CapabilityStatus::Unsupported,
+            cancellation: CapabilityStatus::Unknown,
+        };
         let descriptor = ProviderModelDescriptor::new(
             profile.key().clone(),
             "api-v1",
             "https://docs.example.com/provider",
             "2026-12-17",
             AuthenticationRequirement::SecretReferenceRequired,
-            ModelCapabilities::unknown(),
+            capabilities,
         )
         .unwrap()
         .with_model_digest(Some(digest.clone()))
@@ -965,7 +973,7 @@ mod tests {
             validation: AdapterValidation {
                 api_revision: "api-v1".to_owned(),
                 model_digest: Some(digest),
-                capabilities: ModelCapabilities::unknown(),
+                capabilities,
             },
         };
         ProviderConnectionTestService::new(&catalog, &adapter, &FakeSecretStore)
@@ -1073,6 +1081,7 @@ mod tests {
             assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
+            assert_eq!(persisted.capabilities(), evidence.capabilities());
             assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
         }
 
@@ -1112,6 +1121,7 @@ mod tests {
             assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
+            assert_eq!(persisted.capabilities(), evidence.capabilities());
         }
         {
             let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
@@ -1128,6 +1138,7 @@ mod tests {
             assert_eq!(persisted.profile_revision(), evidence.profile_revision());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
+            assert_eq!(persisted.capabilities(), evidence.capabilities());
 
             let edited = ready
                 .edited_awaiting_connection_test(
