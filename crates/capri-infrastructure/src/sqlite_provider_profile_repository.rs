@@ -55,8 +55,12 @@ CREATE TABLE provider_connection_evidence (
     endpoint TEXT NOT NULL,
     api_revision TEXT NOT NULL,
     model_digest TEXT NOT NULL,
+    streaming TEXT NOT NULL,
     tool_calling TEXT NOT NULL,
+    structured_output TEXT NOT NULL,
     multimodal_input TEXT NOT NULL,
+    multimodal_output TEXT NOT NULL,
+    cancellation TEXT NOT NULL,
     checked_at_unix_ms INTEGER NOT NULL
 );
 ";
@@ -86,8 +90,12 @@ CREATE TABLE IF NOT EXISTS provider_connection_evidence (
     endpoint TEXT NOT NULL,
     api_revision TEXT NOT NULL,
     model_digest TEXT NOT NULL,
+    streaming TEXT NOT NULL,
     tool_calling TEXT NOT NULL,
+    structured_output TEXT NOT NULL,
     multimodal_input TEXT NOT NULL,
+    multimodal_output TEXT NOT NULL,
+    cancellation TEXT NOT NULL,
     checked_at_unix_ms INTEGER NOT NULL
 );";
 
@@ -407,8 +415,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         transaction.execute(
             "INSERT OR REPLACE INTO provider_connection_evidence (
                 profile_id, provider_id, model_id, endpoint, api_revision, model_digest,
-                tool_calling, multimodal_input, checked_at_unix_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                streaming, tool_calling, structured_output, multimodal_input,
+                multimodal_output, cancellation, checked_at_unix_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 profile_id.as_str(),
                 evidence.key().provider_id().as_str(),
@@ -416,8 +425,12 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 evidence.endpoint().as_str(),
                 evidence.api_revision(),
                 evidence.model_digest(),
+                capability_status_str(caps.streaming),
                 capability_status_str(caps.tool_calling),
+                capability_status_str(caps.structured_output),
                 capability_status_str(caps.multimodal_input),
+                capability_status_str(caps.multimodal_output),
+                capability_status_str(caps.cancellation),
                 checked_at_ms
             ],
         ).map_err(map_write_error)?;
@@ -440,7 +453,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
         let row = self.connection.query_row(
             "SELECT e.provider_id, e.model_id, e.endpoint, e.api_revision,
-                    e.model_digest, e.tool_calling, e.multimodal_input,
+                    e.model_digest, e.streaming, e.tool_calling, e.structured_output,
+                    e.multimodal_input, e.multimodal_output, e.cancellation,
                     e.checked_at_unix_ms, p.profile_id
              FROM provider_connection_evidence e
              JOIN provider_profiles p ON p.profile_id = e.profile_id
@@ -455,13 +469,18 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     row.get::<_, String>(4)?,
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
-                    row.get::<_, i64>(7)?,
+                    row.get::<_, String>(7)?,
                     row.get::<_, String>(8)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, String>(10)?,
+                    row.get::<_, i64>(11)?,
+                    row.get::<_, String>(12)?,
                 ))
             },
         ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
-        let Some((provider_id, model_id, endpoint, api_revision, digest, tool_calling,
-                  multimodal_input, checked_at_ms, stored_profile_id)) = row else {
+        let Some((provider_id, model_id, endpoint, api_revision, digest, streaming, tool_calling,
+                  structured_output, multimodal_input, multimodal_output, cancellation,
+                  checked_at_ms, stored_profile_id)) = row else {
             return Ok(None);
         };
         let provider_id = ProviderId::new(provider_id)
@@ -482,9 +501,12 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             api_revision,
             model_digest,
             ModelCapabilities {
+                streaming: parse_capability_status(&streaming)?,
                 tool_calling: parse_capability_status(&tool_calling)?,
+                structured_output: parse_capability_status(&structured_output)?,
                 multimodal_input: parse_capability_status(&multimodal_input)?,
-                ..ModelCapabilities::unknown()
+                multimodal_output: parse_capability_status(&multimodal_output)?,
+                cancellation: parse_capability_status(&cancellation)?,
             },
             checked_at,
         );
