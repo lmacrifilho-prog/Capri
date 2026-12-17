@@ -130,6 +130,7 @@ impl std::error::Error for ConnectionTestError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderConnectionEvidence {
     profile_id: capri_domain::ProfileId,
+    profile_revision: u64,
     key: ProviderModelKey,
     endpoint: ProviderEndpoint,
     api_revision: String,
@@ -141,6 +142,10 @@ pub struct ProviderConnectionEvidence {
 impl ProviderConnectionEvidence {
     pub fn profile_id(&self) -> &capri_domain::ProfileId {
         &self.profile_id
+    }
+
+    pub fn profile_revision(&self) -> u64 {
+        self.profile_revision
     }
 
     pub fn key(&self) -> &ProviderModelKey {
@@ -174,6 +179,7 @@ impl ProviderConnectionEvidence {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersistedConnectionEvidence {
     profile_id: capri_domain::ProfileId,
+    profile_revision: u64,
     key: ProviderModelKey,
     endpoint: ProviderEndpoint,
     api_revision: String,
@@ -186,6 +192,7 @@ impl PersistedConnectionEvidence {
     #[allow(clippy::too_many_arguments)]
     pub fn from_store(
         profile_id: capri_domain::ProfileId,
+        profile_revision: u64,
         key: ProviderModelKey,
         endpoint: ProviderEndpoint,
         api_revision: String,
@@ -195,6 +202,7 @@ impl PersistedConnectionEvidence {
     ) -> Self {
         Self {
             profile_id,
+            profile_revision,
             key,
             endpoint,
             api_revision,
@@ -206,6 +214,10 @@ impl PersistedConnectionEvidence {
 
     pub fn profile_id(&self) -> &capri_domain::ProfileId {
         &self.profile_id
+    }
+
+    pub fn profile_revision(&self) -> u64 {
+        self.profile_revision
     }
 
     pub fn key(&self) -> &ProviderModelKey {
@@ -345,6 +357,7 @@ where
 
         Ok(ProviderConnectionEvidence {
             profile_id: profile.id().clone(),
+            profile_revision: profile.revision(),
             key: profile.key().clone(),
             endpoint: profile.endpoint().clone(),
             api_revision: validation.api_revision,
