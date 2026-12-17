@@ -6,7 +6,7 @@
 **Branch ativa:** mission/M0007-provider-configuration-lifecycle  
 **PR:** #5 Draft — https://github.com/lmacrifilho-prog/Capri/pull/5  
 **M0006:** DONE, PR #1 merged.  
-**M0007:** IN_PROGRESS; 0/6 AC PASS.
+**M0007:** IN_PROGRESS; 0/6 AC PASS. PR #5 permanece Draft.
 
 ## Última validação de CI — 2026-12-17
 - HEAD de código `9589b52d1710e6d34e2721f3a0d44236bcecbce2`; PR run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209) SUCCESS nos jobs Windows x64 e Windows 11 GUI smoke.
@@ -14,14 +14,17 @@
 - Redaction no Debug de ProviderEndpoint/Profile passou em dois testes.
 - Artifact ID `17146375275`, digest `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Ver `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
 
-## Implementado parcialmente
-- Tipos de domínio para provider/model/profile/endpoint e catálogo vazio por padrão, com capabilities Unknown.
-- ProviderSetupService valida catálogo/adaptador/segredo/revisão/capabilities e persiste perfis somente como AwaitingConnectionTest.
-- Adapter SQLite concreto implementa salvar/listar/localizar/desativar/excluir, migration com versão/checksum e testes de persistência de arquivo após reabertura, duplicidade e estado inválido.
-- O adapter SQLite NÃO está ainda composto no ApplicationRuntime; path privado LocalAppData e ACLs ainda precisam ser definidos/demonstrados na composição.
-- Adapter Windows Credential Manager implementado com CredentialPersistence explícito, zeroize e sem fallback plaintext. Teste CI usa segredo sintético e Session; Persist em produção continua OPEN.
-- ProviderConnectionTestService implementa contrato de aplicação com deadline/cancelamento cooperativo/evidência vinculada ao endpoint. Não há adapter HTTP real nem worker de rede.
-- Tela Provedores apresenta estado vazio e decisões pendentes; ainda não integra CRUD ou lifecycle.
+## Implementado parcialmente — atualização 2026-12-17
+- Tipos de domínio para provider/model/profile/endpoint; catálogo suportado começa vazio e capabilities começam em Unknown.
+- SQLite de perfis está composto no entry point Windows via windows_provider_profile_storage::open_default_repository(); o adapter resolve LocalAppData, valida diretório/ACL e abre o repositório fail-closed.
+- SqliteProviderProfileRepository implementa salvar, listar, localizar, desativar e remover metadados; testes cobrem arquivo/reabertura, duplicidade e estados inválidos.
+- ProviderSetupService valida catálogo, adapter, segredo, timeout, revisão e capabilities antes de salvar; todo perfil novo começa AwaitingConnectionTest e não há transição pública automática para Ready.
+- A tela GPUI lista perfis, oferece criação a partir de candidatos locais, teste de conexão, desativação e remoção apenas de metadados; operações de disco/rede são despachadas no background executor. Edição de perfil e persistência de evidência ainda não foram implementadas.
+- Novo contrato ProviderModelDiscoveryAdapter e ProviderGatewayRuntime conectam descoberta, validação local e teste de conexão no runtime.
+- Novo OllamaLocalProviderAdapter consulta apenas HTTP loopback (127.0.0.1:11434) após ação explícita: /api/version, /api/tags e /api/show. Não aceita credenciais, não envia mensagens e não fixa nenhum modelo nominal. A lista descoberta é de candidatos locais, não aprovação para Capri 1.0.
+- Capabilities são derivadas apenas dos valores declarados pelo /api/show; dados ausentes permanecem Unknown. Ferramentas e visão são as únicas capabilities atualmente mapeadas pelo adaptador.
+- O teste local consulta versão e identidade do modelo sem conteúdo de conversa. A evidência é transitória, não persistida, e não ativa o perfil.
+- Windows Credential Manager existe como adapter, com buffers Zeroizing e sem fallback plaintext. O caminho local Ollama não usa credenciais. Persist (Session/LocalMachine/Enterprise) permanece OPEN para providers autenticados.
 
 ## CI e evidências
 - Runs #114/#115: SUCCESS no HEAD `94380c6036ec4d80fcdfc4f563446f0b9598b04e`; #115 validou Windows x64 e GUI smoke Windows 11. Artefato ID `17052542527`, SHA-256 `46ae683e99581a72b60d5dcbe5242a1fd39c693db2df4ea665df691bae742e5d`.
@@ -29,13 +32,20 @@
 - Os registros de CI e a ficha AC-02 foram atualizados na branch. A run #155 associada ao commit intermédio `3fb190c...` foi cancelada pelo `cancel-in-progress` quando houve novo push. O HEAD da PR mudou depois para `de19532...`; é necessário aguardar/confirmar uma CI executada nesse SHA, não reutilizar o resultado do commit anterior.
 - Limitações gráficas: Windows 11 Enterprise ARM64 com aplicação x64 emulada; não comprova Win10 22H2 nem Windows x64 nativo. DPI 96; `ForegroundActivationGranted=False`, sem provar teclado físico nem leitor de tela completo.
 
+## Última CI para o código atual
+- HEAD de código: 25ce1bd4d2ef411bd051264f4155aa93a56294be.
+- Run #282 (pull_request) e run #281 (push) estão em execução; não reutilizar o resultado anterior do run #276, que falhou exclusivamente no cargo fmt --check do novo adapter.
+- O run #276 pertence ao HEAD anterior 0ee80eba855c97b29eb4433df65de51a53494729; os dois jobs pararam no formatter e não produziram smoke gráfico/capturas.
+- O adaptador local acrescentou testes com servidor simulado para descoberta e identidade/conexão; essa validação ainda aguarda CI verde no HEAD atual.
+- Limitações gráficas herdadas: Windows 11 Enterprise ARM64 com app x64 emulada; não comprova Windows 10 22H2 nem Windows x64 nativo.
+
 ## Bloqueios
-1. PD-M0002-01: provider/model nominal 1.0 e capabilities carecem de decisão de produto e fontes oficiais.
-2. ADR-CAPRI-013: Persist (Session/LocalMachine/Enterprise) aberto.
-3. Composição do SQLite e SecretStore no runtime, path/ACL e lifecycle.
-4. Worker/runtime de rede, adapter HTTP real, timeout/cancelamento de transporte.
-5. UI GPUI CRUD/lifecycle conectada aos serviços.
-6. Contract tests de protocolo e auditoria de redaction em logs/config/export.
+1. PD-M0002-01: provider/model nominal 1.0 e capabilities ainda dependem de decisão explícita. Ollama local é descoberto sob demanda, mas não foi designado como provider oficial da 1.0.
+2. ADR-CAPRI-013: Persist (Session/LocalMachine/Enterprise) permanece OPEN para providers com credenciais.
+3. Completar CRUD (edição), política/persistência da evidência de conexão e lifecycle Ready; hoje criação/listagem/teste/desativação/remoção de metadados estão implementados, mas o teste não ativa o perfil.
+4. Ampliar contract tests de transporte: timeout durante connect/write, cancelamento durante I/O, respostas parciais/chunked/JSON inválido, limites e sanitização.
+5. Auditar logs/config/export/backup/crash dumps e integrar Credential Manager apenas após Persist aprovado.
+6. Validar o novo HEAD com CI x64 + smoke Windows 11, inspecionar artefato/capturas e atualizar cada AC individualmente sem promoção automática.
 
 ## Limitações de M0006
 A validação gráfica usou Windows 11 Enterprise ARM64 e aplicação x64 emulada. Não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico 96; escala 1,5× simulada. Smoke Win32 não comprova teclado físico ou auditoria completa de leitor de tela.
