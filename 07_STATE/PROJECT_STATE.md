@@ -4,7 +4,7 @@
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** 215d5e761eddf0e38ccab12f35755905bec025b1  
 **Branch ativa:** mission/M0007-provider-configuration-lifecycle  
-**HEAD de código validado:** `9589b52d1710e6d34e2721f3a0d44236bcecbce2` (CI #166 SUCCESS)  
+**HEAD de código validado anteriormente:** `9589b52d1710e6d34e2721f3a0d44236bcecbce2` (CI #166 SUCCESS); HEAD atual `25ce1bd4d2ef411bd051264f4155aa93a56294be` aguarda CI #282.  
 **PR:** #5 Draft, sem merge — https://github.com/lmacrifilho-prog/Capri/pull/5
 
 ## Estado das missões
@@ -26,14 +26,14 @@
 | Capabilities | Unknown por padrão; não presumidas |
 | Configuração | ProviderSetupService fail-closed; perfil criado como AwaitingConnectionTest |
 | Repositório SQLite | Adapter concreto implementado; migrations versionadas/checksum, operações de salvar/listar/localizar/desativar/excluir e testes de arquivo/reabertura |
-| Integração do SQLite no runtime | Não composta; caminho privado LocalAppData/ACL ainda não demonstrado |
-| Cofre Windows | Adapter Credential Manager implementado; CredentialPersistence explícito, sem Default; teste efêmero Session na CI |
-| Política de persistência de produção do cofre | OPEN em ADR-CAPRI-013 (Session/LocalMachine/Enterprise) |
-| UI de ciclo de vida | Tela Provedores informativa; CRUD e integração com serviços ainda não implementados |
-| Serviço de teste de conexão | Contrato de aplicação com deadline, cancelamento cooperativo e evidência; chamada síncrona, precisa worker |
-| Adapter de transporte real | Não implementado; ProviderConnectionAdapter usado por fakes nos testes |
-| Contract tests de protocolo | Não concluídos |
-| Logs/export/redaction ponta a ponta | Não concluídos |
+| Integração do SQLite no runtime | Composta no entry point Windows via LocalAppData/ACL auditados; falha fecha sem fallback |
+| Cofre Windows | Adapter Credential Manager implementado, com buffers Zeroizing e sem fallback plaintext; o fluxo local Ollama não usa credenciais |
+| Política de persistência de produção do cofre | OPEN em ADR-CAPRI-013 (Session/LocalMachine/Enterprise) para providers autenticados |
+| UI de ciclo de vida | Descoberta sob demanda, candidatos, criação pendente, listagem, teste, desativação e remoção de metadados; edição, ativação e persistência de evidência pendentes |
+| Serviço de teste de conexão | Composto no ProviderGatewayRuntime e despachado no background executor da UI; deadline/cancelamento cooperativo; adaptador local não envia conversas |
+| Adapter de transporte real | Ollama local implementado para /api/version, /api/tags e /api/show em loopback; status HTTP classificados; sem TLS pois apenas localhost/HTTP é aceito |
+| Contract tests de protocolo | Testes com servidor local simulado para discovery e identidade/conexão adicionados; cobertura de timeout/cancelamento I/O, respostas parciais e schema ainda pendente de CI |
+| Logs/export/redaction ponta a ponta | Não concluídos; Debug de endpoint/perfil é redigido, mas runtime/export/backup/dumps ainda precisam auditoria |
 
 ## Atualização de validação — 2026-12-17
 
@@ -42,6 +42,14 @@
 - Redaction de Debug do ProviderEndpoint/Profile confirmado por dois testes dedicados.
 - Artefato GUI ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
 - M0007 segue IN_PROGRESS, 0/6 AC PASS. AC-03 permanece NOT_VERIFIED: logs reais, configuração, export, backup e dumps ainda não foram auditados.
+
+## Atualização de implementação — provider local e UI (2026-12-17)
+
+- ProviderModelDiscoveryAdapter e ProviderGatewayRuntime conectam descoberta dinâmica, validação de configuração e teste de conexão.
+- OllamaLocalProviderAdapter consulta somente loopback após ação do usuário. Descobre versão/modelos/capabilities explicitamente reportadas; não presume modelo oficial, não aceita API key, não envia conteúdo de conversa e não executa no startup.
+- A UI apresenta candidatos e capabilities conhecidas, cria perfis AwaitingConnectionTest, permite teste, desativação e remoção de metadados. Teste bem-sucedido não ativa perfil e sua evidência ainda não é persistida.
+- O teste HTTP usa servidor local simulado para sequência de discovery e check_connection. A CI #276 identificou apenas diferenças de rustfmt no novo arquivo; elas foram corrigidas. Run #282 (pull_request) e #281 (push) estão em curso no SHA atual e precisam terminar antes de reivindicar validação.
+- PD-M0002-01 e ADR-CAPRI-013 continuam OPEN. A descoberta de Ollama não equivale a aprovação de produto para 1.0.
 
 ## Segurança e decisões
 
@@ -62,13 +70,12 @@
 
 ## Próximos bloqueios técnicos
 
-1. Resolver PD-M0002-01 com decisão nominal de produto; não popular catálogo por inferência.
-2. Resolver Persist no ADR-CAPRI-013 antes de escolher escopo de produção do Credential Manager.
-3. Compor SQLite e SecretStore no runtime com caminho/ACL seguros e lifecycle de inicialização/erro.
-4. Implementar worker/runtime de rede, adapter real e timeout/cancelamento de transporte.
-5. Integrar GPUI CRUD/lifecycle e feedback sem bloquear a renderização.
-6. Implementar contract tests e auditoria de redaction em logs/config/export.
-7. Revalidar cada AC individualmente no HEAD final e preservar evidência correspondente.
+1. Resolver PD-M0002-01: confirmar provider/model nominal de produto 1.0 e capabilities/fonte oficial; descoberta local não substitui aprovação.
+2. Resolver Persist no ADR-CAPRI-013 antes de armazenar credenciais para providers autenticados.
+3. Completar CRUD de perfis (edição), persistência da evidência de conexão e transição controlada para Ready após validação.
+4. Completar contract tests de HTTP, timeout real durante conexão/escrita/leitura, cancelamento durante I/O e respostas parciais/chunked/JSON inválido.
+5. Auditar logs, configuração, export, backup e crash dumps; integrar Credential Manager no gateway apenas após política aprovada.
+6. Concluir CI #282 no HEAD atual, revisar artefato gráfico/capturas e atualizar cada AC individualmente com evidência vinculada.
 
 ## Limitações de M0006
 
