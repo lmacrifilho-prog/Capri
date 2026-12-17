@@ -181,18 +181,20 @@ impl SqliteProviderProfileRepository {
                 transaction
                     .execute_batch(MIGRATION_V2_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
-                    [MIGRATION_V2_CHECKSUM],
-                )
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
+                        [MIGRATION_V2_CHECKSUM],
+                    )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction
                     .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
-                    [MIGRATION_V3_CHECKSUM],
-                )
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
+                        [MIGRATION_V3_CHECKSUM],
+                    )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             1 => {
@@ -342,9 +344,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     profile_id, display_name, provider_id, model_id, endpoint,
                     secret_reference, model_digest, request_timeout_seconds, state
                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test')",
-                params![
-                profile.id().as_str(),
-                profile.display_name(),
+                    params![
+                    profile.id().as_str(),
+                    profile.display_name(),
                     profile.key().provider_id().as_str(),
                     profile.key().model_id().as_str(),
                     profile.endpoint().as_str(),
@@ -479,7 +481,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 streaming, tool_calling, structured_output, multimodal_input,
                 multimodal_output, cancellation, checked_at_unix_ms
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![
+                params![
                     profile_id.as_str(),
                     evidence.key().provider_id().as_str(),
                     evidence.key().model_id().as_str(),
