@@ -891,6 +891,123 @@ impl CapriRootView {
             )
     }
 
+    fn begin_profile_edit(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_provider_connection_test.is_some() {
+            self.provider_profile_notice = Some(
+                "A edição está bloqueada enquanto um teste de conexão está em andamento.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        if !matches!(
+            self.provider_model_discovery,
+            ProviderModelDiscoveryState::Loaded(_)
+        ) {
+            self.provider_profile_notice = Some(
+                "Faça uma descoberta atual do Ollama antes de selecionar o novo modelo.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let exists = matches!(
+            &self.provider_profile_inventory,
+            ProviderProfileInventory::Loaded(profiles)
+                if profiles.iter().any(|profile| profile.profile_id == profile_id
+                    && profile.status != ProviderProfileStatus::Disabled)
+        );
+        if !exists {
+            self.provider_profile_notice = Some(
+                "O perfil não existe mais ou está desativado.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        self.pending_profile_edit = Some(profile_id);
+        self.provider_profile_notice = Some(
+            "Selecione um modelo descoberto para atualizar este perfil. A identidade do perfil será preservada e a conexão precisará ser testada novamente.".to_owned(),
+        );
+        cx.notify();
+    }
+
+    fn cancel_profile_edit(&mut self, cx: &mut Context<Self>) {
+        self.pending_profile_edit = None;
+        self.provider_profile_notice = Some("Edição cancelada; nenhum dado foi alterado.".to_owned());
+        cx.notify();
+    }
+
+    fn apply_profile_edit(
+        &mut self,
+        profile_id: String,
+        candidate: ProviderModelCandidate,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de configuração de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(display_name) = (match &self.provider_profile_inventory {
+            ProviderProfileInventory::Loaded(profiles) => profiles
+                .iter()
+                .find(|profile| profile.profile_id == profile_id)
+                .filter(|profile| profile.status != ProviderProfileStatus::Disabled)
+                .map(|profile| profile.display_name.clone()),
+            _ => None,
+        }) else {
+            self.provider_profile_notice =
+                Some("O perfil não existe mais ou está desativado.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = Some(
+            "Validando o novo modelo e atualizando o perfil. A evidência anterior será invalidada.".to_owned(),
+        );
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let result = gateway.edit_profile(
+                &repository,
+                &profile_id,
+                &candidate,
+                display_name,
+                45,
+            );
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                if result.is_ok() {
+                    view.pending_profile_edit = None;
+                }
+                view.provider_profile_notice = Some(match result {
+                    Ok(profile) => format!(
+                        "Perfil {} atualizado. O identificador foi preservado; faça um novo teste de conexão para retornar a Pronto.",
+                        profile.display_name()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn disable_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
         let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
             self.provider_profile_notice =
