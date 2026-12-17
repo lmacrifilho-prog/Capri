@@ -334,9 +334,7 @@ impl ProviderGatewayRuntime {
         *current = catalog;
         Ok(descriptors
             .into_iter()
-            .map(|descriptor| {
-                ProviderModelCandidate::new(descriptor, endpoint.clone())
-            })
+            .map(|descriptor| ProviderModelCandidate::new(descriptor, endpoint.clone()))
             .collect())
     }
 
