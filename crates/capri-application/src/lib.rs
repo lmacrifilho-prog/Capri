@@ -8,14 +8,21 @@ pub mod provider_connection;
 pub mod provider_gateway;
 
 use capri_domain::{
-    CAPRI_IDENTITY, ProductIdentity, ProfileId, ProviderProfile, ProviderProfileState,
-    SupportedModelCatalog,
+    CAPRI_IDENTITY, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
+    ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
+};
+use provider_connection::{
+    ConnectionTestError, ProviderCancellation, ProviderConnectionAdapter,
+    ProviderConnectionEvidence, ProviderConnectionTestService,
 };
 use provider_gateway::{
-    ProviderConfigurationAdapter, ProviderProfileDraft, ProviderProfileRepository,
+    ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
+    ProviderModelDiscoveryAdapter, ProviderProfileDraft, ProviderProfileRepository,
     ProviderSecretStore, ProviderSetupError, ProviderSetupService, RepositoryFailure,
+    SecretStoreFailure,
 };
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageStatus {
@@ -119,7 +126,7 @@ impl ProviderProfileRepositoryHandle {
         draft: ProviderProfileDraft,
     ) -> Result<ProviderProfile, ProviderSetupError>
     where
-        A: ProviderConfigurationAdapter,
+        A: ProviderConfigurationAdapter + ?Sized,
         S: ProviderSecretStore,
     {
         let mut repository = self.lock().map_err(ProviderSetupError::from)?;
@@ -168,10 +175,147 @@ impl ProviderProfileRepositoryHandle {
     }
 }
 
+/// Serviços de provider disponíveis depois de uma descoberta explícita.
+#[derive(Clone)]
+pub struct ProviderGatewayRuntime {
+    discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+    configuration: Arc<dyn ProviderConfigurationAdapter>,
+    connection: Arc<dyn ProviderConnectionAdapter>,
+    catalog: Arc<Mutex<SupportedModelCatalog>>,
+}
+
+impl std::fmt::Debug for ProviderGatewayRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProviderGatewayRuntime([configured])")
+    }
+}
+
+struct NoSecretStore;
+
+impl ProviderSecretStore for NoSecretStore {
+    fn contains(&self, _reference: &capri_domain::SecretReference) -> Result<bool, SecretStoreFailure> {
+        Ok(false)
+    }
+
+    fn store(
+        &self,
+        _reference: &capri_domain::SecretReference,
+        _secret: &[u8],
+    ) -> Result<(), SecretStoreFailure> {
+        Err(SecretStoreFailure::Unavailable)
+    }
+
+    fn with_secret<R, F>(
+        &self,
+        _reference: &capri_domain::SecretReference,
+        _consume: F,
+    ) -> Result<R, SecretStoreFailure>
+    where
+        F: FnOnce(&[u8]) -> R,
+    {
+        Err(SecretStoreFailure::Unavailable)
+    }
+
+    fn delete(
+        &self,
+        _reference: &capri_domain::SecretReference,
+    ) -> Result<(), SecretStoreFailure> {
+        Ok(())
+    }
+}
+
+impl ProviderGatewayRuntime {
+    pub fn new(
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self {
+        Self {
+            discovery,
+            configuration,
+            connection,
+            catalog: Arc::new(Mutex::new(SupportedModelCatalog::default())),
+        }
+    }
+
+    /// Executa a descoberta somente quando o usuário a solicita.
+    /// O snapshot substitui o catálogo anterior de forma atômica.
+    pub fn discover_models(
+        &self,
+        endpoint: &ProviderEndpoint,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelDescriptor>, ProviderFailure> {
+        let provider_id = self.discovery.provider_id();
+        if provider_id != self.configuration.provider_id()
+            || provider_id != self.connection.provider_id()
+        {
+            return Err(ProviderFailure::new(ProviderFailureKind::Validation, false));
+        }
+
+        let descriptors = self.discovery.discover_models(endpoint, timeout)?;
+        let mut catalog = SupportedModelCatalog::default();
+        for descriptor in &descriptors {
+            catalog
+                .insert(descriptor.clone())
+                .map_err(|CatalogError::DuplicateProviderModel| {
+                    ProviderFailure::new(ProviderFailureKind::Validation, false)
+                })?;
+        }
+
+        let mut current = self
+            .catalog
+            .lock()
+            .map_err(|_| ProviderFailure::new(ProviderFailureKind::Internal, false))?;
+        *current = catalog;
+        Ok(descriptors)
+    }
+
+    /// Valida e persiste metadados; o perfil continua aguardando teste de conexão.
+    pub fn configure_profile(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let catalog = self
+            .catalog
+            .lock()
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .clone();
+        repository.configure_profile(
+            &catalog,
+            self.configuration.as_ref(),
+            &NoSecretStore,
+            draft,
+        )
+    }
+
+    /// Testa endpoint e modelo sem enviar mensagens de conversa nem ativar perfil.
+    pub fn test_connection(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        profile_id: &ProfileId,
+        cancellation: &ProviderCancellation,
+    ) -> Result<ProviderConnectionEvidence, ConnectionTestError> {
+        let profile = repository
+            .find_by_id(profile_id)
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?
+            .ok_or(ConnectionTestError::ProfileNotFound)?;
+        let catalog = self
+            .catalog
+            .lock()
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?
+            .clone();
+        let service =
+            ProviderConnectionTestService::new(&catalog, self.connection.as_ref(), &NoSecretStore);
+        service.test_connection(&profile, cancellation)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
     profile_repository: Option<ProviderProfileRepositoryHandle>,
+    provider_gateway: Option<ProviderGatewayRuntime>,
     profile_storage_status: ProviderProfileStorageStatus,
 }
 
@@ -181,6 +325,7 @@ impl ApplicationRuntime {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
+            provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::NotConfigured,
         }
     }
@@ -192,6 +337,7 @@ impl ApplicationRuntime {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
+            provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Ready,
         }
     }
@@ -201,7 +347,29 @@ impl ApplicationRuntime {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
+            provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Unavailable,
+        }
+    }
+
+    pub fn with_provider_gateway<R>(
+        repository: R,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
         }
     }
 
@@ -215,6 +383,10 @@ impl ApplicationRuntime {
 
     pub fn provider_profile_repository(&self) -> Option<&ProviderProfileRepositoryHandle> {
         self.profile_repository.as_ref()
+    }
+
+    pub fn provider_gateway(&self) -> Option<&ProviderGatewayRuntime> {
+        self.provider_gateway.as_ref()
     }
 }
 
