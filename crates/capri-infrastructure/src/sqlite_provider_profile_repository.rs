@@ -33,18 +33,19 @@ CREATE TABLE provider_profiles_v3 (
     model_id TEXT NOT NULL,
     endpoint TEXT NOT NULL,
     secret_reference TEXT,
+    model_digest TEXT,
     request_timeout_seconds INTEGER NOT NULL
         CHECK (request_timeout_seconds BETWEEN 1 AND 600),
     state TEXT NOT NULL
         CHECK (state IN ('awaiting_connection_test', 'ready', 'disabled'))
 );
 INSERT INTO provider_profiles_v3 (
-    profile_id, display_name, provider_id, model_id, endpoint,
-    secret_reference, request_timeout_seconds, state
+    profile_id, display_name, provider_id, model_id, endpoint, secret_reference,
+    model_digest, request_timeout_seconds, state
 )
 SELECT
-    profile_id, display_name, provider_id, model_id, endpoint,
-    secret_reference, request_timeout_seconds, state
+    profile_id, display_name, provider_id, model_id, endpoint, secret_reference,
+    model_digest, request_timeout_seconds, state
 FROM provider_profiles;
 DROP TABLE provider_profiles;
 ALTER TABLE provider_profiles_v3 RENAME TO provider_profiles;
