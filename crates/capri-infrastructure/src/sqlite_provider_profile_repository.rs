@@ -780,8 +780,8 @@ mod tests {
         ProviderCancellation, ProviderConnectionAdapter, ProviderConnectionTestService,
     };
     use capri_application::provider_gateway::{
-        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft, ProviderSecretStore, ProviderSetupError, ProviderSetupService,
-        SecretStoreFailure,
+        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft,
+        ProviderSecretStore, ProviderSetupError, ProviderSetupService, SecretStoreFailure,
     };
     use capri_domain::{
         AuthenticationRequirement, ModelCapabilities, ModelId, ProviderModelDescriptor,
