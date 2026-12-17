@@ -2315,7 +2315,9 @@ mod tests {
             .expect("GPUI should expose the providers empty state");
 
         assert!(tree.contains("Nenhum perfil Ollama configurado"));
-        assert!(tree.contains("DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência."));
+        assert!(tree.contains(
+            "DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência."
+        ));
         assert!(tree.contains("nenhum modelo fixo é definido globalmente"));
         assert!(tree.contains("Windows Credential Manager não configurado"));
         assert!(tree.contains("Descoberta sob demanda de modelos Ollama locais"));
