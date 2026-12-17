@@ -1004,6 +1004,7 @@ impl CapriRootView {
                 div()
                     .id(SharedString::from(format!("pd-{profile_id}")))
                     .role(Role::Button)
+                    .focusable()
                     .tab_stop(true)
                     .aria_label(format!("Desativar perfil {}", profile.display_name))
                     .aria_keyshortcuts("Enter Space")
@@ -1043,6 +1044,7 @@ impl CapriRootView {
                             div()
                                 .id(SharedString::from(format!("providers.profile.delete-cancel.{}", profile_id)))
                                 .role(Role::Button)
+                                .focusable()
                                 .tab_stop(true)
                                 .aria_label("Cancelar remoção do perfil")
                                 .on_click(cx.listener(|view, _event, _window, cx| {
@@ -1058,6 +1060,7 @@ impl CapriRootView {
                             div()
                                 .id(SharedString::from(format!("providers.profile.delete-submit.{}", profile_id)))
                                 .role(Role::Button)
+                                .focusable()
                                 .tab_stop(true)
                                 .aria_label(format!(
                                     "Confirmar remoção dos metadados de {}",
@@ -1081,6 +1084,7 @@ impl CapriRootView {
                 div()
                     .id(SharedString::from(format!("pr-{profile_id}")))
                     .role(Role::Button)
+                    .focusable()
                     .tab_stop(true)
                     .aria_label(format!("Remover metadados do perfil {}", display_name))
                     .on_click(cx.listener(move |view, _event, _window, cx| {
