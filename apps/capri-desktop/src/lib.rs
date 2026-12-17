@@ -1098,11 +1098,13 @@ impl CapriRootView {
         let task_profile_id = profile_id.clone();
         let task_cancellation = cancellation.clone();
         let task = cx.background_executor().spawn(async move {
-            gateway.test_connection(&repository, &task_profile_id, &task_cancellation)
+            let result = gateway.test_connection(&repository, &task_profile_id, &task_cancellation);
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
         });
 
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let (result, profiles) = task.await;
             let _ = this.update(cx, |view, cx| {
                 if view
                     .active_provider_connection_test
@@ -1111,9 +1113,13 @@ impl CapriRootView {
                 {
                     view.active_provider_connection_test = None;
                 }
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
                 view.provider_profile_notice = Some(match result {
                     Ok(evidence) => format!(
-                        "Conexão verificada nesta sessão ({}). O perfil permanece pendente e não foi ativado; a evidência ainda não é persistida.",
+                        "Conexão verificada ({}). Evidência persistida e perfil marcado como Pronto.",
                         evidence.api_revision()
                     ),
                     Err(error) => error.actionable_message().to_owned(),
