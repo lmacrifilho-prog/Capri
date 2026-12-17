@@ -608,23 +608,6 @@ impl ProviderProfile {
         .with_model_digest(model_digest)
     }
 
-    /// Applies a Ready state only after the application layer validates and
-    /// persists matching connection evidence in the same repository transaction.
-    pub fn mark_ready_after_verified_connection(&mut self) -> Result<(), ProviderValueError> {
-        if self.state != ProviderProfileState::AwaitingConnectionTest {
-            return Err(ProviderValueError("somente perfil pendente pode ficar pronto"));
-        }
-        self.state = ProviderProfileState::Ready;
-        Ok(())
-    }
-
-    /// Returns a Ready profile to pending after an edit or invalidated evidence.
-    pub fn require_connection_test(&mut self) {
-        if self.state == ProviderProfileState::Ready {
-            self.state = ProviderProfileState::AwaitingConnectionTest;
-        }
-    }
-
     /// Disable an existing profile. Disabled profiles cannot be tested or edited.
     pub fn disable(&mut self) {
         self.state = ProviderProfileState::Disabled;
