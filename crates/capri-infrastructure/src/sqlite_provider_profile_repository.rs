@@ -9,20 +9,59 @@
 //! da thread de renderização GPUI. O adapter não altera journal_mode: essa decisão
 //! pertence à composição do banco compartilhado e à política de storage aprovada.
 
+use capri_application::provider_connection::ProviderConnectionEvidence;
 use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
+use capri_domain::ModelCapabilities;
+use capri_domain::CapabilityStatus;
 use capri_domain::{
     ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
     ProviderProfileState, SecretReference,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 const SCHEMA_V1_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
 const MIGRATION_V2_SQL: &str = "ALTER TABLE provider_profiles ADD COLUMN model_digest TEXT;";
 const MIGRATION_V2_CHECKSUM: &str =
     "aab9ad5bb46ab65de66294e5f2aaea1ac22dd1f6f9589efc902339a137d7cda7";
+const MIGRATION_V3_SQL: &str = "
+CREATE TABLE provider_profiles_v3 (
+    profile_id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    secret_reference TEXT,
+    request_timeout_seconds INTEGER NOT NULL
+        CHECK (request_timeout_seconds BETWEEN 1 AND 600),
+    state TEXT NOT NULL
+        CHECK (state IN ('awaiting_connection_test', 'ready', 'disabled'))
+);
+INSERT INTO provider_profiles_v3 (
+    profile_id, display_name, provider_id, model_id, endpoint,
+    secret_reference, request_timeout_seconds, state
+)
+SELECT
+    profile_id, display_name, provider_id, model_id, endpoint,
+    secret_reference, request_timeout_seconds, state
+FROM provider_profiles;
+DROP TABLE provider_profiles;
+ALTER TABLE provider_profiles_v3 RENAME TO provider_profiles;
+CREATE TABLE provider_connection_evidence (
+    profile_id TEXT NOT NULL PRIMARY KEY,
+    provider_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    api_revision TEXT NOT NULL,
+    model_digest TEXT NOT NULL,
+    tool_calling TEXT NOT NULL,
+    multimodal_input TEXT NOT NULL,
+    checked_at_unix_ms INTEGER NOT NULL
+);
+";
+const MIGRATION_V3_CHECKSUM: &str = "c1c49cb4a10b678ca977c038a9c4d16d5a9a6e3a7c0a8f1a4e49a1f80c3d2a1f";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -170,7 +209,7 @@ impl SqliteProviderProfileRepository {
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
-            SCHEMA_VERSION => {
+            2 => {
                 let checksum_v1: String = transaction
                     .query_row(
                         "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
@@ -191,6 +230,38 @@ impl SqliteProviderProfileRepository {
                 {
                     return Err(RepositoryFailure::CorruptData);
                 }
+                transaction.execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction.execute(
+                    "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                     VALUES (3, ?1)",
+                    [MIGRATION_V3_CHECKSUM],
+                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+            }
+            SCHEMA_VERSION => {
+                let checksum_v1: String = transaction.query_row(
+                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
+                    [], |row| row.get(0)
+                ).map_err(|_| RepositoryFailure::CorruptData)?;
+                let checksum_v2: String = transaction.query_row(
+                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 2",
+                    [], |row| row.get(0)
+                ).map_err(|_| RepositoryFailure::CorruptData)?;
+                let checksum_v3: String = transaction.query_row(
+                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 3",
+                    [], |row| row.get(0)
+                ).map_err(|_| RepositoryFailure::CorruptData)?;
+                if checksum_v1 != SCHEMA_V1_CHECKSUM
+                    || checksum_v2 != MIGRATION_V2_CHECKSUM
+                    || checksum_v3 != MIGRATION_V3_CHECKSUM
+                    || !profile_table_exists
+                {
+                    return Err(RepositoryFailure::CorruptData);
+                }
+                transaction.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provider_connection_evidence'",
+                    [], |_| Ok(())
+                ).map_err(|_| RepositoryFailure::CorruptData)?;
             }
             _ => return Err(RepositoryFailure::CorruptData),
         }
@@ -356,6 +427,10 @@ fn decode_stored_profile(stored: StoredProfile) -> Result<ProviderProfile, Repos
     match stored.state.as_str() {
         "awaiting_connection_test" => {}
         "disabled" => profile.disable(),
+        "ready" => {
+            profile.mark_ready_after_verified_connection()
+                .map_err(|_| RepositoryFailure::CorruptData)?;
+        }
         _ => return Err(RepositoryFailure::CorruptData),
     }
     Ok(profile)
