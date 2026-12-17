@@ -7,8 +7,13 @@
 pub mod provider_connection;
 pub mod provider_gateway;
 
-use capri_domain::{CAPRI_IDENTITY, ProductIdentity, ProfileId, ProviderProfile};
-use provider_gateway::{ProviderProfileRepository, RepositoryFailure};
+use capri_domain::{
+    CAPRI_IDENTITY, ProductIdentity, ProfileId, ProviderProfile, SupportedModelCatalog,
+};
+use provider_gateway::{
+    ProviderConfigurationAdapter, ProviderProfileDraft, ProviderProfileRepository,
+    ProviderSecretStore, ProviderSetupError, ProviderSetupService, RepositoryFailure,
+};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,11 +56,23 @@ impl ProviderProfileRepositoryHandle {
             .map_err(|_| RepositoryFailure::Unavailable)
     }
 
-    pub fn save_awaiting_connection_test(
+    /// Validates a profile against the approved catalog and provider adapter
+    /// before any repository write. This is synchronous local work and must be
+    /// dispatched by an application worker, never from the GPUI render thread.
+    pub fn configure_profile<A, S>(
         &self,
-        profile: &ProviderProfile,
-    ) -> Result<(), RepositoryFailure> {
-        self.lock()?.save_awaiting_connection_test(profile)
+        catalog: &SupportedModelCatalog,
+        adapter: &A,
+        secret_store: &S,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError>
+    where
+        A: ProviderConfigurationAdapter,
+        S: ProviderSecretStore,
+    {
+        let mut repository = self.lock().map_err(ProviderSetupError::from)?;
+        ProviderSetupService::new(catalog, adapter, secret_store, repository.as_mut())
+            .configure(draft)
     }
 
     pub fn find_by_id(

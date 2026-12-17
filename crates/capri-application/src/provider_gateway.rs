@@ -249,18 +249,18 @@ pub trait ProviderProfileRepository: Send {
     fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
 }
 
-pub struct ProviderSetupService<'a, A, S, R> {
+pub struct ProviderSetupService<'a, A, S, R: ?Sized> {
     catalog: &'a SupportedModelCatalog,
     adapter: &'a A,
     secret_store: &'a S,
     repository: &'a mut R,
 }
 
-impl<'a, A, S, R> ProviderSetupService<'a, A, S, R>
+impl<'a, A, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
 where
     A: ProviderConfigurationAdapter,
     S: ProviderSecretStore,
-    R: ProviderProfileRepository,
+    R: ProviderProfileRepository + ?Sized,
 {
     pub fn new(
         catalog: &'a SupportedModelCatalog,
@@ -357,6 +357,12 @@ const fn map_repository_failure(failure: RepositoryFailure) -> ProviderSetupErro
         RepositoryFailure::CorruptData => ProviderSetupError::RepositoryCorruptData,
         RepositoryFailure::InvalidState => ProviderSetupError::RepositoryInvalidState,
         RepositoryFailure::WriteFailed => ProviderSetupError::RepositoryWriteFailed,
+    }
+}
+
+impl From<RepositoryFailure> for ProviderSetupError {
+    fn from(failure: RepositoryFailure) -> Self {
+        map_repository_failure(failure)
     }
 }
 

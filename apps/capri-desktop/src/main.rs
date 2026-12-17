@@ -35,12 +35,73 @@ fn main() {
 mod tests {
     use super::*;
     use capri_application::ProviderProfileStorageStatus;
-    use capri_application::provider_gateway::RepositoryFailure;
+    use capri_application::provider_gateway::{
+        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft,
+        ProviderSecretStore, ProviderSetupError, SecretStoreFailure,
+    };
     use capri_domain::{
-        ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
+        AuthenticationRequirement, ModelCapabilities, ModelId, ProfileId, ProviderEndpoint,
+        ProviderId, ProviderModelDescriptor, ProviderModelKey, ProviderProfile,
+        ProviderProfileState, SupportedModelCatalog,
     };
     use capri_infrastructure::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    struct StaticProviderAdapter {
+        provider_id: ProviderId,
+    }
+
+    impl ProviderConfigurationAdapter for StaticProviderAdapter {
+        fn provider_id(&self) -> &ProviderId {
+            &self.provider_id
+        }
+
+        fn validate_configuration(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            _model_id: &str,
+            _timeout: Duration,
+        ) -> Result<AdapterValidation, ProviderFailure> {
+            Ok(AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                capabilities: ModelCapabilities::unknown(),
+            })
+        }
+    }
+
+    struct NoSecretStore;
+
+    impl ProviderSecretStore for NoSecretStore {
+        fn contains(&self, _reference: &capri_domain::SecretReference) -> Result<bool, SecretStoreFailure> {
+            Ok(false)
+        }
+
+        fn store(
+            &self,
+            _reference: &capri_domain::SecretReference,
+            _secret: &[u8],
+        ) -> Result<(), SecretStoreFailure> {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn with_secret<R, F>(
+            &self,
+            _reference: &capri_domain::SecretReference,
+            _consume: F,
+        ) -> Result<R, SecretStoreFailure>
+        where
+            F: FnOnce(&[u8]) -> R,
+        {
+            Err(SecretStoreFailure::Unavailable)
+        }
+
+        fn delete(
+            &self,
+            _reference: &capri_domain::SecretReference,
+        ) -> Result<(), SecretStoreFailure> {
+            Ok(())
+        }
+    }
 
     fn unique_database_path() -> std::path::PathBuf {
         let nonce = SystemTime::now()
@@ -53,28 +114,58 @@ mod tests {
         ))
     }
 
-    fn sample_profile() -> ProviderProfile {
-        ProviderProfile::new_awaiting_connection_test(
-            ProfileId::new("runtime-profile").unwrap(),
-            "Runtime integration profile",
-            ProviderModelKey::new(
-                ProviderId::new("example-provider").unwrap(),
-                ModelId::new("example-model-v1").unwrap(),
-            ),
-            ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
-            None,
-            30,
+    fn setup_fixture() -> (
+        SupportedModelCatalog,
+        StaticProviderAdapter,
+        NoSecretStore,
+        ProviderModelKey,
+    ) {
+        let provider_id = ProviderId::new("example-provider").unwrap();
+        let key = ProviderModelKey::new(
+            provider_id.clone(),
+            ModelId::new("example-model-v1").unwrap(),
+        );
+        let descriptor = ProviderModelDescriptor::new(
+            key.clone(),
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-17",
+            AuthenticationRequirement::None,
+            ModelCapabilities::unknown(),
         )
-        .expect("the synthetic test profile should be valid")
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+
+        (
+            catalog,
+            StaticProviderAdapter { provider_id },
+            NoSecretStore,
+            key,
+        )
+    }
+
+    fn draft(
+        profile_id: &str,
+        key: &ProviderModelKey,
+        request_timeout_seconds: u16,
+    ) -> ProviderProfileDraft {
+        ProviderProfileDraft {
+            id: ProfileId::new(profile_id).unwrap(),
+            display_name: "Runtime integration profile".to_owned(),
+            key: key.clone(),
+            endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            secret_reference: None,
+            request_timeout_seconds,
+        }
     }
 
     #[test]
-    fn startup_composes_durable_profile_crud_and_reopens_persisted_state() {
+    fn startup_composes_validated_profile_lifecycle_and_reopens_persisted_state() {
         let path = unique_database_path();
-        let profile = sample_profile();
-        let mut disabled_profile = profile.clone();
+        let (catalog, adapter, secrets, key) = setup_fixture();
 
-        {
+        let disabled_profile = {
             let runtime = compose_runtime(|| SqliteProviderProfileRepository::open(&path));
             assert_eq!(
                 runtime.provider_profile_storage_status(),
@@ -84,25 +175,40 @@ mod tests {
             let repository = runtime
                 .provider_profile_repository()
                 .expect("a successful storage open must be exposed by the runtime");
-            repository
-                .save_awaiting_connection_test(&profile)
-                .expect("the composed repository should persist a pending profile");
-            assert_eq!(
-                repository.find_by_id(profile.id()).unwrap(),
-                Some(profile.clone())
+
+            let invalid = repository.configure_profile(
+                &catalog,
+                &adapter,
+                &secrets,
+                draft("invalid-timeout", &key, 0),
             );
-            assert_eq!(repository.list_profiles().unwrap(), vec![profile.clone()]);
+            assert_eq!(invalid, Err(ProviderSetupError::InvalidConfiguration));
+            assert!(
+                repository.list_profiles().unwrap().is_empty(),
+                "invalid configuration must not create a persisted profile"
+            );
+
+            let saved = repository
+                .configure_profile(
+                    &catalog,
+                    &adapter,
+                    &secrets,
+                    draft("runtime-profile", &key, 30),
+                )
+                .expect("a valid catalogued profile should be saved as pending");
+            assert_eq!(saved.state(), ProviderProfileState::AwaitingConnectionTest);
+            assert_eq!(repository.find_by_id(saved.id()).unwrap(), Some(saved.clone()));
+            assert_eq!(repository.list_profiles().unwrap(), vec![saved.clone()]);
 
             assert!(
-                repository.set_disabled(profile.id()).unwrap(),
+                repository.set_disabled(saved.id()).unwrap(),
                 "a pending profile should transition to Disabled"
             );
-            disabled_profile.disable();
-            assert_eq!(
-                repository.find_by_id(profile.id()).unwrap(),
-                Some(disabled_profile.clone())
-            );
-        }
+            let mut disabled = saved;
+            disabled.disable();
+            assert_eq!(repository.find_by_id(disabled.id()).unwrap(), Some(disabled.clone()));
+            disabled
+        };
 
         {
             let runtime = compose_runtime(|| SqliteProviderProfileRepository::open(&path));
@@ -114,14 +220,14 @@ mod tests {
                 .provider_profile_repository()
                 .expect("the repository should be composed again after restart");
             assert_eq!(
-                repository.find_by_id(profile.id()).unwrap(),
-                Some(disabled_profile)
+                repository.find_by_id(disabled_profile.id()).unwrap(),
+                Some(disabled_profile.clone())
             );
             assert!(
-                repository.delete(profile.id()).unwrap(),
+                repository.delete(disabled_profile.id()).unwrap(),
                 "the persisted profile should be removable through the runtime handle"
             );
-            assert_eq!(repository.find_by_id(profile.id()).unwrap(), None);
+            assert_eq!(repository.find_by_id(disabled_profile.id()).unwrap(), None);
         }
 
         let reopened = SqliteProviderProfileRepository::open(&path)
@@ -137,7 +243,7 @@ mod tests {
     #[test]
     fn startup_fails_closed_when_profile_storage_cannot_be_opened() {
         let runtime = compose_runtime::<SqliteProviderProfileRepository, _>(|| {
-            Err(RepositoryFailure::Unavailable)
+            Err(capri_application::provider_gateway::RepositoryFailure::Unavailable)
         });
 
         assert_eq!(
