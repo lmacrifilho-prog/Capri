@@ -21,7 +21,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const SCHEMA_V1_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
 const MIGRATION_V2_SQL: &str = "ALTER TABLE provider_profiles ADD COLUMN model_digest TEXT;";
 const MIGRATION_V2_CHECKSUM: &str =
@@ -68,6 +68,10 @@ CREATE TABLE provider_connection_evidence (
 ";
 const MIGRATION_V3_CHECKSUM: &str =
     "526abe48093a9807635812380a95c740f00b6dc9b5c12830da01e6f54465abf9";
+const MIGRATION_V4_SQL: &str = "ALTER TABLE provider_profiles ADD COLUMN profile_revision INTEGER NOT NULL DEFAULT 1 CHECK (profile_revision >= 1);
+ALTER TABLE provider_connection_evidence ADD COLUMN profile_revision INTEGER NOT NULL DEFAULT 1 CHECK (profile_revision >= 1);";
+const MIGRATION_V4_CHECKSUM: &str =
+    "162ace0dae4aa57f4b2c15e98473ed082fb2f99092a8f76ba1a2022377bdcd72";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -198,6 +202,15 @@ impl SqliteProviderProfileRepository {
                         [MIGRATION_V3_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute_batch(MIGRATION_V4_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (4, ?1)",
+                        [MIGRATION_V4_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             1 => {
                 let checksum: String = transaction
@@ -226,6 +239,15 @@ impl SqliteProviderProfileRepository {
                     .execute(
                         "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
                         [MIGRATION_V3_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute_batch(MIGRATION_V4_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (4, ?1)",
+                        [MIGRATION_V4_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
@@ -259,12 +281,52 @@ impl SqliteProviderProfileRepository {
                         [MIGRATION_V3_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute_batch(MIGRATION_V4_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (4, ?1)",
+                        [MIGRATION_V4_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+            }
+            3 => {
+                for (version, expected) in [
+                    (1_i64, SCHEMA_V1_CHECKSUM),
+                    (2_i64, MIGRATION_V2_CHECKSUM),
+                    (3_i64, MIGRATION_V3_CHECKSUM),
+                ] {
+                    let actual: String = transaction
+                        .query_row(
+                            "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
+                            [version],
+                            |row| row.get(0),
+                        )
+                        .map_err(|_| RepositoryFailure::CorruptData)?;
+                    if actual != expected {
+                        return Err(RepositoryFailure::CorruptData);
+                    }
+                }
+                if !profile_table_exists {
+                    return Err(RepositoryFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(MIGRATION_V4_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (4, ?1)",
+                        [MIGRATION_V4_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             SCHEMA_VERSION => {
                 for (version, expected) in [
                     (1_i64, SCHEMA_V1_CHECKSUM),
                     (2_i64, MIGRATION_V2_CHECKSUM),
                     (3_i64, MIGRATION_V3_CHECKSUM),
+                    (4_i64, MIGRATION_V4_CHECKSUM),
                 ] {
                     let actual: String = transaction.query_row(
                         "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
