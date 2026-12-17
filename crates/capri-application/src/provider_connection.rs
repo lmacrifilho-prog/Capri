@@ -723,7 +723,9 @@ mod tests {
     fn model_digest_drift_is_rejected_after_connection_recheck() {
         let digest_before = format!("sha256:{}", "a".repeat(64));
         let digest_after = format!("sha256:{}", "b".repeat(64));
-        let descriptor = descriptor().with_model_digest(Some(digest_before.clone())).unwrap();
+        let descriptor = descriptor()
+            .with_model_digest(Some(digest_before.clone()))
+            .unwrap();
         let mut catalog = SupportedModelCatalog::default();
         catalog.insert(descriptor).unwrap();
         let profile = profile().with_model_digest(Some(digest_before)).unwrap();
