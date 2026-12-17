@@ -162,7 +162,7 @@ pub struct ProviderConnectionTestService<'a, A: ?Sized, S> {
 
 impl<'a, A: ?Sized, S> ProviderConnectionTestService<'a, A, S>
 where
-    A: ProviderConnectionAdapter + ?Sized,
+    A: ProviderConnectionAdapter,
     S: ProviderSecretStore,
 {
     pub fn new(catalog: &'a SupportedModelCatalog, adapter: &'a A, secret_store: &'a S) -> Self {
