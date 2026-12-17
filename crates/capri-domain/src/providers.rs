@@ -149,8 +149,16 @@ impl fmt::Debug for SecretReference {
 ///
 /// HTTPS é obrigatório para hosts remotos. HTTP só é aceito para localhost,
 /// 127.0.0.1 ou ::1; a exceção é necessária para serviços locais explícitos.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ProviderEndpoint(String);
+
+impl fmt::Debug for ProviderEndpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Endpoint paths can contain tenant identifiers or accidentally embedded
+        // credentials. Keep derived Debug output safe for profiles and evidence.
+        f.write_str("ProviderEndpoint([redacted])")
+    }
+}
 
 impl ProviderEndpoint {
     pub fn parse(value: impl Into<String>) -> Result<Self, ProviderValueError> {
@@ -539,6 +547,18 @@ mod tests {
     }
 
     #[test]
+    fn provider_endpoint_debug_redacts_host_and_path() {
+        let endpoint =
+            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap();
+
+        let rendered = format!("{endpoint:?}");
+
+        assert_eq!(rendered, "ProviderEndpoint([redacted])");
+        assert!(!rendered.contains("private.example.com"));
+        assert!(!rendered.contains("tenant-token-marker"));
+    }
+
+    #[test]
     fn rejects_remote_plain_http_and_credential_bearing_urls() {
         for endpoint in [
             "http://api.example.com/v1",
@@ -651,7 +671,10 @@ mod tests {
             ProfileId::new("profile-debug").unwrap(),
             "Debug profile",
             valid_key(),
-            ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            ProviderEndpoint::parse(
+                "https://private.example.com/v1/tenant-token-marker",
+            )
+            .unwrap(),
             Some(SecretReference::new(reference_value).unwrap()),
             30,
         )
@@ -659,6 +682,8 @@ mod tests {
 
         let rendered = format!("{profile:?}");
         assert!(!rendered.contains(reference_value));
+        assert!(!rendered.contains("private.example.com"));
+        assert!(!rendered.contains("tenant-token-marker"));
         assert!(rendered.contains("redacted"));
     }
 
