@@ -10,6 +10,7 @@ use capri_application::provider_connection::{
 };
 use capri_application::provider_gateway::{
     AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
+    ProviderModelDiscoveryAdapter,
 };
 use capri_domain::{
     AuthenticationRequirement, CapabilityStatus, ModelCapabilities, ModelId, ProviderEndpoint,
@@ -197,6 +198,21 @@ impl OllamaLocalProviderAdapter {
             deadline,
             cancellation,
         )
+    }
+}
+
+
+impl ProviderModelDiscoveryAdapter for OllamaLocalProviderAdapter {
+    fn provider_id(&self) -> &ProviderId {
+        &self.provider_id
+    }
+
+    fn discover_models(
+        &self,
+        endpoint: &ProviderEndpoint,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelDescriptor>, ProviderFailure> {
+        OllamaLocalProviderAdapter::discover_models(self, endpoint, timeout)
     }
 }
 
