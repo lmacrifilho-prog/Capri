@@ -378,6 +378,7 @@ impl SqliteProviderProfileRepository {
             if evidence.key() != profile.key()
                 || evidence.endpoint() != profile.endpoint()
                 || evidence.model_digest() != profile.model_digest()
+                || evidence.profile_revision() != profile.revision()
             {
                 return Err(RepositoryFailure::CorruptData);
             }
@@ -527,6 +528,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             || profile.key() != evidence.key()
             || profile.endpoint() != evidence.endpoint()
             || profile.model_digest() != evidence.model_digest()
+            || profile.revision() != evidence.profile_revision()
         {
             transaction
                 .rollback()
@@ -721,6 +723,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 if evidence.key() != profile.key()
                     || evidence.endpoint() != profile.endpoint()
                     || evidence.model_digest() != profile.model_digest()
+                    || evidence.profile_revision() != profile.revision()
                 {
                     return Err(RepositoryFailure::CorruptData);
                 }
@@ -1009,7 +1012,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert!(
             repository.connection.query_row(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'provider_connection_evidence'",
@@ -1019,6 +1022,7 @@ mod tests {
         );
         assert_eq!(profile.display_name(), "Legacy profile");
         assert_eq!(profile.model_digest(), None);
+        assert_eq!(profile.revision(), 1);
         assert_eq!(
             profile.state(),
             ProviderProfileState::AwaitingConnectionTest
@@ -1122,8 +1126,12 @@ mod tests {
                 )
                 .unwrap();
             assert!(repository.update_awaiting_connection_test(&edited).unwrap());
+            assert!(!repository
+                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                .unwrap());
             let pending = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(pending.id(), profile.id());
+            assert_eq!(pending.revision(), ready.revision() + 1);
             assert_eq!(pending.display_name(), "Edited display name");
             assert_eq!(
                 pending.state(),
