@@ -183,14 +183,16 @@ impl SqliteProviderProfileRepository {
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
                     [MIGRATION_V2_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction
                     .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
                     [MIGRATION_V3_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             1 => {
                 let checksum: String = transaction
@@ -239,7 +241,8 @@ impl SqliteProviderProfileRepository {
                 {
                     return Err(RepositoryFailure::CorruptData);
                 }
-                transaction.execute_batch(MIGRATION_V3_SQL)
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
@@ -256,7 +259,8 @@ impl SqliteProviderProfileRepository {
                         "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
                         [version],
                         |row| row.get(0),
-                    ).map_err(|_| RepositoryFailure::CorruptData)?;
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
                     if actual != expected {
                         return Err(RepositoryFailure::CorruptData);
                     }
@@ -332,8 +336,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     secret_reference, model_digest, request_timeout_seconds, state
                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test')",
                 params![
-                    profile.id().as_str(),
-                    profile.display_name(),
+                profile.id().as_str(),
+                profile.display_name(),
                     profile.key().provider_id().as_str(),
                     profile.key().model_id().as_str(),
                     profile.endpoint().as_str(),
@@ -493,7 +497,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             )
             .map_err(map_write_error)?;
         if changed != 1 {
-            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            transaction
+                .rollback()
+                .map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         }
         transaction
@@ -923,9 +929,11 @@ mod tests {
         {
             let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
             repository.save_awaiting_connection_test(&profile).unwrap();
-            assert!(repository
-                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
-                .unwrap());
+            assert!(
+                repository
+                    .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                    .unwrap()
+            );
             let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(ready.state(), ProviderProfileState::Ready);
             assert_eq!(
