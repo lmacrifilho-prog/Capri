@@ -50,3 +50,12 @@
 
 ## Limitações de M0006
 A validação gráfica usou Windows 11 Enterprise ARM64 e aplicação x64 emulada. Não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico 96; escala 1,5× simulada. Smoke Win32 não comprova teclado físico ou auditoria completa de leitor de tela.
+
+## Implementação mais recente — identidade imutável de modelo
+
+- DEC-013 aprova Ollama local como provider inicial; catálogo de modelos continua dinâmico e sem modelo global fixo.
+- O digest raw de `/api/tags` (64 hex) é normalizado e ligado ao descriptor, ao perfil e à evidência de teste. Descoberta e teste de conexão verificam que não houve troca da tag durante a leitura de metadados.
+- SQLite schema 2 acrescenta model_digest com migração validada v1→v2. Registros legados preservam NULL e falham fechados no gate de identidade.
+- Foram adicionados testes para digest ausente, digest que muda durante descoberta, divergência no teste de conexão e migração de perfil v1.
+- A edição de perfil, persistência da evidência de conexão e transição para Ready ainda não estão implementadas; AC-02 segue NOT_VERIFIED. A auditoria end-to-end das superfícies de segredo também mantém AC-03 NOT_VERIFIED.
+- HEAD do código aguardando nova CI após os commits desta atualização. Não reutilizar runs de HEADs anteriores.
