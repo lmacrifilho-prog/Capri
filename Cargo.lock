@@ -633,8 +633,10 @@ dependencies = [
  "capri-domain",
  "keyring-core",
  "rusqlite",
+ "serde_json",
  "seaworthy-fsguard",
  "win-desktop-utils",
+ "url",
  "windows-native-keyring-store",
  "zeroize",
 ]
