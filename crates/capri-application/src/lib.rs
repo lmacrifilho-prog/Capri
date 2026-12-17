@@ -255,11 +255,11 @@ impl ProviderGatewayRuntime {
         let descriptors = self.discovery.discover_models(endpoint, timeout)?;
         let mut catalog = SupportedModelCatalog::default();
         for descriptor in &descriptors {
-            catalog
-                .insert(descriptor.clone())
-                .map_err(|CatalogError::DuplicateProviderModel| {
+            catalog.insert(descriptor.clone()).map_err(
+                |CatalogError::DuplicateProviderModel| {
                     ProviderFailure::new(ProviderFailureKind::Validation, false)
-                })?;
+                },
+            )?;
         }
 
         let mut current = self
@@ -281,12 +281,7 @@ impl ProviderGatewayRuntime {
             .lock()
             .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
             .clone();
-        repository.configure_profile(
-            &catalog,
-            self.configuration.as_ref(),
-            &NoSecretStore,
-            draft,
-        )
+        repository.configure_profile(&catalog, self.configuration.as_ref(), &NoSecretStore, draft)
     }
 
     /// Testa endpoint e modelo sem enviar mensagens de conversa nem ativar perfil.
