@@ -129,6 +129,7 @@ impl std::error::Error for ConnectionTestError {}
 /// Evidência resultante de um teste bem-sucedido. Não altera o estado do perfil.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderConnectionEvidence {
+    profile_id: capri_domain::ProfileId,
     key: ProviderModelKey,
     endpoint: ProviderEndpoint,
     api_revision: String,
@@ -138,6 +139,10 @@ pub struct ProviderConnectionEvidence {
 }
 
 impl ProviderConnectionEvidence {
+    pub fn profile_id(&self) -> &capri_domain::ProfileId {
+        &self.profile_id
+    }
+
     pub fn key(&self) -> &ProviderModelKey {
         &self.key
     }
@@ -274,6 +279,7 @@ where
         }
 
         Ok(ProviderConnectionEvidence {
+            profile_id: profile.id().clone(),
             key: profile.key().clone(),
             endpoint: profile.endpoint().clone(),
             api_revision: validation.api_revision,
