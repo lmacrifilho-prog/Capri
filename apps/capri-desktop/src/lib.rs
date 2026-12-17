@@ -1460,6 +1460,49 @@ impl CapriRootView {
             }
         }
 
+        if self.pending_profile_edit.as_deref() == Some(profile_id.as_str()) {
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("providers.profile.edit-cancel.{profile_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Cancelar edição do perfil")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.cancel_profile_edit(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Cancelar edição"),
+            );
+        } else if profile.status != ProviderProfileStatus::Disabled
+            && matches!(self.provider_model_discovery, ProviderModelDiscoveryState::Loaded(_))
+        {
+            let edit_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("providers.profile.edit.{profile_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Editar modelo do perfil {}", profile.display_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.begin_profile_edit(edit_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Editar modelo"),
+            );
+        }
+
         if is_delete_pending {
             let confirm_id = profile_id.clone();
             row = row
