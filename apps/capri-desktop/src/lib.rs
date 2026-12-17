@@ -925,8 +925,9 @@ impl CapriRootView {
 
     fn discover_local_models(&mut self, cx: &mut Context<Self>) {
         let Some(gateway) = self.runtime.provider_gateway().cloned() else {
-            self.provider_profile_notice =
-                Some("A descoberta local de providers não está composta neste ambiente.".to_owned());
+            self.provider_profile_notice = Some(
+                "A descoberta local de providers não está composta neste ambiente.".to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -1016,8 +1017,9 @@ impl CapriRootView {
 
         let model_id = descriptor.key().model_id().as_str().to_owned();
         let Some(profile_id) = Self::profile_id_for_local_model(&model_id) else {
-            self.provider_profile_notice =
-                Some("Não foi possível gerar um identificador local seguro para este modelo.".to_owned());
+            self.provider_profile_notice = Some(
+                "Não foi possível gerar um identificador local seguro para este modelo.".to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -1040,7 +1042,8 @@ impl CapriRootView {
         };
 
         self.provider_profile_inventory = ProviderProfileInventory::Loading;
-        self.provider_profile_notice = Some("Salvando perfil local como pendente de teste.".to_owned());
+        self.provider_profile_notice =
+            Some("Salvando perfil local como pendente de teste.".to_owned());
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
@@ -1088,16 +1091,14 @@ impl CapriRootView {
             return;
         };
 
-        self.provider_profile_notice =
-            Some("Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada.".to_owned());
+        self.provider_profile_notice = Some(
+            "Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada."
+                .to_owned(),
+        );
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            gateway.test_connection(
-                &repository,
-                &profile_id,
-                &ProviderCancellation::new(),
-            )
+            gateway.test_connection(&repository, &profile_id, &ProviderCancellation::new())
         });
 
         cx.spawn(async move |this, cx| {
@@ -1490,7 +1491,9 @@ impl CapriRootView {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::WARNING))
-                        .child("A consulta anterior falhou. Nenhum modelo foi adicionado ao catálogo."),
+                        .child(
+                            "A consulta anterior falhou. Nenhum modelo foi adicionado ao catálogo.",
+                        ),
                 );
             }
         }
