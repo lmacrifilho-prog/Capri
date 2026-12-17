@@ -808,7 +808,10 @@ mod tests {
         assert_eq!(edited.display_name(), "Updated provider");
         assert_eq!(edited.state(), ProviderProfileState::AwaitingConnectionTest);
         assert_eq!(repository.profile, Some(edited.clone()));
-        assert_eq!(repository.last_state, Some(ProviderProfileState::AwaitingConnectionTest));
+        assert_eq!(
+            repository.last_state,
+            Some(ProviderProfileState::AwaitingConnectionTest)
+        );
         assert_eq!(repository.writes.load(Ordering::SeqCst), 1);
         assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 1);
     }
