@@ -64,3 +64,9 @@ A decisão CREDENTIALW.Persist (Session, LocalMachine ou Enterprise) continua OP
 - Runs #276, #282, #292 e #303 falharam antes dos testes por diferenças de rustfmt ou compilação/arquitetura descritas no estado da PR.
 - Run #306 (PR) no HEAD bdbe6f52ac030e5886cfb3ff09879b48f6f2a077 estava em execução na última atualização; requer ambos os jobs verdes e inspeção do artefato GUI.
 - Todas as seis fichas AC permanecem NOT_VERIFIED.
+
+### Modelo por digest imutável
+
+A resposta de `GET /api/tags` fornece `digest` como 64 caracteres SHA-256 hexadecimais sem prefixo (contrato oficial: https://docs.ollama.com/api/tags.md). O adapter valida esse formato e normaliza para `sha256:<hex>`. Descoberta e teste de conexão releem /api/tags ao redor da inspeção /api/show para impedir snapshots mistos. A Application compara digest do descriptor, perfil e resposta atual; divergência resulta em `ModelDigestMismatch`.
+
+O SQLite schema 2 armazena `model_digest`. Migração v1→v2 verifica os checksums, ocorre dentro da transação e preserva perfil v1 com digest NULL. Esses perfis não recebem uma identidade inventada nem passam pelo teste de conexão até serem substituídos por uma seleção explicitamente redescoberta.
