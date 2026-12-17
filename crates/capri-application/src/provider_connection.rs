@@ -158,7 +158,7 @@ pub struct ProviderConnectionTestService<'a, A: ?Sized, S> {
     secret_store: &'a S,
 }
 
-impl<'a, A, S> ProviderConnectionTestService<'a, A, S>
+impl<'a, A: ?Sized, S> ProviderConnectionTestService<'a, A, S>
 where
     A: ProviderConnectionAdapter + ?Sized,
     S: ProviderSecretStore,
