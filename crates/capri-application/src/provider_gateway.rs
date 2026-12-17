@@ -576,6 +576,7 @@ mod tests {
     struct FakeRepository {
         writes: AtomicUsize,
         last_state: Option<ProviderProfileState>,
+        profile: Option<ProviderProfile>,
         failure: Option<RepositoryFailure>,
     }
 
@@ -589,25 +590,45 @@ mod tests {
                 return Err(failure);
             }
             self.last_state = Some(profile.state());
+            self.profile = Some(profile.clone());
             Ok(())
         }
 
         fn find_by_id(
             &self,
-            _profile_id: &ProfileId,
+            profile_id: &ProfileId,
         ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
-            Ok(None)
+            Ok(self
+                .profile
+                .as_ref()
+                .filter(|stored| stored.id() == profile_id)
+                .cloned())
         }
 
         fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
-            Ok(Vec::new())
+            Ok(self.profile.iter().cloned().collect())
         }
 
         fn update_awaiting_connection_test(
             &mut self,
-            _profile: &ProviderProfile,
+            profile: &ProviderProfile,
         ) -> Result<bool, RepositoryFailure> {
-            Ok(false)
+            if let Some(failure) = self.failure {
+                return Err(failure);
+            }
+            let Some(existing) = self.profile.as_ref() else {
+                return Ok(false);
+            };
+            if existing.id() != profile.id()
+                || existing.state() == ProviderProfileState::Disabled
+                || profile.state() != ProviderProfileState::AwaitingConnectionTest
+            {
+                return Ok(false);
+            }
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            self.last_state = Some(profile.state());
+            self.profile = Some(profile.clone());
+            Ok(true)
         }
 
         fn persist_connection_evidence_and_mark_ready(
@@ -707,6 +728,136 @@ mod tests {
             }),
             validation_calls: AtomicUsize::new(0),
         }
+    }
+
+    fn profile_with_digest(digest: &str) -> ProviderProfile {
+        let draft = draft();
+        ProviderProfile::new_awaiting_connection_test(
+            draft.id,
+            draft.display_name,
+            draft.key,
+            draft.endpoint,
+            draft.secret_reference,
+            draft.request_timeout_seconds,
+        )
+        .unwrap()
+        .with_model_digest(Some(digest.to_owned()))
+        .unwrap()
+    }
+
+    fn catalog_with_second_model(digest: &str) -> SupportedModelCatalog {
+        let key = ProviderModelKey::new(
+            ProviderId::new("test-provider").unwrap(),
+            ModelId::new("test-model-v2").unwrap(),
+        );
+        let descriptor = ProviderModelDescriptor::new(
+            key,
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-17",
+            AuthenticationRequirement::SecretReferenceRequired,
+            capabilities(),
+        )
+        .unwrap()
+        .with_model_digest(Some(digest.to_owned()))
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        catalog
+    }
+
+    #[test]
+    fn edit_changes_model_identity_but_preserves_profile_id_and_requires_retest() {
+        let old_digest = format!("sha256:{}", "a".repeat(64));
+        let new_digest = format!("sha256:{}", "b".repeat(64));
+        let catalog = catalog_with_second_model(&new_digest);
+        let adapter = FakeAdapter {
+            provider_id: ProviderId::new("test-provider").unwrap(),
+            validation: Ok(AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                capabilities: capabilities(),
+                model_digest: Some(new_digest.clone()),
+            }),
+            validation_calls: AtomicUsize::new(0),
+        };
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
+        let mut existing = profile_with_digest(&old_digest);
+        existing.mark_ready_after_verified_connection().unwrap();
+        let profile_id = existing.id().clone();
+        let mut repository = FakeRepository {
+            profile: Some(existing.clone()),
+            ..FakeRepository::default()
+        };
+        let mut updated_draft = draft();
+        updated_draft.display_name = "Updated provider".to_owned();
+        updated_draft.key = ProviderModelKey::new(
+            ProviderId::new("test-provider").unwrap(),
+            ModelId::new("test-model-v2").unwrap(),
+        );
+        updated_draft.model_digest = Some(new_digest.clone());
+
+        let edited = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.edit(&profile_id, updated_draft).unwrap()
+        };
+
+        assert_eq!(edited.id(), &profile_id);
+        assert_eq!(edited.key().model_id().as_str(), "test-model-v2");
+        assert_eq!(edited.model_digest(), Some(new_digest.as_str()));
+        assert_eq!(edited.display_name(), "Updated provider");
+        assert_eq!(edited.state(), ProviderProfileState::AwaitingConnectionTest);
+        assert_eq!(repository.profile, Some(edited.clone()));
+        assert_eq!(repository.last_state, Some(ProviderProfileState::AwaitingConnectionTest));
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn invalid_edit_is_not_persisted_and_keeps_existing_profile_unchanged() {
+        let old_digest = format!("sha256:{}", "a".repeat(64));
+        let new_digest = format!("sha256:{}", "b".repeat(64));
+        let catalog = catalog_with_second_model(&new_digest);
+        let adapter = FakeAdapter {
+            provider_id: ProviderId::new("test-provider").unwrap(),
+            validation: Ok(AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                capabilities: capabilities(),
+                model_digest: Some(format!("sha256:{}", "c".repeat(64))),
+            }),
+            validation_calls: AtomicUsize::new(0),
+        };
+        let secrets = FakeSecretStore {
+            exists: true,
+            failure: false,
+        };
+        let mut existing = profile_with_digest(&old_digest);
+        existing.mark_ready_after_verified_connection().unwrap();
+        let profile_id = existing.id().clone();
+        let mut repository = FakeRepository {
+            profile: Some(existing.clone()),
+            ..FakeRepository::default()
+        };
+        let mut updated_draft = draft();
+        updated_draft.key = ProviderModelKey::new(
+            ProviderId::new("test-provider").unwrap(),
+            ModelId::new("test-model-v2").unwrap(),
+        );
+        updated_draft.model_digest = Some(new_digest);
+
+        let result = {
+            let mut setup =
+                ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+            setup.edit(&profile_id, updated_draft)
+        };
+
+        assert_eq!(result, Err(ProviderSetupError::InvalidConfiguration));
+        assert_eq!(repository.profile, Some(existing));
+        assert_eq!(repository.writes.load(Ordering::SeqCst), 0);
+        assert_eq!(adapter.validation_calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]
