@@ -5,7 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{ApplicationRuntime, ProviderProfileStorageStatus};
+use capri_application::ApplicationRuntime;
+use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use gpui::prelude::*;
 use gpui::{
