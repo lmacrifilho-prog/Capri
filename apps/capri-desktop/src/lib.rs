@@ -447,7 +447,8 @@ impl CapriRootView {
                 ProviderProfileStorageStatus::Unavailable => {
                     ProviderProfileInventory::Unavailable
                 }
-                ProviderProfileStorageStatus::NotConfigured | ProviderProfileStorageStatus::Ready => {
+                ProviderProfileStorageStatus::NotConfigured
+                | ProviderProfileStorageStatus::Ready => {
                     ProviderProfileInventory::NotConfigured
                 }
             }
@@ -1526,19 +1527,15 @@ mod tests {
                 ProviderId::new("test-provider").unwrap(),
                 ModelId::new("test-model-v1").unwrap(),
             ),
-            ProviderEndpoint::parse(
-                "https://private.example.com/v1/tenant-token-marker",
-            )
-            .unwrap(),
+            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap(),
             Some(SecretReference::new("capri/test/secret-marker").unwrap()),
             30,
         )
         .unwrap();
-        let runtime = ApplicationRuntime::with_provider_profile_repository(
-            MemoryProviderProfileRepository {
+        let runtime =
+            ApplicationRuntime::with_provider_profile_repository(MemoryProviderProfileRepository {
                 profiles: vec![profile],
-            },
-        );
+            });
         let (view, cx) =
             cx.add_window_view(move |_, cx| CapriRootView::new(runtime, cx));
 
