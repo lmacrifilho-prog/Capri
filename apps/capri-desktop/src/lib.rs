@@ -2253,6 +2253,7 @@ mod tests {
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
         let cancellation = ProviderCancellation::new();
 
+        cx.simulate_accessibility_activation();
         view.update_in(cx, |view, window, _app| {
             view.active_route = AppRoute::Providers;
             view.provider_profile_inventory =
@@ -2314,12 +2315,10 @@ mod tests {
             .expect("GPUI should expose the providers empty state");
 
         assert!(tree.contains("Nenhum perfil Ollama configurado"));
-        assert!(tree.contains("Ollama local é o provider inicial aprovado"));
-        assert!(tree.contains("Não há um modelo único fixado"));
-        assert!(tree.contains("PD-M0002-01"));
-        assert!(tree.contains("Windows Credential Manager"));
+        assert!(tree.contains("DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência."));
+        assert!(tree.contains("nenhum modelo fixo é definido globalmente"));
+        assert!(tree.contains("Windows Credential Manager não configurado"));
         assert!(tree.contains("Descoberta sob demanda de modelos Ollama locais"));
-        assert!(tree.contains("Este ambiente não compôs o adaptador local Ollama."));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
     }

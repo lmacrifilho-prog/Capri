@@ -169,3 +169,11 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - A tela de perfis permite cancelar o teste de conexão em curso. O token é compartilhado com o worker; a view mostra “Cancelando teste...” até o adapter retornar. A UI impede testes paralelos.
 - Limite explícito: a solicitação cooperativa é observada durante leitura e antes de iniciar I/O; uma chamada síncrona de connect/write não é interrompida no meio e permanece limitada pelo deadline.
 - Estas alterações ainda aguardam execução CI no Windows x64 e Windows 11 GUI. AC-04/06 permanecem NOT_VERIFIED até inspeção da evidência do HEAD.
+
+
+### Falha e correção dos testes GPUI — 2026-12-17
+
+- Run #318 falhou depois de compilar os crates e passar 30/30 testes de Application; os 17 testes Desktop tiveram 15 PASS e 2 FAIL.
+- O teste `provider_connection_test_can_be_cancelled_from_profile_row` consultava a árvore de acessibilidade sem ativar o mecanismo de acessibilidade GPUI. O teste agora chama `simulate_accessibility_activation()` antes de renderizar.
+- O teste `providers_page_explains_pending_decisions_without_enabling_external_actions` esperava texto visual de filhos dentro de grupos com `aria_label`; a árvore expõe os rótulos/descrições acessíveis dos grupos. As asserções agora verificam DEC-013, o estado sem modelo global fixo e o estado do Credential Manager por seus rótulos acessíveis.
+- O novo HEAD precisa repetir a CI em Windows x64 e Windows 11 GUI. O run #318 não produziu capturas; ACs permanecem NOT_VERIFIED.
