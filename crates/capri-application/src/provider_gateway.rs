@@ -336,7 +336,17 @@ where
         if existing.state() == ProviderProfileState::Disabled {
             return Err(ProviderSetupError::InvalidConfiguration);
         }
-        draft.id = profile_id.clone();
+        let edited = existing
+            .edited_awaiting_connection_test(
+                draft.display_name.clone(),
+                draft.key.clone(),
+                draft.endpoint.clone(),
+                draft.model_digest.clone(),
+                draft.secret_reference.clone(),
+                draft.request_timeout_seconds,
+            )
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        draft.id = edited.id().clone();
         self.validate_draft(draft, Some(profile_id))
     }
 
