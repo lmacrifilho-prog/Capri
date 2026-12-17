@@ -193,7 +193,10 @@ impl std::fmt::Debug for ProviderGatewayRuntime {
 struct NoSecretStore;
 
 impl ProviderSecretStore for NoSecretStore {
-    fn contains(&self, _reference: &capri_domain::SecretReference) -> Result<bool, SecretStoreFailure> {
+    fn contains(
+        &self,
+        _reference: &capri_domain::SecretReference,
+    ) -> Result<bool, SecretStoreFailure> {
         Ok(false)
     }
 
@@ -216,10 +219,7 @@ impl ProviderSecretStore for NoSecretStore {
         Err(SecretStoreFailure::Unavailable)
     }
 
-    fn delete(
-        &self,
-        _reference: &capri_domain::SecretReference,
-    ) -> Result<(), SecretStoreFailure> {
+    fn delete(&self, _reference: &capri_domain::SecretReference) -> Result<(), SecretStoreFailure> {
         Ok(())
     }
 }
