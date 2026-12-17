@@ -270,7 +270,7 @@ pub struct ProviderSetupService<'a, A: ?Sized, S, R: ?Sized> {
 
 impl<'a, A: ?Sized, S, R: ?Sized> ProviderSetupService<'a, A, S, R>
 where
-    A: ProviderConfigurationAdapter + ?Sized,
+    A: ProviderConfigurationAdapter,
     S: ProviderSecretStore,
     R: ProviderProfileRepository,
 {
