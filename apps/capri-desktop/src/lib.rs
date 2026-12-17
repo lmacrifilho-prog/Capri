@@ -894,7 +894,8 @@ impl CapriRootView {
     fn begin_profile_edit(&mut self, profile_id: String, cx: &mut Context<Self>) {
         if self.active_provider_connection_test.is_some() {
             self.provider_profile_notice = Some(
-                "A edição está bloqueada enquanto um teste de conexão está em andamento.".to_owned(),
+                "A edição está bloqueada enquanto um teste de conexão está em andamento."
+                    .to_owned(),
             );
             cx.notify();
             return;
@@ -916,9 +917,8 @@ impl CapriRootView {
                     && profile.status != ProviderProfileStatus::Disabled)
         );
         if !exists {
-            self.provider_profile_notice = Some(
-                "O perfil não existe mais ou está desativado.".to_owned(),
-            );
+            self.provider_profile_notice =
+                Some("O perfil não existe mais ou está desativado.".to_owned());
             cx.notify();
             return;
         }
@@ -931,7 +931,8 @@ impl CapriRootView {
 
     fn cancel_profile_edit(&mut self, cx: &mut Context<Self>) {
         self.pending_profile_edit = None;
-        self.provider_profile_notice = Some("Edição cancelada; nenhum dado foi alterado.".to_owned());
+        self.provider_profile_notice =
+            Some("Edição cancelada; nenhum dado foi alterado.".to_owned());
         cx.notify();
     }
 
@@ -969,17 +970,13 @@ impl CapriRootView {
 
         self.provider_profile_inventory = ProviderProfileInventory::Loading;
         self.provider_profile_notice = Some(
-            "Validando o novo modelo e atualizando o perfil. A evidência anterior será invalidada.".to_owned(),
+            "Validando o novo modelo e atualizando o perfil. A evidência anterior será invalidada."
+                .to_owned(),
         );
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let result = gateway.edit_profile(
-                &repository,
-                &profile_id,
-                &candidate,
-                display_name,
-            );
+            let result = gateway.edit_profile(&repository, &profile_id, &candidate, display_name);
             let profiles = repository.list_profile_summaries();
             (result, profiles)
         });
@@ -1462,7 +1459,9 @@ impl CapriRootView {
         if self.pending_profile_edit.as_deref() == Some(profile_id.as_str()) {
             row = row.child(
                 div()
-                    .id(SharedString::from(format!("providers.profile.edit-cancel.{profile_id}")))
+                    .id(SharedString::from(format!(
+                        "providers.profile.edit-cancel.{profile_id}"
+                    )))
                     .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
@@ -1482,7 +1481,9 @@ impl CapriRootView {
             let edit_id = profile_id.clone();
             row = row.child(
                 div()
-                    .id(SharedString::from(format!("providers.profile.edit.{profile_id}")))
+                    .id(SharedString::from(format!(
+                        "providers.profile.edit.{profile_id}"
+                    )))
                     .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
@@ -1677,11 +1678,7 @@ impl CapriRootView {
                         "Atualizar perfil existente {profile_id} para o modelo {model_id}"
                     ))
                     .on_click(cx.listener(move |view, _event, _window, cx| {
-                        view.apply_profile_edit(
-                            target_id.clone(),
-                            selected_candidate.clone(),
-                            cx,
-                        );
+                        view.apply_profile_edit(target_id.clone(), selected_candidate.clone(), cx);
                     }))
                     .px_3()
                     .py_2()
