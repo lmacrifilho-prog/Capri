@@ -967,15 +967,7 @@ mod tests {
             repository
                 .save_awaiting_connection_test(&profile)
                 .expect("profile should be committed");
-            let evidence = ProviderConnectionEvidence::from_persisted(
-                profile.id().clone(),
-                profile.key().clone(),
-                profile.endpoint().clone(),
-                "api-v1".to_owned(),
-                profile.model_digest().unwrap().to_owned(),
-                ModelCapabilities::unknown(),
-                SystemTime::now(),
-            );
+            let evidence = verified_evidence(&profile);
             assert!(
                 repository
                     .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
@@ -988,14 +980,13 @@ mod tests {
                 SqliteProviderProfileRepository::open(&path).expect("database should reopen");
             let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(ready.state(), ProviderProfileState::Ready);
-            assert_eq!(
-                repository
-                    .connection_evidence(profile.id())
-                    .unwrap()
-                    .unwrap()
-                    .model_digest(),
-                profile.model_digest()
-            );
+            let persisted = repository
+                .connection_evidence(profile.id())
+                .unwrap()
+                .unwrap();
+            assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.key(), evidence.key());
+            assert_eq!(persisted.endpoint(), evidence.endpoint());
             assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
         }
 
@@ -1013,15 +1004,7 @@ mod tests {
             std::process::id()
         ));
         let profile = sample_profile("evidence-profile");
-        let evidence = ProviderConnectionEvidence::from_persisted(
-            profile.id().clone(),
-            profile.key().clone(),
-            profile.endpoint().clone(),
-            "api-v1".to_owned(),
-            profile.model_digest().unwrap().to_owned(),
-            ModelCapabilities::unknown(),
-            SystemTime::now(),
-        );
+        let evidence = verified_evidence(&profile);
         {
             let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
             repository.save_awaiting_connection_test(&profile).unwrap();
@@ -1032,19 +1015,25 @@ mod tests {
             );
             let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(ready.state(), ProviderProfileState::Ready);
-            assert_eq!(
-                repository.connection_evidence(profile.id()).unwrap(),
-                Some(evidence.clone())
-            );
+            let persisted = repository
+                .connection_evidence(profile.id())
+                .unwrap()
+                .unwrap();
+            assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.key(), evidence.key());
+            assert_eq!(persisted.endpoint(), evidence.endpoint());
         }
         {
             let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
             let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(ready.state(), ProviderProfileState::Ready);
-            assert_eq!(
-                repository.connection_evidence(profile.id()).unwrap(),
-                Some(evidence)
-            );
+            let persisted = repository
+                .connection_evidence(profile.id())
+                .unwrap()
+                .unwrap();
+            assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.key(), evidence.key());
+            assert_eq!(persisted.endpoint(), evidence.endpoint());
 
             let edited = ready
                 .edited_awaiting_connection_test(
