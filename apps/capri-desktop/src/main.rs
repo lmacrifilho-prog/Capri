@@ -28,12 +28,7 @@ fn create_application_runtime() -> ApplicationRuntime {
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
     );
 
-    ApplicationRuntime::with_provider_gateway(
-        repository,
-        adapter.clone(),
-        adapter.clone(),
-        adapter,
-    )
+    ApplicationRuntime::with_provider_gateway(repository, adapter.clone(), adapter.clone(), adapter)
 }
 
 #[cfg(not(windows))]
