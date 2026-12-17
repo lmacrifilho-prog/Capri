@@ -8,7 +8,8 @@ pub mod provider_connection;
 pub mod provider_gateway;
 
 use capri_domain::{
-    CAPRI_IDENTITY, ProductIdentity, ProfileId, ProviderProfile, SupportedModelCatalog,
+    CAPRI_IDENTITY, ProductIdentity, ProfileId, ProviderProfile, ProviderProfileState,
+    SupportedModelCatalog,
 };
 use provider_gateway::{
     ProviderConfigurationAdapter, ProviderProfileDraft, ProviderProfileRepository,
@@ -22,6 +23,55 @@ pub enum ProviderProfileStorageStatus {
     Ready,
     Unavailable,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderProfileStatus {
+    AwaitingConnectionTest,
+    Ready,
+    Disabled,
+}
+
+impl ProviderProfileStatus {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AwaitingConnectionTest => "Aguardando teste",
+            Self::Ready => "Pronto",
+            Self::Disabled => "Desativado",
+        }
+    }
+}
+
+/// Safe presentation contract for a saved provider profile.
+///
+/// Deliberately excludes endpoint, credential reference, timeout and any
+/// secret material. Desktop views consume this DTO rather than domain objects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderProfileSummary {
+    pub display_name: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub status: ProviderProfileStatus,
+}
+
+impl From<ProviderProfile> for ProviderProfileSummary {
+    fn from(profile: ProviderProfile) -> Self {
+        let status = match profile.state() {
+            ProviderProfileState::AwaitingConnectionTest => {
+                ProviderProfileStatus::AwaitingConnectionTest
+            }
+            ProviderProfileState::Ready => ProviderProfileStatus::Ready,
+            ProviderProfileState::Disabled => ProviderProfileStatus::Disabled,
+        };
+
+        Self {
+            display_name: profile.display_name().to_owned(),
+            provider_id: profile.key().provider_id().as_str().to_owned(),
+            model_id: profile.key().model_id().as_str().to_owned(),
+            status,
+        }
+    }
+}
+
 
 /// Shared, serialized access to the provider-profile repository.
 ///
@@ -84,6 +134,17 @@ impl ProviderProfileRepositoryHandle {
 
     pub fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
         self.lock()?.list_profiles()
+    }
+
+    /// Returns presentation-safe metadata without endpoint or credential references.
+    pub fn list_profile_summaries(
+        &self,
+    ) -> Result<Vec<ProviderProfileSummary>, RepositoryFailure> {
+        let profiles = self.lock()?.list_profiles()?;
+        Ok(profiles
+            .into_iter()
+            .map(ProviderProfileSummary::from)
+            .collect())
     }
 
     pub fn set_disabled(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
@@ -169,4 +230,37 @@ mod tests {
         );
         assert!(runtime.provider_profile_repository().is_none());
     }
+
+    #[test]
+    fn profile_summary_contains_only_non_secret_presentation_metadata() {
+        use capri_domain::{
+            ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, SecretReference,
+        };
+
+        let profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("summary-profile").unwrap(),
+            "Summary sample",
+            ProviderModelKey::new(
+                ProviderId::new("test-provider").unwrap(),
+                ModelId::new("test-model-v1").unwrap(),
+            ),
+            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap(),
+            Some(SecretReference::new("capri/test/secret-marker").unwrap()),
+            30,
+        )
+        .unwrap();
+
+        let summary = ProviderProfileSummary::from(profile);
+
+        assert_eq!(summary.display_name, "Summary sample");
+        assert_eq!(summary.provider_id, "test-provider");
+        assert_eq!(summary.model_id, "test-model-v1");
+        assert_eq!(summary.status, ProviderProfileStatus::AwaitingConnectionTest);
+        let debug = format!("{summary:?}");
+        assert!(!debug.contains("secret-marker"));
+        assert!(!debug.contains("private.example.com"));
+        assert!(!debug.contains("tenant-token-marker"));
+    }
+
+
 }

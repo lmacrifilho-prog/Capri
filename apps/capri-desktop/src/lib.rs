@@ -5,8 +5,10 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{ApplicationRuntime, ProviderProfileStorageStatus};
-use capri_domain::{ProviderProfile, ProviderProfileState};
+use capri_application::{
+    ApplicationRuntime, ProviderProfileStatus, ProviderProfileStorageStatus,
+    ProviderProfileSummary,
+};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -391,6 +393,14 @@ impl AppRoute {
     }
 }
 
+#[derive(Debug, Clone)]
+enum ProviderProfileInventory {
+    NotConfigured,
+    Loading,
+    Loaded(Vec<ProviderProfileSummary>),
+    Unavailable,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // The Loading/Error variants remain available for real operations in later missions.
 // This shell intentionally does not simulate service activity.
@@ -468,12 +478,7 @@ impl CapriRootView {
 
         if let Some(repository) = repository {
             let load_task = cx.background_executor().spawn(async move {
-                repository.list_profiles().map(|profiles| {
-                    profiles
-                        .into_iter()
-                        .map(ProviderProfileSummary::from)
-                        .collect::<Vec<_>>()
-                })
+                repository.list_profile_summaries()
             });
 
             cx.spawn(async move |this, cx| {
@@ -511,6 +516,11 @@ impl CapriRootView {
     #[cfg(test)]
     fn set_view_state(&mut self, state: ViewState) {
         self.view_state = state;
+    }
+
+    #[cfg(test)]
+    fn set_provider_profile_inventory(&mut self, inventory: ProviderProfileInventory) {
+        self.provider_profile_inventory = inventory;
     }
 
     fn focused_navigation_route(&self, window: &Window) -> Option<AppRoute> {
@@ -881,7 +891,7 @@ impl CapriRootView {
                             profile.display_name,
                             profile.provider_id,
                             profile.model_id,
-                            profile.state_label()
+                            profile.status.label()
                         )
                     })
                     .collect::<Vec<_>>()
@@ -1313,65 +1323,8 @@ pub fn run(runtime: ApplicationRuntime) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
-    use capri_domain::{
-        ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, SecretReference,
-    };
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
-
-    struct MemoryProviderProfileRepository {
-        profiles: Vec<ProviderProfile>,
-    }
-
-    impl ProviderProfileRepository for MemoryProviderProfileRepository {
-        fn save_awaiting_connection_test(
-            &mut self,
-            profile: &ProviderProfile,
-        ) -> Result<(), RepositoryFailure> {
-            self.profiles.push(profile.clone());
-            Ok(())
-        }
-
-        fn find_by_id(
-            &self,
-            profile_id: &ProfileId,
-        ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
-            Ok(self
-                .profiles
-                .iter()
-                .find(|profile| profile.id() == profile_id)
-                .cloned())
-        }
-
-        fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
-            Ok(self.profiles.clone())
-        }
-
-        fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-            let Some(profile) = self
-                .profiles
-                .iter_mut()
-                .find(|profile| profile.id() == profile_id)
-            else {
-                return Ok(false);
-            };
-            profile.disable();
-            Ok(true)
-        }
-
-        fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-            let Some(index) = self
-                .profiles
-                .iter()
-                .position(|profile| profile.id() == profile_id)
-            else {
-                return Ok(false);
-            };
-            self.profiles.remove(index);
-            Ok(true)
-        }
-    }
 
     #[test]
     fn route_catalog_has_unique_stable_ids() {
@@ -1513,30 +1466,23 @@ mod tests {
     }
 
     #[gpui::test]
-    fn providers_page_loads_profile_inventory_without_exposing_secret_metadata(
+    fn providers_page_renders_application_inventory_without_enabling_external_actions(
         cx: &mut TestAppContext,
     ) {
-        let profile = ProviderProfile::new_awaiting_connection_test(
-            ProfileId::new("inventory-profile").unwrap(),
-            "Inventory sample",
-            ProviderModelKey::new(
-                ProviderId::new("test-provider").unwrap(),
-                ModelId::new("test-model-v1").unwrap(),
-            ),
-            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap(),
-            Some(SecretReference::new("capri/test/secret-marker").unwrap()),
-            30,
-        )
-        .unwrap();
-        let runtime =
-            ApplicationRuntime::with_provider_profile_repository(MemoryProviderProfileRepository {
-                profiles: vec![profile],
-            });
+        let runtime = ApplicationRuntime::start();
         let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime, cx));
 
         cx.simulate_accessibility_activation();
         view.update_in(cx, |view, window, _app| {
             view.active_route = AppRoute::Providers;
+            view.set_provider_profile_inventory(ProviderProfileInventory::Loaded(vec![
+                ProviderProfileSummary {
+                    display_name: "Inventory sample".to_owned(),
+                    provider_id: "test-provider".to_owned(),
+                    model_id: "test-model-v1".to_owned(),
+                    status: ProviderProfileStatus::AwaitingConnectionTest,
+                },
+            ]));
             window.refresh();
         });
         cx.run_until_parked();
@@ -1546,15 +1492,12 @@ mod tests {
                 window.draw(app).clear(app);
                 window.debug_a11y_tree_json()
             })
-            .expect("GPUI should expose the loaded profile inventory");
+            .expect("GPUI should expose the application profile inventory");
 
         assert!(tree.contains("Inventory sample"));
         assert!(tree.contains("test-provider"));
         assert!(tree.contains("test-model-v1"));
         assert!(tree.contains("Aguardando teste"));
-        assert!(!tree.contains("secret-marker"));
-        assert!(!tree.contains("private.example.com"));
-        assert!(!tree.contains("tenant-token-marker"));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
     }
