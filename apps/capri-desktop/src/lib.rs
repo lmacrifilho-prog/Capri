@@ -1741,7 +1741,7 @@ impl CapriRootView {
                         .role(Role::Group)
                         .accessibility_id("capri.providers.empty")
                         .aria_label("Nenhum provedor disponível")
-                        .aria_description("PD-M0002-01: Nenhum provider/modelo foi aprovado para a versão 1.0. Windows Credential Manager não configurado; a política de persistência aguarda decisão explícita. Teste de conexão indisponível. Nenhuma credencial será solicitada e chamadas de rede permanecem desativadas.")
+                        .aria_description("PD-M0002-01: nenhum provider/modelo foi aprovado para a versão 1.0. A descoberta local Ollama é opcional e somente por clique em loopback. O teste local não envia mensagens nem ativa perfis. Persistência de credenciais para providers autenticados continua em decisão.")
                         .flex()
                         .flex_col()
                         .gap_3()
@@ -1758,13 +1758,13 @@ impl CapriRootView {
                             div()
                                 .text_size(px(17.))
                                 .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                .child("As integrações externas continuam desligadas."),
+                                .child("A descoberta local sob demanda está disponível; nenhum modelo é ativado automaticamente."),
                         )
                         .child(
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(design_tokens::OVERVIEW_TEXT))
-                                .child("Nenhum provider/modelo foi aprovado para a versão 1.0. A Capri não solicitará credenciais nem fará chamadas de rede até que o catálogo suportado e a política do cofre estejam definidos."),
+                                .child("Nenhum provider/modelo foi aprovado para a versão 1.0. A descoberta opcional consulta somente o Ollama local em loopback, sem enviar mensagens. Candidatos podem virar perfis pendentes, mas não são aprovados nem ativados automaticamente."),
                         ),
                 )
                 .child(self.provider_model_discovery_panel(cx))
@@ -1809,8 +1809,8 @@ impl CapriRootView {
                                 match self.runtime.provider_profile_storage_status() {
                                     ProviderProfileStorageStatus::Ready => (
                                         "Inicializado",
-                                        "O banco SQLite local foi aberto após a auditoria de segurança do diretório. O CRUD ainda não está disponível.",
-                                        "Armazenamento local de perfis inicializado; operações de cadastro ainda indisponíveis.",
+                                        "O SQLite local foi aberto após auditoria do diretório e das ACLs. Criação de perfil pendente, listagem, desativação e remoção estão disponíveis; edição, ativação e persistência de evidências ainda não.",
+                                        "Armazenamento local de perfis inicializado; operações sobre perfis pendentes disponíveis.",
                                         design_tokens::NEUTRAL_ACCENT,
                                     ),
                                     ProviderProfileStorageStatus::Unavailable => (
@@ -1843,11 +1843,11 @@ impl CapriRootView {
                                 .id("providers-connection-test-status")
                                 .role(Role::Group)
                                 .accessibility_id("capri.providers.connection-test-status")
-                                .aria_label("Teste de conexão indisponível.")
+                                .aria_label("Teste de conexão local disponível sob demanda; não envia mensagens nem ativa perfis.")
                                 .child(Self::info_card(
                                     "TESTE DE CONEXÃO",
-                                    "Indisponível",
-                                    "Conectar e habilitar só serão oferecidos após catálogo aprovado, perfil persistido e cofre configurado.",
+                                    "Disponível sob demanda",
+                                    "O teste local consulta versão e identidade do modelo sem enviar mensagens. O resultado não é persistido e não ativa o perfil.",
                                     design_tokens::WARNING,
                                 )),
                         ),
@@ -2172,6 +2172,7 @@ mod tests {
         assert!(tree.contains("test-provider"));
         assert!(tree.contains("test-model-v1"));
         assert!(tree.contains("Aguardando teste"));
+        assert!(tree.contains("Testar conexão"));
         assert!(tree.contains("Desativar"));
         assert!(tree.contains("Confirmar remoção"));
         assert!(tree.contains("credencial no Windows Credential Manager não será apagada"));
@@ -2203,7 +2204,8 @@ mod tests {
         assert!(tree.contains("Nenhum provider/modelo foi aprovado"));
         assert!(tree.contains("PD-M0002-01"));
         assert!(tree.contains("Windows Credential Manager"));
-        assert!(tree.contains("Teste de conexão indisponível"));
+        assert!(tree.contains("Descoberta sob demanda de modelos Ollama locais"));
+        assert!(tree.contains("Este ambiente não compôs o adaptador local Ollama."));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
     }
