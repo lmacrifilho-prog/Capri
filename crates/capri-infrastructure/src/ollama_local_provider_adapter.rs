@@ -39,6 +39,7 @@ struct LocalEndpoint {
 #[derive(Debug, Clone)]
 struct CachedModel {
     api_revision: String,
+    model_digest: String,
     capabilities: ModelCapabilities,
 }
 
@@ -108,6 +109,7 @@ impl OllamaLocalProviderAdapter {
                 .filter(|name| !name.is_empty() && name.len() <= 160)
                 .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
 
+            let model_digest = parse_model_digest(model)?;
             let model_id = ModelId::new(model_name.to_owned())
                 .map_err(|_| failure(ProviderFailureKind::Validation, false))?;
             let show = self.show_model(endpoint, model_name, deadline, None)?;
@@ -122,12 +124,15 @@ impl OllamaLocalProviderAdapter {
                 AuthenticationRequirement::None,
                 capabilities,
             )
+            .map_err(|_| failure(ProviderFailureKind::Validation, false))?
+            .with_model_digest(Some(model_digest.clone()))
             .map_err(|_| failure(ProviderFailureKind::Validation, false))?;
 
             new_cache.insert(
                 (endpoint.as_str().to_owned(), model_name.to_owned()),
                 CachedModel {
                     api_revision: api_revision.clone(),
+                    model_digest,
                     capabilities,
                 },
             );
@@ -232,6 +237,7 @@ impl ProviderConfigurationAdapter for OllamaLocalProviderAdapter {
 
         Ok(AdapterValidation {
             api_revision: model.api_revision.clone(),
+            model_digest: Some(model.model_digest.clone()),
             capabilities: model.capabilities,
         })
     }
@@ -260,13 +266,64 @@ impl ProviderConnectionAdapter for OllamaLocalProviderAdapter {
         }
 
         let version = self.server_version(endpoint, deadline, Some(cancellation))?;
+        let tags = request_json(
+            endpoint,
+            "GET",
+            "/api/tags",
+            None,
+            deadline,
+            Some(cancellation),
+        )?;
+        let model_digest = model_digest_for_name(&tags, model_id)?;
         let show = self.show_model(endpoint, model_id, deadline, Some(cancellation))?;
 
         Ok(AdapterValidation {
             api_revision: format!("ollama/{version}"),
+            model_digest: Some(model_digest),
             capabilities: model_capabilities(&show),
         })
     }
+}
+
+fn parse_model_digest(model: &Value) -> Result<String, ProviderFailure> {
+    let digest = model
+        .get("digest")
+        .and_then(Value::as_str)
+        .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
+    validate_ollama_digest(digest)?;
+    Ok(digest.to_owned())
+}
+
+fn model_digest_for_name(tags: &Value, model_id: &str) -> Result<String, ProviderFailure> {
+    let models = tags
+        .get("models")
+        .and_then(Value::as_array)
+        .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
+    let model = models
+        .iter()
+        .find(|candidate| {
+            candidate
+                .get("name")
+                .or_else(|| candidate.get("model"))
+                .and_then(Value::as_str)
+                == Some(model_id)
+        })
+        .ok_or_else(|| failure(ProviderFailureKind::Validation, false))?;
+    parse_model_digest(model)
+}
+
+fn validate_ollama_digest(digest: &str) -> Result<(), ProviderFailure> {
+    let Some(hash) = digest.strip_prefix("sha256:") else {
+        return Err(failure(ProviderFailureKind::Validation, false));
+    };
+    if hash.len() != 64
+        || !hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(failure(ProviderFailureKind::Validation, false));
+    }
+    Ok(())
 }
 
 fn model_capabilities(show: &Value) -> ModelCapabilities {
@@ -706,7 +763,7 @@ mod tests {
             (200, r#"{"version":"0.13.0"}"#.to_owned()),
             (
                 200,
-                r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b"}]}"#.to_owned(),
+                r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
             ),
             (
                 200,
@@ -719,6 +776,10 @@ mod tests {
     fn local_connection_test_rechecks_server_and_model_without_chat_content() {
         let mut responses = discovery_responses();
         responses.push((200, r#"{"version":"0.13.0"}"#.to_owned()));
+        responses.push((
+            200,
+            r#"{"models":[{"name":"qwen3.5:2b","model":"qwen3.5:2b","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#.to_owned(),
+        ));
         responses.push((
             200,
             r#"{"capabilities":["completion","tools","vision"]}"#.to_owned(),
@@ -740,13 +801,18 @@ mod tests {
             .expect("connection test should verify server and model identity");
         let requests = worker.join().unwrap();
 
-        assert_eq!(requests.len(), 5);
+        assert_eq!(requests.len(), 6);
         assert!(requests[3].0.starts_with("GET /api/version "));
-        assert!(requests[4].0.starts_with("POST /api/show "));
-        assert!(requests[4].1.contains("qwen3.5:2b"));
-        assert!(requests[4].1.contains("verbose"));
+        assert!(requests[4].0.starts_with("GET /api/tags "));
+        assert!(requests[5].0.starts_with("POST /api/show "));
+        assert!(requests[5].1.contains("qwen3.5:2b"));
+        assert!(requests[5].1.contains("verbose"));
         assert!(!requests.iter().any(|(_, body)| body.contains("messages")));
         assert_eq!(evidence.api_revision, "ollama/0.13.0");
+        assert_eq!(
+            evidence.model_digest.as_deref(),
+            Some("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        );
         assert_eq!(
             evidence.capabilities.tool_calling,
             CapabilityStatus::Supported
