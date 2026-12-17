@@ -185,3 +185,12 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - Nos testes Desktop/GPUI, 16/17 passaram; a única falha nos dois ambientes Windows foi a asserção sobre o estado de cancelamento: o grupo expunha “Cancelamento solicitado; aguardando o adapter”, enquanto o teste esperava “Cancelando teste...”.
 - O rótulo acessível do estado foi alterado para “Cancelando teste; aguardando o adapter alcançar o próximo ponto de verificação” e a asserção agora verifica o prefixo acessível. O texto visual permanece “Cancelando teste...”.
 - Run #321 push não inclui smoke gráfico; run #322 PR terminou FAILURE e não produziu captura, pois os testes falharam antes da etapa gráfica. O novo commit precisa de CI completa.
+
+
+### Evolução do digest e migração — 2026-12-17
+
+- DEC-013 aprovada: Ollama local, modelos dinâmicos, sem modelo global fixo.
+- Digest SHA-256 de /api/tags agora percorre domínio, Application, adapter, UI e SQLite. A API entrega 64 hex sem prefixo; o domínio guarda a forma normalizada `sha256:<hex>`.
+- Descoberta rejeita alterações do digest ocorridas durante /api/show; teste de conexão revalida a tag antes e depois de /api/show e falha sem evidência diante de divergência.
+- SQLite foi atualizado para schema 2 com migração v1→v2, checksums e teste de preservação de perfil legado sem digest.
+- Testes de regressão para digest ausente/mutável e migração v1 foram adicionados. A execução CI no HEAD após essas alterações ainda está pendente; os ACs continuam NOT_VERIFIED.
