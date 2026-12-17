@@ -4,6 +4,7 @@
 //! A chamada externa de conectividade é separada da validação local e deve ser
 //! iniciada somente por uma ação explícita do usuário.
 
+use crate::provider_connection::ProviderConnectionEvidence;
 use capri_domain::{
     AuthenticationRequirement, ModelCapabilities, ProfileId, ProviderEndpoint, ProviderId,
     ProviderModelDescriptor, ProviderModelKey, ProviderProfile, SecretReference,
@@ -254,6 +255,21 @@ pub trait ProviderProfileRepository: Send {
 
     /// Lista perfis em ordem estável para apresentação e reconciliação.
     fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure>;
+
+    /// Replaces profile metadata without changing its immutable ID.
+    /// Implementations must clear prior connection evidence and persist as pending.
+    fn update_awaiting_connection_test(
+        &mut self,
+        profile: &ProviderProfile,
+    ) -> Result<bool, RepositoryFailure>;
+
+    /// Atomically persists validated evidence and moves the matching pending
+    /// profile to Ready. Evidence must be bound to the same profile ID, model,
+    /// endpoint and digest. Implementations must reject stale or mismatched evidence.
+    fn persist_connection_evidence_and_mark_ready(
+        &mut self,
+        evidence: &ProviderConnectionEvidence,
+    ) -> Result<bool, RepositoryFailure>;
 
     /// Desabilita um perfil pendente. Não habilita nem marca qualquer perfil Ready.
     fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
