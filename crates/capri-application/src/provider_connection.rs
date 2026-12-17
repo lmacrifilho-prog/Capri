@@ -139,10 +139,52 @@ pub struct ProviderConnectionEvidence {
 }
 
 impl ProviderConnectionEvidence {
-    /// Reconstructs a validated evidence record from a trusted repository row.
-    /// The repository must call this only after loading and matching the row
-    /// against the corresponding Ready profile.
-    pub fn from_persisted(
+    pub fn profile_id(&self) -> &capri_domain::ProfileId {
+        &self.profile_id
+    }
+
+    pub fn key(&self) -> &ProviderModelKey {
+        &self.key
+    }
+
+    pub fn endpoint(&self) -> &ProviderEndpoint {
+        &self.endpoint
+    }
+
+    pub fn api_revision(&self) -> &str {
+        &self.api_revision
+    }
+
+    pub fn model_digest(&self) -> Option<&str> {
+        self.model_digest.as_deref()
+    }
+
+    pub fn capabilities(&self) -> ModelCapabilities {
+        self.capabilities
+    }
+
+    pub fn checked_at(&self) -> SystemTime {
+        self.checked_at
+    }
+}
+
+/// Read-only projection of an evidence row already persisted by the repository.
+/// This value is deliberately distinct from ProviderConnectionEvidence: it cannot
+/// authorize a profile transition to Ready.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersistedConnectionEvidence {
+    profile_id: capri_domain::ProfileId,
+    key: ProviderModelKey,
+    endpoint: ProviderEndpoint,
+    api_revision: String,
+    model_digest: String,
+    capabilities: ModelCapabilities,
+    checked_at: SystemTime,
+}
+
+impl PersistedConnectionEvidence {
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_store(
         profile_id: capri_domain::ProfileId,
         key: ProviderModelKey,
         endpoint: ProviderEndpoint,
@@ -156,7 +198,7 @@ impl ProviderConnectionEvidence {
             key,
             endpoint,
             api_revision,
-            model_digest: Some(model_digest),
+            model_digest,
             capabilities,
             checked_at,
         }
@@ -178,8 +220,8 @@ impl ProviderConnectionEvidence {
         &self.api_revision
     }
 
-    pub fn model_digest(&self) -> Option<&str> {
-        self.model_digest.as_deref()
+    pub fn model_digest(&self) -> &str {
+        &self.model_digest
     }
 
     pub fn capabilities(&self) -> ModelCapabilities {
