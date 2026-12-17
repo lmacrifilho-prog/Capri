@@ -452,6 +452,7 @@ pub struct CapriRootView {
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     provider_profile_notice: Option<String>,
+    active_provider_connection_test: Option<(String, ProviderCancellation)>,
     active_route: AppRoute,
     view_state: ViewState,
     navigation_focus: [FocusHandle; 8],
@@ -487,6 +488,7 @@ impl CapriRootView {
             provider_model_discovery,
             pending_profile_deletion: None,
             provider_profile_notice: None,
+            active_provider_connection_test: None,
             active_route: AppRoute::Overview,
             view_state: ViewState::Empty,
             navigation_focus: std::array::from_fn(|index| {
@@ -1050,6 +1052,13 @@ impl CapriRootView {
     }
 
     fn test_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_provider_connection_test.is_some() {
+            self.provider_profile_notice =
+                Some("Já existe um teste de conexão em andamento. Aguarde ou cancele-o antes de iniciar outro.".to_owned());
+            cx.notify();
+            return;
+        }
+
         let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
             self.provider_profile_notice =
                 Some("O armazenamento local de perfis está indisponível.".to_owned());
@@ -1063,19 +1072,29 @@ impl CapriRootView {
             return;
         };
 
+        let cancellation = ProviderCancellation::new();
+        self.active_provider_connection_test = Some((profile_id.clone(), cancellation.clone()));
         self.provider_profile_notice = Some(
-            "Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada."
-                .to_owned(),
+            "Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada. É possível cancelar a leitura da resposta.".to_owned(),
         );
         cx.notify();
 
+        let task_profile_id = profile_id.clone();
+        let task_cancellation = cancellation.clone();
         let task = cx.background_executor().spawn(async move {
-            gateway.test_connection(&repository, &profile_id, &ProviderCancellation::new())
+            gateway.test_connection(&repository, &task_profile_id, &task_cancellation)
         });
 
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
+                if view
+                    .active_provider_connection_test
+                    .as_ref()
+                    .is_some_and(|(active_id, _)| active_id == &profile_id)
+                {
+                    view.active_provider_connection_test = None;
+                }
                 view.provider_profile_notice = Some(match result {
                     Ok(evidence) => format!(
                         "Conexão verificada nesta sessão ({}). O perfil permanece pendente e não foi ativado; a evidência ainda não é persistida.",
@@ -1087,6 +1106,25 @@ impl CapriRootView {
             });
         })
         .detach();
+    }
+
+    fn cancel_provider_profile_test(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some((active_id, cancellation)) = self.active_provider_connection_test.as_ref() else {
+            return;
+        };
+        if active_id != &profile_id {
+            return;
+        }
+
+        if cancellation.request() {
+            self.provider_profile_notice = Some(
+                "Cancelamento solicitado. A operação será encerrada quando o adapter alcançar o próximo ponto de verificação.".to_owned(),
+            );
+        } else {
+            self.provider_profile_notice =
+                Some("O cancelamento deste teste já foi solicitado.".to_owned());
+        }
+        cx.notify();
     }
 
     fn request_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
@@ -1185,46 +1223,94 @@ impl CapriRootView {
             );
 
         if profile.status == ProviderProfileStatus::AwaitingConnectionTest {
-            let test_id = profile_id.clone();
-            row = row.child(
-                div()
-                    .id(SharedString::from(format!("pt-{profile_id}")))
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .aria_label(format!("Testar conexão do perfil {}", profile.display_name))
-                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                        view.test_provider_profile(test_id.clone(), cx);
-                    }))
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(design_tokens::SURFACE))
-                    .text_size(px(11.))
-                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                    .child("Testar conexão"),
-            );
+            match self.active_provider_connection_test.as_ref() {
+                Some((active_id, cancellation)) if active_id == &profile_id => {
+                    if cancellation.is_requested() {
+                        row = row.child(
+                            div()
+                                .id(SharedString::from(format!("pt-cancelling-{profile_id}")))
+                                .role(Role::Group)
+                                .aria_label("Cancelamento solicitado; aguardando o adapter")
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child("Cancelando teste..."),
+                        );
+                    } else {
+                        let cancel_id = profile_id.clone();
+                        row = row.child(
+                            div()
+                                .id(SharedString::from(format!("pt-cancel-{profile_id}")))
+                                .role(Role::Button)
+                                .focusable()
+                                .tab_stop(true)
+                                .aria_label(format!("Cancelar teste de conexão do perfil {}", profile.display_name))
+                                .on_click(cx.listener(move |view, _event, _window, cx| {
+                                    view.cancel_provider_profile_test(cancel_id.clone(), cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::SURFACE))
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Cancelar teste"),
+                        );
+                    }
+                }
+                Some(_) => {
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pt-blocked-{profile_id}")))
+                            .role(Role::Group)
+                            .aria_label("Outro teste de conexão está em andamento")
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Outro teste de conexão está em andamento."),
+                    );
+                }
+                None => {
+                    let test_id = profile_id.clone();
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pt-{profile_id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!("Testar conexão do perfil {}", profile.display_name))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.test_provider_profile(test_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child("Testar conexão"),
+                    );
 
-            let disable_id = profile_id.clone();
-            row = row.child(
-                div()
-                    .id(SharedString::from(format!("pd-{profile_id}")))
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .aria_label(format!("Desativar perfil {}", profile.display_name))
-                    .aria_keyshortcuts("Enter Space")
-                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                        view.disable_provider_profile(disable_id.clone(), cx);
-                    }))
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(design_tokens::SURFACE))
-                    .text_size(px(11.))
-                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                    .child("Desativar"),
-            );
+                    let disable_id = profile_id.clone();
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pd-{profile_id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!("Desativar perfil {}", profile.display_name))
+                            .aria_keyshortcuts("Enter Space")
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.disable_provider_profile(disable_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child("Desativar"),
+                    );
+                }
+            }
         }
 
         if is_delete_pending {
@@ -2153,6 +2239,53 @@ mod tests {
         assert!(tree.contains("credencial no Windows Credential Manager não será apagada"));
         assert!(!tree.contains("Conectar agora"));
         assert!(!tree.contains("Ativar provedor"));
+    }
+
+    #[gpui::test]
+    fn provider_connection_test_can_be_cancelled_from_profile_row(cx: &mut TestAppContext) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let cancellation = ProviderCancellation::new();
+
+        view.update_in(cx, |view, window, _app| {
+            view.active_route = AppRoute::Providers;
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
+                    profile_id: "inventory-profile".to_owned(),
+                    display_name: "Inventory sample".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "candidate-model".to_owned(),
+                    status: ProviderProfileStatus::AwaitingConnectionTest,
+                }]);
+            view.active_provider_connection_test =
+                Some(("inventory-profile".to_owned(), cancellation.clone()));
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the active provider test cancellation");
+        assert!(initial_tree.contains("Cancelar teste"));
+
+        view.update_in(cx, |view, window, app| {
+            view.cancel_provider_profile_test("inventory-profile".to_owned(), app);
+            window.refresh();
+        });
+        assert!(cancellation.is_requested());
+        cx.run_until_parked();
+
+        let cancelled_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the pending cancellation state");
+        assert!(cancelled_tree.contains("Cancelando teste..."));
+        assert!(!cancelled_tree.contains("Cancelar teste"));
     }
 
     #[gpui::test]

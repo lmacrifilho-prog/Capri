@@ -161,3 +161,11 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - Run [#312](https://github.com/lmacrifilho-prog/Capri/actions/runs/50156144120), HEAD `849045054c1c3dd3ddb53f20e686f874e36b35ec`, terminou com falha nos dois jobs Windows. Em ambos, 30 testes de Application passaram e 15/16 testes de Desktop passaram. A única falha foi a expectativa obsoleta `Nenhum provider/modelo foi aprovado`, incompatível com a decisão de produto agora aprovada. O smoke gráfico não foi executado e não houve artefato.
 - Correção da mensagem/árvore de acessibilidade e do teste correspondente foi aplicada na branch; a validação do novo HEAD ainda é necessária.
 - ACs M0007 permanecem NOT_VERIFIED. A decisão de produto remove o bloqueio de decisão, mas não substitui testes de contrato, validação de seleção/troca, auditoria de segurança ou evidência CI.
+
+
+### Expansão dos contract tests e cancelamento da UI — 2026-12-17
+
+- O adapter Ollama recebeu contract tests de transporte TCP loopback para falhas HTTP (401/403/429/422/503), sanitização do body, JSON inválido, schema de versão inválido, Content-Length truncado, timeout de leitura e cancelamento cooperativo durante leitura.
+- A tela de perfis permite cancelar o teste de conexão em curso. O token é compartilhado com o worker; a view mostra “Cancelando teste...” até o adapter retornar. A UI impede testes paralelos.
+- Limite explícito: a solicitação cooperativa é observada durante leitura e antes de iniciar I/O; uma chamada síncrona de connect/write não é interrompida no meio e permanece limitada pelo deadline.
+- Estas alterações ainda aguardam execução CI no Windows x64 e Windows 11 GUI. AC-04/06 permanecem NOT_VERIFIED até inspeção da evidência do HEAD.

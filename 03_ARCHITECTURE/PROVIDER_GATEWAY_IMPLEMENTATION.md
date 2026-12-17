@@ -54,9 +54,9 @@ A decisão CREDENTIALW.Persist (Session, LocalMachine ou Enterprise) continua OP
 - AC-01: DEC-013 aprovou Ollama local e modelos dinâmicos; falta validar no HEAD final a identidade/versionamento de cada candidato e a seleção/troca explícita.
 - AC-02: edição de perfil, persistência da evidência e transição segura para Ready ainda não foram implementadas; faltam testes ponta a ponta de composição/UI/rollback.
 - AC-03: redaction de Debug, ausência de segredo em SQLite e SecretStore sem fallback estão cobertos parcialmente; faltam auditorias de logs, configuração serializada, export, backup e crash dumps. Persist continua OPEN para provedores autenticados.
-- AC-04: status HTTP são classificados, mas faltam contract tests para todos os status, JSON/schema inválido, retryability e sanitização de respostas.
+- AC-04: contract tests agora exercitam status HTTP e sanitização pelo transporte TCP local, além de JSON/schema inválido, truncamento e timeout; faltam connect/write e redaction ponta a ponta.
 - AC-05: somente as capabilities explicitamente fornecidas pelo Ollama são mapeadas; streaming, structured output, multimodal output e cancelamento permanecem Unknown. A aprovação do provider não aprova capabilities sem evidência.
-- AC-06: fake server cobre discovery e check de identidade com sucesso; faltam timeout/cancelamento durante connect/write/read, respostas parciais/chunked/JSON inválido e cancelamento iniciado pela UI.
+- AC-06: fake server cobre discovery e check de identidade, status HTTP, schema inválido, truncamento, timeout e cancelamento durante leitura; a UI agora oferece Cancelar teste. Connect/write são limitados pelo deadline, sem interrupção cooperativa no meio.
 
 ## CI e evidência histórica
 

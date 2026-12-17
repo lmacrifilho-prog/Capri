@@ -602,6 +602,7 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
+    use std::sync::mpsc;
     use std::thread;
     use std::thread::JoinHandle;
 
@@ -660,6 +661,42 @@ mod tests {
                 fake_response(&mut stream, status, &body);
             }
             requests
+        });
+        (endpoint, worker)
+    }
+
+    fn fake_silent_server(
+        delay: Duration,
+    ) -> (
+        ProviderEndpoint,
+        mpsc::Receiver<()>,
+        JoinHandle<(String, String)>,
+    ) {
+        let (endpoint, listener) = endpoint_for_server();
+        let (request_seen_tx, request_seen_rx) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let request = read_fake_request(&stream);
+            request_seen_tx.send(()).unwrap();
+            thread::sleep(delay);
+            request
+        });
+        (endpoint, request_seen_rx, worker)
+    }
+
+    fn fake_truncated_server() -> (ProviderEndpoint, JoinHandle<(String, String)>) {
+        let (endpoint, listener) = endpoint_for_server();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_fake_request(&stream);
+            let body = r#"{\"version\":\"0.13.0\"}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                body.len() + 12
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            request
         });
         (endpoint, worker)
     }
@@ -850,6 +887,120 @@ mod tests {
             http_status_failure(503).kind(),
             ProviderFailureKind::Provider
         );
+    }
+
+    #[test]
+    fn transport_maps_http_failures_without_exposing_response_bodies() {
+        let cases = [
+            (401, ProviderFailureKind::Authentication, false),
+            (403, ProviderFailureKind::Authorization, false),
+            (429, ProviderFailureKind::RateLimit, true),
+            (422, ProviderFailureKind::Validation, false),
+            (503, ProviderFailureKind::Provider, true),
+        ];
+
+        for (status, expected_kind, expected_retryable) in cases {
+            let marker = "private-provider-response-marker";
+            let body = format!(r#"{{"error":"{marker}"}}"#);
+            let (endpoint, worker) = fake_ollama(vec![(status, body)]);
+            let error = request_json(
+                &endpoint,
+                "GET",
+                "/api/version",
+                None,
+                Instant::now() + Duration::from_secs(2),
+                None,
+            )
+            .expect_err("non-success HTTP status must be rejected");
+
+            assert_eq!(error.kind(), expected_kind);
+            assert_eq!(error.retryable(), expected_retryable);
+            assert!(!error.actionable_message().contains(marker));
+            worker.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn invalid_json_and_invalid_version_schema_are_rejected() {
+        let (endpoint, worker) = fake_ollama(vec![(200, "not-json".to_owned())]);
+        let invalid_json = request_json(
+            &endpoint,
+            "GET",
+            "/api/version",
+            None,
+            Instant::now() + Duration::from_secs(2),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(invalid_json.kind(), ProviderFailureKind::Validation);
+        worker.join().unwrap();
+
+        let (endpoint, worker) = fake_ollama(vec![(200, "{}".to_owned())]);
+        let invalid_schema = OllamaLocalProviderAdapter::new()
+            .discover_models(&endpoint, Duration::from_secs(2))
+            .unwrap_err();
+        assert_eq!(invalid_schema.kind(), ProviderFailureKind::Validation);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn truncated_content_length_response_is_rejected() {
+        let (endpoint, worker) = fake_truncated_server();
+        let error = request_json(
+            &endpoint,
+            "GET",
+            "/api/version",
+            None,
+            Instant::now() + Duration::from_secs(2),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), ProviderFailureKind::Validation);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn response_timeout_is_classified_by_the_real_transport() {
+        let (endpoint, _request_seen, worker) =
+            fake_silent_server(Duration::from_millis(250));
+        let error = request_json(
+            &endpoint,
+            "GET",
+            "/api/version",
+            None,
+            Instant::now() + Duration::from_millis(70),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), ProviderFailureKind::Timeout);
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn cancellation_during_response_read_is_observed_by_the_transport() {
+        let (endpoint, request_seen, worker) =
+            fake_silent_server(Duration::from_millis(300));
+        let cancellation = ProviderCancellation::new();
+        let thread_cancellation = cancellation.clone();
+        let thread_endpoint = endpoint.clone();
+        let client = thread::spawn(move || {
+            request_json(
+                &thread_endpoint,
+                "GET",
+                "/api/version",
+                None,
+                Instant::now() + Duration::from_secs(2),
+                Some(&thread_cancellation),
+            )
+        });
+
+        request_seen
+            .recv_timeout(Duration::from_secs(2))
+            .expect("fake server should receive the request before cancellation");
+        assert!(cancellation.request());
+        let error = client.join().unwrap().unwrap_err();
+        assert_eq!(error.kind(), ProviderFailureKind::Cancelled);
+        worker.join().unwrap();
     }
 
     #[test]
