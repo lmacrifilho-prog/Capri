@@ -80,3 +80,11 @@
 ## Limitações de M0006
 
 A validação gráfica registrada usou runner Windows 11 Enterprise ARM64 e aplicação x64 emulada. Não comprova Windows x64 nativo nem Windows 10 22H2. DPI físico 96; escala 1,5× apenas simulada. Smoke Win32 não comprova teclado físico nem leitor de tela completo.
+
+## Atualização de implementação — 2026-12-17
+
+- DEC-013 aprova Ollama local para a Capri 1.0; modelos são descobertos dinamicamente e selecionados explicitamente por perfil.
+- O SHA-256 de /api/tags (64 hex sem prefixo) é normalizado, armazenado no SQLite schema 2 e comparado no teste de conexão. Mudança do digest durante descoberta ou teste produz falha sem evidência.
+- Migração SQLite v1→v2 e regressão de perfil legado foram acrescentadas.
+- ACs M0007 continuam NOT_VERIFIED até CI e inspeção de artefatos no HEAD atual.
+- Edição de perfil, persistência da evidência e lifecycle Ready permanecem pendentes; não declarar M0007 concluída ainda.
