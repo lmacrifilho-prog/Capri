@@ -335,9 +335,20 @@ fn is_valid_iso_date(value: &str) -> bool {
     day <= days_in_month
 }
 
+fn validate_model_digest(value: &str) -> Result<(), ProviderValueError> {
+    let Some(hash) = value.strip_prefix("sha256:") else {
+        return Err(ProviderValueError("model digest precisa usar sha256"));
+    };
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err(ProviderValueError("model digest SHA-256 inválido"));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderModelDescriptor {
     key: ProviderModelKey,
+    model_digest: Option<String>,
     api_revision: String,
     documentation_url: String,
     verified_at: String,
@@ -374,6 +385,7 @@ impl ProviderModelDescriptor {
         }
         Ok(Self {
             key,
+            model_digest: None,
             api_revision,
             documentation_url,
             verified_at,
@@ -404,6 +416,16 @@ impl ProviderModelDescriptor {
 
     pub fn capabilities(&self) -> ModelCapabilities {
         self.capabilities
+    }
+
+    pub fn model_digest(&self) -> Option<&str> {
+        self.model_digest.as_deref()
+    }
+
+    pub fn with_model_digest(mut self, model_digest: Option<String>) -> Result<Self, ProviderValueError> {
+        if let Some(digest) = model_digest.as_deref() { validate_model_digest(digest)?; }
+        self.model_digest = model_digest;
+        Ok(self)
     }
 }
 
@@ -453,6 +475,7 @@ pub struct ProviderProfile {
     display_name: String,
     key: ProviderModelKey,
     endpoint: ProviderEndpoint,
+    model_digest: Option<String>,
     secret_reference: Option<SecretReference>,
     request_timeout_seconds: u16,
     state: ProviderProfileState,
@@ -486,6 +509,7 @@ impl ProviderProfile {
             display_name,
             key,
             endpoint,
+            model_digest: None,
             secret_reference,
             request_timeout_seconds,
             state: ProviderProfileState::AwaitingConnectionTest,
@@ -506,6 +530,16 @@ impl ProviderProfile {
 
     pub fn endpoint(&self) -> &ProviderEndpoint {
         &self.endpoint
+    }
+
+    pub fn model_digest(&self) -> Option<&str> {
+        self.model_digest.as_deref()
+    }
+
+    pub fn with_model_digest(mut self, model_digest: Option<String>) -> Result<Self, ProviderValueError> {
+        if let Some(digest) = model_digest.as_deref() { validate_model_digest(digest)?; }
+        self.model_digest = model_digest;
+        Ok(self)
     }
 
     pub fn secret_reference(&self) -> Option<&SecretReference> {
@@ -662,6 +696,19 @@ mod tests {
         let rendered = format!("{reference:?}");
         assert!(!rendered.contains("local-ollama"));
         assert!(rendered.contains("redacted"));
+    }
+
+    #[test]
+    fn model_digest_requires_a_canonical_sha256_value() {
+        let descriptor = ProviderModelDescriptor::new(
+            valid_key(), "ollama/0.13.0",
+            "https://docs.ollama.com/api-reference/show-model-details.md", "2026-12-17",
+            AuthenticationRequirement::None, ModelCapabilities::unknown()
+        ).unwrap();
+        assert!(descriptor.clone().with_model_digest(Some(format!("sha256:{}", "a".repeat(64)))).is_ok());
+        for invalid in ["sha256:short", "sha256:GGGG", "md5:0123"] {
+            assert!(descriptor.clone().with_model_digest(Some(invalid.to_owned())).is_err());
+        }
     }
 
     #[test]
