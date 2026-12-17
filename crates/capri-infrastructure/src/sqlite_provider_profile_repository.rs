@@ -717,7 +717,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
         assert_eq!(profile.display_name(), "Legacy profile");
         assert_eq!(profile.model_digest(), None);
         assert_eq!(
