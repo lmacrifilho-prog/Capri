@@ -399,6 +399,56 @@ mod tests {
     }
 
     #[test]
+    fn schema_v1_database_migrates_existing_profiles_without_inventing_a_digest() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(MIGRATIONS_TABLE_SQL).unwrap();
+        connection.execute_batch(PROFILES_TABLE_SQL).unwrap();
+        connection
+            .execute(
+                "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                 VALUES (1, ?1)",
+                [SCHEMA_V1_CHECKSUM],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO provider_profiles (
+                    profile_id, display_name, provider_id, model_id, endpoint,
+                    secret_reference, request_timeout_seconds, state
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6, 'awaiting_connection_test')",
+                params![
+                    "legacy-profile",
+                    "Legacy profile",
+                    "ollama",
+                    "qwen3.5:2b",
+                    "http://localhost:11434",
+                    45
+                ],
+            )
+            .unwrap();
+
+        let repository = SqliteProviderProfileRepository::new(connection).unwrap();
+        let profile_id = ProfileId::new("legacy-profile").unwrap();
+        let profile = repository
+            .find_by_id(&profile_id)
+            .unwrap()
+            .expect("legacy profile must survive migration");
+        let version: i64 = repository
+            .connection
+            .query_row(
+                "SELECT MAX(version) FROM capri_provider_profile_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(version, 2);
+        assert_eq!(profile.display_name(), "Legacy profile");
+        assert_eq!(profile.model_digest(), None);
+        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
+    }
+
+    #[test]
     fn file_database_round_trips_profile_after_reopening_connection() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
