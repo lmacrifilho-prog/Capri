@@ -897,11 +897,12 @@ mod tests {
         );
 
         let requests = worker.join().unwrap();
-        assert_eq!(requests.len(), 3);
+        assert_eq!(requests.len(), 4);
         assert!(requests[0].0.starts_with("GET /api/version "));
         assert!(requests[1].0.starts_with("GET /api/tags "));
         assert!(requests[2].0.starts_with("POST /api/show "));
         assert!(requests[2].1.contains("qwen3.5:2b"));
+        assert!(requests[3].0.starts_with("GET /api/tags "));
 
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].key().provider_id().as_str(), "ollama");
