@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     checksum TEXT NOT NULL
 );";
 const PROFILES_TABLE_SQL: &str = "
-CREATE TABLE IF NOT EXISTS provider_profiles (
+CREATE TABLE provider_profiles_v3 (
     profile_id TEXT NOT NULL PRIMARY KEY,
     display_name TEXT NOT NULL,
     provider_id TEXT NOT NULL,
@@ -85,6 +85,17 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
     state TEXT NOT NULL
         CHECK (state IN ('awaiting_connection_test', 'ready', 'disabled'))
 );
+INSERT INTO provider_profiles_v3 (
+    profile_id, display_name, provider_id, model_id, endpoint, secret_reference,
+    model_digest, request_timeout_seconds, state
+)
+SELECT
+    profile_id, display_name, provider_id, model_id, endpoint, secret_reference,
+    model_digest, request_timeout_seconds, state
+FROM provider_profiles;
+DROP TABLE provider_profiles;
+ALTER TABLE provider_profiles_v3 RENAME TO provider_profiles;
+
 CREATE TABLE IF NOT EXISTS provider_connection_evidence (
     profile_id TEXT NOT NULL PRIMARY KEY,
     provider_id TEXT NOT NULL,
@@ -100,7 +111,6 @@ CREATE TABLE IF NOT EXISTS provider_connection_evidence (
     cancellation TEXT NOT NULL,
     checked_at_unix_ms INTEGER NOT NULL
 );";
-
 const SELECT_PROFILE_COLUMNS: &str = "
 profile_id, display_name, provider_id, model_id, endpoint,
 secret_reference, model_digest, request_timeout_seconds, state";
