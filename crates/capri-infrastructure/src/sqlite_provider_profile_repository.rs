@@ -9,7 +9,9 @@
 //! da thread de renderização GPUI. O adapter não altera journal_mode: essa decisão
 //! pertence à composição do banco compartilhado e à política de storage aprovada.
 
-use capri_application::provider_connection::ProviderConnectionEvidence;
+use capri_application::provider_connection::{
+    PersistedConnectionEvidence, ProviderConnectionEvidence,
+};
 use capri_application::provider_gateway::{ProviderProfileRepository, RepositoryFailure};
 use capri_domain::{
     CapabilityStatus, ModelCapabilities, ModelId, ProfileId, ProviderEndpoint, ProviderId,
@@ -520,7 +522,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     fn connection_evidence(
         &self,
         profile_id: &ProfileId,
-    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
+    ) -> Result<Option<PersistedConnectionEvidence>, RepositoryFailure> {
         let row = self
             .connection
             .query_row(
@@ -601,7 +603,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         let key = ProviderModelKey::new(provider_id, model_id);
         let millis = u64::try_from(checked_at_ms).map_err(|_| RepositoryFailure::CorruptData)?;
         let checked_at = UNIX_EPOCH + Duration::from_millis(millis);
-        let evidence = ProviderConnectionEvidence::from_persisted(
+        let evidence = PersistedConnectionEvidence::from_store(
             profile_id.clone(),
             key,
             endpoint,
