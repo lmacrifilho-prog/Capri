@@ -13,12 +13,12 @@ path = "src/main.rs"
 
 [dependencies]
 capri-application = { path = "../../crates/capri-application" }
+capri-domain = { path = "../../crates/capri-domain" }
 capri-infrastructure = { path = "../../crates/capri-infrastructure" }
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
 
 [dev-dependencies]
-capri-domain = { path = "../../crates/capri-domain" }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [lints.rust]
