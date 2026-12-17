@@ -14,7 +14,7 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI de PR #11 e CI pós-merge #12 SUCCESS |
-| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; runs #114/#115 SUCCESS no HEAD 94380c6; run #152 SUCCESS no HEAD 11c6dfb, com seis PNGs e métricas inspecionados; adapter SQLite agora implementado, ainda sem composição no runtime |
+| **M0007** | P02 | **IN_PROGRESS** | **Implementação parcial; 0/6 AC PASS** | M0005, M0003 | PR #5 Draft; SQLite já composto no runtime Windows; GPUI tem descoberta local Ollama sob demanda, criação de perfil pendente, teste sem mensagens, desativação e remoção; CI atual #282 no HEAD 25ce1bd4 em execução; catálogo de produto e Persist ainda OPEN |
 | M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
 ## M0006 — integração concluída
@@ -49,3 +49,11 @@
 - 64 testes workspace passaram (28 Application, 15 Desktop/GPUI, 12 Domain, 9 Infrastructure); Rustfmt, Clippy e release builds passaram.
 - Artifact ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs inspecionados individualmente. Evidência `CI-RUN-166-2026-12-17.md`.
 - M0007 segue IN_PROGRESS, 0/6 AC PASS; AC-03 segue NOT_VERIFIED por faltarem auditorias de logs/config/export e decisão Persist.
+
+### M0007 — composição do provider gateway (2026-12-17)
+- SQLite já está composto em apps/capri-desktop/src/main.rs pelo windows_provider_profile_storage::open_default_repository(); não é correto manter o registro anterior de SQLite não composto.
+- A composição Windows injeta OllamaLocalProviderAdapter nas portas de descoberta, validação e teste de conexão. O startup não faz chamadas de rede.
+- A tela Provedores permite descoberta explícita do Ollama em 127.0.0.1:11434, apresenta modelos candidatos/capabilities reportadas, cria perfis pendentes e oferece teste sem enviar mensagens, desativação e remoção apenas dos metadados.
+- A evidência de conexão não é persistida e não promove perfil a Ready. Edição de perfil e lifecycle completo continuam pendentes.
+- O run #276 falhou em cargo fmt --check no novo adaptador; o código foi reformatado e o run #282 foi iniciado no HEAD 25ce1bd4. Os jobs ainda precisam concluir e o artefato gráfico, quando produzido, ser inspecionado.
+- AC-M0007-01..06 permanecem NOT_VERIFIED; provider/model nominal da versão 1.0 (PD-M0002-01) e escopo CredentialPersistence (ADR-CAPRI-013) não foram decididos.
