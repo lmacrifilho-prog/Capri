@@ -5,7 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{ApplicationRuntime, ProviderProfileStatus, ProviderProfileStorageStatus, ProviderProfileSummary};
+use capri_application::{ApplicationRuntime, ProviderProfileStatus};
+use capri_application::{ProviderProfileStorageStatus, ProviderProfileSummary};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
