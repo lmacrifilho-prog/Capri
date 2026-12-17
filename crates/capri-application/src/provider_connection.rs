@@ -76,7 +76,9 @@ impl ConnectionTestError {
     pub const fn actionable_message(self) -> &'static str {
         match self {
             Self::ProfileNotFound => "O perfil solicitado não existe no armazenamento local.",
-            Self::RepositoryUnavailable => "Não foi possível consultar o armazenamento local de perfis.",
+            Self::RepositoryUnavailable => {
+                "Não foi possível consultar o armazenamento local de perfis."
+            }
             Self::ProfileNotPending => {
                 "Somente perfis aguardando teste de conexão podem ser testados."
             }
