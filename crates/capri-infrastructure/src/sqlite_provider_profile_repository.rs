@@ -64,7 +64,8 @@ CREATE TABLE provider_connection_evidence (
     checked_at_unix_ms INTEGER NOT NULL
 );
 ";
-const MIGRATION_V3_CHECKSUM: &str = "526abe48093a9807635812380a95c740f00b6dc9b5c12830da01e6f54465abf9";
+const MIGRATION_V3_CHECKSUM: &str =
+    "526abe48093a9807635812380a95c740f00b6dc9b5c12830da01e6f54465abf9";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -168,19 +169,22 @@ impl SqliteProviderProfileRepository {
                 if profile_table_exists {
                     return Err(RepositoryFailure::CorruptData);
                 }
-                transaction.execute_batch(PROFILES_TABLE_SQL)
+                transaction
+                    .execute_batch(PROFILES_TABLE_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (1, ?1)",
                     [SCHEMA_V1_CHECKSUM],
                 ).map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute_batch(MIGRATION_V2_SQL)
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
                     [MIGRATION_V2_CHECKSUM],
                 ).map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute_batch(MIGRATION_V3_SQL)
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
@@ -188,10 +192,13 @@ impl SqliteProviderProfileRepository {
                 ).map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             1 => {
-                let checksum: String = transaction.query_row(
-                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
-                    [], |row| row.get(0)
-                ).map_err(|_| RepositoryFailure::CorruptData)?;
+                let checksum: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
                 if checksum != SCHEMA_V1_CHECKSUM || !profile_table_exists {
                     return Err(RepositoryFailure::CorruptData);
                 }
@@ -209,14 +216,20 @@ impl SqliteProviderProfileRepository {
                 ).map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             2 => {
-                let checksum_v1: String = transaction.query_row(
-                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
-                    [], |row| row.get(0)
-                ).map_err(|_| RepositoryFailure::CorruptData)?;
-                let checksum_v2: String = transaction.query_row(
-                    "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 2",
-                    [], |row| row.get(0)
-                ).map_err(|_| RepositoryFailure::CorruptData)?;
+                let checksum_v1: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
+                let checksum_v2: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 2",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
                 if checksum_v1 != SCHEMA_V1_CHECKSUM
                     || checksum_v2 != MIGRATION_V2_CHECKSUM
                     || !profile_table_exists
@@ -278,7 +291,8 @@ impl SqliteProviderProfileRepository {
         };
         let profile = decode_stored_profile(stored)?;
         if profile.state() == ProviderProfileState::Ready {
-            let evidence = self.connection_evidence(profile_id)?
+            let evidence = self
+                .connection_evidence(profile_id)?
                 .ok_or(RepositoryFailure::CorruptData)?;
             if evidence.key() != profile.key()
                 || evidence.endpoint() != profile.endpoint()
@@ -346,29 +360,43 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         if profile.state() != ProviderProfileState::AwaitingConnectionTest {
             return Err(RepositoryFailure::InvalidState);
         }
-        let transaction = self.connection.transaction()
+        let transaction = self
+            .connection
+            .transaction()
             .map_err(|_| RepositoryFailure::Unavailable)?;
-        let secret_reference = profile.secret_reference().map(SecretReference::as_store_key);
-        let changed = transaction.execute(
-            "UPDATE provider_profiles
+        let secret_reference = profile
+            .secret_reference()
+            .map(SecretReference::as_store_key);
+        let changed = transaction
+            .execute(
+                "UPDATE provider_profiles
              SET display_name = ?2, provider_id = ?3, model_id = ?4, endpoint = ?5,
                  secret_reference = ?6, model_digest = ?7, request_timeout_seconds = ?8,
                  state = 'awaiting_connection_test'
              WHERE profile_id = ?1 AND state != 'disabled'",
             params![
-                profile.id().as_str(), profile.display_name(),
-                profile.key().provider_id().as_str(), profile.key().model_id().as_str(),
-                profile.endpoint().as_str(), secret_reference, profile.model_digest(),
-                i64::from(profile.request_timeout_seconds())
-            ],
-        ).map_err(map_write_error)?;
+                    profile.id().as_str(),
+                    profile.display_name(),
+                    profile.key().provider_id().as_str(),
+                    profile.key().model_id().as_str(),
+                    profile.endpoint().as_str(),
+                    secret_reference,
+                    profile.model_digest(),
+                    i64::from(profile.request_timeout_seconds())
+                ],
+            )
+            .map_err(map_write_error)?;
         if changed == 1 {
-            transaction.execute(
-                "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
-                [profile.id().as_str()],
-            ).map_err(|_| RepositoryFailure::WriteFailed)?;
+            transaction
+                .execute(
+                    "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
+                    [profile.id().as_str()],
+                )
+                .map_err(|_| RepositoryFailure::WriteFailed)?;
         }
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(changed == 1)
     }
 
@@ -391,17 +419,24 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         {
             return Err(RepositoryFailure::InvalidState);
         }
-        let transaction = self.connection.transaction()
+        let transaction = self
+            .connection
+            .transaction()
             .map_err(|_| RepositoryFailure::Unavailable)?;
-        let current = transaction.query_row(
-            "SELECT profile_id, display_name, provider_id, model_id, endpoint,
+        let current = transaction
+            .query_row(
+                "SELECT profile_id, display_name, provider_id, model_id, endpoint,
                     secret_reference, model_digest, request_timeout_seconds, state
              FROM provider_profiles WHERE profile_id = ?1",
-            [profile_id.as_str()],
-            read_stored_profile,
-        ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
+                [profile_id.as_str()],
+                read_stored_profile,
+            )
+            .optional()
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
         let Some(stored) = current else {
-            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            transaction
+                .rollback()
+                .map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         };
         let profile = decode_stored_profile(stored)?;
@@ -413,45 +448,52 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         }
-        let checked_at_ms = evidence.checked_at()
+        let checked_at_ms = evidence
+            .checked_at()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| RepositoryFailure::InvalidState)?
             .as_millis();
-        let checked_at_ms = i64::try_from(checked_at_ms)
-            .map_err(|_| RepositoryFailure::InvalidState)?;
+        let checked_at_ms =
+            i64::try_from(checked_at_ms).map_err(|_| RepositoryFailure::InvalidState)?;
         let caps = evidence.capabilities();
-        transaction.execute(
-            "INSERT OR REPLACE INTO provider_connection_evidence (
+        transaction
+            .execute(
+                "INSERT OR REPLACE INTO provider_connection_evidence (
                 profile_id, provider_id, model_id, endpoint, api_revision, model_digest,
                 streaming, tool_calling, structured_output, multimodal_input,
                 multimodal_output, cancellation, checked_at_unix_ms
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
-                profile_id.as_str(),
-                evidence.key().provider_id().as_str(),
-                evidence.key().model_id().as_str(),
-                evidence.endpoint().as_str(),
-                evidence.api_revision(),
-                evidence.model_digest(),
-                capability_status_str(caps.streaming),
-                capability_status_str(caps.tool_calling),
-                capability_status_str(caps.structured_output),
-                capability_status_str(caps.multimodal_input),
-                capability_status_str(caps.multimodal_output),
-                capability_status_str(caps.cancellation),
-                checked_at_ms
-            ],
-        ).map_err(map_write_error)?;
-        let changed = transaction.execute(
-            "UPDATE provider_profiles SET state = 'ready'
+                    profile_id.as_str(),
+                    evidence.key().provider_id().as_str(),
+                    evidence.key().model_id().as_str(),
+                    evidence.endpoint().as_str(),
+                    evidence.api_revision(),
+                    evidence.model_digest(),
+                    capability_status_str(caps.streaming),
+                    capability_status_str(caps.tool_calling),
+                    capability_status_str(caps.structured_output),
+                    capability_status_str(caps.multimodal_input),
+                    capability_status_str(caps.multimodal_output),
+                    capability_status_str(caps.cancellation),
+                    checked_at_ms
+                ],
+            )
+            .map_err(map_write_error)?;
+        let changed = transaction
+            .execute(
+                "UPDATE provider_profiles SET state = 'ready'
              WHERE profile_id = ?1 AND state = 'awaiting_connection_test'",
-            [profile_id.as_str()],
-        ).map_err(map_write_error)?;
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
         if changed != 1 {
             transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         }
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(true)
     }
 
@@ -459,8 +501,10 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         &self,
         profile_id: &ProfileId,
     ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure> {
-        let row = self.connection.query_row(
-            "SELECT e.provider_id, e.model_id, e.endpoint, e.api_revision,
+        let row = self
+            .connection
+            .query_row(
+                "SELECT e.provider_id, e.model_id, e.endpoint, e.api_revision,
                     e.model_digest, e.streaming, e.tool_calling, e.structured_output,
                     e.multimodal_input, e.multimodal_output, e.cancellation,
                     e.checked_at_unix_ms, p.profile_id, p.provider_id, p.model_id,
@@ -469,24 +513,52 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
              JOIN provider_profiles p ON p.profile_id = e.profile_id
              WHERE e.profile_id = ?1 AND p.state = 'ready'",
             [profile_id.as_str()],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?, row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?, row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?, row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?, row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?, row.get::<_, String>(9)?,
-                    row.get::<_, String>(10)?, row.get::<_, i64>(11)?,
-                    row.get::<_, String>(12)?, row.get::<_, String>(13)?,
-                    row.get::<_, String>(14)?, row.get::<_, String>(15)?,
-                    row.get::<_, Option<String>>(16)?, row.get::<_, String>(17)?,
-                ))
-            },
-        ).optional().map_err(|_| RepositoryFailure::ReadFailed)?;
-        let Some((e_provider, e_model, e_endpoint, api_revision, digest,
-                  streaming, tool_calling, structured_output, multimodal_input,
-                  multimodal_output, cancellation, checked_at_ms, stored_profile_id,
-                  p_provider, p_model, p_endpoint, p_digest, p_state)) = row else {
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                        row.get::<_, String>(8)?,
+                        row.get::<_, String>(9)?,
+                        row.get::<_, String>(10)?,
+                        row.get::<_, i64>(11)?,
+                        row.get::<_, String>(12)?,
+                        row.get::<_, String>(13)?,
+                        row.get::<_, String>(14)?,
+                        row.get::<_, String>(15)?,
+                        row.get::<_, Option<String>>(16)?,
+                        row.get::<_, String>(17)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
+        let Some((
+            e_provider,
+            e_model,
+            e_endpoint,
+            api_revision,
+            digest,
+            streaming,
+            tool_calling,
+            structured_output,
+            multimodal_input,
+            multimodal_output,
+            cancellation,
+            checked_at_ms,
+            stored_profile_id,
+            p_provider,
+            p_model,
+            p_endpoint,
+            p_digest,
+            p_state,
+        )) = row
+        else {
             return Ok(None);
         };
         if stored_profile_id != profile_id.as_str()
@@ -501,15 +573,13 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         if !digest.starts_with("sha256:") {
             return Err(RepositoryFailure::CorruptData);
         }
-        let provider_id = ProviderId::new(e_provider)
-            .map_err(|_| RepositoryFailure::CorruptData)?;
-        let model_id = ModelId::new(e_model)
-            .map_err(|_| RepositoryFailure::CorruptData)?;
-        let endpoint = ProviderEndpoint::parse(e_endpoint)
-            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let provider_id =
+            ProviderId::new(e_provider).map_err(|_| RepositoryFailure::CorruptData)?;
+        let model_id = ModelId::new(e_model).map_err(|_| RepositoryFailure::CorruptData)?;
+        let endpoint =
+            ProviderEndpoint::parse(e_endpoint).map_err(|_| RepositoryFailure::CorruptData)?;
         let key = ProviderModelKey::new(provider_id, model_id);
-        let millis = u64::try_from(checked_at_ms)
-            .map_err(|_| RepositoryFailure::CorruptData)?;
+        let millis = u64::try_from(checked_at_ms).map_err(|_| RepositoryFailure::CorruptData)?;
         let checked_at = UNIX_EPOCH + Duration::from_millis(millis);
         let evidence = ProviderConnectionEvidence::from_persisted(
             profile_id.clone(),
@@ -551,7 +621,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         drop(statement);
         for profile in &profiles {
             if profile.state() == ProviderProfileState::Ready {
-                let evidence = self.connection_evidence(profile.id())?
+                let evidence = self
+                    .connection_evidence(profile.id())?
                     .ok_or(RepositoryFailure::CorruptData)?;
                 if evidence.key() != profile.key()
                     || evidence.endpoint() != profile.endpoint()
@@ -565,26 +636,33 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     }
 
     fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-        let changed = self.connection.execute(
-            "UPDATE provider_profiles
+        let changed = self
+            .connection
+            .execute(
+                "UPDATE provider_profiles
              SET state = 'disabled'
              WHERE profile_id = ?1 AND state IN ('awaiting_connection_test', 'ready')",
-            [profile_id.as_str()],
-        ).map_err(map_write_error)?;
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
         Ok(changed == 1)
     }
 
     fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
         let transaction = self.connection.transaction()
             .map_err(|_| RepositoryFailure::Unavailable)?;
-        transaction.execute(
-            "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
-            [profile_id.as_str()],
-        ).map_err(map_write_error)?;
-        let changed = transaction.execute(
-            "DELETE FROM provider_profiles WHERE profile_id = ?1",
-            [profile_id.as_str()],
-        ).map_err(map_write_error)?;
+        transaction
+            .execute(
+                "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
+        let changed = transaction
+            .execute(
+                "DELETE FROM provider_profiles WHERE profile_id = ?1",
+                [profile_id.as_str()],
+            )
+            .map_err(map_write_error)?;
         transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(changed == 1)
     }
@@ -653,7 +731,8 @@ fn decode_stored_profile(stored: StoredProfile) -> Result<ProviderProfile, Repos
         "awaiting_connection_test" => {}
         "disabled" => profile.disable(),
         "ready" => {
-            profile.mark_ready_after_verified_connection()
+            profile
+                .mark_ready_after_verified_connection()
                 .map_err(|_| RepositoryFailure::CorruptData)?;
         }
         _ => return Err(RepositoryFailure::CorruptData),
@@ -786,9 +865,11 @@ mod tests {
                 ModelCapabilities::unknown(),
                 SystemTime::now(),
             );
-            assert!(repository
-                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
-                .unwrap());
+            assert!(
+                repository
+                    .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                    .unwrap()
+            );
         }
 
         {
@@ -797,7 +878,11 @@ mod tests {
             let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(ready.state(), ProviderProfileState::Ready);
             assert_eq!(
-                repository.connection_evidence(profile.id()).unwrap().unwrap().model_digest(),
+                repository
+                    .connection_evidence(profile.id())
+                    .unwrap()
+                    .unwrap()
+                    .model_digest(),
                 profile.model_digest()
             );
             assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
@@ -848,20 +933,30 @@ mod tests {
                 Some(evidence)
             );
 
-            let edited = ready.edited_awaiting_connection_test(
-                "Edited display name",
-                ready.key().clone(),
-                ready.endpoint().clone(),
-                ready.model_digest().map(str::to_owned),
-                ready.secret_reference().cloned(),
-                90,
-            ).unwrap();
+            let edited = ready
+                .edited_awaiting_connection_test(
+                    "Edited display name",
+                    ready.key().clone(),
+                    ready.endpoint().clone(),
+                    ready.model_digest().map(str::to_owned),
+                    ready.secret_reference().cloned(),
+                    90,
+                )
+                .unwrap();
             assert!(repository.update_awaiting_connection_test(&edited).unwrap());
             let pending = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(pending.id(), profile.id());
             assert_eq!(pending.display_name(), "Edited display name");
-            assert_eq!(pending.state(), ProviderProfileState::AwaitingConnectionTest);
-            assert!(repository.connection_evidence(profile.id()).unwrap().is_none());
+            assert_eq!(
+                pending.state(),
+                ProviderProfileState::AwaitingConnectionTest
+            );
+            assert!(
+                repository
+                    .connection_evidence(profile.id())
+                    .unwrap()
+                    .is_none()
+            );
         }
         std::fs::remove_file(&path).expect("test database should be removed");
     }
@@ -907,7 +1002,12 @@ mod tests {
             repository.find_by_id(profile.id()).unwrap(),
             Some(expected_disabled)
         );
-        assert!(repository.connection_evidence(profile.id()).unwrap().is_none());
+        assert!(
+            repository
+                .connection_evidence(profile.id())
+                .unwrap()
+                .is_none()
+        );
 
         assert!(repository.delete(profile.id()).unwrap());
         assert!(!repository.delete(profile.id()).unwrap());
