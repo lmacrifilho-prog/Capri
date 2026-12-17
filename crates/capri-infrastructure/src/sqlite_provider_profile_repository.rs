@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
 
 const SELECT_PROFILE_COLUMNS: &str = "
 profile_id, display_name, provider_id, model_id, endpoint,
-secret_reference, model_digest, request_timeout_seconds, state";
+secret_reference, model_digest, request_timeout_seconds, state, profile_revision";
 
 #[derive(Debug)]
 pub struct SqliteProviderProfileRepository {
@@ -112,6 +112,7 @@ struct StoredProfile {
     model_digest: Option<String>,
     request_timeout_seconds: i64,
     state: String,
+    profile_revision: i64,
 }
 
 impl SqliteProviderProfileRepository {
@@ -406,8 +407,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             .execute(
                 "INSERT INTO provider_profiles (
                     profile_id, display_name, provider_id, model_id, endpoint,
-                    secret_reference, model_digest, request_timeout_seconds, state
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test')",
+                    secret_reference, model_digest, request_timeout_seconds, state, profile_revision
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test', ?9)",
                 params![
                     profile.id().as_str(),
                     profile.display_name(),
@@ -416,7 +417,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     profile.endpoint().as_str(),
                     secret_reference,
                     profile.model_digest(),
-                    i64::from(profile.request_timeout_seconds())
+                    i64::from(profile.request_timeout_seconds()),
+                    i64::try_from(profile.revision()).map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -452,7 +454,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 "UPDATE provider_profiles
              SET display_name = ?2, provider_id = ?3, model_id = ?4, endpoint = ?5,
                  secret_reference = ?6, model_digest = ?7, request_timeout_seconds = ?8,
-                 state = 'awaiting_connection_test'
+                 state = 'awaiting_connection_test', profile_revision = ?9
              WHERE profile_id = ?1 AND state != 'disabled'",
                 params![
                     profile.id().as_str(),
@@ -462,7 +464,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     profile.endpoint().as_str(),
                     secret_reference,
                     profile.model_digest(),
-                    i64::from(profile.request_timeout_seconds())
+                    i64::from(profile.request_timeout_seconds()),
+                    i64::try_from(profile.revision()).map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -506,7 +509,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         let current = transaction
             .query_row(
                 "SELECT profile_id, display_name, provider_id, model_id, endpoint,
-                    secret_reference, model_digest, request_timeout_seconds, state
+                    secret_reference, model_digest, request_timeout_seconds, state, profile_revision
              FROM provider_profiles WHERE profile_id = ?1",
                 [profile_id.as_str()],
                 read_stored_profile,
@@ -543,8 +546,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 "INSERT OR REPLACE INTO provider_connection_evidence (
                 profile_id, provider_id, model_id, endpoint, api_revision, model_digest,
                 streaming, tool_calling, structured_output, multimodal_input,
-                multimodal_output, cancellation, checked_at_unix_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                multimodal_output, cancellation, checked_at_unix_ms, profile_revision
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     profile_id.as_str(),
                     evidence.key().provider_id().as_str(),
@@ -558,7 +561,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     capability_status_str(caps.multimodal_input),
                     capability_status_str(caps.multimodal_output),
                     capability_status_str(caps.cancellation),
-                    checked_at_ms
+                    checked_at_ms,
+                    i64::try_from(evidence.profile_revision()).map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -592,7 +596,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     e.model_digest, e.streaming, e.tool_calling, e.structured_output,
                     e.multimodal_input, e.multimodal_output, e.cancellation,
                     e.checked_at_unix_ms, p.profile_id, p.provider_id, p.model_id,
-                    p.endpoint, p.model_digest, p.state
+                    p.endpoint, p.model_digest, p.state, e.profile_revision, p.profile_revision
              FROM provider_connection_evidence e
              JOIN provider_profiles p ON p.profile_id = e.profile_id
              WHERE e.profile_id = ?1 AND p.state = 'ready'",
@@ -617,6 +621,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                         row.get::<_, String>(15)?,
                         row.get::<_, Option<String>>(16)?,
                         row.get::<_, String>(17)?,
+                        row.get::<_, i64>(18)?,
+                        row.get::<_, i64>(19)?,
                     ))
                 },
             )
@@ -641,6 +647,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             p_endpoint,
             p_digest,
             p_state,
+            evidence_revision,
+            profile_revision,
         )) = row
         else {
             return Ok(None);
@@ -651,6 +659,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             || e_model != p_model
             || e_endpoint != p_endpoint
             || p_digest.as_deref() != Some(digest.as_str())
+            || evidence_revision != profile_revision
         {
             return Err(RepositoryFailure::CorruptData);
         }
@@ -667,6 +676,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         let checked_at = UNIX_EPOCH + Duration::from_millis(millis);
         let evidence = PersistedConnectionEvidence::from_store(
             profile_id.clone(),
+            u64::try_from(profile_revision).map_err(|_| RepositoryFailure::CorruptData)?,
             key,
             endpoint,
             api_revision,
@@ -784,6 +794,7 @@ fn read_stored_profile(row: &Row<'_>) -> rusqlite::Result<StoredProfile> {
         model_digest: row.get(6)?,
         request_timeout_seconds: row.get(7)?,
         state: row.get(8)?,
+        profile_revision: row.get(9)?,
     })
 }
 
@@ -813,6 +824,10 @@ fn decode_stored_profile(stored: StoredProfile) -> Result<ProviderProfile, Repos
     )
     .map_err(|_| RepositoryFailure::CorruptData)?
     .with_model_digest(stored.model_digest)
+    .map_err(|_| RepositoryFailure::CorruptData)?
+    .with_persisted_revision(
+        u64::try_from(stored.profile_revision).map_err(|_| RepositoryFailure::CorruptData)?,
+    )
     .map_err(|_| RepositoryFailure::CorruptData)?;
 
     match stored.state.as_str() {
