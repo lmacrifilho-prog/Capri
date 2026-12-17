@@ -670,6 +670,7 @@ mod tests {
         .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
         .unwrap();
         original.mark_ready_after_verified_connection().unwrap();
+        assert_eq!(original.revision(), 1);
 
         let edited = original
             .edited_awaiting_connection_test(
@@ -683,6 +684,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(edited.id().as_str(), "immutable-profile-id");
+        assert_eq!(edited.revision(), original.revision() + 1);
         assert_eq!(edited.display_name(), "Renamed profile");
         assert_eq!(edited.request_timeout_seconds(), 45);
         assert_eq!(edited.state(), ProviderProfileState::AwaitingConnectionTest);
