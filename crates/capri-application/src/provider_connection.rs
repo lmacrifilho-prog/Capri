@@ -220,8 +220,8 @@ impl PersistedConnectionEvidence {
         &self.api_revision
     }
 
-    pub fn model_digest(&self) -> &str {
-        &self.model_digest
+    pub fn model_digest(&self) -> Option<&str> {
+        Some(&self.model_digest)
     }
 
     pub fn capabilities(&self) -> ModelCapabilities {
