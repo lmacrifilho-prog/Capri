@@ -221,6 +221,10 @@ impl ProviderModelCandidate {
         self.descriptor.api_revision()
     }
 
+    pub fn model_digest(&self) -> Option<&str> {
+        self.descriptor.model_digest()
+    }
+
     pub fn tool_calling(&self) -> ProviderCapabilityStatus {
         self.descriptor.capabilities().tool_calling.into()
     }
@@ -354,6 +358,7 @@ impl ProviderGatewayRuntime {
             id,
             display_name,
             key: candidate.descriptor.key().clone(),
+            model_digest: candidate.descriptor.model_digest().map(str::to_owned),
             endpoint: candidate.endpoint.clone(),
             secret_reference: None,
             request_timeout_seconds,
