@@ -966,6 +966,7 @@ impl CapriRootView {
 
         let mut row = div()
             .id(SharedString::from(format!("p-{profile_id}")))
+            .role(Role::Group)
             .aria_label(format!(
                 "Perfil {}. Provedor {}. Modelo {}. Estado {}.",
                 profile.display_name,
@@ -1002,6 +1003,7 @@ impl CapriRootView {
             row = row.child(
                 div()
                     .id(SharedString::from(format!("pd-{profile_id}")))
+                    .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
                     .aria_label(format!("Desativar perfil {}", profile.display_name))
@@ -1025,6 +1027,7 @@ impl CapriRootView {
                 .child(
                     div()
                         .id(SharedString::from(format!("providers.profile.delete-confirm.{}", profile_id)))
+                        .role(Role::Group)
                         .aria_label("Confirmar remoção apenas dos metadados do perfil")
                         .flex()
                         .flex_col()
@@ -1032,6 +1035,7 @@ impl CapriRootView {
                         .child(
                             div()
                                 .id("profile-delete-warning")
+                                .role(Role::Group)
                                 .aria_label(
                                     "A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada.",
                                 )
@@ -1044,6 +1048,7 @@ impl CapriRootView {
                         .child(
                             div()
                                 .id(SharedString::from(format!("providers.profile.delete-cancel.{}", profile_id)))
+                                .role(Role::Button)
                                 .focusable()
                                 .tab_stop(true)
                                 .aria_label("Cancelar remoção do perfil")
@@ -1059,6 +1064,7 @@ impl CapriRootView {
                         .child(
                             div()
                                 .id(SharedString::from(format!("providers.profile.delete-submit.{}", profile_id)))
+                                .role(Role::Button)
                                 .focusable()
                                 .tab_stop(true)
                                 .aria_label(format!(
@@ -1082,6 +1088,7 @@ impl CapriRootView {
             row = row.child(
                 div()
                     .id(SharedString::from(format!("pr-{profile_id}")))
+                    .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
                     .aria_label(format!("Remover metadados do perfil {}", display_name))
@@ -1137,6 +1144,7 @@ impl CapriRootView {
 
         let mut panel = div()
             .id("providers-profile-inventory")
+            .role(Role::Group)
             .accessibility_id("capri.providers.profile-inventory")
             .aria_label(accessible)
             .flex()
