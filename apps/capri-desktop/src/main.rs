@@ -2,10 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{
-    ApplicationRuntime,
-    provider_gateway::ProviderProfileRepository,
-};
+use capri_application::{ApplicationRuntime, provider_gateway::ProviderProfileRepository};
 
 fn compose_runtime<R, E>(open_repository: impl FnOnce() -> Result<R, E>) -> ApplicationRuntime
 where
@@ -37,8 +34,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_application::provider_gateway::RepositoryFailure;
     use capri_application::ProviderProfileStorageStatus;
+    use capri_application::provider_gateway::RepositoryFailure;
     use capri_infrastructure::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
     use std::time::{SystemTime, UNIX_EPOCH};
 
