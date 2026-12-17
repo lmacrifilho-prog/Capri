@@ -175,7 +175,8 @@ impl SqliteProviderProfileRepository {
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (1, ?1)",
                     [SCHEMA_V1_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction
                     .execute_batch(MIGRATION_V2_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
@@ -202,13 +203,15 @@ impl SqliteProviderProfileRepository {
                 if checksum != SCHEMA_V1_CHECKSUM || !profile_table_exists {
                     return Err(RepositoryFailure::CorruptData);
                 }
-                transaction.execute_batch(MIGRATION_V2_SQL)
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
                     [MIGRATION_V2_CHECKSUM],
                 ).map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute_batch(MIGRATION_V3_SQL)
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction.execute(
                     "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
@@ -445,7 +448,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             || profile.endpoint() != evidence.endpoint()
             || profile.model_digest() != evidence.model_digest()
         {
-            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            transaction
+                .rollback()
+                .map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         }
         let checked_at_ms = evidence
@@ -649,7 +654,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     }
 
     fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-        let transaction = self.connection.transaction()
+        let transaction = self
+            .connection
+            .transaction()
             .map_err(|_| RepositoryFailure::Unavailable)?;
         transaction
             .execute(
@@ -663,7 +670,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                 [profile_id.as_str()],
             )
             .map_err(map_write_error)?;
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(changed == 1)
     }
 }
