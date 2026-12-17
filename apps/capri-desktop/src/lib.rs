@@ -9,6 +9,9 @@ use capri_application::ApplicationRuntime;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
+use capri_application::provider_connection::ProviderCancellation;
+use capri_application::provider_gateway::ProviderProfileDraft;
+use capri_domain::{ProfileId, ProviderEndpoint, ProviderModelDescriptor};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -401,6 +404,15 @@ enum ProviderProfileInventory {
     Unavailable,
 }
 
+#[derive(Debug, Clone)]
+enum ProviderModelDiscoveryState {
+    NotAvailable,
+    NotRequested,
+    Loading,
+    Loaded(Vec<ProviderModelDescriptor>),
+    Failed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // The Loading/Error variants remain available for real operations in later missions.
 // This shell intentionally does not simulate service activity.
@@ -437,6 +449,7 @@ impl ViewState {
 pub struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
+    provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     provider_profile_notice: Option<String>,
     active_route: AppRoute,
@@ -465,6 +478,11 @@ impl CapriRootView {
         let view = Self {
             runtime,
             provider_profile_inventory,
+            provider_model_discovery: if runtime.provider_gateway().is_some() {
+                ProviderModelDiscoveryState::NotRequested
+            } else {
+                ProviderModelDiscoveryState::NotAvailable
+            },
             pending_profile_deletion: None,
             provider_profile_notice: None,
             active_route: AppRoute::Overview,
