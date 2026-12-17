@@ -266,7 +266,7 @@ where
     }
 }
 
-fn invoke_adapter<A: ProviderConnectionAdapter>(
+fn invoke_adapter<A: ProviderConnectionAdapter + ?Sized>(
     adapter: &A,
     endpoint: &ProviderEndpoint,
     model_id: &str,
