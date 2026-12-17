@@ -172,10 +172,11 @@ impl SqliteProviderProfileRepository {
                 transaction
                     .execute_batch(PROFILES_TABLE_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (1, ?1)",
-                    [SCHEMA_V1_CHECKSUM],
-                )
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (1, ?1)",
+                        [SCHEMA_V1_CHECKSUM],
+                    )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction
                     .execute_batch(MIGRATION_V2_SQL)
@@ -208,17 +209,21 @@ impl SqliteProviderProfileRepository {
                 transaction
                     .execute_batch(MIGRATION_V2_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
-                    [MIGRATION_V2_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (2, ?1)",
+                        [MIGRATION_V2_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
                 transaction
                     .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
-                    [MIGRATION_V3_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
+                        [MIGRATION_V3_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             2 => {
                 let checksum_v1: String = transaction
@@ -244,10 +249,12 @@ impl SqliteProviderProfileRepository {
                 transaction
                     .execute_batch(MIGRATION_V3_SQL)
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
-                transaction.execute(
-                    "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
-                    [MIGRATION_V3_CHECKSUM],
-                ).map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum) VALUES (3, ?1)",
+                        [MIGRATION_V3_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             SCHEMA_VERSION => {
                 for (version, expected) in [
