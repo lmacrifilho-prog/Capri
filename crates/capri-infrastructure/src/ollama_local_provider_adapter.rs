@@ -709,13 +709,13 @@ mod tests {
         assert!(requests[4].1.contains("qwen3.5:2b"));
         assert!(requests[4].1.contains("verbose"));
         assert!(!requests.iter().any(|(_, body)| body.contains("messages")));
-        assert_eq!(evidence.api_revision(), "ollama/0.13.0");
+        assert_eq!(evidence.api_revision, "ollama/0.13.0");
         assert_eq!(
-            evidence.capabilities().tool_calling,
+            evidence.capabilities.tool_calling,
             CapabilityStatus::Supported
         );
         assert_eq!(
-            evidence.capabilities().multimodal_input,
+            evidence.capabilities.multimodal_input,
             CapabilityStatus::Supported
         );
     }
