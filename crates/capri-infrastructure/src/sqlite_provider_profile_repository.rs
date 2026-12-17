@@ -572,13 +572,17 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
     }
 
     fn delete(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
-        let changed = self
-            .connection
-            .execute(
-                "DELETE FROM provider_profiles WHERE profile_id = ?1",
-                [profile_id.as_str()],
-            )
-            .map_err(map_write_error)?;
+        let transaction = self.connection.transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        transaction.execute(
+            "DELETE FROM provider_connection_evidence WHERE profile_id = ?1",
+            [profile_id.as_str()],
+        ).map_err(map_write_error)?;
+        let changed = transaction.execute(
+            "DELETE FROM provider_profiles WHERE profile_id = ?1",
+            [profile_id.as_str()],
+        ).map_err(map_write_error)?;
+        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(changed == 1)
     }
 }
