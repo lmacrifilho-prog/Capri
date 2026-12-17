@@ -21,7 +21,8 @@ use std::time::Duration;
 const SCHEMA_VERSION: i64 = 2;
 const SCHEMA_V1_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
 const MIGRATION_V2_SQL: &str = "ALTER TABLE provider_profiles ADD COLUMN model_digest TEXT;";
-const MIGRATION_V2_CHECKSUM: &str = "aab9ad5bb46ab65de66294e5f2aaea1ac22dd1f6f9589efc902339a137d7cda7";
+const MIGRATION_V2_CHECKSUM: &str =
+    "aab9ad5bb46ab65de66294e5f2aaea1ac22dd1f6f9589efc902339a137d7cda7";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -445,7 +446,10 @@ mod tests {
         assert_eq!(version, 2);
         assert_eq!(profile.display_name(), "Legacy profile");
         assert_eq!(profile.model_digest(), None);
-        assert_eq!(profile.state(), ProviderProfileState::AwaitingConnectionTest);
+        assert_eq!(
+            profile.state(),
+            ProviderProfileState::AwaitingConnectionTest
+        );
     }
 
     #[test]
