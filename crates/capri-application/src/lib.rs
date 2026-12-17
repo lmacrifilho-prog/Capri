@@ -295,6 +295,16 @@ impl ProviderGatewayRuntime {
 
     /// Executa a descoberta somente quando o usuário a solicita.
     /// O snapshot substitui o catálogo anterior de forma atômica.
+    pub fn discover_models_at(
+        &self,
+        endpoint: &str,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelCandidate>, ProviderFailure> {
+        let endpoint = ProviderEndpoint::parse(endpoint.to_owned())
+            .map_err(|_| ProviderFailure::new(ProviderFailureKind::Validation, false))?;
+        self.discover_models(&endpoint, timeout)
+    }
+
     pub fn discover_models(
         &self,
         endpoint: &ProviderEndpoint,
