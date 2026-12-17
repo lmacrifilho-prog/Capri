@@ -965,6 +965,7 @@ impl CapriRootView {
             self.pending_profile_deletion.as_deref() == Some(profile_id.as_str());
 
         let mut row = div()
+            .id(SharedString::from(format!("providers.profile.{}", profile_id)))
             .role(Role::Group)
             .aria_label(format!(
                 "Perfil {}. Provedor {}. Modelo {}. Estado {}.",
@@ -1001,6 +1002,7 @@ impl CapriRootView {
             let disable_id = profile_id.clone();
             row = row.child(
                 div()
+                    .id(SharedString::from(format!("providers.profile.disable.{}", profile_id)))
                     .role(Role::Button)
                     .tab_stop(true)
                     .aria_label(format!("Desativar perfil {}", profile.display_name))
@@ -1023,6 +1025,7 @@ impl CapriRootView {
             row = row
                 .child(
                     div()
+                        .id(SharedString::from(format!("providers.profile.delete-confirm.{}", profile_id)))
                         .role(Role::Group)
                         .aria_label("Confirmar remoção apenas dos metadados do perfil")
                         .flex()
@@ -1038,6 +1041,7 @@ impl CapriRootView {
                         )
                         .child(
                             div()
+                                .id(SharedString::from(format!("providers.profile.delete-cancel.{}", profile_id)))
                                 .role(Role::Button)
                                 .tab_stop(true)
                                 .aria_label("Cancelar remoção do perfil")
@@ -1052,6 +1056,7 @@ impl CapriRootView {
                         )
                         .child(
                             div()
+                                .id(SharedString::from(format!("providers.profile.delete-submit.{}", profile_id)))
                                 .role(Role::Button)
                                 .tab_stop(true)
                                 .aria_label(format!(
@@ -1074,6 +1079,7 @@ impl CapriRootView {
             let display_name = profile.display_name.clone();
             row = row.child(
                 div()
+                    .id(SharedString::from(format!("providers.profile.delete-request.{}", profile_id)))
                     .role(Role::Button)
                     .tab_stop(true)
                     .aria_label(format!("Remover metadados do perfil {}", display_name))
@@ -1166,6 +1172,7 @@ impl CapriRootView {
         if let Some(notice) = &self.provider_profile_notice {
             panel = panel.child(
                 div()
+                    .id("providers-profile-notice")
                     .role(Role::Group)
                     .aria_label(notice.clone())
                     .text_size(px(11.))
