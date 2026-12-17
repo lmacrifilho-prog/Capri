@@ -776,16 +776,20 @@ fn map_write_error(error: rusqlite::Error) -> RepositoryFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_application::provider_connection::{
+        ProviderCancellation, ProviderConnectionAdapter, ProviderConnectionTestService,
+    };
     use capri_application::provider_gateway::{
-        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft,
-        ProviderSecretStore, ProviderSetupError, ProviderSetupService, SecretStoreFailure,
+        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
+        ProviderProfileDraft, ProviderSecretStore, ProviderSetupError, ProviderSetupService,
+        SecretStoreFailure,
     };
     use capri_domain::{
         AuthenticationRequirement, ModelCapabilities, ModelId, ProviderModelDescriptor,
         SupportedModelCatalog,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     fn sample_profile(id: &str) -> ProviderProfile {
         ProviderProfile::new_awaiting_connection_test(
@@ -802,6 +806,87 @@ mod tests {
         .unwrap()
         .with_model_digest(Some(format!("sha256:{}", "c".repeat(64))))
         .unwrap()
+    }
+
+    struct FakeConnectionAdapter {
+        provider_id: ProviderId,
+        validation: AdapterValidation,
+    }
+
+    impl ProviderConnectionAdapter for FakeConnectionAdapter {
+        fn provider_id(&self) -> &ProviderId {
+            &self.provider_id
+        }
+
+        fn check_connection(
+            &self,
+            _endpoint: &ProviderEndpoint,
+            _model_id: &str,
+            _secret: Option<&[u8]>,
+            _deadline: Instant,
+            _cancellation: &ProviderCancellation,
+        ) -> Result<AdapterValidation, ProviderFailure> {
+            Ok(self.validation.clone())
+        }
+    }
+
+    struct FakeSecretStore;
+
+    impl ProviderSecretStore for FakeSecretStore {
+        fn contains(&self, _reference: &SecretReference) -> Result<bool, SecretStoreFailure> {
+            Ok(true)
+        }
+
+        fn store(
+            &self,
+            _reference: &SecretReference,
+            _secret: &[u8],
+        ) -> Result<(), SecretStoreFailure> {
+            Ok(())
+        }
+
+        fn with_secret<R, F>(
+            &self,
+            _reference: &SecretReference,
+            consume: F,
+        ) -> Result<R, SecretStoreFailure>
+        where
+            F: FnOnce(&[u8]) -> R,
+        {
+            Ok(consume(b"test-only-secret"))
+        }
+
+        fn delete(&self, _reference: &SecretReference) -> Result<(), SecretStoreFailure> {
+            Ok(())
+        }
+    }
+
+    fn verified_evidence(profile: &ProviderProfile) -> ProviderConnectionEvidence {
+        let digest = profile.model_digest().unwrap().to_owned();
+        let descriptor = ProviderModelDescriptor::new(
+            profile.key().clone(),
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-17",
+            AuthenticationRequirement::SecretReferenceRequired,
+            ModelCapabilities::unknown(),
+        )
+        .unwrap()
+        .with_model_digest(Some(digest.clone()))
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        let adapter = FakeConnectionAdapter {
+            provider_id: profile.key().provider_id().clone(),
+            validation: AdapterValidation {
+                api_revision: "api-v1".to_owned(),
+                model_digest: Some(digest),
+                capabilities: ModelCapabilities::unknown(),
+            },
+        };
+        ProviderConnectionTestService::new(&catalog, &adapter, &FakeSecretStore)
+            .test_connection(profile, &ProviderCancellation::new())
+            .unwrap()
     }
 
     #[test]
