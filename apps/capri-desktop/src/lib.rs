@@ -5,8 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{ApplicationRuntime, ProviderProfileStatus};
-use capri_application::{ProviderProfileStorageStatus, ProviderProfileSummary};
+use capri_application::{ApplicationRuntime, ProviderProfileStorageStatus};
+use capri_application::ProviderProfileSummary;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -856,7 +856,7 @@ impl CapriRootView {
             )
     }
 
-    fn provider_profile_inventory_panel(&self) -> Div {
+    fn provider_profile_inventory_panel(&self) -> impl IntoElement {
         let (title, description, accessible) = match &self.provider_profile_inventory {
             ProviderProfileInventory::NotConfigured => (
                 "Não carregado".to_owned(),
@@ -1321,6 +1321,7 @@ pub fn run(runtime: ApplicationRuntime) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_application::ProviderProfileStatus;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
 
