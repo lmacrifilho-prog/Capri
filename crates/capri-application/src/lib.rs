@@ -417,6 +417,40 @@ impl ProviderGatewayRuntime {
         repository.configure_profile(&catalog, self.configuration.as_ref(), &NoSecretStore, draft)
     }
 
+    /// Renames or changes the configuration of an existing profile after
+    /// rediscovery and full adapter/catalog validation. The profile ID is fixed.
+    pub fn edit_profile(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        profile_id: &str,
+        candidate: &ProviderModelCandidate,
+        display_name: String,
+        request_timeout_seconds: u16,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        let draft = ProviderProfileDraft {
+            id: id.clone(),
+            display_name,
+            key: candidate.descriptor.key().clone(),
+            model_digest: candidate.descriptor.model_digest().map(str::to_owned),
+            endpoint: candidate.endpoint.clone(),
+            secret_reference: None,
+            request_timeout_seconds,
+        };
+        let catalog = self.catalog
+            .lock()
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .clone();
+        repository.edit_profile(
+            &catalog,
+            self.configuration.as_ref(),
+            &NoSecretStore,
+            &id,
+            draft,
+        )
+    }
+
     /// Testa endpoint e modelo sem enviar mensagens de conversa nem ativar perfil.
     pub fn test_connection(
         &self,
