@@ -183,6 +183,7 @@ pub struct ProviderProfileDraft {
     pub id: ProfileId,
     pub display_name: String,
     pub key: ProviderModelKey,
+    pub model_digest: Option<String>,
     pub endpoint: ProviderEndpoint,
     pub secret_reference: Option<SecretReference>,
     pub request_timeout_seconds: u16,
@@ -191,6 +192,7 @@ pub struct ProviderProfileDraft {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdapterValidation {
     pub api_revision: String,
+    pub model_digest: Option<String>,
     pub capabilities: ModelCapabilities,
 }
 
@@ -296,6 +298,7 @@ where
     ) -> Result<ProviderProfile, ProviderSetupError> {
         // Validate profile fields and timeouts before touching the secret store
         // or invoking an adapter. Invalid local input must have no side effects.
+        let model_digest = draft.model_digest.clone();
         let profile = ProviderProfile::new_awaiting_connection_test(
             draft.id,
             draft.display_name,
@@ -304,6 +307,8 @@ where
             draft.secret_reference,
             draft.request_timeout_seconds,
         )
+        .map_err(|_| ProviderSetupError::InvalidConfiguration)?
+        .with_model_digest(model_digest)
         .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
 
         let descriptor = self
@@ -313,6 +318,10 @@ where
 
         if self.adapter.provider_id() != profile.key().provider_id() {
             return Err(ProviderSetupError::AdapterMismatch);
+        }
+
+        if descriptor.model_digest() != profile.model_digest() {
+            return Err(ProviderSetupError::InvalidConfiguration);
         }
 
         validate_secret_reference(descriptor, profile.secret_reference(), self.secret_store)?;
@@ -327,6 +336,7 @@ where
             .map_err(|failure| ProviderSetupError::ProviderRejectedConfiguration(failure.kind()))?;
 
         if validation.api_revision != descriptor.api_revision()
+            || validation.model_digest.as_deref() != descriptor.model_digest()
             || validation.capabilities != descriptor.capabilities()
         {
             return Err(ProviderSetupError::InvalidConfiguration);
@@ -587,6 +597,7 @@ mod tests {
             ),
             endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
             secret_reference: Some(SecretReference::new("capri/test/provider").unwrap()),
+            model_digest: None,
             request_timeout_seconds: 30,
         }
     }
@@ -596,7 +607,8 @@ mod tests {
             provider_id: ProviderId::new("test-provider").unwrap(),
             validation: Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: capabilities(),
+                capabilities: capabilities()
+                model_digest: None,,
             }),
             validation_calls: AtomicUsize::new(0),
         }
@@ -685,7 +697,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.validation = Ok(AdapterValidation {
             api_revision: "api-unverified".to_owned(),
-            capabilities: ModelCapabilities::unknown(),
+            capabilities: ModelCapabilities::unknown()
+            model_digest: None,,
         });
         let secrets = FakeSecretStore {
             exists: true,
