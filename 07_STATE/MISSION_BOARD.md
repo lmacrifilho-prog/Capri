@@ -55,5 +55,5 @@
 - A composição Windows injeta OllamaLocalProviderAdapter nas portas de descoberta, validação e teste de conexão. O startup não faz chamadas de rede.
 - A tela Provedores permite descoberta explícita do Ollama em 127.0.0.1:11434, apresenta modelos candidatos/capabilities reportadas, cria perfis pendentes e oferece teste sem enviar mensagens, desativação e remoção apenas dos metadados.
 - A evidência de conexão não é persistida e não promove perfil a Ready. Edição de perfil e lifecycle completo continuam pendentes.
-- O run #276 falhou em cargo fmt --check no novo adaptador; o código foi reformatado e o run #282 foi iniciado no HEAD 25ce1bd4. Os jobs ainda precisam concluir e o artefato gráfico, quando produzido, ser inspecionado.
+- Runs #276, #282, #292 e #303 falharam em validações anteriores (rustfmt, tipos ou fronteira arquitetural); as correções correspondentes estão no HEAD atual `4e7d58a15a202439a5d0c414d29becb189879fdc`. Run [#308](https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224) (pull_request) está em execução nos jobs Windows x64 e Windows 11 GUI; aguardar conclusão, inspecionar capturas/artefato e não reutilizar evidência de HEAD antigo.
 - AC-M0007-01..06 permanecem NOT_VERIFIED; provider/model nominal da versão 1.0 (PD-M0002-01) e escopo CredentialPersistence (ADR-CAPRI-013) não foram decididos.
