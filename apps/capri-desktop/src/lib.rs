@@ -963,7 +963,8 @@ impl CapriRootView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let profile_id = profile.profile_id.clone();
-        let is_delete_pending = self.pending_profile_deletion.as_deref() == Some(profile_id.as_str());
+        let is_delete_pending =
+            self.pending_profile_deletion.as_deref() == Some(profile_id.as_str());
 
         let mut row = div()
             .role(Role::Group)
@@ -1004,7 +1005,10 @@ impl CapriRootView {
                 div()
                     .role(Role::Button)
                     .tab_stop(true)
-                    .aria_label(format!("Desativar perfil {}", profile.display_name))
+                    .aria_label(format!(
+                        "Desativar perfil {}",
+                        profile.display_name
+                    ))
                     .aria_keyshortcuts("Enter Space")
                     .on_click(cx.listener(move |view, _event, _window, cx| {
                         view.disable_provider_profile(disable_id.clone(), cx);
@@ -1033,7 +1037,9 @@ impl CapriRootView {
                             div()
                                 .text_size(px(11.))
                                 .text_color(rgb(design_tokens::WARNING))
-                                .child("A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada."),
+                                .child(
+                                    "A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada.",
+                                ),
                         )
                         .child(
                             div()
@@ -1053,7 +1059,10 @@ impl CapriRootView {
                             div()
                                 .role(Role::Button)
                                 .tab_stop(true)
-                                .aria_label(format!("Confirmar remoção dos metadados de {}", profile.display_name))
+                                .aria_label(format!(
+                                    "Confirmar remoção dos metadados de {}",
+                                    profile.display_name
+                                ))
                                 .on_click(cx.listener(move |view, _event, _window, cx| {
                                     view.confirm_profile_deletion(confirm_id.clone(), cx);
                                 }))
@@ -1072,7 +1081,10 @@ impl CapriRootView {
                 div()
                     .role(Role::Button)
                     .tab_stop(true)
-                    .aria_label(format!("Remover metadados do perfil {}", display_name))
+                    .aria_label(format!(
+                        "Remover metadados do perfil {}",
+                        display_name
+                    ))
                     .on_click(cx.listener(move |view, _event, _window, cx| {
                         view.request_profile_deletion(request_id.clone(), cx);
                     }))
