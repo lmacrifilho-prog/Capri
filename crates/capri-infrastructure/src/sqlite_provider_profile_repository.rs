@@ -780,8 +780,7 @@ mod tests {
         ProviderCancellation, ProviderConnectionAdapter, ProviderConnectionTestService,
     };
     use capri_application::provider_gateway::{
-        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
-        ProviderProfileDraft, ProviderSecretStore, ProviderSetupError, ProviderSetupService,
+        AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderProfileDraft, ProviderSecretStore, ProviderSetupError, ProviderSetupService,
         SecretStoreFailure,
     };
     use capri_domain::{
@@ -984,7 +983,7 @@ mod tests {
                 .connection_evidence(profile.id())
                 .unwrap()
                 .unwrap();
-            assert_eq!(persisted.model_digest(), evidence.model_digest().unwrap());
+            assert_eq!(persisted.model_digest(), evidence.model_digest());
             assert_eq!(persisted.key(), evidence.key());
             assert_eq!(persisted.endpoint(), evidence.endpoint());
             assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
