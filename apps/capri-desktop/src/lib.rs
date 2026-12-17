@@ -6,12 +6,12 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+use capri_application::ProviderCapabilityStatus;
+use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use capri_application::provider_connection::ProviderCancellation;
-use capri_application::provider_gateway::ProviderProfileDraft;
-use capri_domain::{CapabilityStatus, ProfileId, ProviderEndpoint, ProviderModelDescriptor};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -409,7 +409,7 @@ enum ProviderModelDiscoveryState {
     NotAvailable,
     NotRequested,
     Loading,
-    Loaded(Vec<ProviderModelDescriptor>),
+    Loaded(Vec<ProviderModelCandidate>),
     Failed,
 }
 
@@ -931,15 +931,6 @@ impl CapriRootView {
             cx.notify();
             return;
         };
-        let endpoint = match ProviderEndpoint::parse("http://127.0.0.1:11434") {
-            Ok(endpoint) => endpoint,
-            Err(_) => {
-                self.provider_profile_notice =
-                    Some("O endpoint local configurado não passou pela validação.".to_owned());
-                cx.notify();
-                return;
-            }
-        };
 
         self.provider_model_discovery = ProviderModelDiscoveryState::Loading;
         self.provider_profile_notice =
@@ -947,7 +938,10 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            gateway.discover_models(&endpoint, std::time::Duration::from_secs(8))
+            gateway.discover_models_at(
+                "http://127.0.0.1:11434",
+                std::time::Duration::from_secs(8),
+            )
         });
 
         cx.spawn(async move |this, cx| {
@@ -976,7 +970,7 @@ impl CapriRootView {
         .detach();
     }
 
-    fn profile_id_for_local_model(model_id: &str) -> Option<ProfileId> {
+    fn profile_id_for_local_model(model_id: &str) -> Option<String> {
         let mut value = String::from("ollama-");
         let mut separator_pending = false;
         for character in model_id.chars() {
@@ -994,12 +988,12 @@ impl CapriRootView {
         while value.ends_with('-') {
             value.pop();
         }
-        ProfileId::new(value).ok()
+        (value.len() > 7).then_some(value)
     }
 
     fn create_local_provider_profile(
         &mut self,
-        descriptor: ProviderModelDescriptor,
+        candidate: ProviderModelCandidate,
         cx: &mut Context<Self>,
     ) {
         let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
@@ -1015,7 +1009,7 @@ impl CapriRootView {
             return;
         };
 
-        let model_id = descriptor.key().model_id().as_str().to_owned();
+        let model_id = candidate.model_id().to_owned();
         let Some(profile_id) = Self::profile_id_for_local_model(&model_id) else {
             self.provider_profile_notice = Some(
                 "Não foi possível gerar um identificador local seguro para este modelo.".to_owned(),
@@ -1024,22 +1018,7 @@ impl CapriRootView {
             return;
         };
         let display_suffix: String = model_id.chars().take(108).collect();
-        let draft = ProviderProfileDraft {
-            id: profile_id,
-            display_name: format!("Ollama - {display_suffix}"),
-            key: descriptor.key().clone(),
-            endpoint: match ProviderEndpoint::parse("http://127.0.0.1:11434") {
-                Ok(endpoint) => endpoint,
-                Err(_) => {
-                    self.provider_profile_notice =
-                        Some("O endpoint local não passou pela validação.".to_owned());
-                    cx.notify();
-                    return;
-                }
-            },
-            secret_reference: None,
-            request_timeout_seconds: 45,
-        };
+        let display_name = format!("Ollama - {display_suffix}");
 
         self.provider_profile_inventory = ProviderProfileInventory::Loading;
         self.provider_profile_notice =
@@ -1047,7 +1026,13 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let result = gateway.configure_profile(&repository, draft);
+            let result = gateway.configure_candidate(
+                &repository,
+                &candidate,
+                &profile_id,
+                display_name,
+                45,
+            );
             let profiles = repository.list_profile_summaries();
             (result, profiles)
         });
@@ -1082,11 +1067,6 @@ impl CapriRootView {
         let Some(gateway) = self.runtime.provider_gateway().cloned() else {
             self.provider_profile_notice =
                 Some("O serviço de teste de providers não está disponível.".to_owned());
-            cx.notify();
-            return;
-        };
-        let Ok(profile_id) = ProfileId::new(profile_id) else {
-            self.provider_profile_notice = Some("O identificador do perfil é inválido.".to_owned());
             cx.notify();
             return;
         };
@@ -1342,26 +1322,26 @@ impl CapriRootView {
         row
     }
 
-    fn capability_status_label(status: CapabilityStatus) -> &'static str {
+    fn capability_status_label(status: ProviderCapabilityStatus) -> &'static str {
         match status {
-            CapabilityStatus::Unknown => "não verificado",
-            CapabilityStatus::Supported => "suportado",
-            CapabilityStatus::Unsupported => "não suportado",
+            ProviderCapabilityStatus::Unknown => "não verificado",
+            ProviderCapabilityStatus::Supported => "suportado",
+            ProviderCapabilityStatus::Unsupported => "não suportado",
         }
     }
 
     fn provider_model_candidate_row(
         &self,
-        descriptor: &ProviderModelDescriptor,
+        candidate: &ProviderModelCandidate,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let model_id = descriptor.key().model_id().as_str().to_owned();
-        let provider_id = descriptor.key().provider_id().as_str().to_owned();
-        let api_revision = descriptor.api_revision().to_owned();
-        let capabilities = descriptor.capabilities();
-        let create_descriptor = descriptor.clone();
+        let provider_id = candidate.provider_id().to_owned();
+        let model_id = candidate.model_id().to_owned();
+        let api_revision = candidate.api_revision().to_owned();
+        let tool_calling = candidate.tool_calling();
+        let multimodal_input = candidate.multimodal_input();
+        let create_candidate = candidate.clone();
         let row_id = Self::profile_id_for_local_model(&model_id)
-            .map(|id| id.as_str().to_owned())
             .unwrap_or_else(|| "invalid-model".to_owned());
 
         div()
@@ -1369,8 +1349,8 @@ impl CapriRootView {
             .role(Role::Group)
             .aria_label(format!(
                 "Modelo candidato {provider_id} {model_id}. Revisão {api_revision}. Ferramentas {}. Visão {}.",
-                Self::capability_status_label(capabilities.tool_calling),
-                Self::capability_status_label(capabilities.multimodal_input)
+                Self::capability_status_label(tool_calling),
+                Self::capability_status_label(multimodal_input)
             ))
             .flex()
             .flex_col()
@@ -1390,8 +1370,8 @@ impl CapriRootView {
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child(format!(
                         "API {api_revision} · Ferramentas: {} · Visão: {}",
-                        Self::capability_status_label(capabilities.tool_calling),
-                        Self::capability_status_label(capabilities.multimodal_input)
+                        Self::capability_status_label(tool_calling),
+                        Self::capability_status_label(multimodal_input)
                     )),
             )
             .child(
@@ -1402,7 +1382,7 @@ impl CapriRootView {
                     .tab_stop(true)
                     .aria_label(format!("Criar perfil pendente para {model_id}"))
                     .on_click(cx.listener(move |view, _event, _window, cx| {
-                        view.create_local_provider_profile(create_descriptor.clone(), cx);
+                        view.create_local_provider_profile(create_candidate.clone(), cx);
                     }))
                     .px_3()
                     .py_2()
