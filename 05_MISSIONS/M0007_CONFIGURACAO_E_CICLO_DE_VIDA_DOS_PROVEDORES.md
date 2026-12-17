@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — base de domínio, aplicação e adaptador Windows em implementação.  
+**Estado atual:** `IN_PROGRESS` — domínio/serviços de aplicação, adapter SQLite e adapter Windows implementados parcialmente; composição e fluxo ponta a ponta ainda pendentes.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -92,8 +92,8 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 |---|---|---|---|---|
 | M0007-R1 | Provider/model 1.0 e capabilities ainda não aprovados | AC-01 não pode ser concluído sem decisão e documentação oficial | Manter catálogo vazio e não alegar suporte | OPEN |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Persistência silenciosa ou incompatível com expectativa do usuário | Exigir Session/Local/Enterprise explicitamente no construtor; não ativar globalmente | OPEN |
-| M0007-R3 | Perfil ainda não tem repositório durável/UI de ciclo de vida | Configuração não é funcional ponta a ponta | Não ativar perfil; concluir persistência e integração na UI | OPEN |
-| M0007-R4 | Testes atuais usam fakes e não validam API real nem Credential Manager em execução | Evidência insuficiente para AC-03/06 | CI Windows e testes reais opt-in após provider/model e persistência aprovados | OPEN |
+| M0007-R3 | Adapter SQLite de perfis existe, mas ainda não foi composto no runtime, nem possui path/ACL validados ou UI CRUD/lifecycle | Configuração não é funcional ponta a ponta | Compor em LocalAppData privado com ACLs demonstradas; integrar serviços e tela Provedores; não ativar perfil antes do teste | OPEN |
+| M0007-R4 | ProviderConnectionAdapter ainda usa fakes; não existe transporte HTTP real; Credential Manager tem somente round-trip sintético Session na CI | Evidência insuficiente para AC-03/06 | Runs #115/#152 validam CI e lifecycle observado; adicionar adapter real, contract tests, redaction ponta a ponta e resolver Persist antes de produção | OPEN |
 | M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
 ## 11. Relatório de execução
@@ -104,7 +104,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Branch: `mission/M0007-provider-configuration-lifecycle`.
 - PR: [#5](https://github.com/lmacrifilho-prog/Capri/pull/5), Draft, sem merge.
 - Main base: `215d5e761eddf0e38ccab12f35755905bec025b1`.
-- HEAD de código validado: `94380c6036ec4d80fcdfc4f563446f0b9598b04e`.
+- HEAD de código validado nos runs #114/#115: `94380c6036ec4d80fcdfc4f563446f0b9598b04e`. Run #152 validou posteriormente o código em `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`; após ele, a documentação da branch foi atualizada e exige nova CI no HEAD atual.
 - Correção nesta etapa: aplicação de rustfmt ao teste de lifecycle do Windows Credential Manager em `crates/capri-infrastructure/src/windows_secret_store.rs`.
 - Run [#114](https://github.com/lmacrifilho-prog/Capri/actions/runs/49913346314), evento push: SUCCESS no HEAD acima; job Windows x64 SUCCESS; job GUI SKIPPED pela condição do workflow para push.
 - Run [#115](https://github.com/lmacrifilho-prog/Capri/actions/runs/49913354056), evento pull_request: SUCCESS no mesmo HEAD; job Windows x64 e job Windows 11 desktop smoke SUCCESS.
@@ -114,7 +114,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Evidência detalhada: `07_STATE/EVIDENCE/M0007/CI-RUN-114-115-2026-12-16.md`.
 - Critérios aprovados: 0/6. Reprovados: 0. Não verificados: 6.
 - Limites: smoke gráfico em Windows 11 Enterprise ARM64 com binário x64 emulado; não demonstra Windows x64 nativo nem Windows 10 22H2. O teste Credential Manager com Session não decide a persistência de produção nem comprova LocalMachine/Enterprise.
-- Decisões/bloqueios: PD-M0002-01 continua OPEN; ADR-CAPRI-013 Persist continua OPEN; faltam provider/model nominal aprovado, repositório durável de perfis, UI CRUD/lifecycle, adapter HTTP real, contract tests de transporte e auditoria de redaction ponta a ponta.
+- Decisões/bloqueios: PD-M0002-01 continua OPEN; ADR-CAPRI-013 Persist continua OPEN; adapter SQLite de perfis já existe, mas falta compô-lo no runtime com path/ACL seguros; faltam UI CRUD/lifecycle, adapter HTTP real, worker de rede, contract tests de transporte e auditoria de redaction ponta a ponta.
 - Estado permanece `IN_PROGRESS`; não promover AC por sucesso genérico da CI.
 
 ## 12. Encerramento
