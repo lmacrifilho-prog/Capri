@@ -1616,7 +1616,7 @@ impl CapriRootView {
         let row_id = Self::profile_id_for_local_model(&model_id, candidate.model_digest())
             .unwrap_or_else(|| "invalid-model".to_owned());
 
-        div()
+        let mut row = div()
             .id(SharedString::from(format!("providers-candidate-{row_id}")))
             .role(Role::Group)
             .aria_label(format!(
@@ -1663,7 +1663,39 @@ impl CapriRootView {
                     .text_size(px(11.))
                     .text_color(rgb(design_tokens::TEXT_PRIMARY))
                     .child("Criar perfil pendente"),
-            )
+            );
+
+        if let Some(profile_id) = self.pending_profile_edit.clone() {
+            let selected_candidate = candidate.clone();
+            let target_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "providers-candidate-apply-edit-{row_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!(
+                        "Atualizar perfil existente {profile_id} para o modelo {model_id}"
+                    ))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.apply_profile_edit(
+                            target_id.clone(),
+                            selected_candidate.clone(),
+                            cx,
+                        );
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Atualizar perfil selecionado"),
+            );
+        }
+        row
     }
 
     fn provider_model_discovery_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
