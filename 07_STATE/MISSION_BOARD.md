@@ -40,3 +40,12 @@
 - Artefato #115: ID `17052542527`, SHA-256 `46ae683e99581a72b60d5dcbe5242a1fd39c693db2df4ea665df691bae742e5d`; seis PNGs e métricas inspecionados.
 - Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-114-115-2026-12-16.md`.
 - Run #152: [SUCCESS](https://github.com/lmacrifilho-prog/Capri/actions/runs/49918338832) no HEAD `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, evento `pull_request`, ambos os jobs SUCCESS; artefato ID `17054624766`, SHA-256 `a5d989770ae99f1597c3891ec978bca90ae5e4be719c226abaf235bfb2be4cb5`; seis PNGs e métricas inspecionados individualmente. Evidência acrescentada em `CI-RUN-114-115-2026-12-16.md`.
+
+
+### M0007 — redaction e CI #166 (2026-12-17)
+- `ProviderEndpoint::Debug` agora retorna `ProviderEndpoint([redacted])`; testes verificam ausência de host/caminho e redaction completo do ProviderProfile.
+- Commits: implementação `6304a3fad007e70acb1a64ba3c95a17301f5a922`; ajuste Rustfmt `9589b52d1710e6d34e2721f3a0d44236bcecbce2`.
+- Run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209) SUCCESS; Windows x64 e Windows 11 GUI smoke SUCCESS. Run #165 push SUCCESS no job x64; GUI SKIPPED por filtro de evento.
+- 64 testes workspace passaram (28 Application, 15 Desktop/GPUI, 12 Domain, 9 Infrastructure); Rustfmt, Clippy e release builds passaram.
+- Artifact ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs inspecionados individualmente. Evidência `CI-RUN-166-2026-12-17.md`.
+- M0007 segue IN_PROGRESS, 0/6 AC PASS; AC-03 segue NOT_VERIFIED por faltarem auditorias de logs/config/export e decisão Persist.

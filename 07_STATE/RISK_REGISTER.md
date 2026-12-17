@@ -19,7 +19,7 @@
 | M0007-R1 | Provider/model nominal de 1.0 e capabilities ainda não aprovados | Alta | Alto | Manter catálogo vazio; resolver PD-M0002-01 antes de declarar suporte | OPEN |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Alta | Alto | Exigir Session/Local/Enterprise explicitamente; não ativar cofre global sem decisão | OPEN |
 | M0007-R3 | Adapter SQLite de perfis implementado, mas ainda sem composição no runtime, caminho/ACL comprovados ou UI CRUD/lifecycle | Média | Alto | Compor com LocalAppData privado/ACL; integrar serviços e tela Provedores; manter perfil não ativável até teste verificado | OPEN |
-| M0007-R4 | Testes de provider ainda usam fakes e não validam API real; Credential Manager tem round-trip sintético Session na CI | Alta | Alto | Runs #115 e #152 passaram no código M0007, incluindo round-trip Session documentado no #115; implementar adapter HTTP e contract tests, redaction ponta a ponta e validar a política Persist antes da produção | OPEN |
+| M0007-R4 | Testes de provider ainda usam fakes e não validam API real; Credential Manager tem round-trip sintético Session na CI; logs/export/config sem auditoria ponta a ponta | Alta | Alto | Run #166 passou 64 testes e confirmou redaction Debug de endpoint/perfil; implementar adapter HTTP/contract tests, auditar logs/config/export/backups/dumps e validar Persist antes da produção | OPEN |
 | M0007-R5 | Teste de rede síncrono pode bloquear render GPUI | Média | Alto | Separar validação local de I/O e aprovar runtime/concorrência antes da integração | OPEN |
 
 M0006: seis critérios possuem evidência PASS versionada e integração confirmada. Riscos de plataforma/método continuam abertos como limitações residuais. M0007 permanece em andamento, sem AC promovido a PASS.

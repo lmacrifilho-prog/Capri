@@ -8,6 +8,12 @@
 **M0006:** DONE, PR #1 merged.  
 **M0007:** IN_PROGRESS; 0/6 AC PASS.
 
+## Última validação de CI — 2026-12-17
+- HEAD de código `9589b52d1710e6d34e2721f3a0d44236bcecbce2`; PR run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209) SUCCESS nos jobs Windows x64 e Windows 11 GUI smoke.
+- Rustfmt, Clippy, release build e 64 testes workspace passaram: Application 28, Desktop/GPUI 15, Domain 12, Infrastructure 9.
+- Redaction no Debug de ProviderEndpoint/Profile passou em dois testes.
+- Artifact ID `17146375275`, digest `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Ver `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
+
 ## Implementado parcialmente
 - Tipos de domínio para provider/model/profile/endpoint e catálogo vazio por padrão, com capabilities Unknown.
 - ProviderSetupService valida catálogo/adaptador/segredo/revisão/capabilities e persiste perfis somente como AwaitingConnectionTest.

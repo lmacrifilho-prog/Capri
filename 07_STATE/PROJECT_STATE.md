@@ -4,6 +4,7 @@
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** 215d5e761eddf0e38ccab12f35755905bec025b1  
 **Branch ativa:** mission/M0007-provider-configuration-lifecycle  
+**HEAD de código validado:** `9589b52d1710e6d34e2721f3a0d44236bcecbce2` (CI #166 SUCCESS)  
 **PR:** #5 Draft, sem merge — https://github.com/lmacrifilho-prog/Capri/pull/5
 
 ## Estado das missões
@@ -33,6 +34,14 @@
 | Adapter de transporte real | Não implementado; ProviderConnectionAdapter usado por fakes nos testes |
 | Contract tests de protocolo | Não concluídos |
 | Logs/export/redaction ponta a ponta | Não concluídos |
+
+## Atualização de validação — 2026-12-17
+
+- Run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209) (pull_request): SUCCESS nos jobs Windows x64 e Windows 11 GUI smoke. Run #165 (push) também SUCCESS no job x64; GUI skipped pela condição do workflow.
+- Rustfmt, Clippy com `-D warnings`, 64 testes do workspace (28 Application, 15 Desktop/GPUI, 12 Domain, 9 Infrastructure), smoke de toolchain e builds release passaram.
+- Redaction de Debug do ProviderEndpoint/Profile confirmado por dois testes dedicados.
+- Artefato GUI ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
+- M0007 segue IN_PROGRESS, 0/6 AC PASS. AC-03 permanece NOT_VERIFIED: logs reais, configuração, export, backup e dumps ainda não foram auditados.
 
 ## Segurança e decisões
 

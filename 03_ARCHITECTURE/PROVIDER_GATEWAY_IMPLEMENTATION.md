@@ -19,7 +19,7 @@
 ## Erros e segurança
 - ProviderFailureKind classifica Authentication, Authorization, RateLimit, Network, Timeout, Provider, Validation, Cancelled, CapabilityUnavailable e Internal.
 - Mensagens públicas são estáticas e não incorporam corpo, headers, tokens ou endpoint sensível.
-- SecretReference é opaca e Debug redigido; SQLite guarda somente referência, nunca bytes do segredo.
+- SecretReference é opaca e Debug redigido; ProviderEndpoint tem Debug manual `ProviderEndpoint([redacted])`, ocultando host/caminho; testes verificam também o Debug do ProviderProfile. SQLite guarda somente referência, nunca bytes do segredo.
 - O teste de conectividade não envia conteúdo de conversa e não muda estado Ready.
 
 ## Lacunas de integração
@@ -47,3 +47,8 @@
 O adapter `SqliteProviderProfileRepository` foi adicionado após a versão inicial deste documento. Ele implementa persistência local e tem testes de round-trip de arquivo/reabertura, conflito de ID, desativação/exclusão e dados corrompidos. Portanto, não é correto afirmar que o repositório durável inexiste. O que falta é sua composição no `ApplicationRuntime`, seleção/validação do path privado sob LocalAppData e demonstração de ACLs; a tela Provedores ainda não consome o adapter nem disponibiliza CRUD.
 
 A CI #152 passou no HEAD `11c6dfbe09d3c597a7c601243914a9dbad2a32cf`, com smoke gráfico Windows 11 e artefato de seis capturas mais métricas inspecionados. Os registros documentais posteriores a esse run requerem uma CI no HEAD documental final. ACs continuam `NOT_VERIFIED`.
+
+
+## Evidência de redaction no run #166
+
+A implementação de Debug redigido de `ProviderEndpoint` e os testes `provider_endpoint_debug_redacts_host_and_path` e `provider_profile_debug_redacts_secret_reference` passaram no run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209), HEAD `9589b52d1710e6d34e2721f3a0d44236bcecbce2`. A CI totalizou 64 testes de workspace sem falhas, além do smoke de toolchain; Rustfmt, Clippy e release builds passaram. Isto cobre Debug, não substitui auditoria de logs de runtime, config serializada, export, backup ou crash dumps.

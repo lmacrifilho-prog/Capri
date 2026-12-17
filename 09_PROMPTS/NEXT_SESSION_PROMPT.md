@@ -26,6 +26,19 @@ PR #1 merged; merge commit 215d5e761eddf0e38ccab12f35755905bec025b1. CI de PR ru
 - Alterações documentais posteriores ao run #152 precisam de CI correspondente no HEAD atual; não reutilizar sucesso de SHA anterior.
 - Limitações do smoke gráfico: Windows 11 Enterprise ARM64 com aplicação x64 emulada; não demonstra Windows x64 nativo nem Windows 10 22H2. DPI 96 e ForegroundActivationGranted=False; não prova teclado físico/leitor de tela integral.
 
+## Último HEAD/CI validado — 2026-12-17
+
+- HEAD de código: `9589b52d1710e6d34e2721f3a0d44236bcecbce2`.
+- [Run #166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209), evento pull_request: SUCCESS nos dois jobs Windows x64 e Windows 11 GUI smoke. Run #165 push: SUCCESS no job x64; GUI skipped por condição do workflow.
+- Rustfmt, Clippy com `-D warnings`, 64 testes workspace (28 Application, 15 Desktop/GPUI, 12 Domain, 9 Infrastructure), smoke toolchain 1/1 e release builds passaram.
+- Redaction Debug de ProviderEndpoint/Profile confirmado por dois testes.
+- Artifact ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Evidência `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
+- Limites GUI: Windows 11 Enterprise ARM64, aplicação x64 emulada, DPI 96, `ForegroundActivationGranted=False`; sem prova de Windows 10 22H2, Windows x64 gráfico nativo, teclado físico ou leitor de tela integral.
+
+## Requisito de produto preservado — troca de modelo em runtime
+
+O usuário solicitou que, depois de um modelo já estar carregado, seja possível mudar o modelo ativo sem reiniciar a Capri. Manter no planejamento de runtime/conversa (fronteira M0007/M0008). Antes de implementar, definir UX e garantias para requests em andamento: requisição iniciada permanece vinculada ao provider/model com que começou; não redirecionar silenciosamente stream/request existente para novo modelo. Definir se a troca aguarda, cancela ou permite concluir operações em andamento e como reporta `OutcomeUnknown`. Item B-007 no backlog; não escolher provider/model por inferência nem classificar automaticamente o escopo 1.0.
+
 ## Critérios e decisões
 
 M0007 permanece IN_PROGRESS, 0/6 AC PASS; PR #5 continua Draft.
@@ -38,7 +51,7 @@ M0007 permanece IN_PROGRESS, 0/6 AC PASS; PR #5 continua Draft.
 
 ## Próximos trabalhos
 
-1. Confirmar CI no HEAD atual da PR #5 e evitar cancelamentos: estabilizar documentos na branch antes de novos commits; inspecionar jobs, etapas, logs e artefatos da última run.
+1. Usar CI #166 como última evidência de código; se houver alteração de código, validar o novo HEAD com PR workflow e inspecionar jobs/artefatos antes de promover AC. Consolidar documentação em um único commit para evitar cancelamentos.
 2. Auditar contratos de composição ApplicationRuntime e construir worker/queue para I/O fora da thread GPUI, com timeout/cancelamento reais.
 3. Compor SQLite/SecretStore apenas após caminho privado LocalAppData/ACL, Persist e política de storage estarem decididos e testáveis.
 4. Integrar GPUI CRUD/lifecycle com estado AwaitingConnectionTest, sem ativar perfil prematuramente.

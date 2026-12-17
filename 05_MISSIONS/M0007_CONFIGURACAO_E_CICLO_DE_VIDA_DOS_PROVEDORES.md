@@ -128,3 +128,14 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) estão `DONE` com evidências. Execute exclusivamente **M0007 — Configuração e ciclo de vida dos provedores**. Objetivo: Permitir configurar provedores/modelos com credenciais protegidas e contratos estáveis. Resultado esperado: Provider gateway com cadastro, validação, conectividade, erros e gerenciamento seguro de credenciais. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+### Atualização validada — 2026-12-17
+
+- HEAD de código: `9589b52d1710e6d34e2721f3a0d44236bcecbce2`.
+- Corrigido risco de exposição em diagnósticos: `ProviderEndpoint` não deriva Debug e retorna apenas `ProviderEndpoint([redacted])`; testes dedicados cobrem host, caminho e ProviderProfile.
+- Run [#166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209), evento pull_request, SUCCESS nos dois jobs: Windows x64 e Windows 11 Enterprise GUI smoke. Rustfmt, Clippy `-D warnings`, release build e 64 testes workspace passaram (28 Application, 15 Desktop, 12 Domain, 9 Infrastructure); smoke de toolchain 1/1.
+- Run #165 push: SUCCESS no job x64; GUI SKIPPED pelo filtro de evento.
+- Artefato gráfico ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; sete arquivos e seis PNGs inspecionados individualmente; evidência em `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
+- Critérios: 0/6 PASS; 6 NOT_VERIFIED. AC-03 continua NOT_VERIFIED: Debug está coberto, porém logs/config/export/backups/dumps reais não foram auditados e Persist segue OPEN.
+- Limites: GUI em Windows 11 Enterprise ARM64 com aplicação x64 emulada; DPI 96; `ForegroundActivationGranted=False`. Não prova Windows x64 gráfico nativo, Windows 10 22H2, teclado físico ou leitor de tela integral.
