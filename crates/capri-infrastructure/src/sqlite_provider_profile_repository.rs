@@ -18,9 +18,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::Path;
 use std::time::Duration;
 
-const SCHEMA_VERSION: i64 = 1;
-// SHA-256 of the exact UTF-8 bytes in PROFILES_TABLE_SQL.
-const SCHEMA_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
+const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_V1_CHECKSUM: &str = "595f4e0503958d0939a8139d455f34d09395c82c4fa1e32c99a0d23b137aeec7";
+const MIGRATION_V2_SQL: &str = "ALTER TABLE provider_profiles ADD COLUMN model_digest TEXT;";
+const MIGRATION_V2_CHECKSUM: &str = "aab9ad5bb46ab65de66294e5f2aaea1ac22dd1f6f9589efc902339a137d7cda7";
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_provider_profile_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
 
 const SELECT_PROFILE_COLUMNS: &str = "
 profile_id, display_name, provider_id, model_id, endpoint,
-secret_reference, request_timeout_seconds, state";
+secret_reference, model_digest, request_timeout_seconds, state";
 
 #[derive(Debug)]
 pub struct SqliteProviderProfileRepository {
@@ -57,6 +58,7 @@ struct StoredProfile {
     model_id: String,
     endpoint: String,
     secret_reference: Option<String>,
+    model_digest: Option<String>,
     request_timeout_seconds: i64,
     state: String,
 }
@@ -130,20 +132,62 @@ impl SqliteProviderProfileRepository {
                 transaction
                     .execute(
                         "INSERT INTO capri_provider_profile_migrations (version, checksum)
-                         VALUES (?1, ?2)",
-                        params![SCHEMA_VERSION, SCHEMA_CHECKSUM],
+                         VALUES (1, ?1)",
+                        [SCHEMA_V1_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                         VALUES (2, ?1)",
+                        [MIGRATION_V2_CHECKSUM],
+                    )
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+            }
+            1 => {
+                let checksum: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
+                if checksum != SCHEMA_V1_CHECKSUM || !profile_table_exists {
+                    return Err(RepositoryFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
+                    .map_err(|_| RepositoryFailure::WriteFailed)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_provider_profile_migrations (version, checksum)
+                         VALUES (2, ?1)",
+                        [MIGRATION_V2_CHECKSUM],
                     )
                     .map_err(|_| RepositoryFailure::WriteFailed)?;
             }
             SCHEMA_VERSION => {
-                let checksum: String = transaction
+                let checksum_v1: String = transaction
                     .query_row(
-                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = ?1",
-                        [SCHEMA_VERSION],
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 1",
+                        [],
                         |row| row.get(0),
                     )
                     .map_err(|_| RepositoryFailure::CorruptData)?;
-                if checksum != SCHEMA_CHECKSUM || !profile_table_exists {
+                let checksum_v2: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_provider_profile_migrations WHERE version = 2",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| RepositoryFailure::CorruptData)?;
+                if checksum_v1 != SCHEMA_V1_CHECKSUM
+                    || checksum_v2 != MIGRATION_V2_CHECKSUM
+                    || !profile_table_exists
+                {
                     return Err(RepositoryFailure::CorruptData);
                 }
             }
@@ -192,8 +236,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
             .execute(
                 "INSERT INTO provider_profiles (
                     profile_id, display_name, provider_id, model_id, endpoint,
-                    secret_reference, request_timeout_seconds, state
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'awaiting_connection_test')",
+                    secret_reference, model_digest, request_timeout_seconds, state
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'awaiting_connection_test')",
                 params![
                     profile.id().as_str(),
                     profile.display_name(),
@@ -201,6 +245,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     profile.key().model_id().as_str(),
                     profile.endpoint().as_str(),
                     secret_reference,
+                    profile.model_digest(),
                     i64::from(profile.request_timeout_seconds())
                 ],
             )
@@ -273,8 +318,9 @@ fn read_stored_profile(row: &Row<'_>) -> rusqlite::Result<StoredProfile> {
         model_id: row.get(3)?,
         endpoint: row.get(4)?,
         secret_reference: row.get(5)?,
-        request_timeout_seconds: row.get(6)?,
-        state: row.get(7)?,
+        model_digest: row.get(6)?,
+        request_timeout_seconds: row.get(7)?,
+        state: row.get(8)?,
     })
 }
 
@@ -302,6 +348,8 @@ fn decode_stored_profile(stored: StoredProfile) -> Result<ProviderProfile, Repos
         secret_reference,
         timeout,
     )
+    .map_err(|_| RepositoryFailure::CorruptData)?
+    .with_model_digest(stored.model_digest)
     .map_err(|_| RepositoryFailure::CorruptData)?;
 
     match stored.state.as_str() {
@@ -345,6 +393,8 @@ mod tests {
             Some(SecretReference::new("capri/provider/example/default").unwrap()),
             45,
         )
+        .unwrap()
+        .with_model_digest(Some(format!("sha256:{}", "c".repeat(64))))
         .unwrap()
     }
 
@@ -481,7 +531,8 @@ mod tests {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: ModelCapabilities::unknown(),
+                capabilities: ModelCapabilities::unknown()
+                model_digest: None,,
             })
         }
     }
