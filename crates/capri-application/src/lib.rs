@@ -69,10 +69,7 @@ impl ProviderProfileRepositoryHandle {
         self.lock()?.list_profiles()
     }
 
-    pub fn set_disabled(
-        &self,
-        profile_id: &ProfileId,
-    ) -> Result<bool, RepositoryFailure> {
+    pub fn set_disabled(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
         self.lock()?.set_disabled(profile_id)
     }
 

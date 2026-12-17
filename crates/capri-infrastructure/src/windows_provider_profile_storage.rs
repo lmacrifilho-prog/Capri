@@ -5,10 +5,10 @@
 //! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
 
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
-use known_folders::{get_known_folder_path, KnownFolder};
+use known_folders::{KnownFolder, get_known_folder_path};
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
-    audit_directory, create_directory, process_user, SecurityDescriptor,
+    SecurityDescriptor, audit_directory, create_directory, process_user,
 };
 use std::path::Path;
 
@@ -28,8 +28,8 @@ pub enum ProviderProfileStorageError {
 
 /// Resolves LocalAppData through the Windows Known Folders API and opens the
 /// profile repository only after the application directory passes a full ACL audit.
-pub fn open_default_repository(
-) -> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
+pub fn open_default_repository()
+-> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
     let local_app_data = get_known_folder_path(KnownFolder::LocalAppData)
         .ok_or(ProviderProfileStorageError::LocalAppDataUnavailable)?;
     let application_directory = local_app_data.join(APPLICATION_DIRECTORY);
@@ -42,15 +42,17 @@ fn open_repository_in_directory(
     application_directory: &Path,
 ) -> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str())
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
             != Some(APPLICATION_DIRECTORY)
     {
         return Err(ProviderProfileStorageError::InvalidApplicationPath);
     }
 
-    let user_sid =
-        process_user().map_err(|_| ProviderProfileStorageError::ProcessIdentityUnavailable)?
-            .ok_or(ProviderProfileStorageError::ProcessIdentityUnavailable)?;
+    let user_sid = process_user()
+        .map_err(|_| ProviderProfileStorageError::ProcessIdentityUnavailable)?
+        .ok_or(ProviderProfileStorageError::ProcessIdentityUnavailable)?;
     ensure_private_application_directory(application_directory, &user_sid)?;
 
     let database_path = application_directory.join(DATABASE_FILE);
@@ -80,9 +82,8 @@ fn ensure_private_application_directory(
     }
 
     if !application_directory.exists() {
-        let sddl = format!(
-            "O:{user_sid}D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-        );
+        let sddl =
+            format!("O:{user_sid}D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
         let descriptor = SecurityDescriptor::from_sddl(&sddl)
             .map_err(|_| ProviderProfileStorageError::DirectoryCreationFailed)?;
 
