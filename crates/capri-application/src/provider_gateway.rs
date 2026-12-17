@@ -268,8 +268,15 @@ pub trait ProviderProfileRepository: Send {
     /// endpoint and digest. Implementations must reject stale or mismatched evidence.
     fn persist_connection_evidence_and_mark_ready(
         &mut self,
+        profile_id: &ProfileId,
         evidence: &ProviderConnectionEvidence,
     ) -> Result<bool, RepositoryFailure>;
+
+    /// Returns the persisted evidence for a Ready profile, if present.
+    fn connection_evidence(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderConnectionEvidence>, RepositoryFailure>;
 
     /// Desabilita um perfil pendente. Não habilita nem marca qualquer perfil Ready.
     fn set_disabled(&mut self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure>;
