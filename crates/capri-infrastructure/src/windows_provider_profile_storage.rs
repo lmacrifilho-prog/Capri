@@ -5,7 +5,6 @@
 //! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
 
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
-use known_folders::{KnownFolder, get_known_folder_path};
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
@@ -30,9 +29,8 @@ pub enum ProviderProfileStorageError {
 /// profile repository only after the application directory passes a full ACL audit.
 pub fn open_default_repository()
 -> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
-    let local_app_data = get_known_folder_path(KnownFolder::LocalAppData)
-        .ok_or(ProviderProfileStorageError::LocalAppDataUnavailable)?;
-    let application_directory = local_app_data.join(APPLICATION_DIRECTORY);
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| ProviderProfileStorageError::LocalAppDataUnavailable)?;
     open_repository_in_directory(&application_directory)
 }
 
@@ -114,16 +112,15 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_test_parent(label: &str) -> PathBuf {
-        let local_app_data =
-            get_known_folder_path(KnownFolder::LocalAppData).expect("LocalAppData is available");
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system clock is after Unix epoch")
             .as_nanos();
-        local_app_data.join(format!(
+        win_desktop_utils::local_app_data(&format!(
             "Capri-M0007-{label}-{}-{nonce}",
             std::process::id()
         ))
+        .expect("LocalAppData Known Folder is available")
     }
 
     #[test]

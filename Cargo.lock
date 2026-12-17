@@ -631,9 +631,9 @@ dependencies = [
  "capri-application",
  "capri-domain",
  "keyring-core",
- "known-folders",
  "rusqlite",
  "seaworthy-fsguard",
+ "win-desktop-utils",
  "windows-native-keyring-store",
  "zeroize",
 ]
@@ -2709,15 +2709,6 @@ name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
-
-[[package]]
-name = "known-folders"
-version = "1.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a1886916523694cd6ea3d175f03a1e5010699a2a4cc13696d83d7bea1d80638"
-dependencies = [
- "windows-sys 0.61.0",
-]
 
 [[package]]
 name = "libc"
@@ -5820,6 +5811,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "win-desktop-utils"
+version = "0.5.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90ccc7073a8ab68843f3c6ccf45e84ee209cc07ae77ee41e51e7832b6f37b39e"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "windows"
 version = "0.62.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6068,15 +6068,6 @@ name = "windows-strings"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
-dependencies = [
- "windows-link 0.2.1",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.61.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e201184e40b2ede64bc2ea34968b28e33622acdbbf37104f0e4a33f7abe657aa"
 dependencies = [
  "windows-link 0.2.1",
 ]
