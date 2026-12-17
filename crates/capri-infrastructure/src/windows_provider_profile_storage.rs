@@ -1,0 +1,171 @@
+//! Composição segura do armazenamento local de perfis de providers no Windows.
+//!
+//! A pasta Capri é criada com DACL protegida desde o primeiro instante. Pastas
+//! existentes não são reparadas: são auditadas e recusadas se não forem privadas.
+//! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
+
+use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+use known_folders::{get_known_folder_path, KnownFolder};
+use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
+use seaworthy_fsguard::windows::{
+    audit_directory, create_directory, process_user, SecurityDescriptor,
+};
+use std::path::Path;
+
+const APPLICATION_DIRECTORY: &str = "Capri";
+const DATABASE_FILE: &str = "provider-profiles.sqlite3";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderProfileStorageError {
+    LocalAppDataUnavailable,
+    ProcessIdentityUnavailable,
+    InvalidApplicationPath,
+    DirectoryCreationFailed,
+    DirectoryNotPrivate,
+    DatabaseUnavailable,
+    DatabaseCorrupt,
+}
+
+/// Resolves LocalAppData through the Windows Known Folders API and opens the
+/// profile repository only after the application directory passes a full ACL audit.
+pub fn open_default_repository(
+) -> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
+    let local_app_data = get_known_folder_path(KnownFolder::LocalAppData)
+        .ok_or(ProviderProfileStorageError::LocalAppDataUnavailable)?;
+    let application_directory = local_app_data.join(APPLICATION_DIRECTORY);
+    open_repository_in_directory(&application_directory)
+}
+
+/// The path is private to this module so production callers cannot select an
+/// arbitrary storage root. Unit tests use isolated child folders under LocalAppData.
+fn open_repository_in_directory(
+    application_directory: &Path,
+) -> Result<SqliteProviderProfileRepository, ProviderProfileStorageError> {
+    if !application_directory.is_absolute()
+        || application_directory.file_name().and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(ProviderProfileStorageError::InvalidApplicationPath);
+    }
+
+    let user_sid =
+        process_user().map_err(|_| ProviderProfileStorageError::ProcessIdentityUnavailable)?
+            .ok_or(ProviderProfileStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(application_directory, &user_sid)?;
+
+    let database_path = application_directory.join(DATABASE_FILE);
+    let repository = SqliteProviderProfileRepository::open(&database_path)
+        .map_err(|_| ProviderProfileStorageError::DatabaseUnavailable)?;
+
+    repository
+        .list_profiles()
+        .map_err(|_| ProviderProfileStorageError::DatabaseCorrupt)?;
+
+    // SQLite created or opened the database under the directory DACL. Re-audit
+    // every object after opening, before exposing the repository to the runtime.
+    audit_private_directory(application_directory, &user_sid)?;
+
+    Ok(repository)
+}
+
+fn ensure_private_application_directory(
+    application_directory: &Path,
+    user_sid: &str,
+) -> Result<(), ProviderProfileStorageError> {
+    if !application_directory
+        .parent()
+        .is_some_and(|parent| parent.is_absolute() && parent.is_dir())
+    {
+        return Err(ProviderProfileStorageError::InvalidApplicationPath);
+    }
+
+    if !application_directory.exists() {
+        let sddl = format!(
+            "O:{user_sid}D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+        );
+        let descriptor = SecurityDescriptor::from_sddl(&sddl)
+            .map_err(|_| ProviderProfileStorageError::DirectoryCreationFailed)?;
+
+        // create_directory applies the protected descriptor atomically with
+        // creation. A race or any failure is refused; it is never adopted.
+        create_directory(application_directory, &descriptor)
+            .map_err(|_| ProviderProfileStorageError::DirectoryCreationFailed)?;
+    }
+
+    audit_private_directory(application_directory, user_sid)
+}
+
+fn audit_private_directory(
+    directory: &Path,
+    user_sid: &str,
+) -> Result<(), ProviderProfileStorageError> {
+    let accounts = [user_sid];
+    let policy = WriterPolicy::administrators(DIRECTORY_WRITE_RIGHTS)
+        .with_accounts(&accounts, "current user");
+    audit_directory(directory, &policy)
+        .map_err(|_| ProviderProfileStorageError::DirectoryNotPrivate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_test_parent(label: &str) -> PathBuf {
+        let local_app_data =
+            get_known_folder_path(KnownFolder::LocalAppData).expect("LocalAppData is available");
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock is after Unix epoch")
+            .as_nanos();
+        local_app_data.join(format!(
+            "Capri-M0007-{label}-{}-{nonce}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn creates_audits_and_opens_private_profile_storage() {
+        let test_parent = unique_test_parent("private");
+        std::fs::create_dir(&test_parent).expect("test parent should be created");
+        let directory = test_parent.join(APPLICATION_DIRECTORY);
+
+        let repository = open_repository_in_directory(&directory)
+            .expect("new private storage directory should pass ACL audit");
+        assert!(repository.list_profiles().unwrap().is_empty());
+        let user_sid = process_user().unwrap().unwrap();
+        audit_private_directory(&directory, &user_sid)
+            .expect("database file should inherit the protected directory ACL");
+        drop(repository);
+        std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn refuses_preexisting_directory_with_untrusted_writer_without_repairing_it() {
+        let test_parent = unique_test_parent("untrusted");
+        std::fs::create_dir(&test_parent).expect("test parent should be created");
+        let directory = test_parent.join(APPLICATION_DIRECTORY);
+
+        let user_sid = process_user().unwrap().unwrap();
+        let sddl = format!("O:{user_sid}D:P(A;OICI;FA;;;WD)");
+        let descriptor = SecurityDescriptor::from_sddl(&sddl).unwrap();
+        create_directory(&directory, &descriptor).unwrap();
+
+        let result = open_repository_in_directory(&directory);
+        assert!(matches!(
+            result,
+            Err(ProviderProfileStorageError::DirectoryNotPrivate)
+        ));
+        std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn rejects_non_application_directory_names() {
+        let directory = unique_test_parent("wrong-name").join("NotCapri");
+        assert!(matches!(
+            open_repository_in_directory(&directory),
+            Err(ProviderProfileStorageError::InvalidApplicationPath)
+        ));
+    }
+}

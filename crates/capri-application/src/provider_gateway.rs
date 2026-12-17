@@ -225,7 +225,7 @@ pub trait ProviderSecretStore {
     fn delete(&self, reference: &SecretReference) -> Result<(), SecretStoreFailure>;
 }
 
-pub trait ProviderProfileRepository {
+pub trait ProviderProfileRepository: Send {
     /// Insere um perfil novo somente no estado pendente; não substitui registros.
     fn save_awaiting_connection_test(
         &mut self,

@@ -1,11 +1,11 @@
-//! Shell da aplicação desktop Capri.
+//! Shell e composition root da aplicação desktop Capri.
 //!
-//! Esta camada compõe navegação e apresenta estado de interface. Não executa
-//! I/O, não chama adapters e não concede permissões de domínio.
+//! O bootstrap instancia adaptadores antes do loop de UI. As views apresentam
+//! estado e navegação; não executam I/O nem chamam adapters durante a renderização.
 
 #![forbid(unsafe_code)]
 
-use capri_application::ApplicationRuntime;
+use capri_application::{ApplicationRuntime, ProviderProfileStorageStatus};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -1008,6 +1008,40 @@ impl CapriRootView {
                                     design_tokens::NEUTRAL_ACCENT,
                                 )),
                         )
+                        .child({
+                            let (title, description, accessible, accent) =
+                                match self.runtime.provider_profile_storage_status() {
+                                    ProviderProfileStorageStatus::Ready => (
+                                        "Inicializado",
+                                        "O banco SQLite local foi aberto após a auditoria de segurança do diretório. O CRUD ainda não está disponível.",
+                                        "Armazenamento local de perfis inicializado; operações de cadastro ainda indisponíveis.",
+                                        design_tokens::NEUTRAL_ACCENT,
+                                    ),
+                                    ProviderProfileStorageStatus::Unavailable => (
+                                        "Indisponível",
+                                        "O caminho, a ACL ou o banco não passou na verificação. Nenhum diretório alternativo ou armazenamento em texto puro será usado.",
+                                        "Armazenamento local indisponível; nenhum fallback foi ativado.",
+                                        design_tokens::WARNING,
+                                    ),
+                                    ProviderProfileStorageStatus::NotConfigured => (
+                                        "Não composto",
+                                        "O runtime ainda não recebeu um repositório local de perfis.",
+                                        "Armazenamento local de perfis não composto.",
+                                        design_tokens::NEUTRAL_ACCENT,
+                                    ),
+                                };
+                            div()
+                                .id("providers-profile-storage-status")
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.profile-storage-status")
+                                .aria_label(accessible)
+                                .child(Self::info_card(
+                                    "ARMAZENAMENTO LOCAL DE PERFIS",
+                                    title,
+                                    description,
+                                    accent,
+                                ))
+                        })
                         .child(
                             div()
                                 .id("providers-connection-test-status")
@@ -1126,14 +1160,28 @@ fn bind_shell_keys(cx: &mut App) {
     ]);
 }
 
-/// Inicializa o runtime e executa o ciclo de vida da aplicação GPUI.
+#[cfg(windows)]
+fn create_application_runtime() -> ApplicationRuntime {
+    match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
+        Ok(repository) => ApplicationRuntime::with_provider_profile_repository(repository),
+        Err(_) => ApplicationRuntime::with_provider_profile_storage_unavailable(),
+    }
+}
+
+#[cfg(not(windows))]
+fn create_application_runtime() -> ApplicationRuntime {
+    ApplicationRuntime::with_provider_profile_storage_unavailable()
+}
+
+/// Inicializa armazenamento local com falha segura antes de iniciar a thread GPUI.
 pub fn run() {
+    let runtime = create_application_runtime();
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             bind_shell_keys(cx);
 
-            let runtime = ApplicationRuntime::start();
+            let runtime = runtime.clone();
             let initial_bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(initial_bounds)),
