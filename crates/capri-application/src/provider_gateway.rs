@@ -607,8 +607,8 @@ mod tests {
             provider_id: ProviderId::new("test-provider").unwrap(),
             validation: Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
-                capabilities: capabilities()
-                model_digest: None,,
+                capabilities: capabilities(),
+                model_digest: None,
             }),
             validation_calls: AtomicUsize::new(0),
         }
@@ -697,8 +697,8 @@ mod tests {
         let mut adapter = adapter();
         adapter.validation = Ok(AdapterValidation {
             api_revision: "api-unverified".to_owned(),
-            capabilities: ModelCapabilities::unknown()
-            model_digest: None,,
+            capabilities: ModelCapabilities::unknown(),
+            model_digest: None,
         });
         let secrets = FakeSecretStore {
             exists: true,
