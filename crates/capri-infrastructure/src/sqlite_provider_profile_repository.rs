@@ -769,16 +769,30 @@ mod tests {
             repository
                 .save_awaiting_connection_test(&profile)
                 .expect("profile should be committed");
+            let evidence = ProviderConnectionEvidence::from_persisted(
+                profile.id().clone(),
+                profile.key().clone(),
+                profile.endpoint().clone(),
+                "api-v1".to_owned(),
+                profile.model_digest().unwrap().to_owned(),
+                ModelCapabilities::unknown(),
+                SystemTime::now(),
+            );
+            assert!(repository
+                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                .unwrap());
         }
 
         {
             let repository =
                 SqliteProviderProfileRepository::open(&path).expect("database should reopen");
+            let ready = repository.find_by_id(profile.id()).unwrap().unwrap();
+            assert_eq!(ready.state(), ProviderProfileState::Ready);
             assert_eq!(
-                repository.find_by_id(profile.id()).unwrap(),
-                Some(profile.clone())
+                repository.connection_evidence(profile.id()).unwrap().unwrap().model_digest(),
+                profile.model_digest()
             );
-            assert_eq!(repository.list_profiles().unwrap(), vec![profile]);
+            assert_eq!(repository.list_profiles().unwrap(), vec![ready]);
         }
 
         std::fs::remove_file(&path).expect("test database should be removed");
