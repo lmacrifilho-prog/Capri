@@ -969,11 +969,20 @@ impl CapriRootView {
         .detach();
     }
 
-    fn profile_id_for_local_model(model_id: &str) -> Option<String> {
+    fn profile_id_for_local_model(model_id: &str, model_digest: Option<&str>) -> Option<String> {
+        let digest = model_digest?.strip_prefix("sha256:")?;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return None;
+        }
+
         let mut value = String::from("ollama-");
         let mut separator_pending = false;
         for character in model_id.chars() {
-            if value.len() >= 78 {
+            if value.len() >= 66 {
                 break;
             }
             if character.is_ascii_alphanumeric() {
@@ -987,7 +996,12 @@ impl CapriRootView {
         while value.ends_with('-') {
             value.pop();
         }
-        (value.len() > 7).then_some(value)
+        if value.len() <= 7 {
+            return None;
+        }
+        value.push('-');
+        value.push_str(&digest[..10]);
+        Some(value)
     }
 
     fn create_local_provider_profile(
@@ -1009,7 +1023,9 @@ impl CapriRootView {
         };
 
         let model_id = candidate.model_id().to_owned();
-        let Some(profile_id) = Self::profile_id_for_local_model(&model_id) else {
+        let Some(profile_id) =
+            Self::profile_id_for_local_model(&model_id, candidate.model_digest())
+        else {
             self.provider_profile_notice = Some(
                 "Não foi possível gerar um identificador local seguro para este modelo.".to_owned(),
             );
@@ -1422,17 +1438,21 @@ impl CapriRootView {
         let provider_id = candidate.provider_id().to_owned();
         let model_id = candidate.model_id().to_owned();
         let api_revision = candidate.api_revision().to_owned();
+        let model_digest = candidate
+            .model_digest()
+            .map(|digest| digest.chars().take(18).collect::<String>())
+            .unwrap_or_else(|| "digest indisponível".to_owned());
         let tool_calling = candidate.tool_calling();
         let multimodal_input = candidate.multimodal_input();
         let create_candidate = candidate.clone();
-        let row_id = Self::profile_id_for_local_model(&model_id)
+        let row_id = Self::profile_id_for_local_model(&model_id, candidate.model_digest())
             .unwrap_or_else(|| "invalid-model".to_owned());
 
         div()
             .id(SharedString::from(format!("providers-candidate-{row_id}")))
             .role(Role::Group)
             .aria_label(format!(
-                "Modelo candidato {provider_id} {model_id}. Revisão {api_revision}. Ferramentas {}. Visão {}.",
+                "Modelo candidato {provider_id} {model_id}. Revisão {api_revision}. Digest {model_digest}. Ferramentas {}. Visão {}.",
                 Self::capability_status_label(tool_calling),
                 Self::capability_status_label(multimodal_input)
             ))
@@ -1453,7 +1473,7 @@ impl CapriRootView {
                     .text_size(px(10.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child(format!(
-                        "API {api_revision} · Ferramentas: {} · Visão: {}",
+                        "API {api_revision} · Digest {model_digest} · Ferramentas: {} · Visão: {}",
                         Self::capability_status_label(tool_calling),
                         Self::capability_status_label(multimodal_input)
                     )),
