@@ -5,10 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::{
-    ApplicationRuntime, ProviderProfileStatus, ProviderProfileStorageStatus,
-    ProviderProfileSummary,
-};
+use capri_application::{ApplicationRuntime, ProviderProfileStatus, ProviderProfileStorageStatus, ProviderProfileSummary};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -477,9 +474,9 @@ impl CapriRootView {
         };
 
         if let Some(repository) = repository {
-            let load_task = cx.background_executor().spawn(async move {
-                repository.list_profile_summaries()
-            });
+            let load_task = cx
+                .background_executor()
+                .spawn(async move { repository.list_profile_summaries() });
 
             cx.spawn(async move |this, cx| {
                 let inventory = match load_task.await {

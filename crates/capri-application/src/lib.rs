@@ -72,7 +72,6 @@ impl From<ProviderProfile> for ProviderProfileSummary {
     }
 }
 
-
 /// Shared, serialized access to the provider-profile repository.
 ///
 /// The synchronous repository is never accessed from GPUI rendering. Callers
@@ -137,9 +136,7 @@ impl ProviderProfileRepositoryHandle {
     }
 
     /// Returns presentation-safe metadata without endpoint or credential references.
-    pub fn list_profile_summaries(
-        &self,
-    ) -> Result<Vec<ProviderProfileSummary>, RepositoryFailure> {
+    pub fn list_profile_summaries(&self) -> Result<Vec<ProviderProfileSummary>, RepositoryFailure> {
         let profiles = self.lock()?.list_profiles()?;
         Ok(profiles
             .into_iter()
@@ -255,12 +252,13 @@ mod tests {
         assert_eq!(summary.display_name, "Summary sample");
         assert_eq!(summary.provider_id, "test-provider");
         assert_eq!(summary.model_id, "test-model-v1");
-        assert_eq!(summary.status, ProviderProfileStatus::AwaitingConnectionTest);
+        assert_eq!(
+            summary.status,
+            ProviderProfileStatus::AwaitingConnectionTest
+        );
         let debug = format!("{summary:?}");
         assert!(!debug.contains("secret-marker"));
         assert!(!debug.contains("private.example.com"));
         assert!(!debug.contains("tenant-token-marker"));
     }
-
-
 }
