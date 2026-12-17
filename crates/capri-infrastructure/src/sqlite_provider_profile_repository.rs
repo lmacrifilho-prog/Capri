@@ -390,7 +390,7 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                  secret_reference = ?6, model_digest = ?7, request_timeout_seconds = ?8,
                  state = 'awaiting_connection_test'
              WHERE profile_id = ?1 AND state != 'disabled'",
-            params![
+                params![
                     profile.id().as_str(),
                     profile.display_name(),
                     profile.key().provider_id().as_str(),
