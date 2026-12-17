@@ -588,6 +588,7 @@ mod tests {
         let evidence = service.test_connection(&profile, &cancellation).unwrap();
 
         assert_eq!(evidence.key(), profile.key());
+        assert_eq!(evidence.profile_revision(), profile.revision());
         assert_eq!(evidence.endpoint(), profile.endpoint());
         assert_eq!(evidence.api_revision(), "api-v1");
         assert_eq!(evidence.capabilities(), capabilities());
