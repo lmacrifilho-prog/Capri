@@ -74,6 +74,7 @@ mod tests {
         ) -> Result<AdapterValidation, ProviderFailure> {
             Ok(AdapterValidation {
                 api_revision: "api-v1".to_owned(),
+                model_digest: None,
                 capabilities: ModelCapabilities::unknown(),
             })
         }
@@ -163,6 +164,7 @@ mod tests {
             id: ProfileId::new(profile_id).unwrap(),
             display_name: "Runtime integration profile".to_owned(),
             key: key.clone(),
+            model_digest: None,
             endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
             secret_reference: None,
             request_timeout_seconds,
