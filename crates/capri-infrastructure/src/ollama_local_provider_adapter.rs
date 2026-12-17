@@ -1043,6 +1043,25 @@ mod tests {
     }
 
     #[test]
+    fn connect_failure_is_classified_as_retryable_network_error() {
+        let (endpoint, listener) = endpoint_for_server();
+        drop(listener);
+
+        let error = request_json(
+            &endpoint,
+            "GET",
+            "/api/version",
+            None,
+            Instant::now() + Duration::from_secs(2),
+            None,
+        )
+        .expect_err("closed loopback port must produce a network error");
+
+        assert_eq!(error.kind(), ProviderFailureKind::Network);
+        assert!(error.retryable());
+    }
+
+    #[test]
     fn invalid_json_and_invalid_version_schema_are_rejected() {
         let (endpoint, worker) = fake_ollama(vec![(200, "not-json".to_owned())]);
         let invalid_json = request_json(
