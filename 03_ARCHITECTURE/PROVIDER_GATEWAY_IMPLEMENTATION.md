@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-17  
 **Branch:** mission/M0007-provider-configuration-lifecycle  
-**PR:** #5 — Draft; não integrada.
+**PR:** #5 — Draft; não integrada. **Decisão de produto:** DEC-013 aprova Ollama local com modelos dinâmicos, sem modelo global fixo.
 
 ## Arquitetura atual
 
@@ -25,7 +25,7 @@ A descoberta ocorre somente quando o usuário clica:
 2. GET /api/tags;
 3. POST /api/show por modelo listado.
 
-A versão do servidor é vinculada à revisão ollama/{version}. Cada modelo vira um candidato contextual ao computador, não uma aprovação nominal do catálogo da Capri 1.0. A UI apresenta candidatos e capabilities que o provider declara. Mapeamento atual: tools → tool calling e vision → multimodal input; outros recursos permanecem Unknown.
+A versão do servidor é vinculada à revisão ollama/{version}. Pela DEC-013, Ollama local é o provider inicial aprovado e os modelos instalados são candidatos dinâmicos, sem um modelo global fixo. A UI permite selecionar um candidato e alterar o modelo associado ao perfil. A descoberta contextual não certifica universalmente todos os modelos; identidade, revisão e compatibilidade são verificadas individualmente. A UI apresenta somente capabilities que o provider declara. Mapeamento atual: tools → tool calling e vision → multimodal input; outros recursos permanecem Unknown.
 
 O contrato usa documentação oficial do Ollama:
 - version: https://docs.ollama.com/api-reference/get-version.md
@@ -51,11 +51,11 @@ A decisão CREDENTIALW.Persist (Session, LocalMachine ou Enterprise) continua OP
 
 ## Limitações que mantêm ACs NOT_VERIFIED
 
-- AC-01: PD-M0002-01 ainda precisa aprovar provider/model nominal para a versão 1.0. Descoberta local é somente um candidato.
+- AC-01: DEC-013 aprovou Ollama local e modelos dinâmicos; falta validar no HEAD final a identidade/versionamento de cada candidato e a seleção/troca explícita.
 - AC-02: edição de perfil, persistência da evidência e transição segura para Ready ainda não foram implementadas; faltam testes ponta a ponta de composição/UI/rollback.
 - AC-03: redaction de Debug, ausência de segredo em SQLite e SecretStore sem fallback estão cobertos parcialmente; faltam auditorias de logs, configuração serializada, export, backup e crash dumps. Persist continua OPEN para provedores autenticados.
 - AC-04: status HTTP são classificados, mas faltam contract tests para todos os status, JSON/schema inválido, retryability e sanitização de respostas.
-- AC-05: somente as capabilities explicitamente fornecidas pelo Ollama são mapeadas; streaming, structured output, multimodal output e cancelamento permanecem Unknown.
+- AC-05: somente as capabilities explicitamente fornecidas pelo Ollama são mapeadas; streaming, structured output, multimodal output e cancelamento permanecem Unknown. A aprovação do provider não aprova capabilities sem evidência.
 - AC-06: fake server cobre discovery e check de identidade com sucesso; faltam timeout/cancelamento durante connect/write/read, respostas parciais/chunked/JSON inválido e cancelamento iniciado pela UI.
 
 ## CI e evidência histórica

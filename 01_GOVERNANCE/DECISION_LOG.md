@@ -51,3 +51,17 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limite da aprovação:** a aprovação ratifica o conteúdo e os limites de produto descritos na baseline. Não transforma decisões de implementação ainda abertas (provider/model nominal, mecanismo de storage, catálogo inicial de tools, formato de pacote, etc.) em escolhas concluídas. Restrições já expressas na baseline — por exemplo, ausência de execução arbitrária de scripts por padrão, integração externa desabilitada por padrão, Computer Use em modos delimitados e telemetria de conteúdo desativada por padrão — passam a ser requisitos aprovados. Qualquer exceção ou alteração de Must/escopo continua sujeita a Change Request e aprovação específica.
 - **Consequência:** documentos de requisitos, matriz, evidência e estado devem identificar a baseline como aprovada. M0002 permanece em `IN_REVIEW` enquanto a PR #4 não for integrada; merge exige autorização humana separada.
 - **Estado:** APPROVED.
+
+
+## DEC-013 — Ollama local como provider inicial da Capri 1.0
+
+- **Data:** 2026-12-17 (America/Sao_Paulo).
+- **Solicitante/aprovação:** responsável de produto; aprovação explícita recebida: “Aprovo.”, em resposta à proposta de aprovar Ollama local como provider inicial, com modelos descobertos dinamicamente e possibilidade de trocar o modelo carregado, sem fixar um modelo único.
+- **Contexto:** PD-M0002-01 precisava definir o provider inicial da versão 1.0 e como enumerar modelos sem presumir capabilities.
+- **Decisão aprovada:** Ollama local é o provider inicial. A Capri descobre dinamicamente os modelos instalados na instância local, não fixa um modelo global e permite ao usuário escolher/alterar o modelo associado ao perfil.
+- **Contrato de acesso:** permanece restrito ao escopo local já implementado: loopback explícito, sem provider remoto, sem redirects, sem credenciais para Ollama e sem envio de mensagens de conversa durante descoberta ou teste de conexão. A inferência é local; esta decisão não autoriza envio de conteúdo a serviços de nuvem.
+- **Identidade e compatibilidade:** cada candidato deve ser ligado à revisão da API/server e à identidade do modelo informadas pelo Ollama. A descoberta não transforma todo modelo instalado em modelo universalmente certificado; compatibilidade e capabilities devem ser verificadas individualmente.
+- **Capabilities:** somente aquelas retornadas e comprovadas pelo contrato/documentação podem ser marcadas como suportadas. As demais continuam `Unknown`.
+- **Limites da decisão:** não inclui providers remotos, APIs autenticadas, escolha de `CREDENTIALW.Persist`, inferência na nuvem ou hot-swap implícito durante uma requisição ativa. A alteração do modelo selecionado deve ser explícita e respeitar um ponto seguro do ciclo de requisição, definido pelo contrato de runtime.
+- **Consequência:** PD-M0002-01 deixa de ser bloqueio de decisão de produto. M0007 deve concluir contrato/versionamento, seleção/troca, testes de contrato, capabilities e validação no Windows. AC-M0007-01/05 permanecem `NOT_VERIFIED` até que a evidência técnica seja aprovada.
+- **Estado:** APPROVED.

@@ -1715,8 +1715,8 @@ impl CapriRootView {
                         .id("providers-empty-state")
                         .role(Role::Group)
                         .accessibility_id("capri.providers.empty")
-                        .aria_label("Nenhum provedor disponível")
-                        .aria_description("PD-M0002-01: nenhum provider/modelo foi aprovado para a versão 1.0. A descoberta local Ollama é opcional e somente por clique em loopback. O teste local não envia mensagens nem ativa perfis. Persistência de credenciais para providers autenticados continua em decisão.")
+                        .aria_label("Nenhum perfil Ollama configurado")
+                        .aria_description("DEC-013 aprova Ollama local como provider inicial da Capri 1.0. Modelos instalados são descobertos sob demanda; nenhum modelo fixo é definido globalmente. A seleção e a troca são feitas por perfil. Capabilities não declaradas permanecem Unknown. O teste local não envia mensagens nem ativa perfis. Outros providers e persistência de credenciais para providers autenticados permanecem fora desta aprovação.")
                         .flex()
                         .flex_col()
                         .gap_3()
@@ -1727,19 +1727,19 @@ impl CapriRootView {
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
-                                .child("NENHUM PROVEDOR DISPONÍVEL"),
+                                .child("NENHUM PERFIL OLLAMA CONFIGURADO"),
                         )
                         .child(
                             div()
                                 .text_size(px(17.))
                                 .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                .child("A descoberta local sob demanda está disponível; nenhum modelo é ativado automaticamente."),
+                                .child("Ollama local é o provider inicial aprovado; os modelos instalados são descobertos dinamicamente."),
                         )
                         .child(
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(design_tokens::OVERVIEW_TEXT))
-                                .child("Nenhum provider/modelo foi aprovado para a versão 1.0. A descoberta opcional consulta somente o Ollama local em loopback, sem enviar mensagens. Candidatos podem virar perfis pendentes, mas não são aprovados nem ativados automaticamente."),
+                                .child("Não há um modelo único fixado: o usuário seleciona entre os modelos retornados pela instalação local e pode alterar o modelo do perfil. Cada capability só é apresentada quando declarada pelo provider; os demais estados permanecem Unknown."),
                         ),
                 )
                 .child(self.provider_model_discovery_panel(cx))
@@ -1755,12 +1755,12 @@ impl CapriRootView {
                                 .role(Role::Group)
                                 .accessibility_id("capri.providers.catalog-status")
                                 .aria_label(
-                                    "PD-M0002-01: nenhum provider/modelo foi aprovado para a versão 1.0.",
+                                    "DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência.",
                                 )
                                 .child(Self::info_card(
-                                    "CATÁLOGO SUPORTADO",
-                                    "Aguardando decisão",
-                                    "PD-M0002-01 precisa identificar o provider, o modelo, a revisão da API e as capabilities verificadas.",
+                                    "PROVIDER INICIAL",
+                                    "Ollama local aprovado",
+                                    "Modelos instalados são candidatos dinâmicos. O servidor e a identidade de cada modelo são verificados na descoberta; capabilities não são presumidas.",
                                     design_tokens::WARNING,
                                 )),
                         )
@@ -2175,8 +2175,9 @@ mod tests {
             })
             .expect("GPUI should expose the providers empty state");
 
-        assert!(tree.contains("Nenhum provedor disponível"));
-        assert!(tree.contains("Nenhum provider/modelo foi aprovado"));
+        assert!(tree.contains("Nenhum perfil Ollama configurado"));
+        assert!(tree.contains("Ollama local é o provider inicial aprovado"));
+        assert!(tree.contains("Não há um modelo único fixado"));
         assert!(tree.contains("PD-M0002-01"));
         assert!(tree.contains("Windows Credential Manager"));
         assert!(tree.contains("Descoberta sob demanda de modelos Ollama locais"));

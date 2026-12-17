@@ -17,6 +17,7 @@ A fonte canônica de decisões aprovadas é 01_GOVERNANCE/DECISION_LOG.md. Propo
 | ADR-CAPRI-009 | GitHub | Integração direta quando conectada/autorizada | APPROVED WITH ACCESS CHECK | DECISION_LOG / DEC-010 |
 | DEC-011 | Escopo AC-M0001-02 | Preservação do estado remoto; local permanece NOT_VERIFIED | APPROVED | DECISION_LOG / DEC-011 |
 | DEC-012 | Baseline de requisitos Capri 1.0 | Aprovar CAPRI-1.0-RB-0.1; decisões de implementação específicas permanecem rastreadas separadamente | APPROVED | DECISION_LOG / DEC-012 |
+| DEC-013 | Provider inicial da Capri 1.0 | Ollama local; modelos instalados descobertos dinamicamente; nenhum modelo global fixo; capabilities somente com evidência | APPROVED | DECISION_LOG / DEC-013; OPEN_PRODUCT_DECISIONS.md |
 | ADR-CAPRI-010 | Modular monolith | Workspace de quatro crates no mesmo processo; Domain sem dependência interna; ports em Application | APPROVED | 03_ARCHITECTURE/ADRS/ADR-CAPRI-010-MODULAR-MONOLITH.md |
 | ADR-CAPRI-011 | Policy e efeitos externos | Policy central no Application Core e único Effect Dispatcher, com revalidação backend | APPROVED | 03_ARCHITECTURE/ADRS/ADR-CAPRI-011-CENTRAL-POLICY-DISPATCHER.md |
 | ADR-CAPRI-012 | Persistência | SQLite local; versão mínima 3.51.3; M0004 selecionou rusqlite 0.44.0 bundled / SQLite 3.55.0; lockfile app em M0005/M0008 | APPROVED | 03_ARCHITECTURE/ADRS/ADR-CAPRI-012-SQLITE-LOCAL.md |
@@ -29,6 +30,10 @@ A fonte canônica de decisões aprovadas é 01_GOVERNANCE/DECISION_LOG.md. Propo
 
 | ID | Tema | Estado | Responsável/next step |
 |---|---|---|---|
-| PD-M0002-01..13 | Providers, storage, tools, Skills, MCP/browser, Computer Use, voz/avatar, instalação/atualização, Windows, ARM64, export e telemetria | OPEN/PROPOSED; nenhuma convertida em aprovação | Usuário/produto; ver OPEN_PRODUCT_DECISIONS.md para responsável por decisão e missão de execução |
+| PD-M0002-01 | Provider/model inicial da 1.0 | APPROVED — Ollama local, modelos dinâmicos (DEC-013) | Implementar e validar contrato/versionamento em M0007 |
+| PD-M0002-02..13 | Storage, tools, Skills, MCP/browser, Computer Use, voz/avatar, instalação/atualização, Windows, ARM64, export e telemetria | OPEN/PROPOSED; aguardam decisões específicas | Usuário/produto; ver OPEN_PRODUCT_DECISIONS.md para responsável por decisão e missão de execução |
 
 DEC-012 ratifica a baseline e seus limites. Os detalhes em aberto permanecem conforme OPEN_PRODUCT_DECISIONS.md; não são convertidos em decisões específicas de implementação sem registro próprio. A subdecisão técnica de CREDENTIALW.Persist é rastreada separadamente em ADR-CAPRI-013 e não altera a baseline de produto.
+
+
+PD-M0002-01 foi aprovada pela DEC-013. Os demais itens de PD-M0002 permanecem no estado indicado individualmente em OPEN_PRODUCT_DECISIONS.md.

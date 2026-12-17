@@ -90,7 +90,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0007-R1 | Provider/model 1.0 e capabilities ainda não aprovados | AC-01 não pode ser concluído sem decisão e documentação oficial | Manter catálogo vazio e não alegar suporte | OPEN |
+| M0007-R1 | Contrato dinâmico Ollama/modelo ainda precisa de evidência técnica final | AC-01/05 não podem passar sem versão, identidade e capabilities verificadas por candidato | Implementar/validar o contrato dinâmico aprovado por DEC-013; manter capabilities sem evidência como Unknown | OPEN |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Persistência silenciosa ou incompatível com expectativa do usuário | Exigir Session/Local/Enterprise explicitamente no construtor; não ativar globalmente | OPEN |
 | M0007-R3 | Adapter SQLite de perfis existe, mas ainda não foi composto no runtime, nem possui path/ACL validados ou UI CRUD/lifecycle | Configuração não é funcional ponta a ponta | Compor em LocalAppData privado com ACLs demonstradas; integrar serviços e tela Provedores; não ativar perfil antes do teste | OPEN |
 | M0007-R4 | ProviderConnectionAdapter ainda usa fakes; não existe transporte HTTP real; Credential Manager tem somente round-trip sintético Session na CI | Evidência insuficiente para AC-03/06 | Runs #115/#152 validam CI e lifecycle observado; adicionar adapter real, contract tests, redaction ponta a ponta e resolver Persist antes de produção | OPEN |
@@ -152,3 +152,12 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - Artefato gráfico ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; sete arquivos e seis PNGs inspecionados individualmente; evidência em `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
 - Critérios: 0/6 PASS; 6 NOT_VERIFIED. AC-03 continua NOT_VERIFIED: Debug está coberto, porém logs/config/export/backups/dumps reais não foram auditados e Persist segue OPEN.
 - Limites: GUI em Windows 11 Enterprise ARM64 com aplicação x64 emulada; DPI 96; `ForegroundActivationGranted=False`. Não prova Windows x64 gráfico nativo, Windows 10 22H2, teclado físico ou leitor de tela integral.
+
+
+### Atualização de produto e CI — 2026-12-17 (DEC-013)
+
+- O responsável de produto aprovou Ollama local como provider inicial da Capri 1.0, com descoberta dinâmica dos modelos instalados, sem modelo global fixo e com escolha/troca explícita do modelo associado ao perfil.
+- A decisão foi registrada em DEC-013, OPEN_PRODUCT_DECISIONS.md e DECISION_REGISTER.md. Providers remotos, inferência em nuvem e política de persistência de credenciais para providers autenticados não foram aprovados.
+- Run [#312](https://github.com/lmacrifilho-prog/Capri/actions/runs/50156144120), HEAD `849045054c1c3dd3ddb53f20e686f874e36b35ec`, terminou com falha nos dois jobs Windows. Em ambos, 30 testes de Application passaram e 15/16 testes de Desktop passaram. A única falha foi a expectativa obsoleta `Nenhum provider/modelo foi aprovado`, incompatível com a decisão de produto agora aprovada. O smoke gráfico não foi executado e não houve artefato.
+- Correção da mensagem/árvore de acessibilidade e do teste correspondente foi aplicada na branch; a validação do novo HEAD ainda é necessária.
+- ACs M0007 permanecem NOT_VERIFIED. A decisão de produto remove o bloqueio de decisão, mas não substitui testes de contrato, validação de seleção/troca, auditoria de segurança ou evidência CI.
