@@ -11,7 +11,7 @@ use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::provider_gateway::ProviderProfileDraft;
-use capri_domain::{ProfileId, ProviderEndpoint, ProviderModelDescriptor};
+use capri_domain::{CapabilityStatus, ProfileId, ProviderEndpoint, ProviderModelDescriptor};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -1341,6 +1341,184 @@ impl CapriRootView {
         row
     }
 
+    fn capability_status_label(status: CapabilityStatus) -> &'static str {
+        match status {
+            CapabilityStatus::Unknown => "não verificado",
+            CapabilityStatus::Supported => "suportado",
+            CapabilityStatus::Unsupported => "não suportado",
+        }
+    }
+
+    fn provider_model_candidate_row(
+        &self,
+        descriptor: &ProviderModelDescriptor,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let model_id = descriptor.key().model_id().as_str().to_owned();
+        let provider_id = descriptor.key().provider_id().as_str().to_owned();
+        let api_revision = descriptor.api_revision().to_owned();
+        let capabilities = descriptor.capabilities();
+        let create_descriptor = descriptor.clone();
+        let row_id = Self::profile_id_for_local_model(&model_id)
+            .map(|id| id.as_str().to_owned())
+            .unwrap_or_else(|| "invalid-model".to_owned());
+
+        div()
+            .id(SharedString::from(format!("providers-candidate-{row_id}")))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Modelo candidato {provider_id} {model_id}. Revisão {api_revision}. Ferramentas {}. Visão {}.",
+                Self::capability_status_label(capabilities.tool_calling),
+                Self::capability_status_label(capabilities.multimodal_input)
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::STATUS_SURFACE))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(format!("{provider_id} / {model_id}")),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "API {api_revision} · Ferramentas: {} · Visão: {}",
+                        Self::capability_status_label(capabilities.tool_calling),
+                        Self::capability_status_label(capabilities.multimodal_input)
+                    )),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("providers-candidate-create-{row_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Criar perfil pendente para {model_id}"))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.create_local_provider_profile(create_descriptor.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Criar perfil pendente"),
+            )
+    }
+
+    fn provider_model_discovery_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .id("providers-local-model-discovery")
+            .role(Role::Group)
+            .accessibility_id("capri.providers.local-model-discovery")
+            .aria_label("Descoberta sob demanda de modelos Ollama locais")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("MODELOS LOCAIS"),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child("Descoberta do Ollama"),
+            );
+
+        match &self.provider_model_discovery {
+            ProviderModelDiscoveryState::NotAvailable => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Este ambiente não compôs o adaptador local Ollama."),
+                );
+            }
+            ProviderModelDiscoveryState::NotRequested => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Nenhuma consulta foi iniciada. Ao solicitar, a Capri consulta somente 127.0.0.1:11434; não há descoberta automática no startup."),
+                );
+            }
+            ProviderModelDiscoveryState::Loading => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Consultando o servidor local e verificando individualmente os modelos instalados..."),
+                );
+            }
+            ProviderModelDiscoveryState::Loaded(models) if models.is_empty() => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("O Ollama respondeu, mas não informou modelos locais instalados."),
+                );
+            }
+            ProviderModelDiscoveryState::Loaded(models) => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "{} modelo(s) encontrado(s). A descoberta não aprova automaticamente o catálogo da Capri 1.0.",
+                            models.len()
+                        )),
+                );
+                for descriptor in models {
+                    panel = panel.child(self.provider_model_candidate_row(descriptor, cx));
+                }
+            }
+            ProviderModelDiscoveryState::Failed => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("A consulta anterior falhou. Nenhum modelo foi adicionado ao catálogo."),
+                );
+            }
+        }
+
+        if self.runtime.provider_gateway().is_some() {
+            panel = panel.child(
+                div()
+                    .id("providers-local-model-discover")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Descobrir modelos no Ollama local em 127.0.0.1:11434")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.discover_local_models(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Descobrir modelos locais no Ollama"),
+            );
+        }
+
+        panel
+    }
+
     fn provider_profile_inventory_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (title, description, accessible) = match &self.provider_profile_inventory {
             ProviderProfileInventory::NotConfigured => (
@@ -1589,6 +1767,7 @@ impl CapriRootView {
                                 .child("Nenhum provider/modelo foi aprovado para a versão 1.0. A Capri não solicitará credenciais nem fará chamadas de rede até que o catálogo suportado e a política do cofre estejam definidos."),
                         ),
                 )
+                .child(self.provider_model_discovery_panel(cx))
                 .child(
                     div()
                         .flex()
