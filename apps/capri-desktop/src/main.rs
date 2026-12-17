@@ -16,9 +16,21 @@ where
 
 #[cfg(windows)]
 fn create_application_runtime() -> ApplicationRuntime {
-    compose_runtime(|| {
-        capri_infrastructure::windows_provider_profile_storage::open_default_repository()
-    })
+    let repository =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
+            Ok(repository) => repository,
+            Err(_) => return ApplicationRuntime::with_provider_profile_storage_unavailable(),
+        };
+    let adapter = std::sync::Arc::new(
+        capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
+    );
+
+    ApplicationRuntime::with_provider_gateway(
+        repository,
+        adapter.clone(),
+        adapter.clone(),
+        adapter,
+    )
 }
 
 #[cfg(not(windows))]
