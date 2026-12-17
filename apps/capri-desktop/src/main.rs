@@ -233,7 +233,9 @@ mod tests {
                 Some(disabled_profile.clone())
             );
             assert!(
-                repository.delete_by_id(disabled_profile.id().as_str()).unwrap(),
+                repository
+                    .delete_by_id(disabled_profile.id().as_str())
+                    .unwrap(),
                 "the persisted profile should be removable through the runtime handle"
             );
             assert_eq!(repository.find_by_id(disabled_profile.id()).unwrap(), None);

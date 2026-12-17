@@ -894,9 +894,7 @@ impl CapriRootView {
                 };
                 view.provider_profile_notice = Some(match action {
                     Ok(true) => "Perfil desativado.".to_owned(),
-                    Ok(false) => {
-                        "O perfil não está pendente ou já não existe.".to_owned()
-                    }
+                    Ok(false) => "O perfil não está pendente ou já não existe.".to_owned(),
                     Err(_) => "Não foi possível desativar o perfil.".to_owned(),
                 });
                 cx.notify();
@@ -1005,10 +1003,7 @@ impl CapriRootView {
                 div()
                     .role(Role::Button)
                     .tab_stop(true)
-                    .aria_label(format!(
-                        "Desativar perfil {}",
-                        profile.display_name
-                    ))
+                    .aria_label(format!("Desativar perfil {}", profile.display_name))
                     .aria_keyshortcuts("Enter Space")
                     .on_click(cx.listener(move |view, _event, _window, cx| {
                         view.disable_provider_profile(disable_id.clone(), cx);
@@ -1081,10 +1076,7 @@ impl CapriRootView {
                 div()
                     .role(Role::Button)
                     .tab_stop(true)
-                    .aria_label(format!(
-                        "Remover metadados do perfil {}",
-                        display_name
-                    ))
+                    .aria_label(format!("Remover metadados do perfil {}", display_name))
                     .on_click(cx.listener(move |view, _event, _window, cx| {
                         view.request_profile_deletion(request_id.clone(), cx);
                     }))

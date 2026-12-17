@@ -153,8 +153,7 @@ impl ProviderProfileRepositoryHandle {
 
     /// Parses a UI-supplied opaque identifier before disabling a pending profile.
     pub fn set_disabled_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
-        let profile_id =
-            ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        let profile_id = ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
         self.set_disabled(&profile_id)
     }
 
@@ -164,8 +163,7 @@ impl ProviderProfileRepositoryHandle {
 
     /// Removes profile metadata only; credential revocation remains a separate operation.
     pub fn delete_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
-        let profile_id =
-            ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        let profile_id = ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
         self.delete(&profile_id)
     }
 }
