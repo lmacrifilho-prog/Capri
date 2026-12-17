@@ -529,20 +529,20 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
              FROM provider_profiles
              ORDER BY profile_id COLLATE BINARY"
         );
-        let mut statement = self
-            .connection
-            .prepare(&sql)
-            .map_err(|_| RepositoryFailure::ReadFailed)?;
-        let rows = statement
-            .query_map([], read_stored_profile)
-            .map_err(|_| RepositoryFailure::ReadFailed)?;
-
         let mut profiles = Vec::new();
-        for row in rows {
-            let stored = row.map_err(|_| RepositoryFailure::ReadFailed)?;
-            profiles.push(decode_stored_profile(stored)?);
+        {
+            let mut statement = self
+                .connection
+                .prepare(&sql)
+                .map_err(|_| RepositoryFailure::ReadFailed)?;
+            let rows = statement
+                .query_map([], read_stored_profile)
+                .map_err(|_| RepositoryFailure::ReadFailed)?;
+            for row in rows {
+                let stored = row.map_err(|_| RepositoryFailure::ReadFailed)?;
+                profiles.push(decode_stored_profile(stored)?);
+            }
         }
-        drop(statement);
         for profile in &profiles {
             if profile.state() == ProviderProfileState::Ready {
                 let evidence = self.connection_evidence(profile.id())?
