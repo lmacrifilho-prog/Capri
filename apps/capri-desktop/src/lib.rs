@@ -444,11 +444,8 @@ impl CapriRootView {
             ProviderProfileInventory::Loading
         } else {
             match runtime.provider_profile_storage_status() {
-                ProviderProfileStorageStatus::Unavailable => {
-                    ProviderProfileInventory::Unavailable
-                }
-                ProviderProfileStorageStatus::NotConfigured
-                | ProviderProfileStorageStatus::Ready => {
+                ProviderProfileStorageStatus::Unavailable => ProviderProfileInventory::Unavailable,
+                ProviderProfileStorageStatus::NotConfigured | ProviderProfileStorageStatus::Ready => {
                     ProviderProfileInventory::NotConfigured
                 }
             }
@@ -1536,8 +1533,7 @@ mod tests {
             ApplicationRuntime::with_provider_profile_repository(MemoryProviderProfileRepository {
                 profiles: vec![profile],
             });
-        let (view, cx) =
-            cx.add_window_view(move |_, cx| CapriRootView::new(runtime, cx));
+        let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime, cx));
 
         cx.simulate_accessibility_activation();
         view.update_in(cx, |view, window, _app| {
