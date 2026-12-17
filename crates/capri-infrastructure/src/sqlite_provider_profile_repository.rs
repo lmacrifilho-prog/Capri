@@ -392,7 +392,9 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
         &mut self,
         profile: &ProviderProfile,
     ) -> Result<(), RepositoryFailure> {
-        if profile.state() != ProviderProfileState::AwaitingConnectionTest || profile.revision() != 1 {
+        if profile.state() != ProviderProfileState::AwaitingConnectionTest
+            || profile.revision() != 1
+        {
             return Err(RepositoryFailure::InvalidState);
         }
 
@@ -419,7 +421,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     secret_reference,
                     profile.model_digest(),
                     i64::from(profile.request_timeout_seconds()),
-                    i64::try_from(profile.revision()).map_err(|_| RepositoryFailure::InvalidState)?
+                    i64::try_from(profile.revision())
+                        .map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -466,7 +469,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     secret_reference,
                     profile.model_digest(),
                     i64::from(profile.request_timeout_seconds()),
-                    i64::try_from(profile.revision()).map_err(|_| RepositoryFailure::InvalidState)?
+                    i64::try_from(profile.revision())
+                        .map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -564,7 +568,8 @@ impl ProviderProfileRepository for SqliteProviderProfileRepository {
                     capability_status_str(caps.multimodal_output),
                     capability_status_str(caps.cancellation),
                     checked_at_ms,
-                    i64::try_from(evidence.profile_revision()).map_err(|_| RepositoryFailure::InvalidState)?
+                    i64::try_from(evidence.profile_revision())
+                        .map_err(|_| RepositoryFailure::InvalidState)?
                 ],
             )
             .map_err(map_write_error)?;
@@ -1129,9 +1134,11 @@ mod tests {
                 )
                 .unwrap();
             assert!(repository.update_awaiting_connection_test(&edited).unwrap());
-            assert!(!repository
-                .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
-                .unwrap());
+            assert!(
+                !repository
+                    .persist_connection_evidence_and_mark_ready(profile.id(), &evidence)
+                    .unwrap()
+            );
             let pending = repository.find_by_id(profile.id()).unwrap().unwrap();
             assert_eq!(pending.id(), profile.id());
             assert_eq!(pending.revision(), ready.revision() + 1);
