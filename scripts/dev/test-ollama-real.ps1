@@ -29,11 +29,16 @@ $ollamaProcess = $null
 try {
     Write-Host "=== Capri real Ollama integration smoke ==="
     Write-Host "Installing the official stable Windows Ollama distribution."
-    $installer = Invoke-WebRequest -Uri "https://ollama.com/install.ps1" -UseBasicParsing
-    if ($installer.StatusCode -ne 200 -or [string]::IsNullOrWhiteSpace($installer.Content)) {
+    $installerPath = Join-Path $env:RUNNER_TEMP "ollama-install.ps1"
+    Invoke-WebRequest -Uri "https://ollama.com/install.ps1" -OutFile $installerPath -UseBasicParsing
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf) -or
+        (Get-Item -LiteralPath $installerPath).Length -eq 0) {
         throw "The official Ollama Windows installation script could not be retrieved."
     }
-    Invoke-Expression $installer.Content
+    & $installerPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "The official Ollama Windows installation script failed with exit code $LASTEXITCODE."
+    }
 
     $ollamaCandidates = @(
         (Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"),
