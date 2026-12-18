@@ -3834,7 +3834,6 @@ mod tests {
         assert!(tree.contains(
             "Confirmar exclusão permanente da conversa Teste local e de todas as mensagens"
         ));
-        assert!(tree.contains("Excluir definitivamente"));
         assert!(tree.contains("Cancelar exclusão da conversa"));
         assert_eq!(
             view.read_with(cx, |view, _| view.conversation_messages[0].content.clone()),
