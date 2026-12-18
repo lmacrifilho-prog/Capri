@@ -21,7 +21,6 @@ use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
     Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
     UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
-    utf8_to_utf16_offset, utf16_to_utf8_offset,
 };
 use std::ops::Range;
 
@@ -473,7 +472,42 @@ impl ViewState {
 }
 
 /// View raiz que mantém apenas o estado de navegação da apresentação.
-pub struct CapriRootView {
+pub fn utf8_offset_to_utf16(text: &str, byte_offset: usize) -> usize {
+    let byte_offset = byte_offset.min(text.len());
+    text.char_indices()
+        .take_while(|(index, _)| *index < byte_offset)
+        .map(|(_, character)| character.len_utf16())
+        .sum()
+}
+
+fn utf16_offset_to_utf8(text: &str, utf16_offset: usize) -> usize {
+    let mut utf16_cursor = 0usize;
+    for (byte_index, character) in text.char_indices() {
+        if utf16_cursor >= utf16_offset {
+            return byte_index;
+        }
+        let next_utf16_cursor = utf16_cursor + character.len_utf16();
+        if utf16_offset < next_utf16_cursor {
+            // Clamp offsets inside a surrogate pair to a Unicode scalar boundary.
+            return byte_index;
+        }
+        utf16_cursor = next_utf16_cursor;
+        if utf16_cursor == utf16_offset {
+            return byte_index + character.len_utf8();
+        }
+    }
+    text.len()
+}
+
+fn utf8_range_to_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
+    utf8_offset_to_utf16(text, range.start)..utf8_offset_to_utf16(text, range.end)
+}
+
+fn utf16_range_to_utf8(text: &str, range: &Range<usize>) -> Range<usize> {
+    utf16_offset_to_utf8(text, range.start)..utf16_offset_to_utf8(text, range.end)
+}
+
+struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
     provider_model_discovery: ProviderModelDiscoveryState,
@@ -519,6 +553,7 @@ impl CapriRootView {
         } else {
             ProviderModelDiscoveryState::NotAvailable
         };
+        let conversation_storage_configured = runtime.conversation_service().is_some();
 
         let view = Self {
             runtime,
@@ -528,7 +563,7 @@ impl CapriRootView {
             pending_profile_edit: None,
             provider_profile_notice: None,
             active_provider_connection_test: None,
-            conversation_inventory: if runtime.conversation_service().is_some() {
+            conversation_inventory: if conversation_storage_configured {
                 ConversationInventory::Loading
             } else {
                 ConversationInventory::NotConfigured
@@ -849,10 +884,7 @@ impl CapriRootView {
 
     fn composer_replacement_range(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
         match range_utf16 {
-            Some(range) => {
-                utf16_to_utf8_offset(&self.composer_text, range.start)
-                    ..utf16_to_utf8_offset(&self.composer_text, range.end)
-            }
+            Some(range) => utf16_range_to_utf8(&self.composer_text, &range),
             None => self
                 .composer_marked_range
                 .clone()
@@ -894,8 +926,8 @@ impl CapriRootView {
         if range.is_empty() && range.end < self.composer_text.len() {
             let next = self.composer_text[range.end..]
                 .char_indices()
-                .nth(1)
-                .map(|(index, _)| range.end + index)
+                .next()
+                .map(|(index, character)| range.end + index + character.len_utf8())
                 .unwrap_or(self.composer_text.len());
             range = range.end..next;
         }
@@ -927,8 +959,10 @@ impl CapriRootView {
         let cursor = if self.composer_selection.is_empty() {
             self.composer_text[self.composer_selection.end..]
                 .char_indices()
-                .nth(1)
-                .map(|(index, _)| self.composer_selection.end + index)
+                .next()
+                .map(|(index, character)| {
+                    self.composer_selection.end + index + character.len_utf8()
+                })
                 .unwrap_or(self.composer_text.len())
         } else {
             self.composer_selection.end
@@ -2584,7 +2618,7 @@ impl CapriRootView {
                     };
                     let status = match message.status {
                         ConversationMessageStatus::Streaming => "Gerando",
-                        MessageStatus::Completed => "Concluída",
+                        ConversationMessageStatus::Completed => "Concluída",
                         ConversationMessageStatus::Cancelled => "Cancelada",
                         ConversationMessageStatus::Failed => "Falhou",
                     };
@@ -3044,10 +3078,9 @@ impl EntityInputHandler for CapriRootView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<String> {
-        *adjusted_range = Some(range.clone());
-        self.composer_text
-            .get(self.composer_replacement_range(Some(range)))
-            .map(str::to_owned)
+        let range_utf8 = self.composer_replacement_range(Some(range));
+        *adjusted_range = Some(utf8_range_to_utf16(&self.composer_text, &range_utf8));
+        self.composer_text.get(range_utf8).map(str::to_owned)
     }
 
     fn selected_text_range(
@@ -3057,8 +3090,7 @@ impl EntityInputHandler for CapriRootView {
         _cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
         Some(UTF16Selection {
-            range: utf8_to_utf16_offset(&self.composer_text, self.composer_selection.start)
-                ..utf8_to_utf16_offset(&self.composer_text, self.composer_selection.end),
+            range: utf8_range_to_utf16(&self.composer_text, &self.composer_selection),
             reversed: false,
         })
     }
@@ -3069,14 +3101,36 @@ impl EntityInputHandler for CapriRootView {
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
         self.composer_marked_range.as_ref().map(|range| {
-            utf8_to_utf16_offset(&self.composer_text, range.start)
-                ..utf8_to_utf16_offset(&self.composer_text, range.end)
+            utf8_range_to_utf16(&self.composer_text, range)
         })
     }
 
     fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.composer_marked_range = None;
         cx.notify();
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.composer_selection = utf16_range_to_utf8(&self.composer_text, &range_utf16);
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(
+            &self.composer_text,
+            self.composer_text.len(),
+        ))
     }
 
     fn replace_text_in_range(
@@ -3111,8 +3165,9 @@ impl EntityInputHandler for CapriRootView {
         self.composer_marked_range = Some(start..end);
         self.composer_selection = match new_selected_range {
             Some(selection) => {
-                let selection_start = start + utf16_to_utf8_offset(new_text, selection.start);
-                let selection_end = start + utf16_to_utf8_offset(new_text, selection.end);
+                let selection_utf8 = utf16_range_to_utf8(new_text, &selection);
+                let selection_start = start + selection_utf8.start;
+                let selection_end = start + selection_utf8.end;
                 selection_start..selection_end
             }
             None => end..end,
@@ -3137,7 +3192,7 @@ impl EntityInputHandler for CapriRootView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        Some(utf8_to_utf16_offset(
+        Some(utf8_offset_to_utf16(
             &self.composer_text,
             self.composer_text.len(),
         ))
@@ -3263,11 +3318,32 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn conversation_route_exposes_local_history_and_explicit_profile_picker() {
-        let mut app = TestApp::new();
-        let mut window =
-            app.open_window(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
-        window.update(|view, window, cx| {
+    fn composer_utf16_and_utf8_offsets_round_trip_for_portuguese_and_emoji() {
+        let value = "ação 🚀";
+        let byte_offset = value.find('🚀').unwrap();
+        let utf16_offset = utf8_offset_to_utf16(value, byte_offset);
+        assert_eq!(utf16_offset, 5);
+        assert_eq!(utf16_offset_to_utf8(value, utf16_offset), byte_offset);
+        assert_eq!(utf16_offset_to_utf8(value, utf16_offset + 2), value.len());
+        assert_eq!(utf8_range_to_utf16(value, &(0..value.len())), 0..7);
+        assert_eq!(utf16_range_to_utf8(value, &(0..7)), 0..value.len());
+    }
+
+    #[test]
+    fn composer_utf16_offsets_clamp_inside_surrogate_pairs() {
+        let value = "a🚀b";
+        assert_eq!(utf16_offset_to_utf8(value, 2), 1);
+        assert_eq!(utf16_offset_to_utf8(value, 3), 5);
+    }
+
+    #[gpui::test]
+    fn conversation_route_exposes_local_history_and_explicit_profile_picker(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _app| {
             view.active_route = AppRoute::Conversations;
             view.conversation_inventory =
                 ConversationInventory::Loaded(vec![ConversationSummary {
@@ -3293,13 +3369,14 @@ mod tests {
                 content: "mensagem de teste".to_owned(),
             }];
             window.refresh();
-            cx.notify();
         });
-        app.update(|window, app| window.draw(app).clear(app));
-        let tree = app.update(|window, app| {
-            window.draw(app).clear(app);
-            window.debug_a11y_tree_json()
-        });
+        cx.run_until_parked();
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the Conversations route in the accessibility tree");
         assert!(tree.contains("Histórico de conversas"));
         assert!(tree.contains("Selecionar perfil"));
         assert!(tree.contains("mensagem de teste"));
