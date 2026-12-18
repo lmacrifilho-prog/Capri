@@ -36,8 +36,8 @@ try {
         throw "The official Ollama Windows installation script could not be retrieved."
     }
     & $installerPath
-    if ($LASTEXITCODE -ne 0) {
-        throw "The official Ollama Windows installation script failed with exit code $LASTEXITCODE."
+    if (-not $?) {
+        throw "The official Ollama Windows installation script reported a failure."
     }
 
     $ollamaCandidates = @(
