@@ -216,11 +216,9 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock should be after the Unix epoch")
             .as_nanos();
-        let reference = SecretReference::new(format!(
-            "capri/test/audit-{}-{nonce}",
-            std::process::id()
-        ))
-        .expect("synthetic secret reference should be valid");
+        let reference =
+            SecretReference::new(format!("capri/test/audit-{}-{nonce}", std::process::id()))
+                .expect("synthetic secret reference should be valid");
         let synthetic_secret = b"capri-synthetic-secret-material-not-for-sqlite";
         let database_path = std::env::temp_dir().join(format!(
             "capri-secret-audit-{}-{nonce}.sqlite3",
@@ -267,7 +265,10 @@ mod tests {
         let vault_round_trip = store
             .with_secret(&reference, |value| value == synthetic_secret)
             .expect("secret should be read from Credential Manager");
-        assert!(vault_round_trip, "the real vault should return the synthetic secret");
+        assert!(
+            vault_round_trip,
+            "the real vault should return the synthetic secret"
+        );
 
         let persisted = {
             let repository = SqliteProviderProfileRepository::open(&database_path)
@@ -292,8 +293,13 @@ mod tests {
 
         let cleanup = store.delete(&reference);
         let database_cleanup = std::fs::remove_file(&database_path);
-        assert!(cleanup.is_ok(), "synthetic Credential Manager entry must be deleted");
-        assert!(database_cleanup.is_ok(), "temporary SQLite database must be deleted");
+        assert!(
+            cleanup.is_ok(),
+            "synthetic Credential Manager entry must be deleted"
+        );
+        assert!(
+            database_cleanup.is_ok(),
+            "temporary SQLite database must be deleted"
+        );
     }
-
 }
