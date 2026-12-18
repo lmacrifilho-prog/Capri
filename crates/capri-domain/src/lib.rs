@@ -4,8 +4,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod providers;
 pub mod conversations;
+pub mod providers;
 pub use providers::*;
 
 /// Identidade imutável do produto.
