@@ -555,6 +555,7 @@ struct CapriRootView {
     conversation_messages: Vec<ConversationMessageItem>,
     selected_conversation_id: Option<String>,
     pending_conversation_deletion: Option<String>,
+    editing_conversation_id: Option<String>,
     selected_profile_id: Option<String>,
     conversation_notice: Option<String>,
     active_conversation_generation: Option<(String, ConversationCancellation)>,
@@ -608,6 +609,7 @@ impl CapriRootView {
             conversation_messages: Vec::new(),
             selected_conversation_id: None,
             pending_conversation_deletion: None,
+            editing_conversation_id: None,
             selected_profile_id: None,
             conversation_notice: None,
             active_conversation_generation: None,
@@ -708,6 +710,12 @@ impl CapriRootView {
             cx.notify();
             return;
         }
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de excluir a conversa.".to_owned());
+            cx.notify();
+            return;
+        }
         if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
             self.conversation_notice =
                 Some("Selecione novamente a conversa que deseja excluir.".to_owned());
@@ -717,6 +725,123 @@ impl CapriRootView {
         self.pending_conversation_deletion = Some(conversation_id);
         self.conversation_notice = None;
         cx.notify();
+    }
+
+    fn request_conversation_rename(
+        &mut self,
+        conversation_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Finalize ou cancele a geração ativa antes de renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.conversation_notice =
+                Some("Selecione novamente a conversa que deseja renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        let title = match &self.conversation_inventory {
+            ConversationInventory::Loaded(conversations) => conversations
+                .iter()
+                .find(|conversation| conversation.id.as_str() == conversation_id.as_str())
+                .map(|conversation| conversation.title.clone()),
+            _ => None,
+        };
+        let Some(title) = title else {
+            self.conversation_notice =
+                Some("Não foi possível carregar o título atual da conversa.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.pending_conversation_deletion = None;
+        self.editing_conversation_id = Some(conversation_id);
+        self.composer_text = title;
+        self.composer_selection = 0..self.composer_text.len();
+        self.composer_marked_range = None;
+        self.conversation_notice =
+            Some("Digite o novo título. Ctrl+Enter salva; Cancelar descarta a alteração.".to_owned());
+        window.notify_text_input_changed(&self.composer_focus);
+        window.focus(&self.composer_focus, cx);
+        cx.notify();
+    }
+
+    fn cancel_conversation_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing_conversation_id = None;
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        self.conversation_notice = Some("Renomeação cancelada.".to_owned());
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn save_conversation_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(conversation_id) = self.editing_conversation_id.clone() else {
+            return;
+        };
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Aguarde ou cancele a geração antes de renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        let title = self.composer_text.clone();
+        let Some(service) = self.runtime.conversation_service() else {
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.conversation_notice = Some("Salvando novo título no histórico local...".to_owned());
+        cx.notify();
+        let task_conversation_id = conversation_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            let renamed = service.rename_conversation(&task_conversation_id, &title);
+            let inventory = service.list_conversations();
+            (renamed, inventory)
+        });
+        cx.spawn(async move |this, cx| {
+            let (renamed, inventory) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.conversation_inventory = match inventory {
+                    Ok(conversations) => ConversationInventory::Loaded(conversations),
+                    Err(_) => ConversationInventory::Unavailable,
+                };
+                match renamed {
+                    Ok(true) => {
+                        view.editing_conversation_id = None;
+                        view.composer_text.clear();
+                        view.composer_selection = 0..0;
+                        view.composer_marked_range = None;
+                        view.conversation_notice =
+                            Some("Conversa renomeada e salva no histórico local.".to_owned());
+                    }
+                    Ok(false) => {
+                        view.editing_conversation_id = None;
+                        view.composer_text.clear();
+                        view.composer_selection = 0..0;
+                        view.composer_marked_range = None;
+                        view.conversation_notice =
+                            Some("A conversa não existe mais no histórico local.".to_owned());
+                    }
+                    Err(_) => {
+                        view.conversation_notice = Some(
+                            "Não foi possível renomear. Use um título não vazio, sem quebras de linha, e tente novamente."
+                                .to_owned(),
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn cancel_conversation_deletion(&mut self, cx: &mut Context<Self>) {
@@ -796,6 +921,12 @@ impl CapriRootView {
     }
 
     fn create_conversation(&mut self, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de criar outra conversa.".to_owned());
+            cx.notify();
+            return;
+        }
         if self.active_conversation_generation.is_some() {
             self.conversation_notice = Some(
                 "Finalize ou cancele a geração ativa antes de criar outra conversa.".to_owned(),
@@ -847,6 +978,12 @@ impl CapriRootView {
     }
 
     fn select_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de trocar de conversa.".to_owned());
+            cx.notify();
+            return;
+        }
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
                 Some("Aguarde ou cancele a geração ativa antes de trocar de conversa.".to_owned());
@@ -924,6 +1061,10 @@ impl CapriRootView {
     }
 
     fn send_conversation_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.save_conversation_rename(cx);
+            return;
+        }
         if self.pending_conversation_deletion.is_some() {
             self.conversation_notice =
                 Some("Cancele a confirmação de exclusão antes de enviar uma mensagem.".to_owned());
@@ -2845,7 +2986,27 @@ impl CapriRootView {
                     .text_color(rgb(design_tokens::CARD_META))
                     .child(format!("CONVERSA {conversation_title}")),
             );
-            if self.active_conversation_generation.is_none() {
+            if self.active_conversation_generation.is_none()
+                && self.editing_conversation_id.is_none()
+            {
+                let rename_id = conversation_id.clone();
+                conversation_heading = conversation_heading.child(
+                    div()
+                        .id("conversation-rename-request")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!("Renomear conversa {conversation_title}"))
+                        .on_click(cx.listener(move |view, _event, window, cx| {
+                            view.request_conversation_rename(rename_id.clone(), window, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Renomear"),
+                );
                 let delete_id = conversation_id.clone();
                 conversation_heading = conversation_heading.child(
                     div()
@@ -3022,8 +3183,13 @@ impl CapriRootView {
         let composer_text = self.composer_text.clone();
         let composer_focus = self.composer_focus.clone();
         let composer_entity = cx.entity();
+        let is_renaming_conversation = self.editing_conversation_id.is_some();
         let composer_display = if composer_text.is_empty() {
-            "Digite sua mensagem. Enter cria uma linha; Ctrl+Enter envia.".to_owned()
+            if is_renaming_conversation {
+                "Digite o novo título da conversa. Ctrl+Enter salva.".to_owned()
+            } else {
+                "Digite sua mensagem. Enter cria uma linha; Ctrl+Enter envia.".to_owned()
+            }
         } else {
             composer_text.clone()
         };
@@ -3032,6 +3198,11 @@ impl CapriRootView {
             .key_context(COMPOSER_KEY_CONTEXT)
             .track_focus(&self.composer_focus)
             .tab_stop(true)
+            .aria_label(if is_renaming_conversation {
+                "Editor do título da conversa"
+            } else {
+                "Campo de mensagem da conversa"
+            })
             .flex()
             .flex_col()
             .gap_2()
@@ -3116,6 +3287,42 @@ impl CapriRootView {
                         "Cancelar geração"
                     }),
             );
+        } else if is_renaming_conversation {
+            composer_controls = composer_controls
+                .child(
+                    div()
+                        .id("conversation-rename-save")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Salvar novo título da conversa")
+                        .on_click(cx.listener(|view, _event, _window, cx| {
+                            view.save_conversation_rename(cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Salvar nome"),
+                )
+                .child(
+                    div()
+                        .id("conversation-rename-cancel")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Cancelar renomeação da conversa")
+                        .on_click(cx.listener(|view, _event, window, cx| {
+                            view.cancel_conversation_rename(window, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Cancelar"),
+                );
         } else {
             composer_controls = composer_controls.child(
                 div()
@@ -3785,6 +3992,49 @@ mod tests {
     }
 
     #[gpui::test]
+    fn conversation_rename_uses_the_existing_composer_and_can_be_cancelled(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, cx| {
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
+                    id: "conversation-test".to_owned(),
+                    title: "Teste local".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                }]);
+            view.selected_conversation_id = Some("conversation-test".to_owned());
+            view.request_conversation_rename("conversation-test".to_owned(), window, cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.editing_conversation_id.clone()),
+            Some("conversation-test".to_owned())
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_text.clone()),
+            "Teste local"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_selection.clone()),
+            0.."Teste local".len()
+        );
+
+        view.update_in(cx, |view, window, cx| {
+            view.cancel_conversation_rename(window, cx);
+        });
+        assert_eq!(
+            view.read_with(cx, |view, _| view.editing_conversation_id.clone()),
+            None
+        );
+        assert_eq!(view.read_with(cx, |view, _| view.composer_text.clone()), "");
+    }
+
+    #[gpui::test]
     fn conversation_route_exposes_local_history_and_explicit_profile_picker(
         cx: &mut TestAppContext,
     ) {
@@ -3828,6 +4078,7 @@ mod tests {
             .expect("GPUI should expose the Conversations route in the accessibility tree");
         assert!(tree.contains("Histórico de conversas"));
         assert!(tree.contains("Selecionar perfil"));
+        assert!(tree.contains("Renomear conversa Teste local"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
         assert!(tree.contains("Confirmação de exclusão permanente da conversa Teste local"));
