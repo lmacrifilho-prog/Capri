@@ -140,6 +140,21 @@ impl Conversation {
             updated_at_unix_ms: timestamp,
         })
     }
+    /// Reconstructs a persisted conversation while re-applying domain invariants.
+    pub fn restored(
+        id: ConversationId,
+        title: impl Into<String>,
+        created_at_unix_ms: i64,
+        updated_at_unix_ms: i64,
+    ) -> Result<Self, ConversationValueError> {
+        if updated_at_unix_ms < created_at_unix_ms {
+            return Err(ConversationValueError::InvalidTimestamp);
+        }
+        let mut conversation = Self::new(id, title, created_at_unix_ms)?;
+        conversation.updated_at_unix_ms = updated_at_unix_ms;
+        Ok(conversation)
+    }
+
     pub fn id(&self) -> &ConversationId {
         &self.id
     }
@@ -404,6 +419,15 @@ mod tests {
     fn conversation_id() -> ConversationId {
         ConversationId::new("conversation-1").unwrap()
     }
+    #[test]
+    fn conversation_restoration_preserves_timestamps_and_rejects_invalid_order() {
+        let id = conversation_id();
+        let restored = Conversation::restored(id.clone(), "restored", 100, 125).unwrap();
+        assert_eq!(restored.created_at_unix_ms(), 100);
+        assert_eq!(restored.updated_at_unix_ms(), 125);
+        assert!(Conversation::restored(id, "invalid", 125, 100).is_err());
+    }
+
     #[test]
     fn assistant_must_receive_done_before_becoming_completed() {
         let mut message = Message::assistant_streaming(

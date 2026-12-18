@@ -362,12 +362,13 @@ impl ConversationService {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
+        if content.trim().is_empty() || content.chars().count() > 64_000 {
+            return Err(ChatGenerationFailure::InvalidMessage);
+        }
         if profile.state() != capri_domain::ProviderProfileState::Ready
             || profile.key().provider_id().as_str() != "ollama"
             || profile.secret_reference().is_some()
             || profile.model_digest().is_none()
-            || content.trim().is_empty()
-            || content.chars().count() > 64_000
         {
             return Err(ChatGenerationFailure::InvalidProfile);
         }

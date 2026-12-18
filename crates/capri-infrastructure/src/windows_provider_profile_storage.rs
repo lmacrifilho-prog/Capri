@@ -13,6 +13,7 @@ use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
 };
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const APPLICATION_DIRECTORY: &str = "Capri";
 const DATABASE_FILE: &str = "provider-profiles.sqlite3";
@@ -142,8 +143,17 @@ pub fn open_default_conversation_repository()
         .map_err(map_conversation_storage_error)?;
 
     let database_path = application_directory.join(CONVERSATION_DATABASE_FILE);
-    let repository = SqliteConversationRepository::open(&database_path)
+    let mut repository = SqliteConversationRepository::open(&database_path)
         .map_err(|_| ConversationStorageError::DatabaseUnavailable)?;
+    let recovery_timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
+        .filter(|timestamp| *timestamp > 0)
+        .ok_or(ConversationStorageError::DatabaseUnavailable)?;
+    repository
+        .recover_interrupted_messages(recovery_timestamp)
+        .map_err(|_| ConversationStorageError::DatabaseCorrupt)?;
     repository
         .list_conversations()
         .map_err(|_| ConversationStorageError::DatabaseCorrupt)?;
