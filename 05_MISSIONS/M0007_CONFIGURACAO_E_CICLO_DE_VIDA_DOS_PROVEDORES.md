@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — implementação, persistência e contrato local validados em Windows; 4/6 AC PASS. AC-02 aguarda fluxo integrado completo de UI e AC-03 aguarda auditoria ponta a ponta de segredos.  
+**Estado atual:** `IN_PROGRESS` — implementação, persistência e contrato local validados em Windows; 4/6 AC PASS. AC-02 aguarda CI dos testes integrados GPUI/SQLite; AC-03 aguarda CI do teste de cofre LocalMachine e da auditoria de superfícies.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -91,9 +91,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
 | M0007-R1 | Identidade/capabilities do candidato Ollama | Tag mutável poderia produzir identidade incorreta | SHA-256, versão API, revalidação de tags e capabilities explícitas; CI #50186653669 passou | MITIGATED |
-| M0007-R2 | Escopo de persistência do Credential Manager em aberto | Persistência silenciosa ou incompatível com expectativa do usuário | Exigir Session/Local/Enterprise explicitamente no construtor; não ativar globalmente | OPEN |
-| M0007-R3 | Ciclo integrado completo de UI ainda não demonstrado | AC-02 exige create/edit/test/list/disable/delete na UI | SQLite v4, storage/ACL e Application testados; automatizar fluxo completo via runtime/GPUI | OPEN — AC-02 |
-| M0007-R4 | Adapter Ollama e contract tests passaram; auditoria das superfícies de segredo pendente | AC-03 não pode passar sem exame dessas superfícies | CI #50186653669 passou discovery/HTTP/timeout/cancelamento read/digest/capabilities; auditar logs/export/config/backup/dumps | PARTIALLY MITIGATED — AC-03 OPEN |
+| M0007-R2 | Persistência LocalMachine do Credential Manager | Disponibilidade por sessão do mesmo usuário neste computador | DEC-014 aprovada; fábrica explícita e teste de segunda instância; providers autenticados ainda não habilitados | MITIGATED — CI pendente |
+| M0007-R3 | Ciclo integrado de UI aguardando execução de teste | AC-02 exige create/edit/test/list/disable/delete | Teste GPUI/SQLite com runtime composto adicionado; aguarda CI | VALIDATION PENDING — AC-02 |
+| M0007-R4 | Segredos e superfícies de export/log | AC-03 exige não exposição de credenciais | Varredura estática e teste LocalMachine/SQLite/Debug/DTO adicionados; aguarda CI | VALIDATION PENDING — AC-03 |
 | M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
 ### Atualização de implementação — gateway local e CI #308 (2026-12-17)
@@ -106,8 +106,8 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - O erro de compilação observado no run #306 era teste do Ollama acessando AdapterValidation como se tivesse getters. O teste agora consulta os campos públicos api_revision e capabilities.
 - Run #308 (pull_request): https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224. No último registro, toolchain/checkout estavam SUCCESS; Windows x64 e Windows 11 GUI continuavam em execução; não há ainda conclusão nem artefato.
 - Run #306 (HEAD bdbe6f5) falhou em compile/test por AdapterValidation; não valida o HEAD atual.
-- Critérios AC-M0007-01..06 continuam NOT_VERIFIED; critérios não devem ser promovidos por CI verde genérica.
-- Pendências: PD-M0002-01 (provider/model 1.0), ADR-CAPRI-013 Persist para providers autenticados, edição/persistência de evidência/lifecycle Ready, contract tests ampliados e auditoria ponta a ponta de logs/config/export/backup/dumps.
+- Critérios AC-M0007-02/03 continuam NOT_VERIFIED até CI do HEAD atualizado e inspeção individual; não promover por CI verde genérica.
+- Pendências: PD-M0002-01 (provider/model 1.0), DEC-014/ADR-CAPRI-013 LocalMachine para providers autenticados, edição/persistência de evidência/lifecycle Ready, contract tests ampliados e auditoria ponta a ponta de logs/config/export/backup/dumps.
 
 ## 11. Relatório de execução
 

@@ -30,7 +30,7 @@
 
 - AC-01 PASS — descoberta dinâmica versionada por API/model/digest; não declara suporte universal.
 - AC-02 NOT_VERIFIED — falta teste integrado de UI para create/edit/test/list/disable/delete e rollback no runtime composto.
-- AC-03 NOT_VERIFIED — falta auditoria de logs/config/export/backup/crash dumps; CREDENTIALW.Persist continua OPEN.
+- AC-03 NOT_VERIFIED — auditoria estática concluída; LocalMachine aprovado pela DEC-014; teste de segunda instância do cofre e CI pendentes.
 - AC-04 PASS — classificação HTTP/network/timeout, retryability e mensagens sanitizadas.
 - AC-05 PASS — capabilities não presumidas; mapeamento explícito e round-trip dos seis estados.
 - AC-06 PASS — contract tests de sucesso/erro/timeout/cancelamento read; connect/write seguem deadline-bound.
@@ -38,5 +38,5 @@
 ## Próximas ações
 
 1. Automatizar ciclo completo de perfis por interação real da UI para fechar AC-02.
-2. Auditar todas as superfícies de segredo e decidir Persist para avaliar AC-03.
+2. Concluir CI do teste LocalMachine e manter providers autenticados bloqueados até integração e validação específicas.
 3. Manter M0007 IN_PROGRESS até os critérios restantes estarem concluídos; não fazer merge da PR #6 sem autorização específica.

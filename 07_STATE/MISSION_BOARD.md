@@ -14,7 +14,7 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
-| **M0007** | P02 | **IN_PROGRESS** | **4/6 AC PASS** | M0005, M0003 | PR #6 Draft; AC-02 UI E2E e AC-03 auditoria de segredos pendentes |
+| **M0007** | P02 | **IN_PROGRESS** | **4/6 AC PASS** | M0005, M0003 | PR #6 Draft; testes GPUI/SQLite de AC-02 e teste LocalMachine de AC-03 adicionados; CI pendente |
 | M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
 ## M0007 — estado atual
@@ -29,8 +29,8 @@
 ## Evidências por critério
 
 - `07_STATE/EVIDENCE/M0007/AC-M0007-01.md` — PASS.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-02.md` — NOT_VERIFIED; falta fluxo integrado completo por UI.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-03.md` — NOT_VERIFIED; falta auditoria de segredos em todas as superfícies.
+- `07_STATE/EVIDENCE/M0007/AC-M0007-02.md` — NOT_VERIFIED; testes GPUI/SQLite adicionados, validação CI pendente.
+- `07_STATE/EVIDENCE/M0007/AC-M0007-03.md` — NOT_VERIFIED; auditoria estática registrada e política LocalMachine aprovada; CI pendente.
 - `07_STATE/EVIDENCE/M0007/AC-M0007-04.md` — PASS.
 - `07_STATE/EVIDENCE/M0007/AC-M0007-05.md` — PASS.
 - `07_STATE/EVIDENCE/M0007/AC-M0007-06.md` — PASS.
@@ -39,5 +39,5 @@
 ## Próximo trabalho
 
 1. Fechar o teste de integração UI para criar/editar/testar/listar/desativar/remover com runtime composto e storage/ACL reais.
-2. Fazer auditoria end-to-end de logs/config/export/backup/crash dumps e decidir Persist.
+2. Validar na CI o teste Windows Credential Manager LocalMachine; DEC-014 já registra a aprovação. Manter providers autenticados fora do runtime até integração própria.
 3. Só depois reavaliar AC-02/03 e o fechamento da M0007. Não promover a missão para DONE enquanto qualquer AC obrigatório permanecer NOT_VERIFIED.

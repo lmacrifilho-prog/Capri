@@ -29,15 +29,15 @@
 | Runtime Windows | SQLite LocalAppData/ACL fail-closed + Ollama local composto no entry point |
 | UI Provedores | Descoberta, inventário e ações de perfil implementados; fluxo UI completo integrado ainda não passou por automação ponta a ponta |
 | Erros/contrato | Classes e mensagens acionáveis; HTTP loopback, timeout e cancelamento cooperativo durante leitura testados |
-| Segredos | Debug/DTO redigidos; SQLite guarda referência opaca; auditoria de logs/export/config/backup/dumps pendente; Persist OPEN |
+| Segredos | Debug/DTO redigidos; SQLite guarda referência opaca; auditoria estática de logs/export/config; LocalMachine aprovado na DEC-014; CI pendente |
 
 ## Critérios de aceitação M0007
 
 | Critério | Estado | Evidência |
 |---|---|---|
 | AC-01 Provider/model enumerado e versionado | **PASS** | DEC-013, descriptor dinâmico, digest, contract tests, CI #50186653669 |
-| AC-02 Configuração inválida não é salva/ativada silenciosamente | **NOT_VERIFIED** | Serviços/SQLite implementados; falta fluxo integrado completo de UI |
-| AC-03 Segredo ausente de logs/export/config plaintext | **NOT_VERIFIED** | Redaction Debug/DTO e Credential Manager cobertos; auditoria ponta a ponta falta |
+| AC-02 Configuração inválida não é salva/ativada silenciosamente | **NOT_VERIFIED** | Rollback persistente e ciclo GPUI/SQLite adicionados; CI atual pendente |
+| AC-03 Segredo ausente de logs/export/config plaintext | **NOT_VERIFIED** | Auditoria estática, teste LocalMachine/segunda instância/SQLite/Debug/DTO adicionados; CI pendente |
 | AC-04 Falhas classificadas com mensagem acionável | **PASS** | HTTP/network/timeout/retryability/sanitização, CI #50186653669 |
 | AC-05 Capabilities não presumidas | **PASS** | Teste de mapeamento e round-trip dos seis estados, CI #50186653669 |
 | AC-06 Contract tests de sucesso/erro/timeout/cancelamento | **PASS** | TCP loopback, timeout, cancelamento read, UI view-state, CI #50186653669 |
@@ -51,5 +51,5 @@ Artefato Windows 11 ID `17178640636`, SHA-256 `4fd63f6f5625427abf09ec99ae01242ee
 ## Bloqueios restantes
 
 1. **AC-02:** automatizar o fluxo integrado da UI no Windows (criar, editar, testar, listar, desativar e remover), com banco/ACL real e rollback de configuração inválida; o smoke atual não executa essas ações completas.
-2. **AC-03:** auditar logs, configuração serializada, export/import, backups, diagnóstico e crash dumps. Decidir CREDENTIALW.Persist antes de usar credenciais em providers autenticados.
+2. **AC-03:** validar CI do teste LocalMachine e manter documentados os limites de export/backup/dumps. DEC-014 aprova LocalMachine; providers autenticados continuam desabilitados até integração específica.
 3. **Limites residuais:** cancelamento cooperativo ocorre antes de I/O e durante leitura; connect/write síncronos são deadline-bounded, não canceláveis no meio. Smoke gráfico em Windows 11 ARM64 com aplicação x64 emulada, DPI 96; não comprova Windows x64 nativo/Windows 10 22H2 ou leitor de tela integral.

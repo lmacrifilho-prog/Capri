@@ -1,7 +1,7 @@
 # M0007 — Auditoria das superfícies de segredo
 
 **Data:** 2026-12-18 (America/Sao_Paulo)  
-**HEAD auditado:** `2850fee822740c7bb770aa8cd0b9e6c19c83a4ca`  
+**HEAD auditado:** commit de implementação da DEC-014; a CI associada ao HEAD mais recente registra o SHA exato.  
 **Estado:** evidência parcial; CI #417 ainda sem conclusão; CREDENTIALW.Persist permanece OPEN.
 
 ## Escopo e método
@@ -17,14 +17,14 @@ A busca é estática e delimitada ao código presente no repositório; não prov
 3. **Serialização:** o uso de `serde_json` encontrado é do protocolo HTTP do adapter Ollama. Tipos de perfil, referência e credencial não derivam `Serialize` e não existe serialização de configuração para export.
 4. **Banco/configuração:** SQLite contém metadados, endpoint e `secret_reference`; não contém o CredentialBlob. O novo teste de integração grava segredo sintético no Credential Manager, salva perfil em SQLite, reabre o arquivo e procura os bytes exatos do segredo. A referência opaca é armazenada, não o valor da credencial.
 5. **Apresentação/diagnóstico:** `ProviderProfileSummary` exclui endpoint e referência. Debug de perfil, endpoint e referência é redigido. O teste novo também verifica Debug do cofre e a projeção da UI.
-6. **Cofre:** Windows Credential Manager é o backend implementado. O material recuperado usa `Zeroizing`; o escopo de Persist é sempre explícito no construtor; não há fallback plaintext.
+6. **Cofre:** Windows Credential Manager é o backend implementado. O material recuperado usa `Zeroizing`; DEC-014 aprova LocalMachine e a fábrica `for_provider_credentials()` escolhe `Local`; não há fallback plaintext.
 7. **Runtime 1.0:** o provider autorizado é Ollama local sem autenticação e o adapter recusa credenciais inesperadas. A composição atual injeta `NoSecretStore`; credenciais de providers autenticados ainda não estão habilitadas.
 
 ## Limite do endpoint em texto
 
 A tabela SQLite contém a URL de endpoint como metadado. O parser rejeita user-info, query e fragmento, mas o path é metadado e não é criptografado. O provider atualmente suportado usa apenas `http://127.0.0.1:11434`; não há token no endpoint. Qualquer provider remoto futuro deve transportar credenciais exclusivamente por `SecretReference`/Credential Manager e nunca embutir segredo em host/path/query.
 
-## Decisão de persistência ainda aberta
+## Decisão de persistência aprovada (DEC-014)
 
 Microsoft documenta:
 - `CRED_PERSIST_SESSION`: vida da sessão de logon atual; desaparece no logoff.
@@ -33,13 +33,13 @@ Microsoft documenta:
 
 Fontes oficiais: [CREDENTIALW](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) e [CredGetSessionTypes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credgetsessiontypes).
 
-Nenhuma opção foi escolhida para produção. Session usado em teste é somente fixture efêmera. Não habilitar providers autenticados até a subdecisão receber aprovação e a política ser testada nos cenários previstos pelo ADR.
+LocalMachine foi aprovado pelo usuário. A fábrica de provider mapeia para `Local` no `windows-native-keyring-store 1.1.0`, que representa `CRED_PERSIST_LOCAL_MACHINE`. O teste de integração usa essa política e lê a credencial por uma segunda instância do cofre. Session permanece apenas como fixture efêmera do teste legado. Providers autenticados seguem desabilitados até integração específica no runtime e validação de plataforma.
 
 ## Próxima evidência automatizada
 
-CI [#417](https://github.com/lmacrifilho-prog/Capri/actions/runs/50289279946), HEAD `2850fee822740c7bb770aa8cd0b9e6c19c83a4ca`, inclui:
+CI automática acionada no HEAD atualizado por este commit inclui:
 - `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged`;
 - `invalid_configuration_does_not_overwrite_existing_profile_after_reopen`;
 - `provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime`.
 
-**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. O teste ainda precisa passar na CI. A subdecisão Persist e a ativação de providers autenticados permanecem um gate separado.
+**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. A política LocalMachine está aprovada; providers autenticados permanecem desabilitados até integração e validação próprias.
