@@ -769,8 +769,9 @@ impl CapriRootView {
         if self.runtime.conversation_service().is_none()
             || self.runtime.provider_profile_repository().is_none()
         {
-            self.conversation_notice =
-                Some("O serviço de conversa ou o repositório de perfis não está disponível.".to_owned());
+            self.conversation_notice = Some(
+                "O serviço de conversa ou o repositório de perfis não está disponível.".to_owned(),
+            );
             cx.notify();
             return;
         }
@@ -2420,7 +2421,7 @@ impl CapriRootView {
                             .role(Role::Button)
                             .focusable()
                             .tab_stop(true)
-                             .aria_label(format!("Abrir conversa {}", conversation.title))
+                            .aria_label(format!("Abrir conversa {}", conversation.title))
                             .on_click(cx.listener(move |view, _event, _window, cx| {
                                 view.select_conversation(select_id.clone(), cx);
                             }))
@@ -2575,11 +2576,13 @@ impl CapriRootView {
                 );
             } else {
                 for message in &self.conversation_messages {
-                    let (speaker, accent) = match message.role() {
+                    let (speaker, accent) = match message.role {
                         ConversationMessageRole::User => ("Você", design_tokens::TEXT_PRIMARY),
-                        ConversationMessageRole::Assistant => ("Capri", design_tokens::OVERVIEW_ACCENT),
+                        ConversationMessageRole::Assistant => {
+                            ("Capri", design_tokens::OVERVIEW_ACCENT)
+                        }
                     };
-                    let status = match message.status() {
+                    let status = match message.status {
                         ConversationMessageStatus::Streaming => "Gerando",
                         MessageStatus::Completed => "Concluída",
                         ConversationMessageStatus::Cancelled => "Cancelada",
@@ -2589,7 +2592,7 @@ impl CapriRootView {
                         div()
                             .id(SharedString::from(format!(
                                 "message-{}",
-                                message.id.as_str()
+                                message.id
                             )))
                             .role(Role::Group)
                             .aria_label(format!(
@@ -3269,14 +3272,13 @@ mod tests {
             app.open_window(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
         window.update(|view, window, cx| {
             view.active_route = AppRoute::Conversations;
-            view.conversation_inventory = ConversationInventory::Loaded(vec![
-                ConversationSummary {
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
                     id: "conversation-test".to_owned(),
                     title: "Teste local".to_owned(),
                     created_at_unix_ms: 100,
                     updated_at_unix_ms: 100,
-                },
-            ]);
+                }]);
             view.provider_profile_inventory =
                 ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
                     profile_id: "profile-test".to_owned(),
