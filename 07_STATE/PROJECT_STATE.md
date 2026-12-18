@@ -2,11 +2,11 @@
 
 **Atualizado:** 2026-12-18 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main integrada:** `215d5e761eddf0e38ccab12f35755905bec025b1` (inalterada)  
-**Branch ativa:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**HEAD final validado pela CI #425:** `3a7b05a647b5d0cec593c81d6a3a524e001f186d`  
-**HEAD funcional dos testes de provider/lifecycle:** `c7e78a2e576440c482e3ecfebc5071e87b670ff5`  
-**PR:** [#6 Draft, aberta e sem merge](https://github.com/lmacrifilho-prog/Capri/pull/6)
+**Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada)  
+**Branch ativa:** `mission/M0008-conversation-context-history`  
+**HEAD final validado pela CI #425:** `4940282a88f95b113654cf379df26d96cdd484f2`  
+**HEAD funcional dos testes de provider/lifecycle:** CI pós-merge #429 SUCCESS no runner Windows x64; GUI Win11 SKIPPED por evento push (smoke Win11 pré-merge #426 SUCCESS).  
+**PR:** [#6 MERGED](https://github.com/lmacrifilho-prog/Capri/pull/6)
 
 ## Estado das missões
 
@@ -15,7 +15,7 @@
 - M0005: DONE, 6/6 PASS.
 - M0006: DONE, 6/6 PASS; PR #1 integrada.
 - **M0007: DONE, 6/6 AC PASS; CI #423 e #425 verdes; R5 aceito como risco residual limitado ao worker e registrado na DEC-015.**
-- M0008 em diante: aguardam dependências e gates da DAG.
+- **M0008: IN_PROGRESS — branch `mission/M0008-conversation-context-history`; 0/7 AC PASS, 7/7 NOT_VERIFIED no início.**
 
 ## Estado técnico de M0007
 
@@ -59,3 +59,14 @@
 4. AC-03 cobre o código do aplicativo, não logging interno de dependências, logs do sistema operacional, ferramentas externas de dump ou cópias de memória após falha. Não há export/import, backup de credenciais ou crash dump próprio implementado no runtime inspecionado.
 
 M0007 está **DONE**, com **6/6 critérios PASS**, CI #423/#425 verdes e decisão residual M0007-R5 registrada em DEC-015. O encerramento técnico é registrado na branch da missão; PR #6 permanece Draft, aberta e sem merge, e `main` permanece inalterada até revisão/autorização de merge separada.
+
+
+## M0008 — início da missão (2026-12-18)
+
+- M0006 DONE, 6/6 PASS; PR #1 integrada.
+- M0007 DONE, 6/6 PASS; PR #6 integrada em 4940282a88f95b113654cf379df26d96cdd484f2. DEC-015 aceita R5 com risco residual.
+- CI pós-merge #429 SUCCESS no runner Windows x64; job gráfico Win11 SKIPPED pelo evento push. CI #426 pré-merge passou 2/2 incluindo smoke gráfico Win11.
+- Branch remota criada a partir do HEAD integrado. Working tree local não está disponível pela integração GitHub: NOT_VERIFIED.
+- Rota Conversas é placeholder genérico; não foram encontrados modelos Conversation/Message, repositório de histórico ou adapter de geração. M0007 apenas descobre/testa Ollama.
+- B-002 e B-007 continuam OPEN. Sem exclusão irreversível, backup/crypto adicional, anexos ou hot-swap presumido.
+- Primeiro passo: contratos Domain/Application para Conversation, Message, status de geração e ContextSnapshot auditável; testes determinísticos antes da UI.

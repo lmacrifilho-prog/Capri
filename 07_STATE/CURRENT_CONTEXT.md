@@ -1,51 +1,65 @@
-# Contexto atual da Capri — transição M0007 → M0008
+# Contexto atual da Capri — M0008 em execução
 
 **Atualizado:** 2026-12-18 (America/Sao_Paulo)
+**Produto:** Capri 1.0, desktop Rust + GPUI, playbook 2.1.0.
 **Repo:** https://github.com/lmacrifilho-prog/Capri
-**Main atual antes do merge:** 215d5e761eddf0e38ccab12f35755905bec025b1
-**Branch de integração:** fix/M0007-connect-error-and-profile-lifecycle
-**PR M0007:** https://github.com/lmacrifilho-prog/Capri/pull/6 — Ready for review; merge pendente.
-**M0007:** DONE; 6/6 AC PASS; DEC-015 aceita R5 com risco residual.
-**M0008:** READY após dependências M0006 e M0007 concluídas por evidência; implementação aguarda integração da PR #6 à main.
+**Main:** 4940282a88f95b113654cf379df26d96cdd484f2 (merge M0007).
+**Branch ativa:** mission/M0008-conversation-context-history.
+**HEAD inicial:** 4940282a88f95b113654cf379df26d96cdd484f2.
+**Working tree local:** NOT_VERIFIED; integração GitHub não expõe workspace local.
+**Missão ativa:** M0008; IN_PROGRESS; 0/7 PASS, 7/7 NOT_VERIFIED.
 
-## Evidência de M0007
+## Dependências concluídas
 
-- CI #423: https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430 — 2/2 SUCCESS.
-- CI #425: https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857 — 2/2 SUCCESS; 102 testes por runner, Rustfmt, Clippy -D warnings, release build e smoke nativo.
-- Código funcional validado em Windows x64 MSVC e Windows 11 ARM64 com aplicação x64.
-- AC-M0007-01..06: 6/6 PASS, fichas individuais em 07_STATE/EVIDENCE/M0007/.
-- DEC-015: R5 aceito com risco residual; connect/write síncronos seguem deadline-bounded e não são interrompidos no meio. O worker pode permanecer ocupado até retorno/timeout; OutcomeUnknown impede evidência tardia.
-- Limitações mantidas: sem smoke Ollama real, sem Windows 10 22H2 ou Windows x64 gráfico nativo, sem logoff/login físico de LocalMachine; auditoria automática ampla de supply chain fica para M0017.
+- M0006 DONE, 6/6 PASS; PR #1 integrada.
+- M0007 DONE, 6/6 PASS; PR #6 integrada em 4940282a88f95b113654cf379df26d96cdd484f2.
+- CI #423/#425 SUCCESS 2/2; CI #426 pré-merge também 2/2 incluindo smoke Win11 GUI.
+- CI pós-merge #429 SUCCESS no Windows x64; GUI Win11 SKIPPED por filtro do evento push.
+- DEC-015 aceita R5 de M0007 como risco residual: connect/write síncronos deadline-bounded, não canceláveis no meio.
 
-## Próxima missão — M0008: Conversação, contexto e histórico
+## Decisões e limites
 
-Documento: 05_MISSIONS/M0008_CONVERSACAO_CONTEXTO_E_HISTORICO.md.
+- DEC-013: Ollama local; modelos descobertos dinamicamente; seleção explícita; nenhum hot-swap implícito.
+- DEC-014: LocalMachine para credenciais de futuros providers autenticados; não habilita provider remoto.
+- DEC-015: risco residual de cancelamento M0007 aceito.
+- B-002 OPEN: criptografia adicional, retenção, backup/restore e política de exclusão. Não implementar delete físico ou purga sem decisão.
+- B-007 OPEN: contrato para troca explícita do modelo ativo. Não trocar modelo durante request.
+- Sem sync/telemetria de conteúdo por padrão. Não enviar anexos/arquivos automaticamente.
 
-Objetivo: entregar fluxo central de conversa com contexto explícito, histórico persistente e cancelamento. Sete critérios iniciais NOT_VERIFIED:
-- AC-01: envio e recebimento ponta a ponta;
-- AC-02: ordem e consistência após restart;
-- AC-03: estados streaming/completed/cancelled/failed distinguíveis;
-- AC-04: contexto minimizado e explicável;
-- AC-05: resposta parcial cancelada nunca exibida como completa;
-- AC-06: falhas não corrompem conversa nem travam a UI;
-- AC-07: política de exclusão e anexos testada/documentada.
+## Inventário técnico inicial
 
-A UI de Conversas ainda é placeholder do shell. M0007 fornece provider gateway para discovery/configuração/teste, mas não equivale a um adapter completo de geração de conversa.
+- Workspace: capri-domain, capri-application, capri-infrastructure e capri-desktop.
+- Shell GPUI: rota Conversas existe, mas rende estado genérico de Área planejada.
+- Domain: identidade do produto e tipos de provider; sem Conversation/Message.
+- Application: provider gateway/configuração/teste; sem use case de chat.
+- Infrastructure: adapter Ollama de discovery e connection test; sem /api/chat e sem histórico.
+- SQLite de perfis: schema v4, rusqlite 0.44.0 bundled; migrations com checksum.
+- Nenhum fonte M0008 foi modificado; nenhum teste M0008 executado.
 
-## Decisões e riscos a preservar
+## Primeiro plano
 
-- Ollama local permanece o provider inicial aprovado por DEC-013; discovery e teste M0007 não enviam conteúdo de chat.
-- Streaming/capabilities só podem ser usados quando a API realmente suportar e a evidência confirmar.
-- B-002 permanece OPEN: retenção, criptografia adicional, backup/restore e exclusão do histórico precisam de política explícita.
-- B-007 permanece OPEN: definir troca do modelo ativo após startup, respeitando requests em andamento e estado da conversa; não fazer hot-swap implícito.
-- Não implementar exclusão irreversível, limpeza de derivados/índices ou política de anexos sem decisão aprovada.
-- Sem sync/telemetria de conteúdo por padrão; não colocar secrets no histórico ou no SQLite de perfis.
-- Providers autenticados continuam desabilitados até integração própria do cofre.
+1. Definir contratos Domain para Conversation, Message, role/part, timestamp, IDs estáveis e estados.
+2. Definir ports/use cases Application para persistência, envio/stream, cancelamento, recuperação e ContextSnapshot.
+3. Contexto: somente mensagens COMPLETED da conversa ativa explicitamente selecionada; sem outros chats, anexos, tools ou browser.
+4. SQLite migration forward/checksum e teste reopen; sem delete físico até B-002 ser decidido.
+5. Adapter Ollama POST /api/chat NDJSON, erros HTTP/mid-stream, EOF sem done, timeout e cancelamento cooperativo.
+6. UI GPUI com perfil Ready explicitamente selecionado, composer e mensagens; I/O no background executor.
 
-## Próxima ação imediata
+## DEC-016 / API Ollama
 
-1. Confirmar que a PR #6 foi integrada e que a main contém o merge commit.
-2. Confirmar estado atual de CI da branch principal após o merge; não assumir resultados por herança.
-3. Criar branch exclusiva de M0008 a partir da main integrada.
-4. Ler as entradas obrigatórias listadas na missão M0008 e executar apenas essa missão.
-5. Tratar B-002/B-007 como decisões abertas; começar por inspeção arquitetural e desenho de contratos, sem ações destrutivas ou mudança de escopo.
+- POST /api/chat recebe model e messages; REST stream true produz NDJSON.
+- Acumular message.content; somente done:true permite Completed.
+- Erro mid-stream ou EOF sem done significa falha/incompleto, mesmo HTTP 200.
+- Fechar consumo local não prova que a inferência no servidor parou.
+- Sem retry automático.
+- Fontes: https://docs.ollama.com/api/chat ; https://docs.ollama.com/api/streaming ; https://docs.ollama.com/api/errors.
+
+## Critérios M0008
+
+- AC-01 envio/recebimento ponta a ponta — NOT_VERIFIED.
+- AC-02 ordem/consistência após restart — NOT_VERIFIED.
+- AC-03 streaming/completed/cancelled/failed distintos — NOT_VERIFIED.
+- AC-04 contexto minimizado e explicável — NOT_VERIFIED.
+- AC-05 parcial cancelado nunca exibido como completo — NOT_VERIFIED.
+- AC-06 falhas não corrompem conversa nem travam UI — NOT_VERIFIED.
+- AC-07 política de exclusão e anexos — NOT_VERIFIED; depende de B-002.

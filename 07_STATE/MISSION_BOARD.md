@@ -2,9 +2,9 @@
 
 **Atualizado:** 2026-12-18  
 **Repositório de trabalho:** https://github.com/lmacrifilho-prog/Capri  
-**Main integrada:** `215d5e761eddf0e38ccab12f35755905bec025b1`  
-**Branch ativa:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**PR M0007:** [#6 Ready for review — aberta, merge pendente](https://github.com/lmacrifilho-prog/Capri/pull/6)
+**Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2`  
+**Branch ativa:** `mission/M0008-conversation-context-history`  
+**PR M0007:** [#6 MERGED](https://github.com/lmacrifilho-prog/Capri/pull/6)
 
 | ID | Fase | Estado | Progresso | Dependência | Observação |
 |---|---|---|---:|---|---|
@@ -14,8 +14,8 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
-| **M0007** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005, M0003 | PR #6 pronta para revisão; CI #423/#425 SUCCESS 2/2; R5 aceito com risco residual pela DEC-015; integração pendente. |
-| **M0008** | P02 | **READY** | **0%** | M0006, M0007 | Dependências DONE por evidência; iniciar somente após merge da PR #6 e confirmação da main. |
+| **M0007** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005, M0003 | PR #6 merged; CI #423/#425 SUCCESS 2/2; CI #429 pós-merge SUCCESS x64; R5 aceito pela DEC-015. |
+| **M0008** | P02 | **IN_PROGRESS** | **0% (baseline/inventário)** | M0006, M0007 | Branch `mission/M0008-conversation-context-history`; dependências integradas; 7 AC NOT_VERIFIED. |
 
 ## M0007 — estado atual
 
@@ -41,3 +41,12 @@
 1. Concluir revisão e merge autorizado da PR #6 após confirmar CI do HEAD atual; conferir a main após integração.
 2. Iniciar M0008 em branch própria, lendo integralmente o contrato/governança e os critérios da missão.
 3. Na M0008, não presumir política de exclusão, retenção, backup ou anexos: B-002 continua OPEN e exige decisão do responsável antes de ações destrutivas.
+
+
+## M0008 — execução iniciada
+
+- Main e HEAD inicial da branch: 4940282a88f95b113654cf379df26d96cdd484f2.
+- CI #429 pós-merge: Windows x64 SUCCESS; Win11 GUI SKIPPED pelo evento push. CI #426 pré-merge passou 2/2 incluindo smoke Win11 GUI.
+- Shell tem rota Conversas, mas não há fluxo funcional; Domain/Application/Infrastructure não possuem Conversation/Message, use case de geração, adapter /api/chat ou histórico persistente.
+- Streaming Ollama: NDJSON; apenas done:true conclui; erro mid-stream ou EOF sem done mantém estado incompleto.
+- B-002/B-007 seguem OPEN. Sem exclusão física, backup/crypto adicional, anexos ou hot-swap presumido.

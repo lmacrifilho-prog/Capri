@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 07  
-**Estado inicial:** `BLOCKED`  
+**Estado atual:** `IN_PROGRESS` — 0/7 AC PASS; 7/7 NOT_VERIFIED; branch `mission/M0008-conversation-context-history`; dependências integradas.  
 **Dependências:** M0006, M0007  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -123,3 +123,24 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0006, M0007) estão `DONE` com evidências. Execute exclusivamente **M0008 — Conversação, contexto e histórico**. Objetivo: Entregar fluxo central de conversa com contexto explícito, histórico persistente e cancelamento. Resultado esperado: Conversa ponta a ponta com mensagens, estados, streaming (se suportado), histórico e exclusão conforme política. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## Registro de início — 2026-12-18
+
+- Main/branch base: 4940282a88f95b113654cf379df26d96cdd484f2.
+- M0006/M0007 DONE por evidência; PR #6 integrada. CI #429 pós-merge SUCCESS no runner Windows x64; Win11 GUI SKIPPED pelo evento push; CI #426 pré-merge 2/2 incluindo GUI.
+- Working tree local: NOT_VERIFIED; workspace local não está exposto. Branch remota criada a partir da main integrada.
+- Rota Conversas é placeholder genérico; não existem Conversation/Message, caso de uso de chat, adapter /api/chat ou repositório de histórico.
+- M0007 fornece discovery/configuração/teste de conexão, não geração de conversa.
+- Contexto inicial limitado a mensagens concluídas da conversa ativa; sem anexos, tools, browser ou outros chats.
+- B-002/B-007 permanecem OPEN; nenhuma exclusão física ou hot-swap.
+- AC-01..07 permanecem NOT_VERIFIED.
+
+## Relatório de execução (em andamento)
+
+- Data/ambiente: 2026-12-18; revisão remota GitHub; CI #429 SUCCESS x64; ambiente local NOT_VERIFIED.
+- Repo/branch/commit: lmacrifilho-prog/Capri; mission/M0008-conversation-context-history; 4940282a88f95b113654cf379df26d96cdd484f2.
+- Resumo: missão ativada e inventário read-only concluído; código M0008 ainda não modificado.
+- Critérios: 0/7 PASS, 0 FAIL, 7/7 NOT_VERIFIED.
+- Riscos: M0008-R1..R5 OPEN; B-002/B-007 OPEN.
+- Estado atual: IN_PROGRESS.
