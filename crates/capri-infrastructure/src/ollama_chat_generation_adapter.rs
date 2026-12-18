@@ -571,7 +571,6 @@ fn network_failure() -> ChatGenerationFailure {
     ChatGenerationFailure::Provider(ProviderFailure::new(ProviderFailureKind::Network, true))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -632,8 +631,8 @@ mod tests {
     }
 
     fn loopback_endpoint() -> (ProviderEndpoint, TcpListener) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .expect("fake Ollama listener should bind");
+        let listener =
+            TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("fake Ollama listener should bind");
         let address = listener.local_addr().unwrap();
         let endpoint = ProviderEndpoint::parse(format!("http://{address}")).unwrap();
         (endpoint, listener)
@@ -698,9 +697,7 @@ mod tests {
             let mut requests = Vec::with_capacity(2);
             let (mut identity_stream, _) = listener.accept().unwrap();
             requests.push(read_request(&identity_stream));
-            let tags = format!(
-                r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#
-            );
+            let tags = format!(r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#);
             identity_stream
                 .write_all(&content_length_response(200, &tags))
                 .unwrap();
@@ -716,9 +713,7 @@ mod tests {
         (endpoint, worker)
     }
 
-    fn fake_identity_only(
-        digest: &str,
-    ) -> (ProviderEndpoint, JoinHandle<Vec<(String, String)>>) {
+    fn fake_identity_only(digest: &str) -> (ProviderEndpoint, JoinHandle<Vec<(String, String)>>) {
         let (endpoint, listener) = loopback_endpoint();
         let digest = digest.to_owned();
         let worker = thread::spawn(move || {
@@ -749,10 +744,8 @@ mod tests {
 
     #[test]
     fn content_length_stream_sends_only_completed_context_and_emits_deltas() {
-        let (endpoint, worker) = fake_ollama(
-            MODEL_HASH,
-            content_length_response(200, success_events()),
-        );
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, success_events()));
         let profile = ready_profile(endpoint);
         let context = fixture_context();
         let cancellation = ConversationCancellation::new();
@@ -819,8 +812,7 @@ mod tests {
             r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"parcial"},"done":false}"#,
             "\n",
         );
-        let (endpoint, worker) =
-            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let (endpoint, worker) = fake_ollama(MODEL_HASH, content_length_response(200, body));
         let profile = ready_profile(endpoint);
         let cancellation = ConversationCancellation::new();
         let mut deltas = Vec::new();
@@ -836,7 +828,10 @@ mod tests {
         );
 
         worker.join().unwrap();
-        assert!(matches!(result, Err(ChatGenerationFailure::IncompleteStream)));
+        assert!(matches!(
+            result,
+            Err(ChatGenerationFailure::IncompleteStream)
+        ));
         assert_eq!(deltas, vec!["parcial"]);
     }
 
@@ -848,8 +843,7 @@ mod tests {
             r#"{"error":"private provider diagnostic"}"#,
             "\n",
         );
-        let (endpoint, worker) =
-            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let (endpoint, worker) = fake_ollama(MODEL_HASH, content_length_response(200, body));
         let profile = ready_profile(endpoint);
         let cancellation = ConversationCancellation::new();
         let mut deltas = Vec::new();
@@ -868,7 +862,11 @@ mod tests {
         match result {
             Err(ChatGenerationFailure::Provider(failure)) => {
                 assert_eq!(failure.kind(), ProviderFailureKind::Provider);
-                assert!(!failure.actionable_message().contains("private provider diagnostic"));
+                assert!(
+                    !failure
+                        .actionable_message()
+                        .contains("private provider diagnostic")
+                );
             }
             other => panic!("expected a provider failure, received {other:?}"),
         }
@@ -905,9 +903,8 @@ mod tests {
 
     #[test]
     fn digest_mismatch_aborts_before_posting_conversation_content() {
-        let (endpoint, worker) = fake_identity_only(
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        );
+        let (endpoint, worker) =
+            fake_identity_only("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
         let profile = ready_profile(endpoint);
         let cancellation = ConversationCancellation::new();
         let mut received = Vec::new();
@@ -973,7 +970,11 @@ mod tests {
         match result {
             Err(ChatGenerationFailure::Provider(failure)) => {
                 assert_eq!(failure.kind(), ProviderFailureKind::Provider);
-                assert!(!failure.actionable_message().contains("private server detail"));
+                assert!(
+                    !failure
+                        .actionable_message()
+                        .contains("private server detail")
+                );
             }
             other => panic!("expected an HTTP provider failure, received {other:?}"),
         }
