@@ -1382,4 +1382,74 @@ mod tests {
         assert_eq!(repository.list_profiles().unwrap(), vec![saved]);
         assert_eq!(adapter.calls.load(Ordering::SeqCst), 1);
     }
+    #[test]
+    fn invalid_configuration_does_not_overwrite_existing_profile_after_reopen() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock should be after Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-invalid-config-{}-{nonce}.sqlite3",
+            std::process::id()
+        ));
+
+        let original = sample_profile("persistent-profile");
+        {
+            let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
+            repository.save_awaiting_connection_test(&original).unwrap();
+        }
+
+        let provider_id = ProviderId::new("example-provider").unwrap();
+        let model_id = ModelId::new("example-model-v1").unwrap();
+        let key = ProviderModelKey::new(provider_id.clone(), model_id);
+        let descriptor = ProviderModelDescriptor::new(
+            key.clone(),
+            "api-v1",
+            "https://docs.example.com/provider",
+            "2026-12-17",
+            AuthenticationRequirement::None,
+            ModelCapabilities::unknown(),
+        )
+        .unwrap();
+        let mut catalog = SupportedModelCatalog::default();
+        catalog.insert(descriptor).unwrap();
+        let adapter = StaticProviderAdapter {
+            provider_id,
+            calls: AtomicUsize::new(0),
+        };
+        let secrets = NoSecretStore;
+        let invalid_draft = ProviderProfileDraft {
+            id: original.id().clone(),
+            display_name: "Invalid replacement".to_owned(),
+            key,
+            model_digest: None,
+            endpoint: ProviderEndpoint::parse("https://api.example.com/v1").unwrap(),
+            secret_reference: None,
+            request_timeout_seconds: 0,
+        };
+
+        {
+            let mut repository = SqliteProviderProfileRepository::open(&path).unwrap();
+            let result = {
+                let mut service =
+                    ProviderSetupService::new(&catalog, &adapter, &secrets, &mut repository);
+                service.configure(invalid_draft)
+            };
+            assert_eq!(result, Err(ProviderSetupError::InvalidConfiguration));
+            assert_eq!(repository.list_profiles().unwrap(), vec![original.clone()]);
+            assert_eq!(adapter.calls.load(Ordering::SeqCst), 0);
+        }
+
+        {
+            let repository = SqliteProviderProfileRepository::open(&path).unwrap();
+            assert_eq!(
+                repository.find_by_id(original.id()).unwrap(),
+                Some(original)
+            );
+            assert_eq!(repository.list_profiles().unwrap().len(), 1);
+        }
+
+        std::fs::remove_file(&path).expect("temporary SQLite database should be removed");
+    }
+
 }
