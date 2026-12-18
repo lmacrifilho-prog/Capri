@@ -62,6 +62,20 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Contrato de acesso:** permanece restrito ao escopo local já implementado: loopback explícito, sem provider remoto, sem redirects, sem credenciais para Ollama e sem envio de mensagens de conversa durante descoberta ou teste de conexão. A inferência é local; esta decisão não autoriza envio de conteúdo a serviços de nuvem.
 - **Identidade e compatibilidade:** cada candidato deve ser ligado à revisão da API/server e à identidade do modelo informadas pelo Ollama. A descoberta não transforma todo modelo instalado em modelo universalmente certificado; compatibilidade e capabilities devem ser verificadas individualmente.
 - **Capabilities:** somente aquelas retornadas e comprovadas pelo contrato/documentação podem ser marcadas como suportadas. As demais continuam `Unknown`.
-- **Limites da decisão:** não inclui providers remotos, APIs autenticadas, escolha de `CREDENTIALW.Persist`, inferência na nuvem ou hot-swap implícito durante uma requisição ativa. A alteração do modelo selecionado deve ser explícita e respeitar um ponto seguro do ciclo de requisição, definido pelo contrato de runtime.
+- **Limites da decisão:** não inclui providers remotos, APIs autenticadas, persistência de credenciais (decidida posteriormente na DEC-014), inferência na nuvem ou hot-swap implícito durante uma requisição ativa. A alteração do modelo selecionado deve ser explícita e respeitar um ponto seguro do ciclo de requisição, definido pelo contrato de runtime.
 - **Consequência:** PD-M0002-01 deixa de ser bloqueio de decisão de produto. M0007 deve concluir contrato/versionamento, seleção/troca, testes de contrato, capabilities e validação no Windows. AC-M0007-01/05 permanecem `NOT_VERIFIED` até que a evidência técnica seja aprovada.
+- **Estado:** APPROVED.
+
+
+## DEC-014 — Persistência LocalMachine para credenciais de providers autenticados
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovação:** usuário; aprovação explícita recebida: “Aprovo.”
+- **Contexto:** ADR-CAPRI-013 escolhia Windows Credential Manager, mas mantinha o campo `CREDENTIALW.Persist` aberto. O desktop precisa conservar credenciais após logoff/login do mesmo usuário neste computador, sem introduzir roaming.
+- **Opções:** Session (descartada por desaparecer no logoff); LocalMachine (aprovada; sessões futuras do mesmo usuário neste computador); Enterprise (descartada por introduzir roaming conforme o perfil/ambiente).
+- **Decisão:** `CRED_PERSIST_LOCAL_MACHINE`, representado no wrapper `windows-native-keyring-store 1.1.0` pelo modificador `persistence = "Local"`. A fábrica `WindowsSecretStore::for_provider_credentials()` codifica a escolha.
+- **Limites:** esta decisão não habilita providers remotos/autenticados por si só. Ollama local continua sem credenciais e o runtime atual não compõe o cofre. Provider autenticado futuro requer integração e validação específicas.
+- **Falha fechada:** se LocalMachine não estiver disponível, retornar erro. Não tentar Session, Enterprise, arquivo ou plaintext como fallback.
+- **Evidência:** teste Windows verifica fábrica LocalMachine e leitura do segredo sintético por uma segunda instância do cofre. A CI não substitui o teste de logoff/login ou reinício físico antes do release.
+- **Fontes:** Microsoft Learn CREDENTIALW/CredGetSessionTypes; docs.rs windows-native-keyring-store 1.1.0.
 - **Estado:** APPROVED.
