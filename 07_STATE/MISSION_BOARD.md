@@ -14,16 +14,16 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
-| **M0007** | P02 | **IN_PROGRESS** | **6/6 AC PASS** | M0005, M0003 | PR #6 Draft; AC-02/03 concluídas e validadas em Windows x64 e Windows 11 ARM64 pela CI #423; gates residuais continuam explícitos |
+| **M0007** | P02 | **IN_PROGRESS** | **6/6 AC PASS** | M0005, M0003 | PR #6 Draft; AC-01..06 PASS; CI #423/#425 SUCCESS 2/2; único gate técnico de encerramento é decisão sobre cancelamento connect/write (M0007-R5) |
 | M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
 
 ## M0007 — estado atual
 
-- HEAD funcional validado: `c7e78a2e576440c482e3ecfebc5071e87b670ff5`.
+- HEAD final validado pela CI #425: `3a7b05a647b5d0cec593c81d6a3a524e001f186d` (código funcional testado em #423: `c7e78a2e576440c482e3ecfebc5071e87b670ff5`).
 - DEC-013 aprova Ollama local como provider inicial; modelos instalados são descobertos dinamicamente; nenhum modelo global fixo.
 - Implementados: descriptor com API/digest/capabilities, edição de perfil com revisão monotônica, evidência persistida e transição Ready transacional, SQLite schema v4, gateway Ollama local e UI GPUI.
-- CI [#423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430): 2/2 jobs SUCCESS; 102 testes passaram em cada ambiente Windows; Rustfmt, Clippy, release build e smoke nativo aprovados.
-- Artefato GUI ID `17223799813` (`capri-windows11-desktop-50291432430`); seis capturas e métricas geradas; janela encerrou com ExitCode 0.
+- CI [#423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430) e [#425](https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857): ambas 2/2 SUCCESS; na #425 passaram 102 testes por runner, Rustfmt, Clippy, build release e smoke nativo.
+- Artefato GUI #423 ID `17223799813` e #425 ID `17225577600`; smoke nativo fechou processo com ExitCode 0 nos dois ambientes. Capturas do #423 foram inspecionadas individualmente.
 - AC-01 a AC-06: **6/6 PASS**. AC-02 e AC-03 foram promovidas após inspeção dos testes individuais e CI #423.
 
 ## Evidências por critério
@@ -38,6 +38,6 @@
 
 ## Próximo trabalho
 
-1. Tratar/obter aceitação explícita da limitação M0007-R5: connect/write síncronos são deadline-bounded, não canceláveis no meio da chamada.
-2. Preservar os limites de plataforma: Windows 10 22H2 e Windows x64 gráfico nativo ainda não comprovados; LocalMachine ainda não foi submetido a logoff/login físico.
-3. Manter providers autenticados desabilitados até integração específica do cofre. Não declarar M0007 DONE até cumprir o Definition of Done e resolver/aceitar riscos residuais; não fazer merge da PR #6 sem autorização específica.
+1. Obter decisão humana sobre M0007-R5: aceitar a limitação connect/write deadline-bounded e não imediatamente cancelável, ou autorizar transporte não bloqueante/cancelável.
+2. Depois da decisão, atualizar DoD/risco/mission, encerrar M0007 se todos os gates forem atendidos e solicitar autorização separada para merge da PR #6.
+3. Manter providers autenticados desabilitados até integração específica do cofre; manter Windows 10 22H2 e Windows x64 gráfico nativo nos gates posteriores.

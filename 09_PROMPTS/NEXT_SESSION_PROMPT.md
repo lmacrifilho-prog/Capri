@@ -1,62 +1,54 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0007
+# PROMPT DE CONTINUIDADE — CAPRI / PREPARAÇÃO FINAL DE M0007
 
-Repo de destino: https://github.com/lmacrifilho-prog/Capri  
-Main integrada: 215d5e761eddf0e38ccab12f35755905bec025b1  
-Missão ativa: M0007 — Configuração e ciclo de vida dos provedores.  
-Branch: mission/M0007-provider-configuration-lifecycle  
-PR #5: https://github.com/lmacrifilho-prog/Capri/pull/5 (Draft; não mesclar enquanto algum AC estiver NOT_VERIFIED).
+Repo: https://github.com/lmacrifilho-prog/Capri  
+Main: 215d5e761eddf0e38ccab12f35755905bec025b1 (não alterar sem aprovação).  
+Branch: fix/M0007-connect-error-and-profile-lifecycle.  
+HEAD atual: 3a7b05a647b5d0cec593c81d6a3a524e001f186d.  
+PR #6: https://github.com/lmacrifilho-prog/Capri/pull/6 (Draft, aberta, não mesclada).  
+M0007: 6/6 AC PASS; CI #423 e #425 verdes; missão ainda IN_PROGRESS por decisão pendente sobre M0007-R5.
 
-## M0006 concluída
+## Evidências de validação
 
-PR #1 merged; merge commit 215d5e761eddf0e38ccab12f35755905bec025b1. CI de PR run #11 SUCCESS em 3bbd163b1617d45f4944775294a5bb89c8bb09db; CI pós-merge run #12 SUCCESS em 215d5e761eddf0e38ccab12f35755905bec025b1. GUI smoke completo está no run #11; no run #12 o GUI foi skipped conforme condição do evento push. Cinco PNGs e métricas inspecionados; SHA-256 do ZIP 40dcf2c75149dcaf4e6a2c183c6121b482525a39416aca854d6d79cdece8c428.
+- CI #423: https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430 — 2/2 SUCCESS, código funcional c7e78a2e576440c482e3ecfebc5071e87b670ff5.
+- CI #425: https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857 — 2/2 SUCCESS, HEAD final 3a7b05a647b5d0cec593c81d6a3a524e001f186d.
+- Cada runner na #425: 33 Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain, 34 Infrastructure = 102 testes, todos PASS; Rustfmt, Clippy -D warnings, build release e janela nativa PASS.
+- Os testes individuais de AC-02/03 foram identificados nos logs x64 e Win11. Artefato Win11 #425 ID 17225577600; janela fechou com ExitCode 0 também no x64.
+- AC-01 a AC-06: PASS. Fichas e matriz persistente atualizadas.
+- DEC-014 resolveu B-006: persistência LocalMachine aprovada; isso não liga o SecretStore ao Ollama atual nem habilita provider autenticado.
 
-## Progresso M0007
+## Último gate de encerramento — M0007-R5
 
-- Tipos de domínio, validação endpoint HTTPS/loopback, catálogo vazio e capabilities Unknown.
-- ProviderSetupService fail-closed; perfil continua AwaitingConnectionTest até evidência de conexão.
-- Serviços de configuração/conectividade e erros tipados/sanitizados.
-- Adapter SQLite concreto SqliteProviderProfileRepository: migration versionada/checksum, save/list/find/disable/delete e testes de persistência de arquivo após reabrir, duplicidade, desativação/exclusão e dados inválidos.
-- Adapter SQLite ainda NÃO está composto no ApplicationRuntime; LocalAppData path privado e ACL ainda não demonstrados.
-- Adapter Windows Credential Manager implementado com escopo explícito; buffers Zeroizing, limite 2560 bytes, sem fallback plaintext. Teste Session sintético passou na CI; Persist em produção segue OPEN.
-- ProviderConnectionAdapter ainda não tem implementação HTTP concreta; testes de conexão usam fake; nenhum worker/runtime integrado.
-- Tela Provedores GPUI apresenta estado vazio/decisões pendentes, mas não integra CRUD ou serviços.
-- Runs #114/#115 SUCCESS no HEAD 94380c6036ec4d80fcdfc4f563446f0b9598b04e.
-- Run #152 SUCCESS no HEAD de código 11c6dfbe09d3c597a7c601243914a9dbad2a32cf, evento pull_request, jobs Windows x64 e Windows 11 GUI smoke SUCCESS. Artifact ID 17054624766, SHA-256 a5d989770ae99f1597c3891ec978bca90ae5e4be719c226abaf235bfb2be4cb5; seis PNGs e métricas inspecionados individualmente.
-- Registros reconciliados: PROJECT_STATE.md, CURRENT_CONTEXT.md, MISSION_BOARD.md, RISK_REGISTER.md, M0007 mission, PROVIDER_GATEWAY_IMPLEMENTATION.md e AC-M0007-02.md.
-- Alterações documentais posteriores ao run #152 precisam de CI correspondente no HEAD atual; não reutilizar sucesso de SHA anterior.
-- Limitações do smoke gráfico: Windows 11 Enterprise ARM64 com aplicação x64 emulada; não demonstra Windows x64 nativo nem Windows 10 22H2. DPI 96 e ForegroundActivationGranted=False; não prova teclado físico/leitor de tela integral.
+A view despacha gateway.test_connection no background_executor; portanto o I/O não bloqueia a thread de renderização GPUI. A semântica de cancelamento, porém, ainda é parcial:
+- O token é consultado antes de I/O e durante a leitura da resposta (poll aproximado de 100 ms).
+- TcpStream::connect_timeout e write_all com set_write_timeout são síncronos. Um pedido de cancelamento não os interrompe no meio; o worker pode permanecer ocupado até a chamada retornar ou o deadline expirar.
+- O serviço evita promover sucesso tardio: cancelamento durante o teste resulta em OutcomeUnknown.
+- O timeout do perfil aceita 1–600 segundos; assim, a demora máxima de connect/write pode ser longa até o deadline.
 
-## Último HEAD/CI validado — 2026-12-17
+Não declarar M0007 DONE antes de uma decisão humana. Há duas rotas:
+1. Aceitar formalmente esta limitação para o escopo M0007/1.0, mantendo-a como risco residual documentado e colocando melhoria de cancelamento imediato no backlog; ou
+2. Autorizar uma implementação de transporte não bloqueante/cancelável para connect, write e read, com testes Windows e nova CI. A alternativa técnica a avaliar é Mio (já presente transitivamente no lockfile; confirmar versão/features e adicioná-la como dependência direta só após review), com testes de cancelamento de connect/write/read, deadlines, shutdown e recuperação de erro.
 
-- HEAD de código: `9589b52d1710e6d34e2721f3a0d44236bcecbce2`.
-- [Run #166](https://github.com/lmacrifilho-prog/Capri/actions/runs/50114046209), evento pull_request: SUCCESS nos dois jobs Windows x64 e Windows 11 GUI smoke. Run #165 push: SUCCESS no job x64; GUI skipped por condição do workflow.
-- Rustfmt, Clippy com `-D warnings`, 64 testes workspace (28 Application, 15 Desktop/GPUI, 12 Domain, 9 Infrastructure), smoke toolchain 1/1 e release builds passaram.
-- Redaction Debug de ProviderEndpoint/Profile confirmado por dois testes.
-- Artifact ID `17146375275`, SHA-256 `3e7682f0567475c9971da870512e753001c36e40f78d114aacfad8eb17e0a2df`; seis PNGs e métricas inspecionados. Evidência `07_STATE/EVIDENCE/M0007/CI-RUN-166-2026-12-17.md`.
-- Limites GUI: Windows 11 Enterprise ARM64, aplicação x64 emulada, DPI 96, `ForegroundActivationGranted=False`; sem prova de Windows 10 22H2, Windows x64 gráfico nativo, teclado físico ou leitor de tela integral.
+Não criar aprovação em nome do usuário. Registrar a decisão apenas depois de confirmação explícita. Se a segunda rota for escolhida, manter M0007 em progresso, implementar e validar antes do fechamento.
 
-## Requisito de produto preservado — troca de modelo em runtime
+## Outros limites residuais documentados
 
-O usuário solicitou que, depois de um modelo já estar carregado, seja possível mudar o modelo ativo sem reiniciar a Capri. Manter no planejamento de runtime/conversa (fronteira M0007/M0008). Antes de implementar, definir UX e garantias para requests em andamento: requisição iniciada permanece vinculada ao provider/model com que começou; não redirecionar silenciosamente stream/request existente para novo modelo. Definir se a troca aguarda, cancela ou permite concluir operações em andamento e como reporta `OutcomeUnknown`. Item B-007 no backlog; não escolher provider/model por inferência nem classificar automaticamente o escopo 1.0.
+- O teste de LocalMachine usa uma segunda instância do cofre no mesmo contexto de usuário; não faz logoff/login físico ou reboot.
+- Não houve smoke com uma instalação real Ollama fornecida pelo usuário.
+- Windows 10 22H2 e Windows x64 gráfico nativo não foram testados; GUI foi Windows 11 ARM64 com executável x64, DPI 96.
+- Auditoria AC-03 cobre os arquivos do aplicativo e os caminhos implementados, não logs internos de dependências, logs do SO, tools externas de dump ou memória residual após crash.
+- Não há export/import/backup de credenciais/crash dump próprio em runtime neste escopo.
+- O review de dependências foi manual/focado, não um cargo audit, cargo deny ou SBOM completo; executar auditoria automatizada ampla no gate M0017.
 
-## Critérios e decisões
+## Tarefas imediatas
 
-M0007 permanece IN_PROGRESS, 0/6 AC PASS; PR #5 continua Draft.
+1. Ler 01_GOVERNANCE/DEFINITION_OF_DONE.md, HUMAN_APPROVALS.md, RISK_REGISTER.md, a missão M0007, as fichas AC e os relatórios de CI/dependências.
+2. Consultar estado atualizado da CI, branch e PR; não assumir HEAD antigo.
+3. Perguntar ao usuário qual rota aprova para R5 (aceitar limite ou implementar cancelamento não bloqueante); não confundir esta decisão com autorização de merge.
+4. Depois da decisão, atualizar DoD, M0007-R5, Mission Board, Project State, Current Context e PR body.
+5. Se a rota 1 for escolhida, marcar o risco como formalmente ACEITO (com quem/data/escopo) e avaliar se todos os itens aplicáveis do DoD ficam atendidos. Se a rota 2 for escolhida, implementar e validar.
+6. Preparar PR #6 para revisão humana. Merge continua exigindo autorização separada; não atualizar main automaticamente.
+7. Só marcar missão DONE quando o DoD estiver completo, riscos críticos mitigados/aceitos, PR revisada e todos os AC obrigatórios PASS. Não iniciar M0008 antes dos gates da DAG e do fechamento formal de M0007.
 
-- PD-M0002-01: provider/model nominal 1.0, endpoint/API, custos/privacidade e capabilities continuam OPEN. Não preencher o catálogo por inferência.
-- ADR-CAPRI-013: Credential Manager está aprovado como SecretStore, mas o escopo CREDENTIALW.Persist Session/LocalMachine/Enterprise continua OPEN.
-- AC-02 agora reconhece SQLite implementado, mas continua NOT_VERIFIED por falta de composição runtime, path/ACL demonstrados, UI CRUD e testes de integração ponta a ponta.
-- AC-01, 03, 04, 05 e 06 permanecem NOT_VERIFIED até seus gates específicos. A CI verde não promove AC automaticamente.
-- Não armazenar credenciais em config/log/export nem fallback plaintext.
+## Regra de integridade
 
-## Próximos trabalhos
-
-1. Usar CI #166 como última evidência de código; se houver alteração de código, validar o novo HEAD com PR workflow e inspecionar jobs/artefatos antes de promover AC. Consolidar documentação em um único commit para evitar cancelamentos.
-2. Auditar contratos de composição ApplicationRuntime e construir worker/queue para I/O fora da thread GPUI, com timeout/cancelamento reais.
-3. Compor SQLite/SecretStore apenas após caminho privado LocalAppData/ACL, Persist e política de storage estarem decididos e testáveis.
-4. Integrar GPUI CRUD/lifecycle com estado AwaitingConnectionTest, sem ativar perfil prematuramente.
-5. Implementar adapter HTTP e servidor simulado para contract tests quando provider/model for aprovado; incluir auth, rate limit, DNS/TLS, timeout, cancelamento e sanitização.
-6. Auditar logs/config/export para provar ausência de segredo.
-7. Criar evidências AC-01..AC-06 e promover individualmente para PASS apenas quando requisitos forem comprovados.
-
-Não declarar M0007 concluída enquanto houver AC não verificado. Não mesclar PR #5 sem gate explícito e DoD completo. Não afirmar observação do working tree local do usuário.
+Distinguir explicitamente código testado, documentação e HEAD final. Não afirmar smoke Ollama real, Windows 10, logoff/login físico, auditoria completa de dependências ou cancelamento imediato de connect/write sem evidência. Não fazer merge, release ou publicação sem autorização humana específica.

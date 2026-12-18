@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — 6/6 AC PASS. AC-02 e AC-03 concluídas com testes integrados e auditoria de segurança; missão permanece em andamento pelas limitações residuais registradas em M0007-R5 e no Definition of Done.  
+**Estado atual:** `IN_PROGRESS` — 6/6 AC PASS; CI #423 e CI #425 concluídas com 2/2 jobs SUCCESS. A preparação de encerramento está completa, mas o DoD ainda aguarda decisão humana sobre o limite residual de cancelamento M0007-R5. PR #6 continua Draft, sem merge.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -94,7 +94,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | M0007-R2 | Persistência LocalMachine do Credential Manager | Disponibilidade por sessão do mesmo usuário neste computador | DEC-014 aprovada; fábrica explícita; round-trip LocalMachine passou na CI #423. Providers autenticados ainda não habilitados até integração específica | MITIGATED |
 | M0007-R3 | Ciclo integrado completo de UI | AC-02 exige create/edit/test/list/disable/delete | Teste GPUI/SQLite com runtime composto passou em Windows x64 e Win11 ARM64 na CI #423 | MITIGATED — AC-02 PASS |
 | M0007-R4 | Segredos e superfícies de export/log | AC-03 exige não exposição de credenciais | Varredura dos 13 arquivos, teste Credential Manager/SQLite/Debug/DTO e validação de endpoint passaram na CI #423; dependências/SO/dumps externos permanecem fora do escopo | MITIGATED — AC-03 PASS |
-| M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
+| M0007-R5 | Cancelamento de connect/write síncronos não é imediato | O worker de fundo evita congelar a renderização GPUI; uma chamada de rede em andamento pode continuar ocupando um worker até concluir ou atingir o deadline, mesmo após pedido de cancelamento | test_provider_profile usa background_executor; adapter consulta cancelamento antes do I/O e durante leitura com polling de 100 ms; connect usa connect_timeout e write usa write_timeout até o deadline. OutcomeUnknown impede promoção de evidência tardia. Falta decisão sobre aceitar essa semântica ou implementar transporte não bloqueante/cancelável para connect/write | OPEN — DECISÃO HUMANA NECESSÁRIA |
 
 ### Atualização de implementação — gateway local e CI #308 (2026-12-17)
 
@@ -142,6 +142,20 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Runner Win11: artefato gráfico #17223799813, seis capturas; janela e processo encerrados com ExitCode 0. Runner x64 também encerrou com ExitCode 0.
 - Limites: GPUI TestAppContext invoca handlers reais, mas não simula mouse/teclado físicos nem Ollama real. O round-trip LocalMachine não é um logoff/login físico. Logs internos de dependências, logs do SO e ferramentas externas de dump não foram auditados; não há export/import, backup de credenciais ou crash dump próprio no runtime. Providers autenticados permanecem desabilitados até integração futura.
 - Estado dos critérios: **6/6 PASS**. Estado da missão: **IN_PROGRESS**, sem merge; PR #6 permanece Draft. M0007-R5 e as limitações residuais do Definition of Done precisam de tratamento separado antes de declarar a missão DONE.
+
+
+### Preparação de encerramento — CI #423/#425, DoD e dependências (2026-12-18)
+
+- HEAD funcional testado: c7e78a2e576440c482e3ecfebc5071e87b670ff5 na CI #423. HEAD final atual: 3a7b05a647b5d0cec593c81d6a3a524e001f186d, validado pela CI #425.
+- CI #425: https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857 — 2/2 jobs SUCCESS (Windows x64 MSVC/Rust 1.100.1; Windows 11 Enterprise ARM64 com aplicação x64). O diff entre o HEAD funcional #423 e o HEAD #425 contém somente documentação/estado e um comentário de teste corrigido; nenhuma lógica de provider, persistência ou lifecycle mudou.
+- Por runner, a CI #425 passou 102 testes: 33 Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain e 34 Infrastructure. Rustfmt, Clippy -D warnings, build release e smoke da janela passaram. Os testes específicos de AC-02/03 já haviam passado individualmente nos dois ambientes na #423 e voltaram a passar na #425.
+- Artefato Win11 da #425: ID 17225577600, nome capri-windows11-desktop-50293771857, disponível no GitHub Actions; processo encerrou com ExitCode 0 também no runner x64. Não se declara inspeção individual das imagens do artefato #425; a inspeção individual anterior foi feita no artefato #423.
+- Todas as AC obrigatórias permanecem PASS (6/6). A decisão B-006 foi resolvida pela DEC-014: LocalMachine aprovado; cofre continua não conectado ao runtime Ollama sem autenticação.
+- Revisão de dependências/lockfile: dependências diretas adicionadas e novos pacotes de lockfile foram conferidos quanto a versão, licença declarada e finalidade; detalhes em 07_STATE/EVIDENCE/M0007/DEPENDENCY-REVIEW-2026-12-18.md. Não foi executado cargo audit, cargo deny ou geração de SBOM nesta missão; a análise automatizada completa permanece para M0017.
+- DoD concluído: requisitos/escopo, implementação, arquitetura, seis ACs, testes Windows, formatação/lint/build, revisão focalizada do diff, revisão manual de dependências e lockfile, documentação, riscos/backlog e handoff foram atualizados.
+- DoD pendente: a matriz global exige aceitação explícita de risco alto residual. M0007-R5 está corrigido documentalmente: o teste roda fora da thread de renderização, portanto a UI não congela; entretanto, connect/write síncronos ainda não são canceláveis no meio e podem ocupar um worker até o resultado/deadline. É necessário escolher entre aceitar expressamente essa limitação no escopo M0007/1.0 ou autorizar a implementação de I/O não bloqueante/cancelável antes de encerrar.
+- Limites não executados: nenhum smoke com instalação Ollama real do usuário; nenhuma validação gráfica Windows 10 22H2 ou Windows x64 gráfico nativo; nenhum logoff/login físico para o teste LocalMachine; nenhuma auditoria de logging interno de dependências, logs do sistema operacional ou ferramentas externas de dump. Os limites estão documentados; compatibilidade Windows e threat review amplo continuam nos gates posteriores.
+- Estado de encerramento: PR #6 preparada para revisão, missão M0007 ainda IN_PROGRESS, sem merge. A conclusão de todas as ACs não substitui a decisão sobre R5 nem a aprovação humana do merge.
 
 ## 12. Encerramento
 

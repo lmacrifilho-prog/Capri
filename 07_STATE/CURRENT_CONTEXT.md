@@ -4,18 +4,18 @@
 **Repo:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `215d5e761eddf0e38ccab12f35755905bec025b1` (inalterada)  
 **Branch:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**HEAD funcional validado pela CI #423:** `c7e78a2e576440c482e3ecfebc5071e87b670ff5`  
+**HEAD final validado pela CI #425:** `3a7b05a647b5d0cec593c81d6a3a524e001f186d`  
+**HEAD funcional de provider/lifecycle:** `c7e78a2e576440c482e3ecfebc5071e87b670ff5`  
 **PR:** [#6 Draft, aberta e sem merge](https://github.com/lmacrifilho-prog/Capri/pull/6)  
-**M0007:** IN_PROGRESS; 6/6 PASS; AC-02 e AC-03 concluídas na CI #423.
+**M0007:** IN_PROGRESS; 6/6 PASS; CI #423/#425 SUCCESS; decisão de encerramento pendente para R5.
 
-## Última CI — run #423
+## CI mais recente — #425
 
-- [GitHub Actions #423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430): SUCCESS em Windows x64 MSVC e Windows 11 Enterprise ARM64 (aplicação x64).
-- Rustfmt, Clippy `-D warnings`, build release e 102 testes passaram por ambiente: 33 Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain e 34 Infrastructure.
-- Os testes `invalid_configuration_does_not_overwrite_profile_after_reopen`, `provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime`, `approved_provider_credential_factory_uses_local_machine_persistence` e `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged` passaram nos dois runners.
-- Artefato GUI ID `17223799813`, seis capturas; janela e processo fecharam com ExitCode 0.
-- Limites: aplicação x64 emulada em Windows 11 ARM64, DPI 96 e `ForegroundActivationGranted=False`; não comprova Windows 10 22H2, Windows x64 gráfico nativo ou teclado físico.
-- AC-02 e AC-03 foram verificadas individualmente e promovidas para PASS.
+- GitHub Actions #425 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857), HEAD 3a7b05a647b5d0cec593c81d6a3a524e001f186d: 2/2 jobs SUCCESS — Windows x64 MSVC e Windows 11 Enterprise ARM64 (aplicação x64).
+- Por ambiente: 102 testes (33 Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain, 34 Infrastructure); Rustfmt, Clippy -D warnings, build release e smoke gráfico aprovados.
+- A CI #423 já havia confirmado os quatro testes específicos das AC-02/03 nos dois runners. A #425 repetiu todo o workspace no HEAD final; entre os SHAs #423 e #425 não houve alteração de lógica funcional.
+- Artefato Win11 #425 ID 17225577600; smoke encerrou processo com ExitCode 0 nos dois ambientes.
+- Limites: Windows 11 ARM64 com aplicação x64, DPI 96; não comprova Windows 10 22H2, Windows x64 gráfico nativo, teclado físico, leitor de tela integral ou logoff/login físico de LocalMachine.
 
 ## Implementação atual
 
@@ -38,6 +38,6 @@
 
 ## Próximas ações
 
-1. Tratar/obter aceitação explícita da limitação M0007-R5: connect/write síncronos não são canceláveis no meio, embora sejam limitados por deadline.
+1. Decidir M0007-R5: a UI não bloqueia porque o teste usa background_executor, mas connect/write síncronos não são canceláveis no meio e permanecem deadline-bounded. Aceitar formalmente esse risco no escopo M0007/1.0 ou autorizar transporte não bloqueante/cancelável.
 2. Preservar os limites de plataforma e não presumir validação Windows 10 22H2, Windows x64 gráfico nativo ou logoff/login físico.
-3. Manter providers autenticados desabilitados até integração específica. M0007 permanece IN_PROGRESS apesar de 6/6 AC PASS enquanto o Definition of Done e riscos residuais não forem concluídos/aceitos; PR #6 sem merge.
+3. Depois da decisão, fechar DoD e atualizar missão/estado; pedir autorização de merge separadamente. PR #6 permanece Draft e main sem alterações. Manter providers autenticados desabilitados até integração específica; Windows 10 22H2, Windows x64 gráfico e logoff/login LocalMachine não foram testados aqui.
