@@ -592,10 +592,7 @@ mod tests {
                 .unwrap();
 
             assert!(repo.delete_conversation(&conversation_id).is_err());
-            assert!(repo
-                .find_conversation(&conversation_id)
-                .unwrap()
-                .is_some());
+            assert!(repo.find_conversation(&conversation_id).unwrap().is_some());
             let messages = repo.list_messages(&conversation_id).unwrap();
             assert_eq!(messages.len(), 1);
             assert_eq!(
@@ -605,10 +602,7 @@ mod tests {
         }
         {
             let repo = SqliteConversationRepository::open(&path).unwrap();
-            assert!(repo
-                .find_conversation(&conversation_id)
-                .unwrap()
-                .is_some());
+            assert!(repo.find_conversation(&conversation_id).unwrap().is_some());
             let messages = repo.list_messages(&conversation_id).unwrap();
             assert_eq!(messages.len(), 1);
             assert_eq!(
