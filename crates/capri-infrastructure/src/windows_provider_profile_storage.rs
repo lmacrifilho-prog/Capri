@@ -109,7 +109,6 @@ fn audit_private_directory(
         .map_err(|_| ProviderProfileStorageError::DirectoryNotPrivate)
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationStorageError {
     LocalAppDataUnavailable,
@@ -123,12 +122,14 @@ pub enum ConversationStorageError {
 
 /// Opens the local conversation database only after the shared application
 /// directory passes the same protected-DACL audit as provider profiles.
-pub fn open_default_conversation_repository(
-) -> Result<SqliteConversationRepository, ConversationStorageError> {
+pub fn open_default_conversation_repository()
+-> Result<SqliteConversationRepository, ConversationStorageError> {
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| ConversationStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str())
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
             != Some(APPLICATION_DIRECTORY)
     {
         return Err(ConversationStorageError::InvalidApplicationPath);
@@ -152,9 +153,7 @@ pub fn open_default_conversation_repository(
     Ok(repository)
 }
 
-fn map_conversation_storage_error(
-    error: ProviderProfileStorageError,
-) -> ConversationStorageError {
+fn map_conversation_storage_error(error: ProviderProfileStorageError) -> ConversationStorageError {
     match error {
         ProviderProfileStorageError::LocalAppDataUnavailable => {
             ConversationStorageError::LocalAppDataUnavailable
@@ -174,9 +173,7 @@ fn map_conversation_storage_error(
         ProviderProfileStorageError::DatabaseUnavailable => {
             ConversationStorageError::DatabaseUnavailable
         }
-        ProviderProfileStorageError::DatabaseCorrupt => {
-            ConversationStorageError::DatabaseCorrupt
-        }
+        ProviderProfileStorageError::DatabaseCorrupt => ConversationStorageError::DatabaseCorrupt,
     }
 }
 

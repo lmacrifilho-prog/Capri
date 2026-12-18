@@ -8,8 +8,8 @@ use capri_domain::conversations::{
     Conversation, ConversationId, Message, MessageId, MessageRole, MessageStatus,
 };
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub trait ConversationRepository: Send {
     fn create_conversation(&mut self, conversation: &Conversation)
@@ -65,9 +65,7 @@ impl ConversationRepositoryHandle {
         }
     }
 
-    fn lock(
-        &self,
-    ) -> Result<MutexGuard<'_, Box<dyn ConversationRepository>>, RepositoryFailure> {
+    fn lock(&self) -> Result<MutexGuard<'_, Box<dyn ConversationRepository>>, RepositoryFailure> {
         self.repository
             .lock()
             .map_err(|_| RepositoryFailure::Unavailable)
@@ -98,10 +96,7 @@ impl ConversationRepositoryHandle {
         self.lock()?.rename_conversation(conversation)
     }
 
-    pub fn list_messages(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<Message>, RepositoryFailure> {
+    pub fn list_messages(&self, id: &ConversationId) -> Result<Vec<Message>, RepositoryFailure> {
         self.lock()?.list_messages(id)
     }
 

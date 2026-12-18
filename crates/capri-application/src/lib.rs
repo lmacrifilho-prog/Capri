@@ -12,6 +12,7 @@ use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
+use conversation::{ConversationRepositoryHandle, ConversationStorageStatus};
 use provider_connection::{
     ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
     ProviderConnectionAdapter, ProviderConnectionEvidence, ProviderConnectionTestService,
@@ -24,7 +25,6 @@ use provider_gateway::{
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use conversation::{ConversationRepositoryHandle, ConversationStorageStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageStatus {
