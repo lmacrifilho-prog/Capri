@@ -40,3 +40,13 @@
 1. Automatizar ciclo completo de perfis por interação real da UI para fechar AC-02.
 2. Auditar todas as superfícies de segredo e decidir Persist para avaliar AC-03.
 3. Manter M0007 IN_PROGRESS até os critérios restantes estarem concluídos; não fazer merge da PR #6 sem autorização específica.
+
+## CI posterior e revisão de evidência — Run #50189107851
+
+- Run [#50189107851](https://github.com/lmacrifilho-prog/Capri/actions/runs/50189107851) no HEAD documental `cace08986da3bfc2fbf587206e5109c99766b4d7`: SUCCESS, 2/2 jobs (Windows 11 Enterprise desktop smoke e Windows x64 MSVC/Rust 1.100.1).
+- Artefato ID `17178876709`, digest SHA-256 `856aa72e018cce985eb2d9a21996c27e1bdbc54ea8a14d9d89be5e49f5a5a2cf`; seis PNGs e métricas extraídos.
+- Página Provedores foi capturada no estado vazio. A captura não mostra fluxo CRUD, teste de conexão de um perfil ou rollback de configuração inválida.
+- AC-02 segue NOT_VERIFIED. A evidência anterior de Application/SQLite/runtime compõe a base técnica, mas falta automação integrada por UI de create/edit/test/list/disable/delete e rollback.
+- AC-03 segue NOT_VERIFIED. Falta auditoria de logs, configuração serializada, export/import, backups, telemetria, diagnósticos e crash dumps; `CREDENTIALW.Persist` permanece OPEN.
+- Limites: Windows 11 Enterprise ARM64 com app x64; DPI 96; `ForegroundActivationGranted=False`. Não comprova Windows x64 gráfico nativo, Windows 10 22H2 ou leitor de tela integral.
+- Relatório: `07_STATE/EVIDENCE/M0007/CI-RUN-50189107851-2026-12-17.md`.
