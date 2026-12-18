@@ -2975,7 +2975,7 @@ impl CapriRootView {
                         .id("conversation-context-policy-description")
                         .role(Role::Group)
                         .aria_label(
-                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
+                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto. Orçamento conservador: até 3.072 unidades de entrada, dentro de uma janela de 4.096; reserva 768 para a resposta e 256 para o template. Mensagens antigas são removidas primeiro; a mensagem mais recente não é descartada. Reduzir o texto é necessário se ela exceder o limite.",
                         )
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::TEXT_SECONDARY))
