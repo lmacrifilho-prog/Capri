@@ -90,8 +90,9 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
             ))
         })?;
 
-        let (mut stream, host_header) = OllamaLocalProviderAdapter::connect_local_endpoint(profile.endpoint(), deadline)
-            .map_err(ChatGenerationFailure::Provider)?;
+        let (mut stream, host_header) =
+            OllamaLocalProviderAdapter::connect_local_endpoint(profile.endpoint(), deadline)
+                .map_err(ChatGenerationFailure::Provider)?;
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
