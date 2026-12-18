@@ -84,6 +84,15 @@ pub struct ConversationMessageItem {
     pub content: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationProgressUpdate {
+    Message(ConversationMessageItem),
+    TextDelta {
+        message_id: String,
+        text: String,
+    },
+}
+
 impl From<Message> for ConversationMessageItem {
     fn from(message: Message) -> Self {
         let role = match message.role() {
@@ -441,7 +450,7 @@ impl ConversationService {
         profile: &ProviderProfile,
         content: &str,
         cancellation: &ConversationCancellation,
-        on_update: &mut dyn FnMut(ConversationMessageItem),
+        on_update: &mut dyn FnMut(ConversationProgressUpdate),
     ) -> Result<ConversationMessageItem, ChatGenerationFailure> {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
@@ -490,7 +499,7 @@ impl ConversationService {
         self.repository
             .insert_message(&user_message)
             .map_err(ChatGenerationFailure::Persistence)?;
-        on_update(user_message.clone().into());
+        on_update(ConversationProgressUpdate::Message(user_message.clone().into()));
 
         let context_messages = self
             .repository
@@ -515,7 +524,7 @@ impl ConversationService {
         self.repository
             .insert_message(&assistant)
             .map_err(ChatGenerationFailure::Persistence)?;
-        on_update(assistant.clone().into());
+        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
 
         let repository = self.repository.clone();
         let mut last_timestamp = assistant_timestamp;
@@ -537,7 +546,10 @@ impl ConversationService {
                         ));
                     }
                     last_timestamp = timestamp;
-                    on_update(assistant.clone().into());
+                    on_update(ConversationProgressUpdate::TextDelta {
+                        message_id: assistant.id().as_str().to_owned(),
+                        text: delta.to_owned(),
+                    });
                     Ok(())
                 });
 
@@ -559,7 +571,7 @@ impl ConversationService {
                             RepositoryFailure::Conflict,
                         ));
                     }
-                    on_update(assistant.clone().into());
+                    on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
                     return Err(ChatGenerationFailure::IncompleteStream);
                 }
                 let timestamp = unix_timestamp_ms()
@@ -577,7 +589,7 @@ impl ConversationService {
                         RepositoryFailure::Conflict,
                     ));
                 }
-                on_update(assistant.clone().into());
+                on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
                 Ok(assistant.into())
             }
             Err(error) => {
@@ -598,7 +610,7 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
-                        on_update(assistant.clone().into());
+                        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
                         Err(ChatGenerationFailure::Cancelled)
                     }
                     other => {
@@ -614,7 +626,7 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
-                        on_update(assistant.clone().into());
+                        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
                         Err(other)
                     }
                 }
@@ -978,18 +990,41 @@ mod tests {
 
         assert_eq!(response.status, ConversationMessageStatus::Completed);
         assert_eq!(updates.len(), 5);
-        assert_eq!(updates[0].role, ConversationMessageRole::User);
-        assert_eq!(updates[0].status, ConversationMessageStatus::Completed);
-        assert_eq!(updates[0].content, "hello");
-        assert_eq!(updates[1].role, ConversationMessageRole::Assistant);
-        assert_eq!(updates[1].status, ConversationMessageStatus::Streaming);
-        assert!(updates[1].content.is_empty());
-        assert_eq!(updates[2].status, ConversationMessageStatus::Streaming);
-        assert_eq!(updates[2].content, "res");
-        assert_eq!(updates[3].status, ConversationMessageStatus::Streaming);
-        assert_eq!(updates[3].content, "response");
-        assert_eq!(updates[4].status, ConversationMessageStatus::Completed);
-        assert_eq!(updates[4].content, "response");
+        let assistant_id = match &updates[1] {
+            ConversationProgressUpdate::Message(message) => {
+                assert_eq!(message.role, ConversationMessageRole::Assistant);
+                assert_eq!(message.status, ConversationMessageStatus::Streaming);
+                assert!(message.content.is_empty());
+                message.id.clone()
+            }
+            other => panic!("expected initial assistant snapshot, received {other:?}"),
+        };
+        match &updates[0] {
+            ConversationProgressUpdate::Message(message) => {
+                assert_eq!(message.role, ConversationMessageRole::User);
+                assert_eq!(message.status, ConversationMessageStatus::Completed);
+                assert_eq!(message.content, "hello");
+            }
+            other => panic!("expected persisted user snapshot, received {other:?}"),
+        }
+        assert!(matches!(
+            &updates[2],
+            ConversationProgressUpdate::TextDelta { message_id, text }
+                if message_id == &assistant_id && text == "res"
+        ));
+        assert!(matches!(
+            &updates[3],
+            ConversationProgressUpdate::TextDelta { message_id, text }
+                if message_id == &assistant_id && text == "ponse"
+        ));
+        match &updates[4] {
+            ConversationProgressUpdate::Message(message) => {
+                assert_eq!(message.id, assistant_id);
+                assert_eq!(message.status, ConversationMessageStatus::Completed);
+                assert_eq!(message.content, "response");
+            }
+            other => panic!("expected completed assistant snapshot, received {other:?}"),
+        }
     }
 
     #[test]

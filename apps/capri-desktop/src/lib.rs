@@ -13,7 +13,8 @@ use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
-    ConversationMessageRole, ConversationMessageStatus, ConversationSummary,
+    ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
+    ConversationSummary,
 };
 use capri_application::provider_connection::ProviderCancellation;
 use gpui::prelude::*;
@@ -524,6 +525,26 @@ fn upsert_conversation_message(
     messages.sort_by_key(|message| message.sequence);
 }
 
+fn apply_conversation_progress_update_to_messages(
+    messages: &mut Vec<ConversationMessageItem>,
+    update: ConversationProgressUpdate,
+) {
+    match update {
+        ConversationProgressUpdate::Message(message) => {
+            upsert_conversation_message(messages, message);
+        }
+        ConversationProgressUpdate::TextDelta { message_id, text } => {
+            if let Some(message) = messages
+                .iter_mut()
+                .find(|message| message.id == message_id)
+                && message.status == ConversationMessageStatus::Streaming
+            {
+                message.content.push_str(&text);
+            }
+        }
+    }
+}
+
 struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
@@ -794,11 +815,11 @@ impl CapriRootView {
         cx.notify();
     }
 
-    fn apply_conversation_message_update(&mut self, message: ConversationMessageItem) {
-        upsert_conversation_message(&mut self.conversation_messages, message);
+    fn apply_conversation_progress_update(&mut self, update: ConversationProgressUpdate) {
+        apply_conversation_progress_update_to_messages(&mut self.conversation_messages, update);
     }
 
-    fn send_conversation_message(&mut self, cx: &mut Context<Self>) {
+    fn send_conversation_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
                 Some("Já existe uma geração ativa. Cancele-a ou aguarde sua conclusão.".to_owned());
@@ -838,11 +859,12 @@ impl CapriRootView {
         self.composer_text.clear();
         self.composer_selection = 0..0;
         self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
         self.conversation_notice = Some("Enviando mensagem ao perfil selecionado...".to_owned());
         cx.notify();
 
         let (progress_sender, progress_receiver) =
-            mpsc::channel::<Option<ConversationMessageItem>>();
+            mpsc::channel::<Option<ConversationProgressUpdate>>();
         let task = cx.background_executor().spawn(async move {
             let generation = runtime.send_conversation_message_with_updates(
                 &conversation_id,
@@ -869,7 +891,7 @@ impl CapriRootView {
                     match progress_receiver.try_recv() {
                         Ok(Some(message)) => {
                             let _ = this.update(cx, |view, cx| {
-                                view.apply_conversation_message_update(message);
+                                view.apply_conversation_progress_update(message);
                                 cx.notify();
                             });
                         }
@@ -2789,8 +2811,8 @@ impl CapriRootView {
             .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
                 view.composer_insert_text("\n", window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerSend, _window, cx| {
-                view.send_conversation_message(cx);
+            .on_action(cx.listener(|view, _: &ComposerSend, window, cx| {
+                view.send_conversation_message(window, cx);
             }))
             .child(
                 div()
@@ -2850,8 +2872,8 @@ impl CapriRootView {
                     .focusable()
                     .tab_stop(true)
                     .aria_label("Enviar mensagem ao perfil selecionado")
-                    .on_click(cx.listener(|view, _event, _window, cx| {
-                        view.send_conversation_message(cx);
+                    .on_click(cx.listener(|view, _event, window, cx| {
+                        view.send_conversation_message(window, cx);
                     }))
                     .px_3()
                     .py_2()
@@ -3412,34 +3434,55 @@ mod tests {
     #[test]
     fn conversation_progress_snapshots_replace_by_id_and_preserve_sequence_order() {
         let mut messages = Vec::new();
-        upsert_conversation_message(
+        apply_conversation_progress_update_to_messages(
             &mut messages,
-            ConversationMessageItem {
+            ConversationProgressUpdate::Message(ConversationMessageItem {
                 id: "assistant-message".to_owned(),
                 sequence: 2,
                 role: ConversationMessageRole::Assistant,
                 status: ConversationMessageStatus::Streaming,
-                content: "par".to_owned(),
-            },
+                content: String::new(),
+            }),
         );
-        upsert_conversation_message(
+        apply_conversation_progress_update_to_messages(
             &mut messages,
-            ConversationMessageItem {
+            ConversationProgressUpdate::Message(ConversationMessageItem {
                 id: "user-message".to_owned(),
                 sequence: 1,
                 role: ConversationMessageRole::User,
                 status: ConversationMessageStatus::Completed,
                 content: "pergunta".to_owned(),
+            }),
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: "par".to_owned(),
             },
         );
-        upsert_conversation_message(
+        apply_conversation_progress_update_to_messages(
             &mut messages,
-            ConversationMessageItem {
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: "cial completa".to_owned(),
+            },
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::Message(ConversationMessageItem {
                 id: "assistant-message".to_owned(),
                 sequence: 2,
                 role: ConversationMessageRole::Assistant,
                 status: ConversationMessageStatus::Completed,
                 content: "parcial completa".to_owned(),
+            }),
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: " texto tardio".to_owned(),
             },
         );
 

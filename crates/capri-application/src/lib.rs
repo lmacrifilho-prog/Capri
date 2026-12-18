@@ -14,7 +14,8 @@ use capri_domain::{
 };
 use conversation::{
     ChatGenerationAdapter, ConversationCancellation, ConversationMessageItem,
-    ConversationRepositoryHandle, ConversationService, ConversationStorageStatus,
+    ConversationProgressUpdate, ConversationRepositoryHandle, ConversationService,
+    ConversationStorageStatus,
 };
 use provider_connection::{
     ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
@@ -737,7 +738,7 @@ impl ApplicationRuntime {
         profile_id: &str,
         content: &str,
         cancellation: &ConversationCancellation,
-        on_update: &mut dyn FnMut(ConversationMessageItem),
+        on_update: &mut dyn FnMut(ConversationProgressUpdate),
     ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
         let profile_id = ProfileId::new(profile_id.to_owned())
             .map_err(|_| conversation::ChatGenerationFailure::InvalidProfile)?;
