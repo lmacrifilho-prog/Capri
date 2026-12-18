@@ -163,10 +163,7 @@ impl ConversationRepositoryHandle {
         self.lock()?.list_conversations()
     }
 
-    pub fn delete_conversation(
-        &self,
-        id: &ConversationId,
-    ) -> Result<bool, RepositoryFailure> {
+    pub fn delete_conversation(&self, id: &ConversationId) -> Result<bool, RepositoryFailure> {
         self.lock()?.delete_conversation(id)
     }
 
@@ -797,10 +794,7 @@ mod tests {
             Ok(self.conversations.clone())
         }
 
-        fn delete_conversation(
-            &mut self,
-            id: &ConversationId,
-        ) -> Result<bool, RepositoryFailure> {
+        fn delete_conversation(&mut self, id: &ConversationId) -> Result<bool, RepositoryFailure> {
             if self.messages.iter().any(|message| {
                 message.conversation_id() == id && message.status() == MessageStatus::Streaming
             }) {
@@ -992,8 +986,7 @@ mod tests {
 
     #[test]
     fn service_deletes_a_conversation_and_its_messages() {
-        let (repository, service, _) =
-            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let (repository, service, _) = service_with_fake_adapter(FakeGenerationBehavior::Complete);
         repository
             .insert_message(
                 &Message::user(
@@ -1008,14 +1001,18 @@ mod tests {
             .unwrap();
 
         assert!(service.delete_conversation("chat-1").unwrap());
-        assert!(repository
-            .find_conversation(&ConversationId::new("chat-1").unwrap())
-            .unwrap()
-            .is_none());
-        assert!(repository
-            .list_messages(&ConversationId::new("chat-1").unwrap())
-            .unwrap()
-            .is_empty());
+        assert!(
+            repository
+                .find_conversation(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            repository
+                .list_messages(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .is_empty()
+        );
         assert!(!service.delete_conversation("chat-1").unwrap());
         assert_eq!(
             service.delete_conversation(" "),

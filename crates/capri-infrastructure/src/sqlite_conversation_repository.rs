@@ -185,10 +185,7 @@ impl ConversationRepository for SqliteConversationRepository {
         Ok(result)
     }
 
-    fn delete_conversation(
-        &mut self,
-        id: &ConversationId,
-    ) -> Result<bool, RepositoryFailure> {
+    fn delete_conversation(&mut self, id: &ConversationId) -> Result<bool, RepositoryFailure> {
         self.connection
             .pragma_update(None, "secure_delete", true)
             .map_err(|_| RepositoryFailure::WriteFailed)?;
