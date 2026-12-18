@@ -430,6 +430,25 @@ impl ConversationService {
         content: &str,
         cancellation: &ConversationCancellation,
     ) -> Result<ConversationMessageItem, ChatGenerationFailure> {
+        self.send_message_with_updates(
+            conversation_id,
+            profile,
+            content,
+            cancellation,
+            &mut |_| {},
+        )
+    }
+
+    /// Sends one message and publishes a DTO snapshot after each successful
+    /// persistence transition. The callback runs on the caller's worker thread.
+    pub fn send_message_with_updates(
+        &self,
+        conversation_id: &str,
+        profile: &ProviderProfile,
+        content: &str,
+        cancellation: &ConversationCancellation,
+        on_update: &mut dyn FnMut(ConversationMessageItem),
+    ) -> Result<ConversationMessageItem, ChatGenerationFailure> {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
@@ -477,6 +496,7 @@ impl ConversationService {
         self.repository
             .insert_message(&user_message)
             .map_err(ChatGenerationFailure::Persistence)?;
+        on_update(user_message.clone().into());
 
         let context_messages = self
             .repository
@@ -501,6 +521,7 @@ impl ConversationService {
         self.repository
             .insert_message(&assistant)
             .map_err(ChatGenerationFailure::Persistence)?;
+        on_update(assistant.clone().into());
 
         let repository = self.repository.clone();
         let mut last_timestamp = assistant_timestamp;
@@ -522,6 +543,7 @@ impl ConversationService {
                         ));
                     }
                     last_timestamp = timestamp;
+                    on_update(assistant.clone().into());
                     Ok(())
                 });
 
@@ -543,6 +565,7 @@ impl ConversationService {
                             RepositoryFailure::Conflict,
                         ));
                     }
+                    on_update(assistant.clone().into());
                     return Err(ChatGenerationFailure::IncompleteStream);
                 }
                 let timestamp = unix_timestamp_ms()
@@ -560,6 +583,7 @@ impl ConversationService {
                         RepositoryFailure::Conflict,
                     ));
                 }
+                on_update(assistant.clone().into());
                 Ok(assistant.into())
             }
             Err(error) => {
@@ -580,6 +604,7 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
+                        on_update(assistant.clone().into());
                         Err(ChatGenerationFailure::Cancelled)
                     }
                     other => {
@@ -595,6 +620,7 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
+                        on_update(assistant.clone().into());
                         Err(other)
                     }
                 }
@@ -939,6 +965,38 @@ mod tests {
         assert_eq!(messages[1].status(), MessageStatus::Completed);
         assert_eq!(response.status, ConversationMessageStatus::Completed);
         assert_eq!(*observed_context.lock().unwrap(), vec!["hello".to_owned()]);
+    }
+
+    #[test]
+    fn service_publishes_snapshots_only_after_each_persisted_transition() {
+        let (_repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let mut updates = Vec::new();
+
+        let response = service
+            .send_message_with_updates(
+                "chat-1",
+                &ready_test_profile(),
+                "hello",
+                &ConversationCancellation::new(),
+                &mut |message| updates.push(message),
+            )
+            .unwrap();
+
+        assert_eq!(response.status, ConversationMessageStatus::Completed);
+        assert_eq!(updates.len(), 5);
+        assert_eq!(updates[0].role, ConversationMessageRole::User);
+        assert_eq!(updates[0].status, ConversationMessageStatus::Completed);
+        assert_eq!(updates[0].content, "hello");
+        assert_eq!(updates[1].role, ConversationMessageRole::Assistant);
+        assert_eq!(updates[1].status, ConversationMessageStatus::Streaming);
+        assert!(updates[1].content.is_empty());
+        assert_eq!(updates[2].status, ConversationMessageStatus::Streaming);
+        assert_eq!(updates[2].content, "res");
+        assert_eq!(updates[3].status, ConversationMessageStatus::Streaming);
+        assert_eq!(updates[3].content, "response");
+        assert_eq!(updates[4].status, ConversationMessageStatus::Completed);
+        assert_eq!(updates[4].content, "response");
     }
 
     #[test]

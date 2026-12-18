@@ -23,6 +23,8 @@ use gpui::{
     UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
 };
 use std::ops::Range;
+use std::sync::mpsc::{self, TryRecvError};
+use std::time::Duration;
 
 gpui::actions!(
     capri_shell,
@@ -777,6 +779,19 @@ impl CapriRootView {
         cx.notify();
     }
 
+    fn apply_conversation_message_update(&mut self, message: ConversationMessageItem) {
+        if let Some(existing) = self
+            .conversation_messages
+            .iter_mut()
+            .find(|existing| existing.id == message.id)
+        {
+            *existing = message;
+        } else {
+            self.conversation_messages.push(message);
+        }
+        self.conversation_messages.sort_by_key(|message| message.sequence);
+    }
+
     fn send_conversation_message(&mut self, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
@@ -820,19 +835,46 @@ impl CapriRootView {
         self.conversation_notice = Some("Enviando mensagem ao perfil selecionado...".to_owned());
         cx.notify();
 
+        let (progress_sender, progress_receiver) =
+            mpsc::channel::<Option<ConversationMessageItem>>();
         let task = cx.background_executor().spawn(async move {
-            let generation = runtime.send_conversation_message(
+            let generation = runtime.send_conversation_message_with_updates(
                 &conversation_id,
                 &profile_id_text,
                 &content,
                 &cancellation,
+                &mut |message| {
+                    let _ = progress_sender.send(Some(message));
+                },
             );
+            let _ = progress_sender.send(None);
             let messages = runtime.list_conversation_messages(&conversation_id);
             let conversations = runtime.list_conversations();
             (generation, messages, conversations)
         });
 
         cx.spawn(async move |this, cx| {
+            let mut stream_finished = false;
+            while !stream_finished {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                loop {
+                    match progress_receiver.try_recv() {
+                        Ok(Some(message)) => {
+                            let _ = this.update(cx, |view, cx| {
+                                view.apply_conversation_message_update(message);
+                                cx.notify();
+                            });
+                        }
+                        Ok(None) | Err(TryRecvError::Disconnected) => {
+                            stream_finished = true;
+                            break;
+                        }
+                        Err(TryRecvError::Empty) => break,
+                    }
+                }
+            }
             let (generation, messages, conversations) = task.await;
             let _ = this.update(cx, |view, cx| {
                 view.active_conversation_generation = None;

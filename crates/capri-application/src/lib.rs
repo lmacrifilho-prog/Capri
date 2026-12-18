@@ -721,6 +721,24 @@ impl ApplicationRuntime {
         content: &str,
         cancellation: &ConversationCancellation,
     ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
+        self.send_conversation_message_with_updates(
+            conversation_id,
+            profile_id,
+            content,
+            cancellation,
+            &mut |_| {},
+        )
+    }
+
+    /// Worker-thread send API that reports persisted conversation snapshots.
+    pub fn send_conversation_message_with_updates(
+        &self,
+        conversation_id: &str,
+        profile_id: &str,
+        content: &str,
+        cancellation: &ConversationCancellation,
+        on_update: &mut dyn FnMut(ConversationMessageItem),
+    ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
         let profile_id = ProfileId::new(profile_id.to_owned())
             .map_err(|_| conversation::ChatGenerationFailure::InvalidProfile)?;
         let profile = self
@@ -732,7 +750,7 @@ impl ApplicationRuntime {
             .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?;
         self.conversation_service()
             .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?
-            .send_message(conversation_id, &profile, content, cancellation)
+            .send_message_with_updates(conversation_id, &profile, content, cancellation, on_update)
     }
 }
 #[cfg(test)]
