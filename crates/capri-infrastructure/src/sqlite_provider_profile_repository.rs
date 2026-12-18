@@ -1452,5 +1452,4 @@ mod tests {
 
         std::fs::remove_file(&path).expect("temporary SQLite database should be removed");
     }
-
 }
