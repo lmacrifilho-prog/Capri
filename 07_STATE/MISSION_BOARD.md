@@ -1,69 +1,48 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-18  
-**Repositório de trabalho:** https://github.com/lmacrifilho-prog/Capri  
-**Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2`  
-**Branch ativa:** `mission/M0008-conversation-context-history`  
-**PR M0007:** [#6 MERGED](https://github.com/lmacrifilho-prog/Capri/pull/6)
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`.  
+**PR #7:** Draft, aberta e não mesclada.
 
-| ID | Fase | Estado | Progresso | Dependência | Observação |
-|---|---|---|---:|---|---|
-| M0001 | P00 | DONE | 100% (6/6) | — | Diagnóstico |
-| M0002 | P00 | DONE | 100% (7/7) | M0001 | Baseline |
-| M0003 | P00 | DONE | 100% (7/7 documental) | M0002 | Arquitetura/ADRs |
-| M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
-| M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
-| **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
-| **M0007** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005, M0003 | PR #6 merged; CI #423/#425 SUCCESS 2/2; CI #429 pós-merge SUCCESS x64; R5 aceito pela DEC-015. |
-| **M0008** | P02 | **IN_PROGRESS** | **71,4% (5/7 AC PASS)** | M0006, M0007 | Branch `mission/M0008-conversation-context-history`; AC-04 aguarda CI do HEAD; AC-07 bloqueado por B-002. |
+| ID | Fase | Estado | Progresso | Dependência |
+|---|---|---|---:|---|
+| M0001 | P00 | DONE | 100% (6/6) | — |
+| M0002 | P00 | DONE | 100% (7/7) | M0001 |
+| M0003 | P00 | DONE | 100% (7/7 documental) | M0002 |
+| M0004 | P01 | DONE | 100% (6/6) | M0003 |
+| M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 |
+| M0006 | P02 | DONE | 100% (6/6 PASS) | M0005 |
+| M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
+| **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
+| M0009 | P02 | NOT_STARTED | 0% | M0008 |
 
-## M0007 — estado atual
+## M0008 — critérios
 
-- HEAD final validado pela CI #425: `3a7b05a647b5d0cec593c81d6a3a524e001f186d` (código funcional testado em #423: `c7e78a2e576440c482e3ecfebc5071e87b670ff5`).
-- DEC-013 aprova Ollama local como provider inicial; modelos instalados são descobertos dinamicamente; nenhum modelo global fixo.
-- Implementados: descriptor com API/digest/capabilities, edição de perfil com revisão monotônica, evidência persistida e transição Ready transacional, SQLite schema v4, gateway Ollama local e UI GPUI.
-- CI [#423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430) e [#425](https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857): ambas 2/2 SUCCESS; na #425 passaram 102 testes por runner, Rustfmt, Clippy, build release e smoke nativo.
-- Artefato GUI #423 ID `17223799813` e #425 ID `17225577600`; smoke nativo fechou processo com ExitCode 0 nos dois ambientes. Capturas do #423 foram inspecionadas individualmente.
-- AC-01 a AC-06: **6/6 PASS**. AC-02 e AC-03 foram promovidas após inspeção dos testes individuais e CI #423.
+- AC-01 PASS — Application + adapter loopback + SQLite.
+- AC-02 PASS — ordem, reopen e recuperação de stream.
+- AC-03 PASS — estados Streaming/Completed/Cancelled/Failed.
+- AC-04 PASS — ContextSnapshot e painel acessível.
+- AC-05 PASS — parcial cancelado permanece Cancelled.
+- AC-06 PASS — falha parcial Failed e I/O em background.
+- AC-07 PASS — DEC-017, exclusão confirmada, cascade, bloqueio Streaming, rollback e política de anexos.
 
-## Evidências por critério
+Fichas: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` a `AC-M0008-07.md`. Renomeação: `FEATURE-M0008-CONVERSATION-RENAME.md`.
 
-- `07_STATE/EVIDENCE/M0007/AC-M0007-01.md` — PASS.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-02.md` — **PASS**; rollback após reabertura e lifecycle GPUI/SQLite passaram em ambos os runners.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-03.md` — **PASS**; auditoria de superfícies e teste LocalMachine/SQLite/Debug/DTO passaram em ambos os runners.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-04.md` — PASS.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-05.md` — PASS.
-- `07_STATE/EVIDENCE/M0007/AC-M0007-06.md` — PASS.
-- Relatório: `07_STATE/EVIDENCE/M0007/CI-RUN-50186653669-2026-12-17.md`.
+## CI
 
-## Próximo trabalho
+[CI #505](https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222) — 2/2 SUCCESS, commit `1f1de18dce5a152aa6ebb6f7d761e53c043de37c`.
+- Windows x64 job `155439768204`: 145 testes do workspace e smoke de toolchain.
+- Windows 11 job `155439769133`: 145 testes, smoke de janela, capturas e upload.
+- [Artefato GUI]( https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222/artifacts/17265167584 ). Relatório completo: `CI-RUN-50382768222-2026-12-18.md`.
 
-1. Concluir revisão e merge autorizado da PR #6 após confirmar CI do HEAD atual; conferir a main após integração.
-2. Iniciar M0008 em branch própria, lendo integralmente o contrato/governança e os critérios da missão.
-3. Na M0008, não presumir política de exclusão, retenção, backup ou anexos: B-002 continua OPEN e exige decisão do responsável antes de ações destrutivas.
+## Decisões e riscos
 
+- B-002 RESOLVED — DEC-017 e implementação AC-07 validadas.
+- B-007 RESOLVED — DEC-018.
+- M0008-R2 OPEN — Ollama real do usuário não testado.
+- M0008-R3 OPEN — ausência de orçamento/truncamento de tokens.
+- M0008-R4 OPEN — sem teste manual do composer GPUI.
+- M0008-R5 MITIGATED — rollback injetado passou; disk-full/power-loss real e latência permanecem pré-release.
+- M0008-R6 ACCEPTED WITH RESIDUAL RISK — DEC-017.
 
-## M0008 — execução iniciada
-
-- Main e HEAD inicial da branch: 4940282a88f95b113654cf379df26d96cdd484f2.
-- CI #429 pós-merge: Windows x64 SUCCESS; Win11 GUI SKIPPED pelo evento push. CI #426 pré-merge passou 2/2 incluindo smoke Win11 GUI.
-- Shell tem rota Conversas, mas não há fluxo funcional; Domain/Application/Infrastructure não possuem Conversation/Message, use case de geração, adapter /api/chat ou histórico persistente.
-- Streaming Ollama: NDJSON; apenas done:true conclui; erro mid-stream ou EOF sem done mantém estado incompleto.
-- B-002/B-007 seguem OPEN. Sem exclusão física, backup/crypto adicional, anexos ou hot-swap presumido.
-
-
-## M0008 — progresso de critérios
-
-- AC-01 PASS — envio/recebimento de conversa ponta a ponta em teste Service + adapter Ollama loopback + SQLite.
-- AC-02 PASS — ordem e consistência após reopen; recuperação de stream interrompido.
-- AC-03 PASS — Streaming/Completed/Cancelled/Failed e transições terminais verificadas.
-- AC-04 NOT_VERIFIED — política ContextSnapshot e painel acessível implementados; aguarda CI PR #50352323569 no HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
-- AC-05 PASS — cancelamento persiste parcial como Cancelled; sem promoção tardia a Completed.
-- AC-06 PASS — falha do provider preserva parcial como Failed; I/O de geração fica fora do render thread.
-- AC-07 NOT_VERIFIED — B-002 ainda exige decisão de produto para exclusão/retenção/backup; anexos não implementados.
-
-Evidências individuais: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` até `AC-M0008-07.md`.
-
-CI #472: 2/2 SUCCESS, 137 testes; https://github.com/lmacrifilho-prog/Capri/actions/runs/50349663451. CI do HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8`: https://github.com/lmacrifilho-prog/Capri/actions/runs/50352323569 (confirmar conclusão antes de AC-04 PASS).
-
-PR #7 permanece Draft; não realizar merge sem aprovação humana.
+M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima. Working tree local não observada. Não iniciar M0009 sem autorização.
