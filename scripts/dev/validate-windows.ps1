@@ -180,6 +180,13 @@ try {
     & $architectureBoundaryScript -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target -RepoRoot $RepoRoot
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "clippy", "--workspace", "--all-targets", "--locked", "--target", $Target, "--", "-D", "warnings")
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "test", "--workspace", "--all-targets", "--locked", "--target", $Target)
+
+    $realOllamaSmoke = Join-Path $RepoRoot "scripts\dev\test-ollama-real.ps1"
+    if (-not (Test-Path -LiteralPath $realOllamaSmoke -PathType Leaf)) {
+        throw "Smoke de integração real com Ollama ausente: $realOllamaSmoke"
+    }
+    & $realOllamaSmoke -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target
+
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "build", "--workspace", "--release", "--locked", "--target", $Target)
 
     $desktopExecutable = Join-Path $RepoRoot ("target\{0}\release\capri.exe" -f $Target)

@@ -7,7 +7,7 @@
 use crate::ollama_local_provider_adapter::OllamaLocalProviderAdapter;
 use capri_application::conversation::{
     ChatCompletionMetadata, ChatGenerationAdapter, ChatGenerationFailure, ContextSnapshot,
-    ConversationCancellation,
+    ConversationCancellation, DEFAULT_CONTEXT_WINDOW_TOKENS, DEFAULT_RESPONSE_TOKEN_RESERVE,
 };
 use capri_application::provider_gateway::{ProviderFailure, ProviderFailureKind};
 use capri_domain::{ProviderProfile, ProviderProfileState};
@@ -81,7 +81,11 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
         let request_body = serde_json::to_vec(&json!({
             "model": model_id,
             "messages": messages,
-            "stream": true
+            "stream": true,
+            "options": {
+                "num_ctx": DEFAULT_CONTEXT_WINDOW_TOKENS,
+                "num_predict": DEFAULT_RESPONSE_TOKEN_RESERVE
+            }
         }))
         .map_err(|_| {
             ChatGenerationFailure::Provider(ProviderFailure::new(
@@ -1139,4 +1143,59 @@ mod tests {
             other => panic!("expected an HTTP provider failure, received {other:?}"),
         }
     }
+    #[test]
+    fn real_ollama_runtime_streams_a_response_when_configured() {
+        let Ok(endpoint_text) = std::env::var("CAPRI_OLLAMA_REAL_ENDPOINT") else {
+            return;
+        };
+        let Ok(model_id) = std::env::var("CAPRI_OLLAMA_REAL_MODEL") else {
+            return;
+        };
+
+        let endpoint = ProviderEndpoint::parse(endpoint_text).unwrap();
+        let discovery = OllamaLocalProviderAdapter::new();
+        let models = discovery
+            .discover_models(&endpoint, Duration::from_secs(240))
+            .expect("real Ollama model discovery should succeed");
+        let descriptor = models
+            .iter()
+            .find(|model| model.key().model_id().as_str() == model_id)
+            .expect("the requested real Ollama model must be installed");
+        let digest = descriptor
+            .model_digest()
+            .expect("Ollama discovery must supply a model digest")
+            .to_owned();
+
+        let mut profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("profile-real-ollama").unwrap(),
+            "Real Ollama CI profile",
+            descriptor.key().clone(),
+            endpoint,
+            None,
+            300,
+        )
+        .unwrap()
+        .with_model_digest(Some(digest))
+        .unwrap();
+        profile.mark_ready_after_verified_connection().unwrap();
+
+        let context = fixture_context();
+        let cancellation = ConversationCancellation::new();
+        let mut response = String::new();
+        let mut on_delta = |delta: &str| {
+            response.push_str(delta);
+            Ok(())
+        };
+        let metadata = OllamaChatGenerationAdapter::new()
+            .generate_stream(&profile, &context, &cancellation, &mut on_delta)
+            .expect("real Ollama /api/chat stream should finish successfully");
+        drop(on_delta);
+
+        assert_eq!(metadata.model, model_id);
+        assert!(
+            !response.trim().is_empty(),
+            "real Ollama must return non-empty assistant content"
+        );
+    }
+
 }

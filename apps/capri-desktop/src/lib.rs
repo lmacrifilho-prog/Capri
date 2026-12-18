@@ -1220,6 +1220,9 @@ impl CapriRootView {
                     Err(ChatGenerationFailure::ContextInvalid) => {
                         "O contexto da conversa não passou na validação.".to_owned()
                     }
+                    Err(ChatGenerationFailure::ContextTooLarge) => {
+                        "A mensagem mais recente excede o limite de contexto de 3.072 unidades. Reduza o texto e tente novamente.".to_owned()
+                    }
                 });
                 cx.notify();
             });
@@ -2978,6 +2981,9 @@ impl CapriRootView {
                         .text_color(rgb(design_tokens::TEXT_SECONDARY))
                         .child(
                             "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
+                        )
+                        .child(
+                            "Orçamento conservador: até 3.072 unidades de entrada, dentro de uma janela de 4.096; reserva 768 para a resposta e 256 para o template. Mensagens antigas são removidas primeiro; a mensagem mais recente não é descartada. Reduzir o texto é necessário se ela exceder o limite.",
                         ),
                 ),
         );
@@ -4077,6 +4083,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn conversation_composer_accepts_text_and_dispatches_keyboard_send_action() {
+        let mut app = TestApp::new();
+        app.update(bind_shell_keys);
+
+        let mut window = app.open_window(|window, cx| {
+            let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            view.active_route = AppRoute::Conversations;
+            view.selected_conversation_id = Some("conversation-smoke".to_owned());
+            view.selected_profile_id = Some("profile-smoke".to_owned());
+            view.conversation_inventory = ConversationInventory::Loaded(vec![ConversationSummary {
+                id: "conversation-smoke".to_owned(),
+                title: "Teste do composer".to_owned(),
+                created_at_unix_ms: 100,
+                updated_at_unix_ms: 100,
+            }]);
+            view.provider_profile_inventory = ProviderProfileInventory::Loaded(vec![
+                ProviderProfileSummary {
+                    profile_id: "profile-smoke".to_owned(),
+                    display_name: "Perfil de smoke".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "qwen2.5:0.5b".to_owned(),
+                    status: ProviderProfileStatus::Ready,
+                },
+            ]);
+            window.focus(&view.composer_focus, cx);
+            view
+        });
+
+        window.simulate_keystrokes("h e l l o");
+        assert_eq!(window.read(|view, _| view.composer_text.clone()), "hello");
+
+        window.simulate_keystrokes("ctrl-enter");
+        assert_eq!(
+            window.read(|view, _| view.composer_text.clone()),
+            "hello",
+            "the composer must preserve the draft when runtime prerequisites are unavailable"
+        );
+        assert_eq!(
+            window.read(|view, _| view.conversation_notice.clone()),
+            Some("O serviço de conversa ou o repositório de perfis não está disponível.".to_owned())
+        );
+    }
+
     #[gpui::test]
     fn conversation_route_exposes_local_history_and_explicit_profile_picker(
         cx: &mut TestAppContext,
@@ -4126,6 +4176,7 @@ mod tests {
         assert!(tree.contains("Renomear conversa Teste local"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
+        assert!(tree.contains("Orçamento conservador: até 3.072 unidades de entrada"));
         assert!(tree.contains("Confirmação de exclusão permanente da conversa Teste local"));
         assert!(tree.contains(
             "Confirmar exclusão permanente da conversa Teste local e de todas as mensagens"

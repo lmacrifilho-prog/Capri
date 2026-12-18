@@ -232,13 +232,23 @@ impl fmt::Debug for ProviderChatMessage {
     }
 }
 
+pub const DEFAULT_CONTEXT_WINDOW_TOKENS: usize = 4_096;
+pub const DEFAULT_RESPONSE_TOKEN_RESERVE: usize = 768;
+pub const DEFAULT_CHAT_TEMPLATE_TOKEN_RESERVE: usize = 256;
+pub const DEFAULT_INPUT_TOKEN_BUDGET: usize =
+    DEFAULT_CONTEXT_WINDOW_TOKENS - DEFAULT_RESPONSE_TOKEN_RESERVE - DEFAULT_CHAT_TEMPLATE_TOKEN_RESERVE;
+const PER_MESSAGE_TEMPLATE_TOKEN_RESERVE: usize = 16;
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct ContextSnapshot {
     conversation_id: ConversationId,
     messages: Vec<ProviderChatMessage>,
     included_message_ids: Vec<String>,
     excluded_messages: Vec<ExcludedContextMessage>,
+    truncated_message_ids: Vec<String>,
     total_characters: usize,
+    input_token_upper_bound: usize,
+    input_token_budget: usize,
 }
 
 impl ContextSnapshot {
@@ -246,11 +256,27 @@ impl ContextSnapshot {
         conversation_id: &ConversationId,
         messages: &[Message],
     ) -> Result<Self, ContextBuildError> {
-        let mut included = Vec::new();
-        let mut included_ids = Vec::new();
+        Self::build_with_token_budget(conversation_id, messages, DEFAULT_INPUT_TOKEN_BUDGET)
+    }
+
+    /// Builds a recent-first context under a conservative UTF-8 byte upper bound.
+    ///
+    /// A byte-level tokenizer cannot emit more text tokens than input bytes.
+    /// Message framing overhead is reserved separately; this is intentionally
+    /// conservative and is not presented as an exact model-specific token count.
+    pub fn build_with_token_budget(
+        conversation_id: &ConversationId,
+        messages: &[Message],
+        input_token_budget: usize,
+    ) -> Result<Self, ContextBuildError> {
+        if input_token_budget == 0 {
+            return Err(ContextBuildError::InvalidTokenBudget);
+        }
+
+        let mut completed = Vec::new();
         let mut excluded = Vec::new();
         let mut last_sequence = 0_u64;
-        let mut total_characters = 0_usize;
+
         for message in messages {
             if message.conversation_id() != conversation_id {
                 return Err(ContextBuildError::ForeignConversation);
@@ -259,6 +285,7 @@ impl ContextSnapshot {
                 return Err(ContextBuildError::MessagesOutOfOrder);
             }
             last_sequence = message.sequence();
+
             if message.status() != MessageStatus::Completed {
                 excluded.push(ExcludedContextMessage {
                     message_id: message.id().as_str().to_owned(),
@@ -266,28 +293,73 @@ impl ContextSnapshot {
                 });
                 continue;
             }
+
             let content = message.text_content();
             if content.is_empty() {
                 return Err(ContextBuildError::EmptyCompletedMessage);
             }
-            total_characters = total_characters
-                .checked_add(content.chars().count())
-                .ok_or(ContextBuildError::ContextSizeOverflow)?;
-            included_ids.push(message.id().as_str().to_owned());
-            included.push(ProviderChatMessage {
+            completed.push(ProviderChatMessage {
                 role: message.role(),
                 content,
                 source_message_id: message.id().as_str().to_owned(),
             });
         }
+
+        let mut selected = Vec::new();
+        let mut truncated = Vec::new();
+        let mut input_token_upper_bound = 0_usize;
+
+        for index in (0..completed.len()).rev() {
+            let message = &completed[index];
+            let message_cost = message
+                .content()
+                .len()
+                .checked_add(PER_MESSAGE_TEMPLATE_TOKEN_RESERVE)
+                .ok_or(ContextBuildError::ContextSizeOverflow)?;
+            let next_total = input_token_upper_bound
+                .checked_add(message_cost)
+                .ok_or(ContextBuildError::ContextSizeOverflow)?;
+
+            if next_total > input_token_budget {
+                if selected.is_empty() {
+                    return Err(ContextBuildError::LatestMessageExceedsBudget);
+                }
+                truncated.extend(
+                    completed[..=index]
+                        .iter()
+                        .map(|older| older.source_message_id().to_owned()),
+                );
+                break;
+            }
+
+            input_token_upper_bound = next_total;
+            selected.push(message.clone());
+        }
+
+        selected.reverse();
+        truncated.reverse();
+
+        let mut included_message_ids = Vec::with_capacity(selected.len());
+        let mut total_characters = 0_usize;
+        for message in &selected {
+            included_message_ids.push(message.source_message_id().to_owned());
+            total_characters = total_characters
+                .checked_add(message.content().chars().count())
+                .ok_or(ContextBuildError::ContextSizeOverflow)?;
+        }
+
         Ok(Self {
             conversation_id: conversation_id.clone(),
-            messages: included,
-            included_message_ids: included_ids,
+            messages: selected,
+            included_message_ids,
             excluded_messages: excluded,
+            truncated_message_ids: truncated,
             total_characters,
+            input_token_upper_bound,
+            input_token_budget,
         })
     }
+
     pub fn conversation_id(&self) -> &ConversationId {
         &self.conversation_id
     }
@@ -300,8 +372,17 @@ impl ContextSnapshot {
     pub fn excluded_messages(&self) -> &[ExcludedContextMessage] {
         &self.excluded_messages
     }
+    pub fn truncated_message_ids(&self) -> &[String] {
+        &self.truncated_message_ids
+    }
     pub fn total_characters(&self) -> usize {
         self.total_characters
+    }
+    pub fn input_token_upper_bound(&self) -> usize {
+        self.input_token_upper_bound
+    }
+    pub fn input_token_budget(&self) -> usize {
+        self.input_token_budget
     }
 }
 
@@ -312,7 +393,10 @@ impl fmt::Debug for ContextSnapshot {
             .field("included_message_count", &self.messages.len())
             .field("included_message_ids", &self.included_message_ids)
             .field("excluded_messages", &self.excluded_messages)
+            .field("truncated_message_ids", &self.truncated_message_ids)
             .field("total_characters", &self.total_characters)
+            .field("input_token_upper_bound", &self.input_token_upper_bound)
+            .field("input_token_budget", &self.input_token_budget)
             .field("content", &"[redacted]")
             .finish()
     }
@@ -324,6 +408,8 @@ pub enum ContextBuildError {
     MessagesOutOfOrder,
     EmptyCompletedMessage,
     ContextSizeOverflow,
+    InvalidTokenBudget,
+    LatestMessageExceedsBudget,
 }
 
 #[derive(Clone, Default)]
@@ -366,6 +452,7 @@ pub enum ChatGenerationFailure {
     InvalidProfile,
     ConversationNotFound,
     ContextInvalid,
+    ContextTooLarge,
     InvalidMessage,
 }
 
@@ -534,8 +621,12 @@ impl ConversationService {
             .repository
             .list_messages(&conversation_id)
             .map_err(ChatGenerationFailure::Persistence)?;
-        let context = ContextSnapshot::build(&conversation_id, &context_messages)
-            .map_err(|_| ChatGenerationFailure::ContextInvalid)?;
+        let context = ContextSnapshot::build(&conversation_id, &context_messages).map_err(
+            |error| match error {
+                ContextBuildError::LatestMessageExceedsBudget => ChatGenerationFailure::ContextTooLarge,
+                _ => ChatGenerationFailure::ContextInvalid,
+            },
+        )?;
 
         let assistant_timestamp = unix_timestamp_ms()
             .ok_or(ChatGenerationFailure::InvalidMessage)?
@@ -1247,6 +1338,43 @@ mod tests {
             Err(ContextBuildError::MessagesOutOfOrder)
         );
     }
+    #[test]
+    fn context_budget_truncates_oldest_completed_messages_and_keeps_latest() {
+        let chat = conversation();
+        let messages = [
+            user("older-1", 1, "oldest content"),
+            user("older-2", 2, "older content"),
+            user("latest", 3, "latest"),
+        ];
+        let snapshot = ContextSnapshot::build_with_token_budget(chat.id(), &messages, 25).unwrap();
+
+        assert_eq!(snapshot.included_message_ids(), &["latest".to_owned()]);
+        assert_eq!(
+            snapshot.truncated_message_ids(),
+            &["older-1".to_owned(), "older-2".to_owned()]
+        );
+        assert_eq!(snapshot.input_token_upper_bound(), 22);
+        assert_eq!(snapshot.input_token_budget(), 25);
+    }
+
+    #[test]
+    fn context_budget_rejects_a_latest_message_that_cannot_fit() {
+        let chat = conversation();
+        let too_large = user("latest-large", 1, "this message is larger than the budget");
+        assert_eq!(
+            ContextSnapshot::build_with_token_budget(chat.id(), &[too_large], 20),
+            Err(ContextBuildError::LatestMessageExceedsBudget)
+        );
+    }
+
+    #[test]
+    fn context_budget_counts_utf8_bytes_and_message_framing_reserve() {
+        let chat = conversation();
+        let unicode = user("unicode", 1, "ação 🚀");
+        let snapshot = ContextSnapshot::build_with_token_budget(chat.id(), &[unicode], 64).unwrap();
+        assert_eq!(snapshot.input_token_upper_bound(), "ação 🚀".len() + 16);
+    }
+
     #[test]
     fn context_debug_does_not_expose_message_content() {
         let chat = conversation();
