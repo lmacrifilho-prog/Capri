@@ -4093,12 +4093,13 @@ mod tests {
             view.active_route = AppRoute::Conversations;
             view.selected_conversation_id = Some("conversation-smoke".to_owned());
             view.selected_profile_id = Some("profile-smoke".to_owned());
-            view.conversation_inventory = ConversationInventory::Loaded(vec![ConversationSummary {
-                id: "conversation-smoke".to_owned(),
-                title: "Teste do composer".to_owned(),
-                created_at_unix_ms: 100,
-                updated_at_unix_ms: 100,
-            }]);
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
+                    id: "conversation-smoke".to_owned(),
+                    title: "Teste do composer".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                }]);
             view.provider_profile_inventory =
                 ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
                     profile_id: "profile-smoke".to_owned(),
