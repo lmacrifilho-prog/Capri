@@ -59,27 +59,29 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0008-01:** Usuário envia e recebe resposta em fluxo testado.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-02:** Histórico mantém ordem/consistência após restart.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-03:** Estados streaming/completed/cancelled/failed são distinguíveis.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+- [x] **AC-M0008-01:** Usuário envia e recebe resposta em fluxo testado.
+  - Estado: `PASS`.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md`; teste de integração Application + adapter Ollama loopback + SQLite.
+- [x] **AC-M0008-02:** Histórico mantém ordem/consistência após restart.
+  - Estado: `PASS`.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-02.md`; reabertura SQLite, ordem e recuperação de stream interrompido.
+- [x] **AC-M0008-03:** Estados streaming/completed/cancelled/failed são distinguíveis.
+  - Estado: `PASS`.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-03.md`; invariantes Domain, serviço, adapter e projeção UI.
 - [ ] **AC-M0008-04:** Contexto enviado é minimizado e explicável.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-05:** Cancelamento não apresenta resposta parcial como completa.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-06:** Falhas não corrompem conversa nem travam UI.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado atual: `NOT_VERIFIED` até CI PR #50352323569 validar o painel acessível adicionado no commit `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
+  - Evidência provisória: `07_STATE/EVIDENCE/M0008/AC-M0008-04.md`.
+- [x] **AC-M0008-05:** Cancelamento não apresenta resposta parcial como completa.
+  - Estado: `PASS`.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-05.md`; cancelamento end-to-end, parcial preservado e estado terminal imutável.
+- [x] **AC-M0008-06:** Falhas não corrompem conversa nem travam UI.
+  - Estado: `PASS` no escopo de falhas provider/stream testadas e I/O em background.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-06.md`.
 - [ ] **AC-M0008-07:** Política de exclusão e anexos está testada/documentada.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado: `NOT_VERIFIED`; bloqueado pela decisão pendente B-002.
+  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-07.md`.
+
+**Resumo do estado:** 5/7 `PASS`; 0 `FAIL`; 2/7 `NOT_VERIFIED`. A missão permanece `IN_PROGRESS`.
 
 ## 9. Plano de validação
 
@@ -98,19 +100,20 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+## Relatório de execução — 2026-12-18
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
-- Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Repo: `lmacrifilho-prog/Capri`; branch: `mission/M0008-conversation-context-history`.
+- Base M0008: `4940282a88f95b113654cf379df26d96cdd484f2`.
+- HEAD de implementação revisado: `97cda074865c5dc298b95acfa02c56bf2a6081f8`; CI do HEAD em execução no momento desta atualização.
+- Working tree local: `NOT_VERIFIED`; apenas refs/arquivos remotos foram inspecionados e atualizados via GitHub.
+- Resumo: implementados Domain Conversation/Message, service de conversa, ContextSnapshot, armazenamento SQLite, adapter Ollama NDJSON, cancelamento e UI de Conversas/composer/histórico/perfil explícito.
+- Arquivos de evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` a `AC-M0008-07.md`.
+- Validação: CI #472 no commit `f4825426faac23826b3a731b8a3d758d953550a2`, 2/2 jobs SUCCESS, 137 testes; smoke nativo Windows x64 e Win11 ARM64 com screenshot do shell. A CI #50352323569 valida o commit `97cda074865c5dc298b95acfa02c56bf2a6081f8`, incluindo novo assert GPUI de AC-04; estava pendente no instante deste relatório.
+- Critérios: 5/7 PASS; 0 FAIL; 2 NOT_VERIFIED (AC-04 aguardando CI; AC-07 bloqueado por B-002).
+- Limitações: sem smoke Ollama real do usuário; sem interação manual de envio na tela Conversas; sem teste de power-loss, disk-full ou latência quantitativa; sem exclusão/anexos; sem orçamento numérico de tokens.
+- Riscos: M0008-R1..R4 abertos; B-002 e B-007 permanecem OPEN.
+- Decisões: DEC-016 registra o contrato técnico Ollama NDJSON; nenhuma decisão de produto B-002 foi presumida.
+- Estado proposto: `IN_PROGRESS`; não atende DoD para `DONE`.
 
 ## 12. Encerramento
 

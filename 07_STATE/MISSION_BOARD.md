@@ -15,7 +15,7 @@
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
 | **M0007** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005, M0003 | PR #6 merged; CI #423/#425 SUCCESS 2/2; CI #429 pós-merge SUCCESS x64; R5 aceito pela DEC-015. |
-| **M0008** | P02 | **IN_PROGRESS** | **0% (baseline/inventário)** | M0006, M0007 | Branch `mission/M0008-conversation-context-history`; dependências integradas; 7 AC NOT_VERIFIED. |
+| **M0008** | P02 | **IN_PROGRESS** | **71,4% (5/7 AC PASS)** | M0006, M0007 | Branch `mission/M0008-conversation-context-history`; AC-04 aguarda CI do HEAD; AC-07 bloqueado por B-002. |
 
 ## M0007 — estado atual
 
@@ -50,3 +50,20 @@
 - Shell tem rota Conversas, mas não há fluxo funcional; Domain/Application/Infrastructure não possuem Conversation/Message, use case de geração, adapter /api/chat ou histórico persistente.
 - Streaming Ollama: NDJSON; apenas done:true conclui; erro mid-stream ou EOF sem done mantém estado incompleto.
 - B-002/B-007 seguem OPEN. Sem exclusão física, backup/crypto adicional, anexos ou hot-swap presumido.
+
+
+## M0008 — progresso de critérios
+
+- AC-01 PASS — envio/recebimento de conversa ponta a ponta em teste Service + adapter Ollama loopback + SQLite.
+- AC-02 PASS — ordem e consistência após reopen; recuperação de stream interrompido.
+- AC-03 PASS — Streaming/Completed/Cancelled/Failed e transições terminais verificadas.
+- AC-04 NOT_VERIFIED — política ContextSnapshot e painel acessível implementados; aguarda CI PR #50352323569 no HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
+- AC-05 PASS — cancelamento persiste parcial como Cancelled; sem promoção tardia a Completed.
+- AC-06 PASS — falha do provider preserva parcial como Failed; I/O de geração fica fora do render thread.
+- AC-07 NOT_VERIFIED — B-002 ainda exige decisão de produto para exclusão/retenção/backup; anexos não implementados.
+
+Evidências individuais: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` até `AC-M0008-07.md`.
+
+CI #472: 2/2 SUCCESS, 137 testes; https://github.com/lmacrifilho-prog/Capri/actions/runs/50349663451. CI do HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8`: https://github.com/lmacrifilho-prog/Capri/actions/runs/50352323569 (confirmar conclusão antes de AC-04 PASS).
+
+PR #7 permanece Draft; não realizar merge sem aprovação humana.

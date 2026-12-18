@@ -92,3 +92,17 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limitações de validação mantidas:** a CI comprovou Windows x64/MSVC e Windows 11 ARM64 com binário x64; não comprovou Windows 10 22H2 nem Windows x64 gráfico nativo. Não houve smoke opt-in contra Ollama real do usuário. A auditoria de dependências automatizada ampla permanece no gate M0017.
 - **Consequência:** M0007-R5 deixa de bloquear o encerramento, desde que a limitação permaneça documentada e não seja descrita como cancelamento total. AC-M0007-01..06 continuam PASS; a missão pode ser marcada DONE na branch da missão. PR #6 continua Draft e não é mesclada por esta decisão.
 - **Estado:** ACCEPTED WITH RESIDUAL RISK.
+
+
+## DEC-016 — Contrato de geração Ollama local para M0008
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Escopo:** decisão técnica de integração M0008, sem alteração da baseline de produto nem ampliação de destinos de rede.
+- **Contrato:** a Capri envia `POST /api/chat` para o endpoint Ollama local aprovado, com `stream: true`, modelo ligado ao perfil explicitamente selecionado e somente mensagens concluídas da conversa selecionada.
+- **Streaming:** eventos NDJSON são processados incrementalmente; `message.content` produz deltas; apenas evento terminal `done: true` autoriza o resultado de geração a retornar sucesso e o serviço a persistir `Completed`.
+- **Falhas:** evento de erro do provider, erro HTTP, resposta truncada, EOF sem evento terminal, timeout ou falha de parsing não são sucesso. Conteúdo parcial já recebido é preservado com estado `Failed`, salvo cancelamento confirmado que resulte em `Cancelled`.
+- **Cancelamento:** o token cancela o consumo local de forma cooperativa. Encerrar leitura local não constitui prova de que o servidor interrompeu imediatamente a inferência. Não realizar retry automático.
+- **Identidade:** revalidar digest SHA-256 do modelo antes de enviar conteúdo de conversa; mismatch aborta antes do POST.
+- **Evidência:** testes loopback em `crates/capri-infrastructure/src/ollama_chat_generation_adapter.rs`; CI #472 passou 2/2 jobs no Windows x64 e Windows 11 ARM64 com aplicação x64.
+- **Fontes oficiais:** https://docs.ollama.com/api/chat ; https://docs.ollama.com/api/streaming ; https://docs.ollama.com/api/errors.
+- **Estado:** APPROVED (decisão técnica restrita ao provider Ollama local e aos limites acima).

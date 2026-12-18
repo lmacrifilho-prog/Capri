@@ -15,7 +15,7 @@
 - M0005: DONE, 6/6 PASS.
 - M0006: DONE, 6/6 PASS; PR #1 integrada.
 - **M0007: DONE, 6/6 AC PASS; CI #423 e #425 verdes; R5 aceito como risco residual limitado ao worker e registrado na DEC-015.**
-- **M0008: IN_PROGRESS — branch `mission/M0008-conversation-context-history`; 0/7 AC PASS, 7/7 NOT_VERIFIED no início.**
+- **M0008: IN_PROGRESS — branch `mission/M0008-conversation-context-history`; 5/7 AC PASS, 2/7 NOT_VERIFIED; AC-04 aguarda CI do HEAD e AC-07 bloqueado por B-002.**
 
 ## Estado técnico de M0007
 
@@ -70,3 +70,15 @@ M0007 está **DONE**, com **6/6 critérios PASS**, CI #423/#425 verdes e decisã
 - Rota Conversas é placeholder genérico; não foram encontrados modelos Conversation/Message, repositório de histórico ou adapter de geração. M0007 apenas descobre/testa Ollama.
 - B-002 e B-007 continuam OPEN. Sem exclusão irreversível, backup/crypto adicional, anexos ou hot-swap presumido.
 - Primeiro passo: contratos Domain/Application para Conversation, Message, status de geração e ContextSnapshot auditável; testes determinísticos antes da UI.
+
+
+## M0008 — implementação e evidências atualizadas (2026-12-18)
+
+- Branch: `mission/M0008-conversation-context-history`; PR #7 Draft, aberta e sem merge.
+- Base: `4940282a88f95b113654cf379df26d96cdd484f2`; HEAD de implementação revisado: `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
+- Entregues: Domain Conversation/Message; ConversationService; ContextSnapshot; persistência SQLite/recuperação; adapter Ollama NDJSON; estados/cancelamento; UI de histórico/composer/perfil explícito; explicação acessível da política de contexto.
+- Evidência CI #472 no commit anterior `f4825426faac23826b3a731b8a3d758d953550a2`: 2/2 SUCCESS, 137 testes, Release build, ciclo de janela nativa e smoke GUI Win11 ARM64/x64.
+- CI PR #50352323569 no HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8` deve ser confirmada antes de promover AC-04; link: https://github.com/lmacrifilho-prog/Capri/actions/runs/50352323569.
+- Estado provisório: AC-01,02,03,05,06 PASS; AC-04 NOT_VERIFIED até CI; AC-07 NOT_VERIFIED por B-002. Total provisório 5/7 PASS.
+- Limites: sem smoke Ollama real, sem interação manual da tela Conversas; sem exclusão física, política de retenção/backup ou anexos; sem orçamento numérico de tokens.
+- B-002 e B-007 seguem OPEN; main permanece inalterada.

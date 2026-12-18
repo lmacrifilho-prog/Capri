@@ -1,59 +1,71 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0008
 
-Repo: https://github.com/lmacrifilho-prog/Capri
+Repositório: https://github.com/lmacrifilho-prog/Capri
+Branch ativa: `mission/M0008-conversation-context-history`
+PR: https://github.com/lmacrifilho-prog/Capri/pull/7 (Draft; NÃO mesclar sem aprovação humana)
+Main/base M0008: `4940282a88f95b113654cf379df26d96cdd484f2`
+HEAD de implementação revisado: `97cda074865c5dc298b95acfa02c56bf2a6081f8`
+Working tree local: `NOT_VERIFIED` (a integração GitHub não expõe o workspace local).
 
-## Gate obrigatório antes de iniciar
+## Objetivo desta sessão
 
-1. Consulte PR #6: https://github.com/lmacrifilho-prog/Capri/pull/6.
-2. Confirme que está MERGED e obtenha o SHA do merge commit. Se ainda não estiver integrada, não iniciar alterações de M0008.
-3. Confirme que main aponta para a integração M0007 e verifique a CI pós-merge; não herdar PASS de uma branch sem verificar o estado atual.
-4. Crie uma branch exclusiva para M0008 a partir do HEAD atual de main; registre branch, SHA e estado remoto.
+Retomar e concluir **M0008 — Conversação, contexto e histórico**. Não iniciar outra missão. A M0008 está IN_PROGRESS, com 5/7 AC PASS e dois NOT_VERIFIED no momento da última atualização documental:
+- AC-04 — Contexto minimizado e explicável: código e painel acessível implementados; falta confirmar a CI PR #50352323569 no HEAD `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
+- AC-07 — Política de exclusão e anexos: bloqueado pela decisão de produto B-002, que continua OPEN.
 
-## Missão ativa
+## Dependências / decisões imutáveis
 
-**M0008 — Conversação, contexto e histórico**
-Documento oficial: 05_MISSIONS/M0008_CONVERSACAO_CONTEXTO_E_HISTORICO.md
-Dependências: M0006 e M0007 — ambas DONE por evidência após merge da PR #6.
-Objetivo: entregar o fluxo central de conversa com contexto explícito, histórico persistente e cancelamento.
+- M0006 DONE, 6/6 PASS; PR #1 integrada.
+- M0007 DONE, 6/6 PASS; PR #6 integrada em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- DEC-013: Ollama local, descoberta dinâmica, seleção explícita; sem hot-swap implícito durante requisição.
+- DEC-014: LocalMachine para futuros providers autenticados; não habilita providers remotos.
+- DEC-015: risco residual M0007 de connect/write síncronos e deadline-bounded aceito.
+- DEC-016: contrato Ollama POST /api/chat NDJSON; somente `done:true` conclui; erro/EOF incompleto não promove Completed; sem retry automático; cancelamento local não prova parada instantânea do servidor.
+- B-002 OPEN: criptografia adicional do histórico, retenção, backup, retenção/expurgo de backups e exclusão final precisam de decisão explícita de produto. Não implementar exclusão física, purge ou backup recorrente sem decisão aprovada.
+- B-007 OPEN: contrato para troca explícita de modelo após startup; não trocar modelo durante request ativo.
+- A baseline FR-005 torna persistência e exclusão do histórico local requisito Must. Não classificar AC-07 como N/A sem CR/decisão expressa.
 
-Antes de atuar, leia integralmente:
-- README.md, AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md;
-- 01_GOVERNANCE/OPERATING_CONTRACT.md, DEFINITION_OF_DONE.md, SECURITY_RULES.md, HUMAN_APPROVALS.md, DECISION_LOG.md;
-- 02_PRODUCT/PRODUCT_VISION.md, V1_SCOPE.md, REQUIREMENTS.md, ACCEPTANCE_TRACEABILITY.md, OPEN_PRODUCT_DECISIONS.md;
-- 03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md e ADRs relevantes;
-- 04_ROADMAP/ROADMAP.md, PHASE_GATES.md;
-- 07_STATE/PROJECT_STATE.md, MISSION_BOARD.md, RISK_REGISTER.md, BACKLOG.md;
-- a missão M0008 e as evidências completas das dependências M0006/M0007.
+## Implementação existente
 
-## Critérios M0008 — iniciar todos como NOT_VERIFIED
+- Domain Conversation/Message com IDs, role, conteúdo textual, timestamps e estados Streaming/Completed/Cancelled/Failed.
+- Application ConversationService, ConversationRepository port, ContextSnapshot e ConversationCancellation.
+- Infrastructure SQLite com migration/checksum, ordenação, reabertura e recuperação de streams interrompidos; adapter Ollama loopback HTTP/NDJSON.
+- UI GPUI de histórico, seleção de conversa/perfil Ready, composer, cancelamento, updates progressivos e rótulos de estado.
+- Commit `97cda074865c5dc298b95acfa02c56bf2a6081f8` adiciona painel acessível na UI explicando quais mensagens entram no contexto e assert no teste GPUI.
+- Apenas mensagens concluídas da conversa selecionada são enviadas; outros chats e estados não concluídos são excluídos. Sem anexos/arquivos. Sem orçamento numérico de tokens.
 
-- AC-01: usuário envia e recebe resposta em fluxo testado.
-- AC-02: histórico preserva ordem/consistência após restart.
-- AC-03: streaming/completed/cancelled/failed são estados distintos.
-- AC-04: contexto enviado é minimizado e explicável.
-- AC-05: cancelamento não apresenta resposta parcial como completa.
-- AC-06: falhas não corrompem conversa nem travam UI.
-- AC-07: política de exclusão e anexos está testada/documentada.
+## Evidências existentes
 
-## Limites obrigatórios
+- `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` … `AC-M0008-07.md`.
+- AC-01: `end_to_end_stream_persists_and_reopens_sqlite_conversation` e testes de NDJSON.
+- AC-02: `history_order_and_completed_state_survive_reopen`, `interrupted_streams_recover_as_failed_and_not_completed`.
+- AC-03: invariantes de transição Domain/Application/Infra/UI.
+- AC-05: `end_to_end_cancel_reopens_with_cancelled_partial_message`; parcial Cancelled depois de reabrir SQLite.
+- AC-06: falha provider com parcial persistido Failed e geração em background executor.
+- AC-04: ContextSnapshot e painel acessível; conferir CI antes do PASS.
+- AC-07: sem método delete e sem anexos; B-002 pendente.
+- CI #472: https://github.com/lmacrifilho-prog/Capri/actions/runs/50349663451 — 2/2 SUCCESS, 137 testes, Release build e smoke gráfico Win11.
+- CI PR #50352323569: https://github.com/lmacrifilho-prog/Capri/actions/runs/50352323569 — confirmar estado final no GitHub e registrar conclusão antes de atualizar AC-04.
+- Screenshot do CI #472 é do shell/providers; não representa interação de Conversas. O runner Win11 era ARM64 com executável x64; DPI 96 e `ForegroundActivationGranted=False`.
 
-- A tela Conversas do shell M0006 ainda é placeholder; não afirmar que conversa já está implementada.
-- O provider aprovado é Ollama local (DEC-013), mas o adapter de M0007 cobre discovery/configuração/teste de conexão, não prova por si só geração de respostas ou streaming. Verificar a API e versão oficialmente suportadas antes de implementar.
-- Não presumir streaming, structured output, multimodalidade ou cancelamento total. Marcar capability como suportada somente com evidência.
-- Histórico local por padrão; sem sincronização ou telemetria de conteúdo por padrão.
-- **B-002 continua OPEN:** retenção, criptografia adicional, backup/restore e exclusão de histórico. Não implementar exclusão irreversível ou limpeza de derivados/índices sem decisão do responsável de produto.
-- **B-007 continua OPEN:** definir troca explícita de modelo ativo após startup e o que ocorre com requisições/conversas em andamento; não fazer hot-swap implícito.
-- Não adicionar anexos, backup automático ou export/import além do escopo aprovado. Tratar AC-07 como gate de política: propor opções e pedir decisão antes de comportamento destrutivo.
-- Operações destrutivas, push, merge e publicação seguem HUMAN_APPROVALS.md.
+## Primeiro passo obrigatório
 
-## Método
+Consultar o resultado final dos dois jobs da CI PR #50352323569. Se ambos forem SUCCESS:
+1. Atualizar `AC-M0008-04.md` para PASS e registrar os IDs/logs exatos de job e o SHA `97cda074865c5dc298b95acfa02c56bf2a6081f8`.
+2. Atualizar M0008, CURRENT_CONTEXT, PROJECT_STATE e MISSION_BOARD para 6/7 PASS e 1/7 NOT_VERIFIED, mantendo AC-07 aberto.
+3. Atualizar PR #7 body com os resultados reais, mantendo Draft.
+Se CI falhar, inspecionar log, corrigir o problema, executar novamente e manter AC-04 NOT_VERIFIED até passar.
 
-1. Fazer inventário read-only do código atual, placeholders, contratos e dependências; confirmar se há trabalho preexistente.
-2. Mapear requisitos para camadas Domain/Application/Infrastructure/Desktop; preservar GPUI somente na UI.
-3. Propor contratos conversation/message/part, estados, context builder, storage e cancellation antes de implementar.
-4. Separar decisões técnicas de produto. Não mudar baseline nem adicionar dependências críticas sem justificativa/review e aprovação quando exigida.
-5. Implementar incrementalmente, executar testes de domínio, aplicação, storage, UI e integração do provider; validar Windows x64 e GUI conforme disponibilidade.
-6. Atualizar evidência individual AC-01..07, missão M0008, PROJECT_STATE, MISSION_BOARD, RISK_REGISTER, BACKLOG e este prompt.
-7. Não marcar PASS sem evidência específica. Se política crítica estiver pendente, manter o critério correspondente NOT_VERIFIED/BLOCKED e continuar apenas no subescopo seguro.
+Depois, concentrar a continuidade em preparar uma proposta de decisão para B-002: alternativas de exclusão, retenção, backups, criptografia e anexos, impactos, recuperação e testes. Não executar exclusão ou retenção até aprovação explícita do responsável do produto.
 
-Ao concluir, apresentar os commits/PRs, testes, evidências, limitações e riscos residuais. Não fazer merge da PR M0008 sem autorização específica.
+## Governança e restrições
+
+- Ler README.md, AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, CURRENT_CONTEXT.md, PROJECT_STATE.md, MISSION_BOARD.md, RISK_REGISTER.md, BACKLOG.md, DECISION_LOG.md, a missão M0008, operating contract, DoD, security rules, human approvals, requirements, V1 scope, acceptance traceability e architecture principles.
+- Uma missão ativa por vez. Não iniciar M0009.
+- Não afirmar working tree local limpa; permanece NOT_VERIFIED.
+- Não adicionar dependências sem justificativa/revisão.
+- Não enviar conteúdo de conversa a cloud/provider remoto; manter Ollama loopback.
+- Não implementar anexos, tools, browser, auto-sync ou telemetria de conteúdo.
+- Não fazer merge, alterar main, publicar release ou fechar PR sem aprovação humana específica.
+- Registrar comandos/execuções e resultados reais; não inventar PASS ou evidência.
+- No fechamento, revisar diff, atualizar todas as fichas de evidência, estado, board, risco/backlog/decisões, handoff e este prompt. M0008 só pode virar DONE com ACs Must resolvidos e DoD completo.
