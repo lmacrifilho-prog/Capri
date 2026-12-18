@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+#[cfg(windows)]
+use std::sync::Arc;
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
 

@@ -502,7 +502,7 @@ impl ProviderGatewayRuntime {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
     profile_repository: Option<ProviderProfileRepositoryHandle>,
@@ -511,6 +511,20 @@ pub struct ApplicationRuntime {
     conversation_repository: Option<ConversationRepositoryHandle>,
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
+}
+
+impl std::fmt::Debug for ApplicationRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApplicationRuntime")
+            .field("identity", &self.identity)
+            .field("provider_profile_storage_status", &self.profile_storage_status)
+            .field("conversation_storage_status", &self.conversation_storage_status)
+            .field("provider_repository_configured", &self.profile_repository.is_some())
+            .field("provider_gateway_configured", &self.provider_gateway.is_some())
+            .field("conversation_repository_configured", &self.conversation_repository.is_some())
+            .field("chat_generation_configured", &self.chat_generation_adapter.is_some())
+            .finish()
+    }
 }
 
 impl ApplicationRuntime {
@@ -538,6 +552,7 @@ impl ApplicationRuntime {
             profile_storage_status: ProviderProfileStorageStatus::Ready,
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
         }
     }
 
@@ -574,6 +589,7 @@ impl ApplicationRuntime {
             profile_storage_status: ProviderProfileStorageStatus::Ready,
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
         }
     }
 
@@ -626,6 +642,7 @@ impl ApplicationRuntime {
             profile_storage_status: ProviderProfileStorageStatus::Ready,
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
+            chat_generation_adapter: None,
         }
     }
 

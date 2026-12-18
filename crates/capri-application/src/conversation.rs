@@ -347,8 +347,8 @@ impl ConversationService {
         let timestamp = unix_timestamp_ms().ok_or(RepositoryFailure::InvalidState)?;
         let id = ConversationId::new(next_identifier("chat", timestamp))
             .map_err(|_| RepositoryFailure::InvalidState)?;
-        let conversation = Conversation::new(id, title, timestamp)
-            .map_err(|_| RepositoryFailure::InvalidState)?;
+        let conversation =
+            Conversation::new(id, title, timestamp).map_err(|_| RepositoryFailure::InvalidState)?;
         self.repository.create_conversation(&conversation)?;
         Ok(conversation)
     }
@@ -407,6 +407,13 @@ impl ConversationService {
             .insert_message(&user_message)
             .map_err(ChatGenerationFailure::Persistence)?;
 
+        let context_messages = self
+            .repository
+            .list_messages(&conversation_id)
+            .map_err(ChatGenerationFailure::Persistence)?;
+        let context = ContextSnapshot::build(&conversation_id, &context_messages)
+            .map_err(|_| ChatGenerationFailure::ContextInvalid)?;
+
         let assistant_timestamp = unix_timestamp_ms()
             .ok_or(ChatGenerationFailure::InvalidMessage)?
             .max(user_timestamp);
@@ -423,13 +430,6 @@ impl ConversationService {
         self.repository
             .insert_message(&assistant)
             .map_err(ChatGenerationFailure::Persistence)?;
-
-        let context_messages = self
-            .repository
-            .list_messages(&conversation_id)
-            .map_err(ChatGenerationFailure::Persistence)?;
-        let context = ContextSnapshot::build(&conversation_id, &context_messages)
-            .map_err(|_| ChatGenerationFailure::ContextInvalid)?;
 
         let repository = self.repository.clone();
         let mut last_timestamp = assistant_timestamp;
@@ -526,7 +526,13 @@ impl ConversationService {
 
 fn unix_timestamp_ms() -> Option<i64> {
     use std::time::{SystemTime, UNIX_EPOCH};
-    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
+    i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_millis(),
+    )
+    .ok()
 }
 
 fn next_identifier(prefix: &str, timestamp: i64) -> String {

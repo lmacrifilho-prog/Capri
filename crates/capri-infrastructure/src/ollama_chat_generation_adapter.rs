@@ -171,12 +171,13 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
             )?;
         }
 
+        if let Some(completion) = state.completion.clone() {
+            return Ok(completion);
+        }
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
-        state
-            .completion
-            .ok_or(ChatGenerationFailure::IncompleteStream)
+        Err(ChatGenerationFailure::IncompleteStream)
     }
 }
 
@@ -264,6 +265,9 @@ fn read_chunked_body(
             let chunk = buffer.drain(..count).collect::<Vec<_>>();
             remaining -= count;
             feed_ndjson(&chunk, state, cancellation, on_delta)?;
+            if state.completion.is_some() {
+                return Ok(());
+            }
         }
         let terminator = read_exact_bytes(stream, buffer, 2, deadline, cancellation)?
             .ok_or(ChatGenerationFailure::IncompleteStream)?;
@@ -290,6 +294,7 @@ fn read_fixed_body(
     let initial = std::mem::take(buffer);
     state.total_bytes = initial.len();
     feed_ndjson(&initial, state, cancellation, on_delta)?;
+    if state.completion.is_some() { return Ok(()); }
     while remaining > 0 {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
@@ -305,6 +310,7 @@ fn read_fixed_body(
             .filter(|total| *total <= MAX_CHAT_STREAM_BYTES)
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk[..count], state, cancellation, on_delta)?;
+        if state.completion.is_some() { return Ok(()); }
         remaining -= count;
     }
     flush_final_line(state, cancellation, on_delta)
@@ -321,6 +327,7 @@ fn read_until_eof(
     let initial = std::mem::take(buffer);
     state.total_bytes = initial.len();
     feed_ndjson(&initial, state, cancellation, on_delta)?;
+    if state.completion.is_some() { return Ok(()); }
     loop {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
@@ -335,6 +342,7 @@ fn read_until_eof(
             .filter(|total| *total <= MAX_CHAT_STREAM_BYTES)
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk, state, cancellation, on_delta)?;
+        if state.completion.is_some() { return Ok(()); }
     }
     flush_final_line(state, cancellation, on_delta)
 }
@@ -435,8 +443,8 @@ fn feed_ndjson(
     on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
 ) -> Result<(), ChatGenerationFailure> {
     for byte in bytes {
-        if *byte == b'\\n' {
-            if state.line.last() == Some(&b'\\r') {
+        if *byte == b'\n' {
+            if state.line.last() == Some(&b'\r') {
                 state.line.pop();
             }
             let line = std::mem::take(&mut state.line);
