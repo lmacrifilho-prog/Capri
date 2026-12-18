@@ -126,11 +126,9 @@ fn provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime(
         .into_iter()
         .next()
         .expect("one model candidate should be returned");
-    let profile_id = CapriRootView::profile_id_for_local_model(
-        candidate.model_id(),
-        candidate.model_digest(),
-    )
-    .expect("stable profile id should be generated");
+    let profile_id =
+        CapriRootView::profile_id_for_local_model(candidate.model_id(), candidate.model_digest())
+            .expect("stable profile id should be generated");
 
     let runtime_for_view = runtime.clone();
     let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime_for_view, cx));
