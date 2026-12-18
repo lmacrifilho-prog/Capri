@@ -894,8 +894,7 @@ mod tests {
         let (repository, service, _) =
             service_with_fake_adapter(FakeGenerationBehavior::CancelAfterPartial);
         let cancellation = ConversationCancellation::new();
-        let result =
-            service.send_message("chat-1", &ready_test_profile(), "hello", &cancellation);
+        let result = service.send_message("chat-1", &ready_test_profile(), "hello", &cancellation);
         assert_eq!(result, Err(ChatGenerationFailure::Cancelled));
         assert!(cancellation.is_requested());
 
@@ -927,8 +926,7 @@ mod tests {
 
     #[test]
     fn service_rejects_empty_user_message_without_persisting_it() {
-        let (repository, service, _) =
-            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let (repository, service, _) = service_with_fake_adapter(FakeGenerationBehavior::Complete);
         let result = service.send_message(
             "chat-1",
             &ready_test_profile(),
