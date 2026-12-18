@@ -557,6 +557,7 @@ struct CapriRootView {
     pending_conversation_deletion: Option<String>,
     editing_conversation_id: Option<String>,
     conversation_rename_in_progress: bool,
+    rename_composer_backup: Option<(String, Range<usize>, Option<Range<usize>>)>,
     selected_profile_id: Option<String>,
     conversation_notice: Option<String>,
     active_conversation_generation: Option<(String, ConversationCancellation)>,
@@ -612,6 +613,7 @@ impl CapriRootView {
             pending_conversation_deletion: None,
             editing_conversation_id: None,
             conversation_rename_in_progress: false,
+            rename_composer_backup: None,
             selected_profile_id: None,
             conversation_notice: None,
             active_conversation_generation: None,
@@ -762,6 +764,11 @@ impl CapriRootView {
         };
 
         self.pending_conversation_deletion = None;
+        self.rename_composer_backup = Some((
+            self.composer_text.clone(),
+            self.composer_selection.clone(),
+            self.composer_marked_range.clone(),
+        ));
         self.editing_conversation_id = Some(conversation_id);
         self.conversation_rename_in_progress = false;
         self.composer_text = title;
@@ -775,6 +782,14 @@ impl CapriRootView {
         cx.notify();
     }
 
+    fn restore_composer_after_rename(&mut self) {
+        if let Some((text, selection, marked_range)) = self.rename_composer_backup.take() {
+            self.composer_text = text;
+            self.composer_selection = selection;
+            self.composer_marked_range = marked_range;
+        }
+    }
+
     fn cancel_conversation_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.conversation_rename_in_progress {
             self.conversation_notice =
@@ -783,9 +798,7 @@ impl CapriRootView {
             return;
         }
         self.editing_conversation_id = None;
-        self.composer_text.clear();
-        self.composer_selection = 0..0;
-        self.composer_marked_range = None;
+        self.restore_composer_after_rename();
         self.conversation_notice = Some("Renomeação cancelada.".to_owned());
         window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
@@ -832,17 +845,13 @@ impl CapriRootView {
                 match renamed {
                     Ok(true) => {
                         view.editing_conversation_id = None;
-                        view.composer_text.clear();
-                        view.composer_selection = 0..0;
-                        view.composer_marked_range = None;
+                        view.restore_composer_after_rename();
                         view.conversation_notice =
                             Some("Conversa renomeada e salva no histórico local.".to_owned());
                     }
                     Ok(false) => {
                         view.editing_conversation_id = None;
-                        view.composer_text.clear();
-                        view.composer_selection = 0..0;
-                        view.composer_marked_range = None;
+                        view.restore_composer_after_rename();
                         view.conversation_notice =
                             Some("A conversa não existe mais no histórico local.".to_owned());
                     }
@@ -4032,6 +4041,8 @@ mod tests {
                     updated_at_unix_ms: 100,
                 }]);
             view.selected_conversation_id = Some("conversation-test".to_owned());
+            view.composer_text = "rascunho não enviado".to_owned();
+            view.composer_selection = 9.."rascunho não enviado".len();
             view.request_conversation_rename("conversation-test".to_owned(), window, cx);
         });
 
@@ -4056,7 +4067,14 @@ mod tests {
             view.read_with(cx, |view, _| view.editing_conversation_id.clone()),
             None
         );
-        assert_eq!(view.read_with(cx, |view, _| view.composer_text.clone()), "");
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_text.clone()),
+            "rascunho não enviado"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_selection.clone()),
+            9.."rascunho não enviado".len()
+        );
     }
 
     #[gpui::test]
@@ -4085,6 +4103,8 @@ mod tests {
                 }]);
             view.selected_conversation_id = Some("conversation-test".to_owned());
             view.pending_conversation_deletion = Some("conversation-test".to_owned());
+            view.composer_text = "rascunho não enviado".to_owned();
+            view.composer_selection = "rascunho não ".len().."rascunho não enviado".len();
             view.conversation_messages = vec![ConversationMessageItem {
                 id: "message-test".to_owned(),
                 sequence: 1,
