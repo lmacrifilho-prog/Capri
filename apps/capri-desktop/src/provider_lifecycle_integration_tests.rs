@@ -2,7 +2,7 @@ use super::*;
 use capri_application::provider_connection::ProviderConnectionAdapter;
 use capri_application::provider_gateway::{
     AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
-    ProviderModelDiscoveryAdapter,
+    ProviderModelDiscoveryAdapter, ProviderProfileRepository,
 };
 use capri_application::provider_gateway::{
     AuthenticationRequirement, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
