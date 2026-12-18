@@ -2673,6 +2673,33 @@ impl CapriRootView {
             );
         }
 
+        profile_panel = profile_panel.child(
+            div()
+                .id("conversation-context-policy")
+                .role(Role::Group)
+                .aria_label("Política de contexto da conversa")
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_md()
+                .bg(rgb(design_tokens::SIDEBAR))
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                        .child("CONTEXTO ENVIADO"),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(
+                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
+                        ),
+                ),
+        );
+
         let mut message_panel = div()
             .id("conversation-thread")
             .role(Role::Group)
@@ -3534,6 +3561,8 @@ mod tests {
             .expect("GPUI should expose the Conversations route in the accessibility tree");
         assert!(tree.contains("Histórico de conversas"));
         assert!(tree.contains("Selecionar perfil"));
+        assert!(tree.contains("Política de contexto da conversa"));
+        assert!(tree.contains("Somente mensagens concluídas desta conversa"));
         assert_eq!(
             view.read_with(cx, |view, _| view.conversation_messages[0].content.clone()),
             "mensagem de teste"
