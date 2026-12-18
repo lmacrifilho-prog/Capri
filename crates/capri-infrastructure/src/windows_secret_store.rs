@@ -201,4 +201,98 @@ mod tests {
         assert_eq!(round_trip, Ok(true));
         assert_eq!(store.contains(&reference), Ok(false));
     }
+    #[test]
+    fn credential_material_is_used_from_the_vault_but_never_persisted_or_debugged() {
+        use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+        use capri_application::provider_gateway::ProviderProfileRepository;
+        use capri_domain::{
+            ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
+        };
+
+        let store = WindowsSecretStore::new(CredentialPersistence::Session)
+            .expect("Windows Credential Manager should initialize in the CI runner");
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock should be after the Unix epoch")
+            .as_nanos();
+        let reference = SecretReference::new(format!(
+            "capri/test/audit-{}-{nonce}",
+            std::process::id()
+        ))
+        .expect("synthetic secret reference should be valid");
+        let synthetic_secret = b"capri-synthetic-secret-material-not-for-sqlite";
+        let database_path = std::env::temp_dir().join(format!(
+            "capri-secret-audit-{}-{nonce}.sqlite3",
+            std::process::id()
+        ));
+
+        store
+            .delete(&reference)
+            .expect("pre-test cleanup should be idempotent");
+        store
+            .store(&reference, synthetic_secret)
+            .expect("synthetic secret should be stored only in Credential Manager");
+
+        let profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("credential-audit-profile").unwrap(),
+            "Credential audit",
+            ProviderModelKey::new(
+                ProviderId::new("example-provider").unwrap(),
+                ModelId::new("example-model-v1").unwrap(),
+            ),
+            ProviderEndpoint::parse("http://localhost:11434").unwrap(),
+            Some(reference.clone()),
+            30,
+        )
+        .expect("profile should hold only the opaque secret reference");
+
+        {
+            let mut repository = SqliteProviderProfileRepository::open(&database_path)
+                .expect("temporary SQLite database should open");
+            repository
+                .save_awaiting_connection_test(&profile)
+                .expect("profile metadata should persist");
+        }
+
+        let database_bytes =
+            std::fs::read(&database_path).expect("closed SQLite database should be readable");
+        assert!(
+            !database_bytes
+                .windows(synthetic_secret.len())
+                .any(|window| window == synthetic_secret),
+            "credential bytes must never appear in the SQLite database"
+        );
+
+        let vault_round_trip = store
+            .with_secret(&reference, |value| value == synthetic_secret)
+            .expect("secret should be read from Credential Manager");
+        assert!(vault_round_trip, "the real vault should return the synthetic secret");
+
+        let persisted = {
+            let repository = SqliteProviderProfileRepository::open(&database_path)
+                .expect("SQLite database should reopen");
+            repository
+                .find_by_id(profile.id())
+                .expect("persisted profile should be readable")
+                .expect("persisted profile should exist")
+        };
+        assert_eq!(persisted.secret_reference(), Some(&reference));
+
+        let profile_debug = format!("{persisted:?}");
+        let store_debug = format!("{store:?}");
+        let reference_value = reference.as_store_key();
+        let secret_text = std::str::from_utf8(synthetic_secret).unwrap();
+        assert!(!profile_debug.contains(reference_value));
+        assert!(!profile_debug.contains(secret_text));
+        assert!(!profile_debug.contains("localhost:11434"));
+        assert!(!store_debug.contains(reference_value));
+        assert!(!store_debug.contains(secret_text));
+        assert!(profile_debug.contains("redacted"));
+
+        let cleanup = store.delete(&reference);
+        let database_cleanup = std::fs::remove_file(&database_path);
+        assert!(cleanup.is_ok(), "synthetic Credential Manager entry must be deleted");
+        assert!(database_cleanup.is_ok(), "temporary SQLite database must be deleted");
+    }
+
 }
