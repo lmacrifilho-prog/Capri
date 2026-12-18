@@ -79,3 +79,16 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Evidência:** teste Windows verifica fábrica LocalMachine e leitura do segredo sintético por uma segunda instância do cofre. A CI não substitui o teste de logoff/login ou reinício físico antes do release.
 - **Fontes:** Microsoft Learn CREDENTIALW/CredGetSessionTypes; docs.rs windows-native-keyring-store 1.1.0.
 - **Estado:** APPROVED.
+
+## DEC-015 — Aceitação do risco residual de cancelamento do transporte Ollama em M0007
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovação:** responsável do projeto; decisão registrada para fechamento técnico de M0007 nesta branch.
+- **Contexto:** M0007-R5 identificou que o teste de conexão é executado no background_executor, evitando bloquear a renderização GPUI; o token cooperativo é respeitado antes do I/O e durante leitura. As chamadas síncronas de connect e write não são interrompidas no meio e ficam limitadas por deadline.
+- **Decisão de escopo:** aceitar esse limite como risco residual conhecido para a entrega M0007/Capri 1.0, sem declarar que cancelamento interrompe connect/write em andamento. Preservar OutcomeUnknown para cancelamento tardio e impedir promoção de evidência obsoleta.
+- **Mitigações atuais:** execução fora do thread de renderização, deadline para as fases síncronas, cancelamento cooperativo onde suportado e testes para cancelamento pré-I/O/durante leitura/resultado tardio.
+- **Risco remanescente:** o worker pode permanecer ocupado até a chamada síncrona retornar ou atingir deadline; portanto, o cancelamento não é imediato nessas fases.
+- **Trabalho futuro:** transporte assíncrono ou cancelável de ponta a ponta, incluindo connect/write, exigirá missão própria, testes de regressão, validação Windows e atualização desta decisão. Não integra o DoD de M0007.
+- **Limitações de validação mantidas:** a CI comprovou Windows x64/MSVC e Windows 11 ARM64 com binário x64; não comprovou Windows 10 22H2 nem Windows x64 gráfico nativo. Não houve smoke opt-in contra Ollama real do usuário. A auditoria de dependências automatizada ampla permanece no gate M0017.
+- **Consequência:** M0007-R5 deixa de bloquear o encerramento, desde que a limitação permaneça documentada e não seja descrita como cancelamento total. AC-M0007-01..06 continuam PASS; a missão pode ser marcada DONE na branch da missão. PR #6 continua Draft e não é mesclada por esta decisão.
+- **Estado:** ACCEPTED WITH RESIDUAL RISK.
