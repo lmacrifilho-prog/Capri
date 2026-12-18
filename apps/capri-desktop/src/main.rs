@@ -28,7 +28,25 @@ fn create_application_runtime() -> ApplicationRuntime {
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
     );
 
-    ApplicationRuntime::with_provider_gateway(repository, adapter.clone(), adapter.clone(), adapter)
+    match capri_infrastructure::windows_provider_profile_storage::open_default_conversation_repository() {
+        Ok(conversation_repository) => {
+            ApplicationRuntime::with_provider_gateway_and_conversation_repository(
+                repository,
+                conversation_repository,
+                adapter.clone(),
+                adapter.clone(),
+                adapter,
+            )
+        }
+        Err(_) => {
+            ApplicationRuntime::with_provider_gateway_and_conversation_storage_unavailable(
+                repository,
+                adapter.clone(),
+                adapter.clone(),
+                adapter,
+            )
+        }
+    }
 }
 
 #[cfg(not(windows))]

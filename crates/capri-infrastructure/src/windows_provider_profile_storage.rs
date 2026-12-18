@@ -4,7 +4,9 @@
 //! existentes não são reparadas: são auditadas e recusadas se não forem privadas.
 //! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
 
+use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::ProviderProfileRepository;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
@@ -14,6 +16,7 @@ use std::path::Path;
 
 const APPLICATION_DIRECTORY: &str = "Capri";
 const DATABASE_FILE: &str = "provider-profiles.sqlite3";
+const CONVERSATION_DATABASE_FILE: &str = "conversation-history.sqlite3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageError {
@@ -104,6 +107,77 @@ fn audit_private_directory(
         .with_accounts(&accounts, "current user");
     audit_directory(directory, &policy)
         .map_err(|_| ProviderProfileStorageError::DirectoryNotPrivate)
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationStorageError {
+    LocalAppDataUnavailable,
+    ProcessIdentityUnavailable,
+    InvalidApplicationPath,
+    DirectoryCreationFailed,
+    DirectoryNotPrivate,
+    DatabaseUnavailable,
+    DatabaseCorrupt,
+}
+
+/// Opens the local conversation database only after the shared application
+/// directory passes the same protected-DACL audit as provider profiles.
+pub fn open_default_conversation_repository(
+) -> Result<SqliteConversationRepository, ConversationStorageError> {
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| ConversationStorageError::LocalAppDataUnavailable)?;
+    if !application_directory.is_absolute()
+        || application_directory.file_name().and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(ConversationStorageError::InvalidApplicationPath);
+    }
+
+    let user_sid = process_user()
+        .map_err(|_| ConversationStorageError::ProcessIdentityUnavailable)?
+        .ok_or(ConversationStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(&application_directory, &user_sid)
+        .map_err(map_conversation_storage_error)?;
+
+    let database_path = application_directory.join(CONVERSATION_DATABASE_FILE);
+    let repository = SqliteConversationRepository::open(&database_path)
+        .map_err(|_| ConversationStorageError::DatabaseUnavailable)?;
+    repository
+        .list_conversations()
+        .map_err(|_| ConversationStorageError::DatabaseCorrupt)?;
+    audit_private_directory(&application_directory, &user_sid)
+        .map_err(map_conversation_storage_error)?;
+
+    Ok(repository)
+}
+
+fn map_conversation_storage_error(
+    error: ProviderProfileStorageError,
+) -> ConversationStorageError {
+    match error {
+        ProviderProfileStorageError::LocalAppDataUnavailable => {
+            ConversationStorageError::LocalAppDataUnavailable
+        }
+        ProviderProfileStorageError::ProcessIdentityUnavailable => {
+            ConversationStorageError::ProcessIdentityUnavailable
+        }
+        ProviderProfileStorageError::InvalidApplicationPath => {
+            ConversationStorageError::InvalidApplicationPath
+        }
+        ProviderProfileStorageError::DirectoryCreationFailed => {
+            ConversationStorageError::DirectoryCreationFailed
+        }
+        ProviderProfileStorageError::DirectoryNotPrivate => {
+            ConversationStorageError::DirectoryNotPrivate
+        }
+        ProviderProfileStorageError::DatabaseUnavailable => {
+            ConversationStorageError::DatabaseUnavailable
+        }
+        ProviderProfileStorageError::DatabaseCorrupt => {
+            ConversationStorageError::DatabaseCorrupt
+        }
+    }
 }
 
 #[cfg(test)]
