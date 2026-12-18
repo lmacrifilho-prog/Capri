@@ -14,7 +14,7 @@
 - M0004: DONE.
 - M0005: DONE, 6/6 PASS.
 - M0006: DONE, 6/6 PASS; PR #1 integrada.
-- **M0007: IN_PROGRESS, 6/6 AC PASS; CI #423 e #425 verdes; encerramento aguarda decisão explícita sobre M0007-R5.**
+- **M0007: DONE, 6/6 AC PASS; CI #423 e #425 verdes; R5 aceito como risco residual limitado ao worker e registrado na DEC-015.**
 - M0008 em diante: aguardam dependências e gates da DAG.
 
 ## Estado técnico de M0007
@@ -53,9 +53,9 @@
 
 ## Limitações e gates residuais
 
-1. **M0007-R5 — gate de encerramento:** test_provider_profile executa no background_executor, portanto a renderização GPUI não bloqueia. O cancelamento é observado antes do I/O e durante leitura (poll de 100 ms); connect e write são síncronos e deadline-bounded, não interrompíveis no meio. A aceitação humana do risco ou a implementação de transporte cancelável permanece pendente.
+1. **M0007-R5 — aceito como risco residual para Capri 1.0:** test_provider_profile executa no background_executor, portanto a renderização GPUI não bloqueia. Cancelamento é observado antes do I/O e durante leitura (poll de 100 ms); connect e write continuam síncronos e deadline-bounded, não interrompíveis no meio. Um cancelamento durante essas chamadas pode manter o worker ocupado até retorno/timeout; resultado tardio não é promovido como evidência válida e OutcomeUnknown é preservado. Uma implementação de transporte verdadeiramente cancelável fica fora do escopo de M0007 e deve ser tratada em missão futura, com testes próprios.
 2. A validação gráfica foi Windows 11 ARM64 com executável x64 emulado, DPI 96; não comprova Windows 10 22H2 nem Windows x64 gráfico nativo.
 3. O teste LocalMachine cria uma segunda instância do cofre no mesmo contexto de usuário; não faz logoff/login físico ou reinício do Windows. Providers autenticados continuam desabilitados até integração própria.
 4. AC-03 cobre o código do aplicativo, não logging interno de dependências, logs do sistema operacional, ferramentas externas de dump ou cópias de memória após falha. Não há export/import, backup de credenciais ou crash dump próprio implementado no runtime inspecionado.
 
-M0007 está com **6/6 critérios PASS** e CI #423/#425 verdes. Permanece `IN_PROGRESS` até decisão explícita sobre M0007-R5 e conclusão do Definition of Done. PR #6 continua Draft, aberta e sem merge; `main` permanece inalterada.
+M0007 está **DONE**, com **6/6 critérios PASS**, CI #423/#425 verdes e decisão residual M0007-R5 registrada em DEC-015. O encerramento técnico é registrado na branch da missão; PR #6 permanece Draft, aberta e sem merge, e `main` permanece inalterada até revisão/autorização de merge separada.
