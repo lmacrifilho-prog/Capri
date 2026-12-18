@@ -509,6 +509,21 @@ fn utf16_range_to_utf8(text: &str, range: &Range<usize>) -> Range<usize> {
 }
 
 /// View raiz responsável pela apresentação e estado interativo do shell.
+fn upsert_conversation_message(
+    messages: &mut Vec<ConversationMessageItem>,
+    message: ConversationMessageItem,
+) {
+    if let Some(existing) = messages
+        .iter_mut()
+        .find(|existing| existing.id == message.id)
+    {
+        *existing = message;
+    } else {
+        messages.push(message);
+    }
+    messages.sort_by_key(|message| message.sequence);
+}
+
 struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
@@ -780,16 +795,7 @@ impl CapriRootView {
     }
 
     fn apply_conversation_message_update(&mut self, message: ConversationMessageItem) {
-        if let Some(existing) = self
-            .conversation_messages
-            .iter_mut()
-            .find(|existing| existing.id == message.id)
-        {
-            *existing = message;
-        } else {
-            self.conversation_messages.push(message);
-        }
-        self.conversation_messages.sort_by_key(|message| message.sequence);
+        upsert_conversation_message(&mut self.conversation_messages, message);
     }
 
     fn send_conversation_message(&mut self, cx: &mut Context<Self>) {
@@ -3401,6 +3407,47 @@ mod tests {
         let value = "a🚀b";
         assert_eq!(utf16_offset_to_utf8(value, 2), 1);
         assert_eq!(utf16_offset_to_utf8(value, 3), 5);
+    }
+
+    #[test]
+    fn conversation_progress_snapshots_replace_by_id_and_preserve_sequence_order() {
+        let mut messages = Vec::new();
+        upsert_conversation_message(
+            &mut messages,
+            ConversationMessageItem {
+                id: "assistant-message".to_owned(),
+                sequence: 2,
+                role: ConversationMessageRole::Assistant,
+                status: ConversationMessageStatus::Streaming,
+                content: "par".to_owned(),
+            },
+        );
+        upsert_conversation_message(
+            &mut messages,
+            ConversationMessageItem {
+                id: "user-message".to_owned(),
+                sequence: 1,
+                role: ConversationMessageRole::User,
+                status: ConversationMessageStatus::Completed,
+                content: "pergunta".to_owned(),
+            },
+        );
+        upsert_conversation_message(
+            &mut messages,
+            ConversationMessageItem {
+                id: "assistant-message".to_owned(),
+                sequence: 2,
+                role: ConversationMessageRole::Assistant,
+                status: ConversationMessageStatus::Completed,
+                content: "parcial completa".to_owned(),
+            },
+        );
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].id, "user-message");
+        assert_eq!(messages[1].id, "assistant-message");
+        assert_eq!(messages[1].content, "parcial completa");
+        assert_eq!(messages[1].status, ConversationMessageStatus::Completed);
     }
 
     #[gpui::test]

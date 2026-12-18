@@ -430,13 +430,7 @@ impl ConversationService {
         content: &str,
         cancellation: &ConversationCancellation,
     ) -> Result<ConversationMessageItem, ChatGenerationFailure> {
-        self.send_message_with_updates(
-            conversation_id,
-            profile,
-            content,
-            cancellation,
-            &mut |_| {},
-        )
+        self.send_message_with_updates(conversation_id, profile, content, cancellation, &mut |_| {})
     }
 
     /// Sends one message and publishes a DTO snapshot after each successful
@@ -969,8 +963,7 @@ mod tests {
 
     #[test]
     fn service_publishes_snapshots_only_after_each_persisted_transition() {
-        let (_repository, service, _) =
-            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let (_repository, service, _) = service_with_fake_adapter(FakeGenerationBehavior::Complete);
         let mut updates = Vec::new();
 
         let response = service
