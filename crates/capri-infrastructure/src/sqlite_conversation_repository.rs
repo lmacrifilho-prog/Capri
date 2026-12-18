@@ -12,8 +12,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str =
-    "6ff71ba2adec337218bccf1ac7fe0ba8417e36c265f07b0cd0d24bf80bb41c69";
+const SCHEMA_V1_CHECKSUM: &str = "6ff71ba2adec337218bccf1ac7fe0ba8417e36c265f07b0cd0d24bf80bb41c69";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_conversation_migrations (
@@ -163,17 +162,25 @@ impl ConversationRepository for SqliteConversationRepository {
         let mut statement = self.connection
             .prepare("SELECT conversation_id,title,created_at_unix_ms,updated_at_unix_ms FROM conversations ORDER BY updated_at_unix_ms DESC, conversation_id COLLATE BINARY")
             .map_err(|_| RepositoryFailure::ReadFailed)?;
-        let rows = statement.query_map([], |row| Ok((
-            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
-            row.get::<_, i64>(2)?, row.get::<_, i64>(3)?
-        ))).map_err(|_| RepositoryFailure::ReadFailed)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
         let mut result = Vec::new();
         for row in rows {
             let (raw_id, title, created, updated) =
                 row.map_err(|_| RepositoryFailure::ReadFailed)?;
             let id = ConversationId::new(raw_id).map_err(|_| RepositoryFailure::CorruptData)?;
-            result.push(Conversation::restored(id, title, created, updated)
-                .map_err(|_| RepositoryFailure::CorruptData)?);
+            result.push(
+                Conversation::restored(id, title, created, updated)
+                    .map_err(|_| RepositoryFailure::CorruptData)?,
+            );
         }
         Ok(result)
     }
@@ -196,28 +203,49 @@ impl ConversationRepository for SqliteConversationRepository {
         let mut statement = self.connection.prepare(
             "SELECT message_id,sequence,role,content,status,created_at_unix_ms,updated_at_unix_ms FROM messages WHERE conversation_id=?1 ORDER BY sequence ASC"
         ).map_err(|_| RepositoryFailure::ReadFailed)?;
-        let rows = statement.query_map([conversation_id.as_str()], |row| Ok((
-            row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?, row.get::<_, String>(4)?,
-            row.get::<_, i64>(5)?, row.get::<_, i64>(6)?
-        ))).map_err(|_| RepositoryFailure::ReadFailed)?;
+        let rows = statement
+            .query_map([conversation_id.as_str()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
         let mut result = Vec::new();
         for row in rows {
             let (raw_id, sequence, role, content, status, created, updated) =
                 row.map_err(|_| RepositoryFailure::ReadFailed)?;
             let id = MessageId::new(raw_id).map_err(|_| RepositoryFailure::CorruptData)?;
             let sequence = u64::try_from(sequence).map_err(|_| RepositoryFailure::CorruptData)?;
-            result.push(Message::restored(
-                id, conversation_id.clone(), sequence, parse_role(&role)?, content,
-                parse_status(&status)?, created, updated,
-            ).map_err(|_| RepositoryFailure::CorruptData)?);
+            result.push(
+                Message::restored(
+                    id,
+                    conversation_id.clone(),
+                    sequence,
+                    parse_role(&role)?,
+                    content,
+                    parse_status(&status)?,
+                    created,
+                    updated,
+                )
+                .map_err(|_| RepositoryFailure::CorruptData)?,
+            );
         }
         Ok(result)
     }
 
     fn insert_message(&mut self, message: &Message) -> Result<(), RepositoryFailure> {
-        let sequence = i64::try_from(message.sequence()).map_err(|_| RepositoryFailure::InvalidState)?;
-        let transaction = self.connection.transaction().map_err(|_| RepositoryFailure::Unavailable)?;
+        let sequence =
+            i64::try_from(message.sequence()).map_err(|_| RepositoryFailure::InvalidState)?;
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
         transaction.execute(
             "INSERT INTO messages(message_id,conversation_id,sequence,role,content,status,created_at_unix_ms,updated_at_unix_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
             params![message.id().as_str(), message.conversation_id().as_str(), sequence,
@@ -228,31 +256,49 @@ impl ConversationRepository for SqliteConversationRepository {
             "UPDATE conversations SET updated_at_unix_ms=MAX(updated_at_unix_ms,?1) WHERE conversation_id=?2",
             params![message.updated_at_unix_ms(), message.conversation_id().as_str()],
         ).map_err(map_write_error)?;
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)
     }
 
     fn update_message(&mut self, message: &Message) -> Result<bool, RepositoryFailure> {
         if message.role() != MessageRole::Assistant {
             return Err(RepositoryFailure::InvalidState);
         }
-        let sequence = i64::try_from(message.sequence()).map_err(|_| RepositoryFailure::InvalidState)?;
-        let transaction = self.connection.transaction().map_err(|_| RepositoryFailure::Unavailable)?;
-        let changed = transaction.execute(
-            "UPDATE messages SET content=?1,status=?2,updated_at_unix_ms=?3
+        let sequence =
+            i64::try_from(message.sequence()).map_err(|_| RepositoryFailure::InvalidState)?;
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        let changed = transaction
+            .execute(
+                "UPDATE messages SET content=?1,status=?2,updated_at_unix_ms=?3
              WHERE message_id=?4 AND conversation_id=?5 AND sequence=?6
              AND role='assistant' AND status='streaming' AND updated_at_unix_ms<=?3",
-            params![message.text_content(), status_text(message.status()), message.updated_at_unix_ms(),
-                message.id().as_str(), message.conversation_id().as_str(), sequence],
-        ).map_err(map_write_error)?;
+                params![
+                    message.text_content(),
+                    status_text(message.status()),
+                    message.updated_at_unix_ms(),
+                    message.id().as_str(),
+                    message.conversation_id().as_str(),
+                    sequence
+                ],
+            )
+            .map_err(map_write_error)?;
         if changed != 1 {
-            transaction.rollback().map_err(|_| RepositoryFailure::WriteFailed)?;
+            transaction
+                .rollback()
+                .map_err(|_| RepositoryFailure::WriteFailed)?;
             return Ok(false);
         }
         transaction.execute(
             "UPDATE conversations SET updated_at_unix_ms=MAX(updated_at_unix_ms,?1) WHERE conversation_id=?2",
             params![message.updated_at_unix_ms(), message.conversation_id().as_str()],
         ).map_err(map_write_error)?;
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(true)
     }
 
@@ -263,12 +309,16 @@ impl ConversationRepository for SqliteConversationRepository {
         if timestamp_unix_ms <= 0 {
             return Err(RepositoryFailure::InvalidState);
         }
-        let transaction = self.connection.transaction().map_err(|_| RepositoryFailure::Unavailable)?;
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
         let conversation_ids = {
-            let mut statement = transaction.prepare(
-                "SELECT DISTINCT conversation_id FROM messages WHERE status='streaming'"
-            ).map_err(|_| RepositoryFailure::ReadFailed)?;
-            let rows = statement.query_map([], |row| row.get::<_, String>(0))
+            let mut statement = transaction
+                .prepare("SELECT DISTINCT conversation_id FROM messages WHERE status='streaming'")
+                .map_err(|_| RepositoryFailure::ReadFailed)?;
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
                 .map_err(|_| RepositoryFailure::ReadFailed)?;
             let mut ids = Vec::new();
             for row in rows {
@@ -286,13 +336,18 @@ impl ConversationRepository for SqliteConversationRepository {
                 params![timestamp_unix_ms, id],
             ).map_err(map_write_error)?;
         }
-        transaction.commit().map_err(|_| RepositoryFailure::WriteFailed)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
         Ok(changed)
     }
 }
 
 fn role_text(role: MessageRole) -> &'static str {
-    match role { MessageRole::User => "user", MessageRole::Assistant => "assistant" }
+    match role {
+        MessageRole::User => "user",
+        MessageRole::Assistant => "assistant",
+    }
 }
 
 fn status_text(status: MessageStatus) -> &'static str {
@@ -335,12 +390,23 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path(label: &str) -> std::path::PathBuf {
-        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        std::env::temp_dir().join(format!("capri-chat-{label}-{}-{nonce}.sqlite3", std::process::id()))
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "capri-chat-{label}-{}-{nonce}.sqlite3",
+            std::process::id()
+        ))
     }
 
     fn chat() -> Conversation {
-        Conversation::new(ConversationId::new("chat-1").unwrap(), "Local conversation", 100).unwrap()
+        Conversation::new(
+            ConversationId::new("chat-1").unwrap(),
+            "Local conversation",
+            100,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -350,9 +416,22 @@ mod tests {
             let mut repo = SqliteConversationRepository::open(&path).unwrap();
             let conversation = chat();
             repo.create_conversation(&conversation).unwrap();
-            let user = Message::user(MessageId::new("user-1").unwrap(), conversation.id().clone(), 1, "question", 101).unwrap();
+            let user = Message::user(
+                MessageId::new("user-1").unwrap(),
+                conversation.id().clone(),
+                1,
+                "question",
+                101,
+            )
+            .unwrap();
             repo.insert_message(&user).unwrap();
-            let mut assistant = Message::assistant_streaming(MessageId::new("assistant-1").unwrap(), conversation.id().clone(), 2, 102).unwrap();
+            let mut assistant = Message::assistant_streaming(
+                MessageId::new("assistant-1").unwrap(),
+                conversation.id().clone(),
+                2,
+                102,
+            )
+            .unwrap();
             repo.insert_message(&assistant).unwrap();
             assistant.append_text("answer", 103).unwrap();
             assert!(repo.update_message(&assistant).unwrap());
@@ -361,7 +440,10 @@ mod tests {
         }
         {
             let repo = SqliteConversationRepository::open(&path).unwrap();
-            let conversation = repo.find_conversation(&ConversationId::new("chat-1").unwrap()).unwrap().unwrap();
+            let conversation = repo
+                .find_conversation(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .unwrap();
             assert_eq!(conversation.created_at_unix_ms(), 100);
             assert_eq!(conversation.updated_at_unix_ms(), 104);
             let messages = repo.list_messages(conversation.id()).unwrap();
@@ -380,7 +462,13 @@ mod tests {
             let mut repo = SqliteConversationRepository::open(&path).unwrap();
             let conversation = chat();
             repo.create_conversation(&conversation).unwrap();
-            let mut assistant = Message::assistant_streaming(MessageId::new("open-stream").unwrap(), conversation.id().clone(), 1, 101).unwrap();
+            let mut assistant = Message::assistant_streaming(
+                MessageId::new("open-stream").unwrap(),
+                conversation.id().clone(),
+                1,
+                101,
+            )
+            .unwrap();
             repo.insert_message(&assistant).unwrap();
             assistant.append_text("partial", 102).unwrap();
             assert!(repo.update_message(&assistant).unwrap());
@@ -389,7 +477,9 @@ mod tests {
             let mut repo = SqliteConversationRepository::open(&path).unwrap();
             assert_eq!(repo.recover_interrupted_messages(200).unwrap(), 1);
             assert_eq!(repo.recover_interrupted_messages(201).unwrap(), 0);
-            let messages = repo.list_messages(&ConversationId::new("chat-1").unwrap()).unwrap();
+            let messages = repo
+                .list_messages(&ConversationId::new("chat-1").unwrap())
+                .unwrap();
             assert_eq!(messages[0].text_content(), "partial");
             assert_eq!(messages[0].status(), MessageStatus::Failed);
         }
@@ -401,9 +491,17 @@ mod tests {
         let path = path("checksum");
         let connection = Connection::open(&path).unwrap();
         connection.execute_batch(MIGRATIONS_SQL).unwrap();
-        connection.execute("INSERT INTO capri_conversation_migrations(version,checksum) VALUES (1,'wrong')", []).unwrap();
+        connection
+            .execute(
+                "INSERT INTO capri_conversation_migrations(version,checksum) VALUES (1,'wrong')",
+                [],
+            )
+            .unwrap();
         drop(connection);
-        assert!(matches!(SqliteConversationRepository::open(&path), Err(RepositoryFailure::CorruptData)));
+        assert!(matches!(
+            SqliteConversationRepository::open(&path),
+            Err(RepositoryFailure::CorruptData)
+        ));
         std::fs::remove_file(path).unwrap();
     }
 }
