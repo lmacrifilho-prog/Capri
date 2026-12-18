@@ -28,6 +28,9 @@ fn create_application_runtime() -> ApplicationRuntime {
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
     );
 
+    let chat_adapter = Arc::new(
+        capri_infrastructure::ollama_chat_generation_adapter::OllamaChatGenerationAdapter::new(),
+    );
     match capri_infrastructure::windows_provider_profile_storage::open_default_conversation_repository() {
         Ok(conversation_repository) => {
             ApplicationRuntime::with_provider_gateway_and_conversation_repository(
@@ -36,6 +39,7 @@ fn create_application_runtime() -> ApplicationRuntime {
                 adapter.clone(),
                 adapter.clone(),
                 adapter,
+                chat_adapter,
             )
         }
         Err(_) => {

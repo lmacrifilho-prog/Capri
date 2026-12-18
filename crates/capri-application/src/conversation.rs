@@ -289,6 +289,9 @@ pub enum ChatGenerationFailure {
     Cancelled,
     IncompleteStream,
     InvalidProfile,
+    ConversationNotFound,
+    ContextInvalid,
+    InvalidMessage,
 }
 
 pub trait ChatGenerationAdapter: Send + Sync {
@@ -299,6 +302,238 @@ pub trait ChatGenerationAdapter: Send + Sync {
         cancellation: &ConversationCancellation,
         on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
     ) -> Result<ChatCompletionMetadata, ChatGenerationFailure>;
+}
+
+
+/// Application use case for local chat. It pins one validated provider profile
+/// for the entire request and persists the user message before invoking I/O.
+#[derive(Clone)]
+pub struct ConversationService {
+    repository: ConversationRepositoryHandle,
+    adapter: Arc<dyn ChatGenerationAdapter>,
+}
+
+impl fmt::Debug for ConversationService {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ConversationService([configured])")
+    }
+}
+
+impl ConversationService {
+    pub fn new(
+        repository: ConversationRepositoryHandle,
+        adapter: Arc<dyn ChatGenerationAdapter>,
+    ) -> Self {
+        Self { repository, adapter }
+    }
+
+    pub fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
+        self.repository.list_conversations()
+    }
+
+    pub fn list_messages(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Vec<Message>, RepositoryFailure> {
+        let id = ConversationId::new(conversation_id.to_owned())
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        self.repository.list_messages(&id)
+    }
+
+    pub fn create_conversation(
+        &self,
+        title: impl Into<String>,
+    ) -> Result<Conversation, RepositoryFailure> {
+        let timestamp = unix_timestamp_ms().ok_or(RepositoryFailure::InvalidState)?;
+        let id = ConversationId::new(next_identifier("chat", timestamp))
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        let conversation = Conversation::new(id, title, timestamp)
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        self.repository.create_conversation(&conversation)?;
+        Ok(conversation)
+    }
+
+    pub fn send_message(
+        &self,
+        conversation_id: &str,
+        profile: &ProviderProfile,
+        content: &str,
+        cancellation: &ConversationCancellation,
+    ) -> Result<Message, ChatGenerationFailure> {
+        if cancellation.is_requested() {
+            return Err(ChatGenerationFailure::Cancelled);
+        }
+        if profile.state() != capri_domain::ProviderProfileState::Ready
+            || profile.key().provider_id().as_str() != "ollama"
+            || profile.secret_reference().is_some()
+            || profile.model_digest().is_none()
+            || content.trim().is_empty()
+            || content.chars().count() > 64_000
+        {
+            return Err(ChatGenerationFailure::InvalidProfile);
+        }
+        let conversation_id = ConversationId::new(conversation_id.to_owned())
+            .map_err(|_| ChatGenerationFailure::ConversationNotFound)?;
+        if self
+            .repository
+            .find_conversation(&conversation_id)
+            .map_err(ChatGenerationFailure::Persistence)?
+            .is_none()
+        {
+            return Err(ChatGenerationFailure::ConversationNotFound);
+        }
+
+        let history = self
+            .repository
+            .list_messages(&conversation_id)
+            .map_err(ChatGenerationFailure::Persistence)?;
+        let next_sequence = history
+            .last()
+            .map(|message| message.sequence())
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(ChatGenerationFailure::InvalidMessage)?;
+        let user_timestamp = unix_timestamp_ms().ok_or(ChatGenerationFailure::InvalidMessage)?;
+        let user_message = Message::user(
+            MessageId::new(next_identifier("user", user_timestamp))
+                .map_err(|_| ChatGenerationFailure::InvalidMessage)?,
+            conversation_id.clone(),
+            next_sequence,
+            content.to_owned(),
+            user_timestamp,
+        )
+        .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+        self.repository
+            .insert_message(&user_message)
+            .map_err(ChatGenerationFailure::Persistence)?;
+
+        let assistant_timestamp = unix_timestamp_ms()
+            .ok_or(ChatGenerationFailure::InvalidMessage)?
+            .max(user_timestamp);
+        let mut assistant = Message::assistant_streaming(
+            MessageId::new(next_identifier("assistant", assistant_timestamp))
+                .map_err(|_| ChatGenerationFailure::InvalidMessage)?,
+            conversation_id.clone(),
+            next_sequence
+                .checked_add(1)
+                .ok_or(ChatGenerationFailure::InvalidMessage)?,
+            assistant_timestamp,
+        )
+        .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+        self.repository
+            .insert_message(&assistant)
+            .map_err(ChatGenerationFailure::Persistence)?;
+
+        let context_messages = self
+            .repository
+            .list_messages(&conversation_id)
+            .map_err(ChatGenerationFailure::Persistence)?;
+        let context = ContextSnapshot::build(&conversation_id, &context_messages)
+            .map_err(|_| ChatGenerationFailure::ContextInvalid)?;
+
+        let repository = self.repository.clone();
+        let mut last_timestamp = assistant_timestamp;
+        let generation = self.adapter.generate_stream(
+            profile,
+            &context,
+            cancellation,
+            &mut |delta| {
+                let timestamp = unix_timestamp_ms()
+                    .ok_or(ChatGenerationFailure::InvalidMessage)?
+                    .max(last_timestamp);
+                assistant
+                    .append_text(delta, timestamp)
+                    .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                if !repository
+                    .update_message(&assistant)
+                    .map_err(ChatGenerationFailure::Persistence)?
+                {
+                    return Err(ChatGenerationFailure::Persistence(
+                        RepositoryFailure::Conflict,
+                    ));
+                }
+                last_timestamp = timestamp;
+                Ok(())
+            },
+        );
+
+        match generation {
+            Ok(_metadata) => {
+                let timestamp = unix_timestamp_ms()
+                    .ok_or(ChatGenerationFailure::InvalidMessage)?
+                    .max(last_timestamp);
+                assistant
+                    .complete(timestamp)
+                    .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                if !self
+                    .repository
+                    .update_message(&assistant)
+                    .map_err(ChatGenerationFailure::Persistence)?
+                {
+                    return Err(ChatGenerationFailure::Persistence(
+                        RepositoryFailure::Conflict,
+                    ));
+                }
+                Ok(assistant)
+            }
+            Err(error) => {
+                let timestamp = unix_timestamp_ms()
+                    .ok_or(ChatGenerationFailure::InvalidMessage)?
+                    .max(last_timestamp);
+                match error {
+                    ChatGenerationFailure::Cancelled => {
+                        assistant
+                            .cancel(timestamp)
+                            .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                        if !self
+                            .repository
+                            .update_message(&assistant)
+                            .map_err(ChatGenerationFailure::Persistence)?
+                        {
+                            return Err(ChatGenerationFailure::Persistence(
+                                RepositoryFailure::Conflict,
+                            ));
+                        }
+                        Err(ChatGenerationFailure::Cancelled)
+                    }
+                    other => {
+                        assistant
+                            .fail(timestamp)
+                            .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                        if !self
+                            .repository
+                            .update_message(&assistant)
+                            .map_err(ChatGenerationFailure::Persistence)?
+                        {
+                            return Err(ChatGenerationFailure::Persistence(
+                                RepositoryFailure::Conflict,
+                            ));
+                        }
+                        Err(other)
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn recover_interrupted_messages(
+        &self,
+    ) -> Result<usize, RepositoryFailure> {
+        let timestamp = unix_timestamp_ms().ok_or(RepositoryFailure::InvalidState)?;
+        self.repository.recover_interrupted_messages(timestamp)
+    }
+}
+
+fn unix_timestamp_ms() -> Option<i64> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
+fn next_identifier(prefix: &str, timestamp: i64) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+    let sequence = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}-{timestamp}-{}-{sequence}", std::process::id())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

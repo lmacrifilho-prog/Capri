@@ -434,17 +434,19 @@ fn feed_ndjson(
     cancellation: &ConversationCancellation,
     on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
 ) -> Result<(), ChatGenerationFailure> {
-    state.line.extend_from_slice(bytes);
-    if state.line.len() > MAX_NDJSON_LINE_BYTES {
-        return Err(validation_failure());
-    }
-    while let Some(position) = state.line.iter().position(|byte| *byte == b'\n') {
-        let mut line = state.line.drain(..position + 1).collect::<Vec<_>>();
-        line.pop();
-        if line.last() == Some(&b'\r') {
-            line.pop();
+    for byte in bytes {
+        if *byte == b'\\n' {
+            if state.line.last() == Some(&b'\\r') {
+                state.line.pop();
+            }
+            let line = std::mem::take(&mut state.line);
+            process_event(&line, state, cancellation, on_delta)?;
+        } else {
+            state.line.push(*byte);
+            if state.line.len() > MAX_NDJSON_LINE_BYTES {
+                return Err(validation_failure());
+            }
         }
-        process_event(&line, state, cancellation, on_delta)?;
     }
     Ok(())
 }

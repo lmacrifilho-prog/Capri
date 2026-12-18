@@ -12,7 +12,10 @@ use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
-use conversation::{ConversationRepositoryHandle, ConversationStorageStatus};
+use conversation::{
+    ChatGenerationAdapter, ConversationRepositoryHandle, ConversationService,
+    ConversationStorageStatus,
+};
 use provider_connection::{
     ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
     ProviderConnectionAdapter, ProviderConnectionEvidence, ProviderConnectionTestService,
@@ -507,6 +510,7 @@ pub struct ApplicationRuntime {
     profile_storage_status: ProviderProfileStorageStatus,
     conversation_repository: Option<ConversationRepositoryHandle>,
     conversation_storage_status: ConversationStorageStatus,
+    chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
 }
 
 impl ApplicationRuntime {
@@ -519,6 +523,7 @@ impl ApplicationRuntime {
             profile_storage_status: ProviderProfileStorageStatus::NotConfigured,
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
         }
     }
 
@@ -545,6 +550,7 @@ impl ApplicationRuntime {
             profile_storage_status: ProviderProfileStorageStatus::Unavailable,
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
+            chat_generation_adapter: None,
         }
     }
 
@@ -577,6 +583,7 @@ impl ApplicationRuntime {
         discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
         configuration: Arc<dyn ProviderConfigurationAdapter>,
         connection: Arc<dyn ProviderConnectionAdapter>,
+        chat_generation: Arc<dyn ChatGenerationAdapter>,
     ) -> Self
     where
         R: ProviderProfileRepository + 'static,
@@ -595,6 +602,7 @@ impl ApplicationRuntime {
                 conversation_repository,
             )),
             conversation_storage_status: ConversationStorageStatus::Ready,
+            chat_generation_adapter: Some(chat_generation),
         }
     }
 
@@ -643,6 +651,13 @@ impl ApplicationRuntime {
 
     pub fn conversation_repository(&self) -> Option<&ConversationRepositoryHandle> {
         self.conversation_repository.as_ref()
+    }
+
+    pub fn conversation_service(&self) -> Option<ConversationService> {
+        Some(ConversationService::new(
+            self.conversation_repository.clone()?,
+            self.chat_generation_adapter.clone()?,
+        ))
     }
 }
 #[cfg(test)]
