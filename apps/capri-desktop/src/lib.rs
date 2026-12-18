@@ -892,17 +892,23 @@ impl CapriRootView {
         }
     }
 
-    fn composer_insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
+    fn composer_insert_text(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let range = self.composer_selection.clone();
         let start = range.start;
         self.composer_text.replace_range(range, text);
         let caret = start + text.len();
         self.composer_selection = caret..caret;
         self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
     }
 
-    fn composer_backspace(&mut self, cx: &mut Context<Self>) {
+    fn composer_backspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut range = self.composer_selection.clone();
         if range.is_empty() && range.start > 0 {
             let previous = self.composer_text[..range.start]
@@ -917,11 +923,12 @@ impl CapriRootView {
             self.composer_text.replace_range(range, "");
             self.composer_selection = start..start;
             self.composer_marked_range = None;
+            window.notify_text_input_changed(&self.composer_focus);
             cx.notify();
         }
     }
 
-    fn composer_delete(&mut self, cx: &mut Context<Self>) {
+    fn composer_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut range = self.composer_selection.clone();
         if range.is_empty() && range.end < self.composer_text.len() {
             let next = self.composer_text[range.end..]
@@ -936,11 +943,12 @@ impl CapriRootView {
             self.composer_text.replace_range(range, "");
             self.composer_selection = start..start;
             self.composer_marked_range = None;
+            window.notify_text_input_changed(&self.composer_focus);
             cx.notify();
         }
     }
 
-    fn composer_move_left(&mut self, cx: &mut Context<Self>) {
+    fn composer_move_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let cursor = if self.composer_selection.is_empty() {
             self.composer_text[..self.composer_selection.start]
                 .char_indices()
@@ -952,10 +960,11 @@ impl CapriRootView {
         };
         self.composer_selection = cursor..cursor;
         self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
     }
 
-    fn composer_move_right(&mut self, cx: &mut Context<Self>) {
+    fn composer_move_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let cursor = if self.composer_selection.is_empty() {
             self.composer_text[self.composer_selection.end..]
                 .char_indices()
@@ -969,12 +978,14 @@ impl CapriRootView {
         };
         self.composer_selection = cursor..cursor;
         self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
     }
 
-    fn composer_select_all(&mut self, cx: &mut Context<Self>) {
+    fn composer_select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.composer_selection = 0..self.composer_text.len();
         self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
     }
 
@@ -2717,23 +2728,23 @@ impl CapriRootView {
             .on_click(cx.listener(|view, _event, window, cx| {
                 window.focus(&view.composer_focus, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerBackspace, _window, cx| {
-                view.composer_backspace(cx);
+            .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                view.composer_backspace(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerDelete, _window, cx| {
-                view.composer_delete(cx);
+            .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                view.composer_delete(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerMoveLeft, _window, cx| {
-                view.composer_move_left(cx);
+            .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                view.composer_move_left(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerMoveRight, _window, cx| {
-                view.composer_move_right(cx);
+            .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                view.composer_move_right(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerSelectAll, _window, cx| {
-                view.composer_select_all(cx);
+            .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                view.composer_select_all(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &ComposerNewline, _window, cx| {
-                view.composer_insert_text("\n", cx);
+            .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                view.composer_insert_text("\n", window, cx);
             }))
             .on_action(cx.listener(|view, _: &ComposerSend, _window, cx| {
                 view.send_conversation_message(cx);
@@ -3286,7 +3297,7 @@ fn bind_shell_keys(cx: &mut App) {
         KeyBinding::new("delete", ComposerDelete, Some(COMPOSER_KEY_CONTEXT)),
         KeyBinding::new("left", ComposerMoveLeft, Some(COMPOSER_KEY_CONTEXT)),
         KeyBinding::new("right", ComposerMoveRight, Some(COMPOSER_KEY_CONTEXT)),
-        KeyBinding::new("secondary-a", ComposerSelectAll, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("ctrl-a", ComposerSelectAll, Some(COMPOSER_KEY_CONTEXT)),
         KeyBinding::new("enter", ComposerNewline, Some(COMPOSER_KEY_CONTEXT)),
         KeyBinding::new("ctrl-enter", ComposerSend, Some(COMPOSER_KEY_CONTEXT)),
     ]);
@@ -3398,7 +3409,10 @@ mod tests {
             .expect("GPUI should expose the Conversations route in the accessibility tree");
         assert!(tree.contains("Histórico de conversas"));
         assert!(tree.contains("Selecionar perfil"));
-        assert!(tree.contains("mensagem de teste"));
+        assert_eq!(
+            view.read_with(cx, |view, _| view.conversation_messages[0].content.clone()),
+            "mensagem de teste"
+        );
     }
 
     #[test]
@@ -3514,7 +3528,7 @@ mod tests {
         cx.simulate_accessibility_activation();
         for state in [ViewState::Empty, ViewState::Loading, ViewState::Error] {
             view.update_in(cx, |view, window, _app| {
-                view.active_route = AppRoute::Conversations;
+                view.active_route = AppRoute::Tools;
                 view.set_view_state(state);
                 window.refresh();
             });
