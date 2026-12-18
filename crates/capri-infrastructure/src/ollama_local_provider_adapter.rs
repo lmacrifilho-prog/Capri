@@ -56,30 +56,30 @@ impl Default for OllamaLocalProviderAdapter {
 }
 
 impl OllamaLocalProviderAdapter {
-pub(crate) fn connect_local_endpoint(
-    endpoint: &ProviderEndpoint,
-    deadline: Instant,
-) -> Result<(TcpStream, String), ProviderFailure> {
-    let target = parse_local_endpoint(endpoint)?;
-    let mut last_error = failure(ProviderFailureKind::Network, true);
-    for address in target.addresses {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(failure(ProviderFailureKind::Timeout, false));
-        }
-        match TcpStream::connect_timeout(&address, remaining) {
-            Ok(stream) => return Ok((stream, target.host_header)),
-            Err(error) => {
-                last_error = if error.kind() == std::io::ErrorKind::TimedOut {
-                    failure(ProviderFailureKind::Timeout, false)
-                } else {
-                    failure(ProviderFailureKind::Network, true)
-                };
+    pub(crate) fn connect_local_endpoint(
+        endpoint: &ProviderEndpoint,
+        deadline: Instant,
+    ) -> Result<(TcpStream, String), ProviderFailure> {
+        let target = parse_local_endpoint(endpoint)?;
+        let mut last_error = failure(ProviderFailureKind::Network, true);
+        for address in target.addresses {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(failure(ProviderFailureKind::Timeout, false));
+            }
+            match TcpStream::connect_timeout(&address, remaining) {
+                Ok(stream) => return Ok((stream, target.host_header)),
+                Err(error) => {
+                    last_error = if error.kind() == std::io::ErrorKind::TimedOut {
+                        failure(ProviderFailureKind::Timeout, false)
+                    } else {
+                        failure(ProviderFailureKind::Network, true)
+                    };
+                }
             }
         }
+        Err(last_error)
     }
-    Err(last_error)
-}
 
     pub(crate) fn verify_profile_digest(
         &self,

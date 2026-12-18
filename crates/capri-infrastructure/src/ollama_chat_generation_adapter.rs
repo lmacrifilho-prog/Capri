@@ -4,17 +4,13 @@
 //! before transmitting chat content, and only a terminal done=true event
 //! allows the application to complete the assistant message.
 
-use crate::ollama_local_provider_adapter::{
-    OllamaLocalProviderAdapter, connect_local_endpoint,
-};
+use crate::ollama_local_provider_adapter::{OllamaLocalProviderAdapter, connect_local_endpoint};
 use capri_application::conversation::{
-    ChatCompletionMetadata, ChatGenerationAdapter, ChatGenerationFailure,
-    ContextSnapshot, ConversationCancellation,
+    ChatCompletionMetadata, ChatGenerationAdapter, ChatGenerationFailure, ContextSnapshot,
+    ConversationCancellation,
 };
 use capri_application::provider_gateway::{ProviderFailure, ProviderFailureKind};
-use capri_domain::{
-    ProviderEndpoint, ProviderProfile, ProviderProfileState,
-};
+use capri_domain::{ProviderEndpoint, ProviderProfile, ProviderProfileState};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -87,14 +83,15 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
             "messages": messages,
             "stream": true
         }))
-        .map_err(|_| ChatGenerationFailure::Provider(ProviderFailure::new(
-            ProviderFailureKind::Internal,
-            false,
-        )))?;
+        .map_err(|_| {
+            ChatGenerationFailure::Provider(ProviderFailure::new(
+                ProviderFailureKind::Internal,
+                false,
+            ))
+        })?;
 
-        let (mut stream, host_header) =
-            connect_local_endpoint(profile.endpoint(), deadline)
-                .map_err(ChatGenerationFailure::Provider)?;
+        let (mut stream, host_header) = connect_local_endpoint(profile.endpoint(), deadline)
+            .map_err(ChatGenerationFailure::Provider)?;
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
@@ -105,12 +102,12 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
                 false,
             )));
         }
-        stream
-            .set_write_timeout(Some(remaining))
-            .map_err(|_| ChatGenerationFailure::Provider(ProviderFailure::new(
+        stream.set_write_timeout(Some(remaining)).map_err(|_| {
+            ChatGenerationFailure::Provider(ProviderFailure::new(
                 ProviderFailureKind::Network,
                 true,
-            )))?;
+            ))
+        })?;
         let request = format!(
             "POST /api/chat HTTP/1.1\r\nHost: {host_header}\r\nAccept: application/x-ndjson\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             request_body.len()
@@ -132,8 +129,7 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
                 }
             })?;
 
-        let (status, headers, mut buffer) =
-            read_http_headers(&mut stream, deadline, cancellation)?;
+        let (status, headers, mut buffer) = read_http_headers(&mut stream, deadline, cancellation)?;
         if !(200..300).contains(&status) {
             return Err(ChatGenerationFailure::Provider(http_status_failure(status)));
         }
@@ -214,8 +210,7 @@ fn read_http_headers(
             return Err(ChatGenerationFailure::IncompleteStream);
         }
     };
-    let header = std::str::from_utf8(&response[..header_end])
-        .map_err(|_| validation_failure())?;
+    let header = std::str::from_utf8(&response[..header_end]).map_err(|_| validation_failure())?;
     let status = header
         .lines()
         .next()
@@ -238,11 +233,9 @@ fn read_chunked_body(
         let size_line = read_crlf_line(stream, buffer, deadline, cancellation)?
             .ok_or(ChatGenerationFailure::IncompleteStream)?;
         let size_text = std::str::from_utf8(&size_line).map_err(|_| validation_failure())?;
-        let size = usize::from_str_radix(
-            size_text.split(';').next().unwrap_or_default().trim(),
-            16,
-        )
-        .map_err(|_| validation_failure())?;
+        let size =
+            usize::from_str_radix(size_text.split(';').next().unwrap_or_default().trim(), 16)
+                .map_err(|_| validation_failure())?;
         if size == 0 {
             loop {
                 let trailer = read_crlf_line(stream, buffer, deadline, cancellation)?
@@ -264,9 +257,7 @@ fn read_chunked_body(
             if cancellation.is_requested() {
                 return Err(ChatGenerationFailure::Cancelled);
             }
-            if buffer.is_empty()
-                && !read_more(stream, buffer, deadline, cancellation)?
-            {
+            if buffer.is_empty() && !read_more(stream, buffer, deadline, cancellation)? {
                 return Err(ChatGenerationFailure::IncompleteStream);
             }
             let count = remaining.min(buffer.len());
@@ -554,15 +545,9 @@ fn http_status_failure(status: u16) -> ProviderFailure {
 }
 
 fn validation_failure() -> ChatGenerationFailure {
-    ChatGenerationFailure::Provider(ProviderFailure::new(
-        ProviderFailureKind::Validation,
-        false,
-    ))
+    ChatGenerationFailure::Provider(ProviderFailure::new(ProviderFailureKind::Validation, false))
 }
 
 fn network_failure() -> ChatGenerationFailure {
-    ChatGenerationFailure::Provider(ProviderFailure::new(
-        ProviderFailureKind::Network,
-        true,
-    ))
+    ChatGenerationFailure::Provider(ProviderFailure::new(ProviderFailureKind::Network, true))
 }
