@@ -2752,5 +2752,4 @@ mod tests {
         window.simulate_keystrokes("space enter");
         assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
     }
-
 }
