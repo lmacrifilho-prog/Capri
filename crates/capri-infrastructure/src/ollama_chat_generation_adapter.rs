@@ -570,3 +570,412 @@ fn validation_failure() -> ChatGenerationFailure {
 fn network_failure() -> ChatGenerationFailure {
     ChatGenerationFailure::Provider(ProviderFailure::new(ProviderFailureKind::Network, true))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capri_domain::conversations::{
+        ConversationId, Message, MessageId, MessageRole, MessageStatus,
+    };
+    use capri_domain::{
+        ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
+    };
+    use std::io::{BufRead, BufReader};
+    use std::net::{Ipv4Addr, TcpListener};
+    use std::thread::{self, JoinHandle};
+
+    const MODEL: &str = "qwen3.5:2b";
+    const MODEL_HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn fixture_context() -> ContextSnapshot {
+        let conversation_id = ConversationId::new("chat-transport-test").unwrap();
+        let user = Message::user(
+            MessageId::new("user-transport-test").unwrap(),
+            conversation_id.clone(),
+            1,
+            "pergunta atual",
+            100,
+        )
+        .unwrap();
+        let cancelled_partial = Message::restored(
+            MessageId::new("assistant-partial-test").unwrap(),
+            conversation_id.clone(),
+            2,
+            MessageRole::Assistant,
+            "conteúdo parcial que não pode ir para o contexto",
+            MessageStatus::Cancelled,
+            101,
+            102,
+        )
+        .unwrap();
+        ContextSnapshot::build(&conversation_id, &[user, cancelled_partial]).unwrap()
+    }
+
+    fn ready_profile(endpoint: ProviderEndpoint) -> ProviderProfile {
+        let mut profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("profile-chat-test").unwrap(),
+            "Ollama de teste",
+            ProviderModelKey::new(
+                ProviderId::new(OLLAMA_PROVIDER_ID).unwrap(),
+                ModelId::new(MODEL).unwrap(),
+            ),
+            endpoint,
+            None,
+            10,
+        )
+        .unwrap()
+        .with_model_digest(Some(format!("sha256:{MODEL_HASH}")))
+        .unwrap();
+        profile.mark_ready_after_verified_connection().unwrap();
+        profile
+    }
+
+    fn loopback_endpoint() -> (ProviderEndpoint, TcpListener) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .expect("fake Ollama listener should bind");
+        let address = listener.local_addr().unwrap();
+        let endpoint = ProviderEndpoint::parse(format!("http://{address}")).unwrap();
+        (endpoint, listener)
+    }
+
+    fn read_request(stream: &TcpStream) -> (String, String) {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line).unwrap();
+        let mut content_length = 0usize;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                content_length = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; content_length];
+        reader.read_exact(&mut body).unwrap();
+        (
+            request_line.trim().to_owned(),
+            String::from_utf8(body).unwrap(),
+        )
+    }
+
+    fn content_length_response(status: u16, body: &str) -> Vec<u8> {
+        let reason = if (200..300).contains(&status) {
+            "OK"
+        } else {
+            "Error"
+        };
+        format!(
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .into_bytes()
+    }
+
+    fn chunked_response(chunks: &[&[u8]]) -> Vec<u8> {
+        let mut response = b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".to_vec();
+        for chunk in chunks {
+            response.extend_from_slice(format!("{:X}\r\n", chunk.len()).as_bytes());
+            response.extend_from_slice(chunk);
+            response.extend_from_slice(b"\r\n");
+        }
+        response.extend_from_slice(b"0\r\n\r\n");
+        response
+    }
+
+    fn fake_ollama(
+        digest: &str,
+        chat_response: Vec<u8>,
+    ) -> (ProviderEndpoint, JoinHandle<Vec<(String, String)>>) {
+        let (endpoint, listener) = loopback_endpoint();
+        let digest = digest.to_owned();
+        let worker = thread::spawn(move || {
+            let mut requests = Vec::with_capacity(2);
+            let (mut identity_stream, _) = listener.accept().unwrap();
+            requests.push(read_request(&identity_stream));
+            let tags = format!(
+                r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#
+            );
+            identity_stream
+                .write_all(&content_length_response(200, &tags))
+                .unwrap();
+            identity_stream.flush().unwrap();
+            drop(identity_stream);
+
+            let (mut chat_stream, _) = listener.accept().unwrap();
+            requests.push(read_request(&chat_stream));
+            chat_stream.write_all(&chat_response).unwrap();
+            chat_stream.flush().unwrap();
+            requests
+        });
+        (endpoint, worker)
+    }
+
+    fn fake_identity_only(
+        digest: &str,
+    ) -> (ProviderEndpoint, JoinHandle<Vec<(String, String)>>) {
+        let (endpoint, listener) = loopback_endpoint();
+        let digest = digest.to_owned();
+        let worker = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&stream);
+            let tags = format!(
+                r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#
+            );
+            stream
+                .write_all(&content_length_response(200, &tags))
+                .unwrap();
+            stream.flush().unwrap();
+            vec![request]
+        });
+        (endpoint, worker)
+    }
+
+    fn success_events() -> &'static str {
+        concat!(
+            r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"Olá "},"done":false}"#,
+            "\n",
+            r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"mundo"},"done":false}"#,
+            "\n",
+            r#"{"model":"qwen3.5:2b","done":true,"done_reason":"stop"}"#,
+            "\n",
+        )
+    }
+
+    #[test]
+    fn content_length_stream_sends_only_completed_context_and_emits_deltas() {
+        let (endpoint, worker) = fake_ollama(
+            MODEL_HASH,
+            content_length_response(200, success_events()),
+        );
+        let profile = ready_profile(endpoint);
+        let context = fixture_context();
+        let cancellation = ConversationCancellation::new();
+        let mut deltas = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &context,
+            &cancellation,
+            &mut |delta| {
+                deltas.push(delta.to_owned());
+                Ok(())
+            },
+        );
+
+        let requests = worker.join().unwrap();
+        let completion = result.expect("terminal done=true should complete the stream");
+        assert_eq!(completion.model, MODEL);
+        assert_eq!(completion.done_reason.as_deref(), Some("stop"));
+        assert_eq!(deltas, vec!["Olá ", "mundo"]);
+        assert!(requests[0].0.starts_with("GET /api/tags "));
+        assert!(requests[1].0.starts_with("POST /api/chat "));
+        let payload: Value = serde_json::from_str(&requests[1].1).unwrap();
+        assert_eq!(payload["model"], MODEL);
+        assert_eq!(payload["stream"], true);
+        let messages = payload["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"], "pergunta atual");
+        assert!(!requests[1].1.contains("conteúdo parcial"));
+    }
+
+    #[test]
+    fn chunked_stream_supports_ndjson_events_split_across_http_chunks() {
+        let first = br#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"res"#;
+        let second = br#"posta"},"done":false}"#;
+        let third = br#"
+{"model":"qwen3.5:2b","done":true,"done_reason":"stop"}
+"#;
+        let response = chunked_response(&[first, second, third]);
+        let (endpoint, worker) = fake_ollama(MODEL_HASH, response);
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+        let mut deltas = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |delta| {
+                deltas.push(delta.to_owned());
+                Ok(())
+            },
+        );
+
+        worker.join().unwrap();
+        assert_eq!(result.unwrap().done_reason.as_deref(), Some("stop"));
+        assert_eq!(deltas, vec!["resposta"]);
+    }
+
+    #[test]
+    fn missing_terminal_event_preserves_partial_delta_and_returns_incomplete() {
+        let body = concat!(
+            r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"parcial"},"done":false}"#,
+            "\n",
+        );
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+        let mut deltas = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |delta| {
+                deltas.push(delta.to_owned());
+                Ok(())
+            },
+        );
+
+        worker.join().unwrap();
+        assert!(matches!(result, Err(ChatGenerationFailure::IncompleteStream)));
+        assert_eq!(deltas, vec!["parcial"]);
+    }
+
+    #[test]
+    fn provider_error_after_partial_delta_is_not_promoted_to_success() {
+        let body = concat!(
+            r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"parcial"},"done":false}"#,
+            "\n",
+            r#"{"error":"private provider diagnostic"}"#,
+            "\n",
+        );
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+        let mut deltas = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |delta| {
+                deltas.push(delta.to_owned());
+                Ok(())
+            },
+        );
+
+        worker.join().unwrap();
+        match result {
+            Err(ChatGenerationFailure::Provider(failure)) => {
+                assert_eq!(failure.kind(), ProviderFailureKind::Provider);
+                assert!(!failure.actionable_message().contains("private provider diagnostic"));
+            }
+            other => panic!("expected a provider failure, received {other:?}"),
+        }
+        assert_eq!(deltas, vec!["parcial"]);
+    }
+
+    #[test]
+    fn callback_cancellation_stops_before_terminal_event() {
+        let body = success_events();
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let profile = ready_profile(endpoint);
+        let context = fixture_context();
+        let cancellation = ConversationCancellation::new();
+        let callback_cancellation = cancellation.clone();
+        let mut deltas = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &context,
+            &cancellation,
+            &mut |delta| {
+                deltas.push(delta.to_owned());
+                callback_cancellation.request();
+                Ok(())
+            },
+        );
+
+        worker.join().unwrap();
+        assert!(matches!(result, Err(ChatGenerationFailure::Cancelled)));
+        assert!(cancellation.is_requested());
+        assert_eq!(deltas, vec!["Olá "]);
+    }
+
+    #[test]
+    fn digest_mismatch_aborts_before_posting_conversation_content() {
+        let (endpoint, worker) = fake_identity_only(
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        );
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+        let mut received = Vec::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |delta| {
+                received.push(delta.to_owned());
+                Ok(())
+            },
+        );
+
+        let requests = worker.join().unwrap();
+        match result {
+            Err(ChatGenerationFailure::Provider(failure)) => {
+                assert_eq!(failure.kind(), ProviderFailureKind::Validation);
+            }
+            other => panic!("expected digest validation failure, received {other:?}"),
+        }
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].0.starts_with("GET /api/tags "));
+        assert!(received.is_empty());
+    }
+
+    #[test]
+    fn pre_cancelled_generation_does_not_open_a_network_connection() {
+        let (endpoint, listener) = loopback_endpoint();
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+        assert!(cancellation.request());
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |_| Ok(()),
+        );
+
+        assert!(matches!(result, Err(ChatGenerationFailure::Cancelled)));
+        listener.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_err());
+    }
+
+    #[test]
+    fn http_provider_error_is_classified_without_forwarding_response_body() {
+        let (endpoint, worker) = fake_ollama(
+            MODEL_HASH,
+            content_length_response(503, r#"{"error":"private server detail"}"#),
+        );
+        let profile = ready_profile(endpoint);
+        let cancellation = ConversationCancellation::new();
+
+        let result = OllamaChatGenerationAdapter::new().generate_stream(
+            &profile,
+            &fixture_context(),
+            &cancellation,
+            &mut |_| Ok(()),
+        );
+
+        worker.join().unwrap();
+        match result {
+            Err(ChatGenerationFailure::Provider(failure)) => {
+                assert_eq!(failure.kind(), ProviderFailureKind::Provider);
+                assert!(!failure.actionable_message().contains("private server detail"));
+            }
+            other => panic!("expected an HTTP provider failure, received {other:?}"),
+        }
+    }
+}
