@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
 
