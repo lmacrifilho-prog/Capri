@@ -8,7 +8,7 @@ use capri_domain::conversations::{
     Conversation, ConversationId, Message, MessageId, MessageRole, MessageStatus,
 };
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub trait ConversationRepository: Send {
@@ -33,6 +33,92 @@ pub trait ConversationRepository: Send {
         &mut self,
         timestamp_unix_ms: i64,
     ) -> Result<usize, RepositoryFailure>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationStorageStatus {
+    NotConfigured,
+    Ready,
+    Unavailable,
+}
+
+/// Serialized access to the conversation repository; callers dispatch disk I/O
+/// on an application worker, never from the GPUI render thread.
+#[derive(Clone)]
+pub struct ConversationRepositoryHandle {
+    repository: Arc<Mutex<Box<dyn ConversationRepository>>>,
+}
+
+impl fmt::Debug for ConversationRepositoryHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ConversationRepositoryHandle([configured])")
+    }
+}
+
+impl ConversationRepositoryHandle {
+    pub fn new<R>(repository: R) -> Self
+    where
+        R: ConversationRepository + 'static,
+    {
+        Self {
+            repository: Arc::new(Mutex::new(Box::new(repository))),
+        }
+    }
+
+    fn lock(
+        &self,
+    ) -> Result<MutexGuard<'_, Box<dyn ConversationRepository>>, RepositoryFailure> {
+        self.repository
+            .lock()
+            .map_err(|_| RepositoryFailure::Unavailable)
+    }
+
+    pub fn create_conversation(
+        &self,
+        conversation: &Conversation,
+    ) -> Result<(), RepositoryFailure> {
+        self.lock()?.create_conversation(conversation)
+    }
+
+    pub fn find_conversation(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<Conversation>, RepositoryFailure> {
+        self.lock()?.find_conversation(id)
+    }
+
+    pub fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
+        self.lock()?.list_conversations()
+    }
+
+    pub fn rename_conversation(
+        &self,
+        conversation: &Conversation,
+    ) -> Result<bool, RepositoryFailure> {
+        self.lock()?.rename_conversation(conversation)
+    }
+
+    pub fn list_messages(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<Message>, RepositoryFailure> {
+        self.lock()?.list_messages(id)
+    }
+
+    pub fn insert_message(&self, message: &Message) -> Result<(), RepositoryFailure> {
+        self.lock()?.insert_message(message)
+    }
+
+    pub fn update_message(&self, message: &Message) -> Result<bool, RepositoryFailure> {
+        self.lock()?.update_message(message)
+    }
+
+    pub fn recover_interrupted_messages(
+        &self,
+        timestamp_unix_ms: i64,
+    ) -> Result<usize, RepositoryFailure> {
+        self.lock()?.recover_interrupted_messages(timestamp_unix_ms)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

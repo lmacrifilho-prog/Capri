@@ -24,6 +24,7 @@ use provider_gateway::{
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use conversation::{ConversationRepositoryHandle, ConversationStorageStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageStatus {
@@ -504,16 +505,20 @@ pub struct ApplicationRuntime {
     profile_repository: Option<ProviderProfileRepositoryHandle>,
     provider_gateway: Option<ProviderGatewayRuntime>,
     profile_storage_status: ProviderProfileStorageStatus,
+    conversation_repository: Option<ConversationRepositoryHandle>,
+    conversation_storage_status: ConversationStorageStatus,
 }
 
 impl ApplicationRuntime {
-    /// Creates a pure runtime with provider-profile storage not yet composed.
+    /// Creates a pure runtime with external I/O and storage not yet composed.
     pub const fn start() -> Self {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::NotConfigured,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
         }
     }
 
@@ -526,16 +531,20 @@ impl ApplicationRuntime {
             profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
         }
     }
 
-    /// Records a fail-closed storage startup failure without creating a fallback.
+    /// Records a fail-closed provider storage startup failure without creating a fallback.
     pub const fn with_provider_profile_storage_unavailable() -> Self {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Unavailable,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::Unavailable,
         }
     }
 
@@ -557,6 +566,58 @@ impl ApplicationRuntime {
                 connection,
             )),
             profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
+        }
+    }
+
+    pub fn with_provider_gateway_and_conversation_repository<R, C>(
+        provider_repository: R,
+        conversation_repository: C,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+        C: conversation::ConversationRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(provider_repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: Some(ConversationRepositoryHandle::new(
+                conversation_repository,
+            )),
+            conversation_storage_status: ConversationStorageStatus::Ready,
+        }
+    }
+
+    pub fn with_provider_gateway_and_conversation_storage_unavailable<R>(
+        provider_repository: R,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(provider_repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::Unavailable,
         }
     }
 
@@ -575,8 +636,15 @@ impl ApplicationRuntime {
     pub fn provider_gateway(&self) -> Option<&ProviderGatewayRuntime> {
         self.provider_gateway.as_ref()
     }
-}
 
+    pub const fn conversation_storage_status(&self) -> ConversationStorageStatus {
+        self.conversation_storage_status
+    }
+
+    pub fn conversation_repository(&self) -> Option<&ConversationRepositoryHandle> {
+        self.conversation_repository.as_ref()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
