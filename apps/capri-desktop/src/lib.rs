@@ -701,11 +701,7 @@ impl CapriRootView {
         .detach();
     }
 
-    fn request_conversation_deletion(
-        &mut self,
-        conversation_id: String,
-        cx: &mut Context<Self>,
-    ) {
+    fn request_conversation_deletion(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
                 Some("Finalize ou cancele a geração antes de excluir esta conversa.".to_owned());
@@ -728,11 +724,7 @@ impl CapriRootView {
         cx.notify();
     }
 
-    fn confirm_conversation_deletion(
-        &mut self,
-        conversation_id: String,
-        cx: &mut Context<Self>,
-    ) {
+    fn confirm_conversation_deletion(&mut self, conversation_id: String, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
             self.pending_conversation_deletion = None;
             self.conversation_notice =
@@ -742,8 +734,9 @@ impl CapriRootView {
         }
         if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
             self.pending_conversation_deletion = None;
-            self.conversation_notice =
-                Some("A conversa selecionada mudou. Selecione-a novamente para excluir.".to_owned());
+            self.conversation_notice = Some(
+                "A conversa selecionada mudou. Selecione-a novamente para excluir.".to_owned(),
+            );
             cx.notify();
             return;
         }
@@ -755,7 +748,8 @@ impl CapriRootView {
             return;
         };
 
-        self.conversation_notice = Some("Excluindo conversa e mensagens do banco local...".to_owned());
+        self.conversation_notice =
+            Some("Excluindo conversa e mensagens do banco local...".to_owned());
         cx.notify();
         let task = cx.background_executor().spawn(async move {
             let deletion = service.delete_conversation(&conversation_id);
@@ -2828,16 +2822,20 @@ impl CapriRootView {
             .bg(rgb(design_tokens::CANVAS));
 
         if let Some(conversation_id) = self.selected_conversation_id.as_ref() {
-            let mut conversation_heading = div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .text_color(rgb(design_tokens::CARD_META))
-                        .child(format!("CONVERSA {conversation_id}")),
-                );
+            let conversation_title = match &self.conversation_inventory {
+                ConversationInventory::Loaded(conversations) => conversations
+                    .iter()
+                    .find(|conversation| conversation.id == *conversation_id)
+                    .map(|conversation| conversation.title.clone())
+                    .unwrap_or_else(|| format!("ID {conversation_id}")),
+                _ => format!("ID {conversation_id}"),
+            };
+            let mut conversation_heading = div().flex().items_center().gap_3().child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!("CONVERSA {conversation_title}")),
+            );
             if self.active_conversation_generation.is_none() {
                 let delete_id = conversation_id.clone();
                 conversation_heading = conversation_heading.child(
@@ -2860,15 +2858,15 @@ impl CapriRootView {
             }
             message_panel = message_panel.child(conversation_heading);
 
-            if self.pending_conversation_deletion.as_deref()
-                == Some(conversation_id.as_str())
-            {
+            if self.pending_conversation_deletion.as_deref() == Some(conversation_id.as_str()) {
                 let confirm_id = conversation_id.clone();
                 message_panel = message_panel.child(
                     div()
                         .id("conversation-delete-confirmation")
                         .role(Role::Group)
-                        .aria_label("Confirmação de exclusão permanente da conversa")
+                        .aria_label(format!(
+                            "Confirmação de exclusão permanente da conversa {conversation_title}"
+                        ))
                         .flex()
                         .flex_col()
                         .gap_2()
@@ -2879,7 +2877,9 @@ impl CapriRootView {
                             div()
                                 .text_size(px(12.))
                                 .text_color(rgb(design_tokens::WARNING))
-                                .child("Excluir esta conversa e todas as suas mensagens?"),
+                                .child(format!(
+                                    "Excluir a conversa \"{conversation_title}\" e todas as suas mensagens?"
+                                )),
                         )
                         .child(
                             div()
@@ -2900,9 +2900,9 @@ impl CapriRootView {
                                         .role(Role::Button)
                                         .focusable()
                                         .tab_stop(true)
-                                        .aria_label(
-                                            "Confirmar exclusão permanente desta conversa e de todas as mensagens",
-                                        )
+                                        .aria_label(format!(
+                                            "Confirmar exclusão permanente da conversa {conversation_title} e de todas as mensagens"
+                                        ))
                                         .on_click(cx.listener(
                                             move |view, _event, _window, cx| {
                                                 view.confirm_conversation_deletion(
@@ -3782,7 +3782,9 @@ mod tests {
         assert!(tree.contains("Selecionar perfil"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
-        assert!(tree.contains("Excluir esta conversa e todas as suas mensagens"));
+        assert!(tree.contains(
+            "Excluir a conversa \"Teste local\" e todas as suas mensagens?"
+        ));
         assert!(tree.contains("Excluir definitivamente"));
         assert!(tree.contains("Cancelar exclusão da conversa"));
         assert_eq!(

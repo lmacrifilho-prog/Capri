@@ -19,10 +19,7 @@ pub trait ConversationRepository: Send {
         id: &ConversationId,
     ) -> Result<Option<Conversation>, RepositoryFailure>;
     fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure>;
-    fn delete_conversation(
-        &mut self,
-        id: &ConversationId,
-    ) -> Result<bool, RepositoryFailure>;
+    fn delete_conversation(&mut self, id: &ConversationId) -> Result<bool, RepositoryFailure>;
     fn rename_conversation(
         &mut self,
         conversation: &Conversation,
