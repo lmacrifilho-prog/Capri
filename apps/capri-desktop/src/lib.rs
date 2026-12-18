@@ -17,10 +17,10 @@ use capri_domain::ProfileId;
 use capri_domain::conversations::{Conversation, Message, MessageRole, MessageStatus};
 use gpui::prelude::*;
 use gpui::{
-    canvas, utf8_to_utf16_offset, utf16_to_utf8_offset, App, Bounds, Context, Div,
-    ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding, Pixels, Point, QuitMode,
-    Render, Role, ScrollHandle, SharedString, TitlebarOptions, UTF16Selection, Window, WindowBounds,
-    WindowOptions, div, px, rgb, size,
+    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
+    Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
+    UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
+    utf8_to_utf16_offset, utf16_to_utf8_offset,
 };
 use std::ops::Range;
 
@@ -766,7 +766,8 @@ impl CapriRootView {
             return;
         }
         let Some(service) = self.runtime.conversation_service() else {
-            self.conversation_notice = Some("O serviço de conversa não está disponível.".to_owned());
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
             cx.notify();
             return;
         };
