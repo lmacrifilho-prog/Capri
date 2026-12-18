@@ -186,8 +186,8 @@ mod tests {
 
     #[test]
     fn windows_credential_manager_round_trips_and_deletes_ephemeral_secret() {
-        // Session scope is used only for this synthetic CI fixture. It does
-        // not select the production persistence policy, which remains open.
+        // Session is deliberately limited to this disposable synthetic CI fixture.
+        // DEC-014 approves LocalMachine as the provider-credential policy.
         let store = WindowsSecretStore::new(CredentialPersistence::Session)
             .expect("Windows Credential Manager should initialize in the CI runner");
         let nonce = std::time::SystemTime::now()
