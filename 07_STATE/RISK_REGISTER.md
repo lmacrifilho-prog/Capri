@@ -24,3 +24,6 @@
 | M0007-R6 | Tag Ollama pode mudar durante inspeção de metadados | Média | Alto | Digest SHA-256; inventário relido após show e conexão revalida antes/depois; CI Windows #50186653669 passou | MITIGATED |
 
 M0007 permanece IN_PROGRESS com 4/6 critérios PASS; AC-02 e AC-03 seguem NOT_VERIFIED. Riscos residuais de segurança, política de credenciais e interação gráfica continuam explícitos.
+
+
+**Atualização M0007 — 2026-12-17:** Run #50189107851 SUCCESS (2/2 jobs) no HEAD documental `cace08986da3bfc2fbf587206e5109c99766b4d7`. A captura da tela Provedores mostra estado vazio e não fecha AC-02. Auditoria de superfícies de credencial e decisão CREDENTIALW.Persist seguem pendentes para AC-03. Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-50189107851-2026-12-17.md`.
