@@ -556,6 +556,7 @@ struct CapriRootView {
     selected_conversation_id: Option<String>,
     pending_conversation_deletion: Option<String>,
     editing_conversation_id: Option<String>,
+    conversation_rename_in_progress: bool,
     selected_profile_id: Option<String>,
     conversation_notice: Option<String>,
     active_conversation_generation: Option<(String, ConversationCancellation)>,
@@ -610,6 +611,7 @@ impl CapriRootView {
             selected_conversation_id: None,
             pending_conversation_deletion: None,
             editing_conversation_id: None,
+            conversation_rename_in_progress: false,
             selected_profile_id: None,
             conversation_notice: None,
             active_conversation_generation: None,
@@ -761,6 +763,7 @@ impl CapriRootView {
 
         self.pending_conversation_deletion = None;
         self.editing_conversation_id = Some(conversation_id);
+        self.conversation_rename_in_progress = false;
         self.composer_text = title;
         self.composer_selection = 0..self.composer_text.len();
         self.composer_marked_range = None;
@@ -772,6 +775,12 @@ impl CapriRootView {
     }
 
     fn cancel_conversation_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.conversation_rename_in_progress {
+            self.conversation_notice =
+                Some("Aguarde o salvamento do novo título antes de cancelar.".to_owned());
+            cx.notify();
+            return;
+        }
         self.editing_conversation_id = None;
         self.composer_text.clear();
         self.composer_selection = 0..0;
@@ -785,6 +794,9 @@ impl CapriRootView {
         let Some(conversation_id) = self.editing_conversation_id.clone() else {
             return;
         };
+        if self.conversation_rename_in_progress {
+            return;
+        }
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
                 Some("Aguarde ou cancele a geração antes de renomear.".to_owned());
@@ -799,6 +811,7 @@ impl CapriRootView {
             return;
         };
 
+        self.conversation_rename_in_progress = true;
         self.conversation_notice = Some("Salvando novo título no histórico local...".to_owned());
         cx.notify();
         let task_conversation_id = conversation_id.clone();
@@ -814,6 +827,7 @@ impl CapriRootView {
                     Ok(conversations) => ConversationInventory::Loaded(conversations),
                     Err(_) => ConversationInventory::Unavailable,
                 };
+                view.conversation_rename_in_progress = false;
                 match renamed {
                     Ok(true) => {
                         view.editing_conversation_id = None;
@@ -3287,6 +3301,15 @@ impl CapriRootView {
                         "Cancelar geração"
                     }),
             );
+        } else if is_renaming_conversation && self.conversation_rename_in_progress {
+            composer_controls = composer_controls.child(
+                div()
+                    .id("conversation-rename-saving")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Salvando título..."),
+            );
         } else if is_renaming_conversation {
             composer_controls = composer_controls
                 .child(
@@ -4023,6 +4046,7 @@ mod tests {
             view.read_with(cx, |view, _| view.composer_selection.clone()),
             0.."Teste local".len()
         );
+        assert!(!view.read_with(cx, |view, _| view.conversation_rename_in_progress));
 
         view.update_in(cx, |view, window, cx| {
             view.cancel_conversation_rename(window, cx);
