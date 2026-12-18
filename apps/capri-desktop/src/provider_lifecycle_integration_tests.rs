@@ -136,7 +136,7 @@ fn provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime(
     let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime_for_view, cx));
     cx.simulate_accessibility_activation();
 
-    view.update_in(cx, |view, app| {
+    view.update(cx, |view, app| {
         view.active_route = AppRoute::Providers;
         view.provider_model_discovery =
             ProviderModelDiscoveryState::Loaded(vec![candidate.clone()]);
