@@ -574,6 +574,11 @@ fn network_failure() -> ChatGenerationFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_application::conversation::{
+        ChatGenerationFailure, ConversationProgressUpdate, ConversationRepository,
+        ConversationRepositoryHandle, ConversationService,
+    };
+    use crate::sqlite_conversation_repository::SqliteConversationRepository;
     use capri_domain::conversations::{
         ConversationId, Message, MessageId, MessageRole, MessageStatus,
     };
@@ -582,7 +587,10 @@ mod tests {
     };
     use std::io::{BufRead, BufReader};
     use std::net::{Ipv4Addr, TcpListener};
+    use std::path::PathBuf;
+    use std::sync::Arc;
     use std::thread::{self, JoinHandle};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     const MODEL: &str = "qwen3.5:2b";
     const MODEL_HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -738,6 +746,159 @@ mod tests {
             r#"{"model":"qwen3.5:2b","done":true,"done_reason":"stop"}"#,
             "\n",
         )
+    }
+
+    fn temporary_conversation_database(label: &str) -> PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after Unix epoch")
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "capri-ollama-{label}-{}-{nonce}.sqlite3",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn end_to_end_stream_persists_and_reopens_sqlite_conversation() {
+        let database_path = temporary_conversation_database("completed");
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, success_events()));
+        let profile = ready_profile(endpoint);
+        let repository = ConversationRepositoryHandle::new(
+            SqliteConversationRepository::open(&database_path).unwrap(),
+        );
+        let service = ConversationService::new(
+            repository.clone(),
+            Arc::new(OllamaChatGenerationAdapter::new()),
+        );
+        let conversation = service.create_conversation("Loopback end-to-end").unwrap();
+        let cancellation = ConversationCancellation::new();
+        let mut updates = Vec::new();
+
+        let result = service.send_message_with_updates(
+            &conversation.id,
+            &profile,
+            "pergunta de integração",
+            &cancellation,
+            &mut |update| updates.push(update),
+        );
+        let requests = worker.join().unwrap();
+
+        let completed = result.expect("fake Ollama stream should complete");
+        assert_eq!(completed.status, capri_application::conversation::ConversationMessageStatus::Completed);
+        assert_eq!(completed.content, "Olá mundo");
+        assert_eq!(updates.len(), 5);
+        assert!(matches!(
+            &updates[2],
+            ConversationProgressUpdate::TextDelta { text, .. } if text == "Olá "
+        ));
+        assert!(matches!(
+            &updates[3],
+            ConversationProgressUpdate::TextDelta { text, .. } if text == "mundo"
+        ));
+        let payload: Value = serde_json::from_str(&requests[1].1).unwrap();
+        assert_eq!(payload["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["messages"][0]["content"], "pergunta de integração");
+        drop(service);
+        drop(repository);
+
+        let reopened = SqliteConversationRepository::open(&database_path).unwrap();
+        let messages = reopened
+            .list_messages(&ConversationId::new(conversation.id).unwrap())
+            .unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].text_content(), "pergunta de integração");
+        assert_eq!(messages[0].status(), MessageStatus::Completed);
+        assert_eq!(messages[1].text_content(), "Olá mundo");
+        assert_eq!(messages[1].status(), MessageStatus::Completed);
+        drop(reopened);
+        std::fs::remove_file(database_path).unwrap();
+    }
+
+    #[test]
+    fn end_to_end_provider_failure_reopens_with_failed_partial_message() {
+        let database_path = temporary_conversation_database("failed");
+        let body = concat!(
+            r#"{"model":"qwen3.5:2b","message":{"role":"assistant","content":"parcial"},"done":false}"#,
+            "\n",
+            r#"{"error":"private provider detail"}"#,
+            "\n",
+        );
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let profile = ready_profile(endpoint);
+        let repository = ConversationRepositoryHandle::new(
+            SqliteConversationRepository::open(&database_path).unwrap(),
+        );
+        let service = ConversationService::new(
+            repository.clone(),
+            Arc::new(OllamaChatGenerationAdapter::new()),
+        );
+        let conversation = service.create_conversation("Failed response").unwrap();
+        let result = service.send_message(
+            &conversation.id,
+            &profile,
+            "pergunta que falha",
+            &ConversationCancellation::new(),
+        );
+        worker.join().unwrap();
+        assert!(matches!(result, Err(ChatGenerationFailure::Provider(_))));
+        drop(service);
+        drop(repository);
+
+        let reopened = SqliteConversationRepository::open(&database_path).unwrap();
+        let messages = reopened
+            .list_messages(&ConversationId::new(conversation.id).unwrap())
+            .unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[1].status(), MessageStatus::Failed);
+        assert_eq!(messages[1].text_content(), "parcial");
+        drop(reopened);
+        std::fs::remove_file(database_path).unwrap();
+    }
+
+    #[test]
+    fn end_to_end_cancel_reopens_with_cancelled_partial_message() {
+        let database_path = temporary_conversation_database("cancelled");
+        let (endpoint, worker) =
+            fake_ollama(MODEL_HASH, content_length_response(200, success_events()));
+        let profile = ready_profile(endpoint);
+        let repository = ConversationRepositoryHandle::new(
+            SqliteConversationRepository::open(&database_path).unwrap(),
+        );
+        let service = ConversationService::new(
+            repository.clone(),
+            Arc::new(OllamaChatGenerationAdapter::new()),
+        );
+        let conversation = service.create_conversation("Cancelled response").unwrap();
+        let cancellation = ConversationCancellation::new();
+        let result = service.send_message_with_updates(
+            &conversation.id,
+            &profile,
+            "pergunta cancelada",
+            &cancellation,
+            &mut |update| {
+                if matches!(update, ConversationProgressUpdate::TextDelta { .. }) {
+                    cancellation.request();
+                }
+            },
+        );
+        worker.join().unwrap();
+        assert!(matches!(result, Err(ChatGenerationFailure::Cancelled)));
+        assert!(cancellation.is_requested());
+        drop(service);
+        drop(repository);
+
+        let reopened = SqliteConversationRepository::open(&database_path).unwrap();
+        let messages = reopened
+            .list_messages(&ConversationId::new(conversation.id).unwrap())
+            .unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[1].status(), MessageStatus::Cancelled);
+        assert_eq!(messages[1].text_content(), "Olá ");
+        drop(reopened);
+        std::fs::remove_file(database_path).unwrap();
     }
 
     #[test]
