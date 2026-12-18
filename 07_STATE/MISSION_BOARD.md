@@ -41,3 +41,6 @@
 1. Fechar o teste de integração UI para criar/editar/testar/listar/desativar/remover com runtime composto e storage/ACL reais.
 2. Fazer auditoria end-to-end de logs/config/export/backup/crash dumps e decidir Persist.
 3. Só depois reavaliar AC-02/03 e o fechamento da M0007. Não promover a missão para DONE enquanto qualquer AC obrigatório permanecer NOT_VERIFIED.
+
+
+A CI documental #50189107851 gerou o artefato GUI `17178876709`; a tela Provedores foi capturada vazia. AC-02/03 não foram promovidos. Evidência: `07_STATE/EVIDENCE/M0007/CI-RUN-50189107851-2026-12-17.md`.
