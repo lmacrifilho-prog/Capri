@@ -1,8 +1,8 @@
 # M0007 — Auditoria das superfícies de segredo
 
 **Data:** 2026-12-18 (America/Sao_Paulo)  
-**HEAD auditado:** commit de implementação da DEC-014; a CI associada ao HEAD mais recente registra o SHA exato.  
-**Estado:** evidência parcial; CI #417 ainda sem conclusão; CREDENTIALW.Persist permanece OPEN.
+**HEAD de código auditado:** `8cec1e7d83ca83d65db85fe6ad5e737cb0e5e81b`.  
+**Estado:** evidência parcial; CI #422 em execução; política `CREDENTIALW.Persist = LocalMachine` aprovada pela DEC-014.
 
 ## Escopo e método
 
@@ -37,9 +37,9 @@ LocalMachine foi aprovado pelo usuário. A fábrica de provider mapeia para `Loc
 
 ## Próxima evidência automatizada
 
-CI automática acionada no HEAD atualizado por este commit inclui:
+CI [#422](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291309487), HEAD `8cec1e7d83ca83d65db85fe6ad5e737cb0e5e81b`, inclui:
 - `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged`;
 - `invalid_configuration_does_not_overwrite_existing_profile_after_reopen`;
 - `provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime`.
 
-**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. A política LocalMachine está aprovada; providers autenticados permanecem desabilitados até integração e validação próprias.
+**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. A política LocalMachine está aprovada; o teste ainda precisa passar na CI. Providers autenticados permanecem desabilitados até integração e validação próprias.
