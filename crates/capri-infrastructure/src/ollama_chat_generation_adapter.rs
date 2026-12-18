@@ -574,11 +574,11 @@ fn network_failure() -> ChatGenerationFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sqlite_conversation_repository::SqliteConversationRepository;
     use capri_application::conversation::{
         ChatGenerationFailure, ConversationProgressUpdate, ConversationRepository,
         ConversationRepositoryHandle, ConversationService,
     };
-    use crate::sqlite_conversation_repository::SqliteConversationRepository;
     use capri_domain::conversations::{
         ConversationId, Message, MessageId, MessageRole, MessageStatus,
     };
@@ -786,7 +786,10 @@ mod tests {
         let requests = worker.join().unwrap();
 
         let completed = result.expect("fake Ollama stream should complete");
-        assert_eq!(completed.status, capri_application::conversation::ConversationMessageStatus::Completed);
+        assert_eq!(
+            completed.status,
+            capri_application::conversation::ConversationMessageStatus::Completed
+        );
         assert_eq!(completed.content, "Olá mundo");
         assert_eq!(updates.len(), 5);
         assert!(matches!(
@@ -825,8 +828,7 @@ mod tests {
             r#"{"error":"private provider detail"}"#,
             "\n",
         );
-        let (endpoint, worker) =
-            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let (endpoint, worker) = fake_ollama(MODEL_HASH, content_length_response(200, body));
         let profile = ready_profile(endpoint);
         let repository = ConversationRepositoryHandle::new(
             SqliteConversationRepository::open(&database_path).unwrap(),
