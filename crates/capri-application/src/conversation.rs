@@ -19,6 +19,10 @@ pub trait ConversationRepository: Send {
         id: &ConversationId,
     ) -> Result<Option<Conversation>, RepositoryFailure>;
     fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure>;
+    fn delete_conversation(
+        &mut self,
+        id: &ConversationId,
+    ) -> Result<bool, RepositoryFailure>;
     fn rename_conversation(
         &mut self,
         conversation: &Conversation,
@@ -157,6 +161,13 @@ impl ConversationRepositoryHandle {
 
     pub fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
         self.lock()?.list_conversations()
+    }
+
+    pub fn delete_conversation(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, RepositoryFailure> {
+        self.lock()?.delete_conversation(id)
     }
 
     pub fn rename_conversation(
@@ -414,6 +425,12 @@ impl ConversationService {
         self.repository
             .list_messages(&id)
             .map(|messages| messages.into_iter().map(Into::into).collect())
+    }
+
+    pub fn delete_conversation(&self, conversation_id: &str) -> Result<bool, RepositoryFailure> {
+        let id = ConversationId::new(conversation_id.to_owned())
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        self.repository.delete_conversation(&id)
     }
 
     pub fn create_conversation(
@@ -780,6 +797,26 @@ mod tests {
             Ok(self.conversations.clone())
         }
 
+        fn delete_conversation(
+            &mut self,
+            id: &ConversationId,
+        ) -> Result<bool, RepositoryFailure> {
+            if self.messages.iter().any(|message| {
+                message.conversation_id() == id && message.status() == MessageStatus::Streaming
+            }) {
+                return Err(RepositoryFailure::Conflict);
+            }
+            let previous_len = self.conversations.len();
+            self.conversations
+                .retain(|conversation| conversation.id() != id);
+            let deleted = self.conversations.len() != previous_len;
+            if deleted {
+                self.messages
+                    .retain(|message| message.conversation_id() != id);
+            }
+            Ok(deleted)
+        }
+
         fn rename_conversation(
             &mut self,
             conversation: &Conversation,
@@ -951,6 +988,39 @@ mod tests {
             ConversationService::new(repository, Arc::new(adapter)),
             observed_context,
         )
+    }
+
+    #[test]
+    fn service_deletes_a_conversation_and_its_messages() {
+        let (repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        repository
+            .insert_message(
+                &Message::user(
+                    MessageId::new("message-to-delete").unwrap(),
+                    ConversationId::new("chat-1").unwrap(),
+                    1,
+                    "private history",
+                    101,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        assert!(service.delete_conversation("chat-1").unwrap());
+        assert!(repository
+            .find_conversation(&ConversationId::new("chat-1").unwrap())
+            .unwrap()
+            .is_none());
+        assert!(repository
+            .list_messages(&ConversationId::new("chat-1").unwrap())
+            .unwrap()
+            .is_empty());
+        assert!(!service.delete_conversation("chat-1").unwrap());
+        assert_eq!(
+            service.delete_conversation(" "),
+            Err(RepositoryFailure::InvalidState)
+        );
     }
 
     #[test]

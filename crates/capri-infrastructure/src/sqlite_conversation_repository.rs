@@ -1,7 +1,7 @@
 //! SQLite repository for local conversations and messages.
 //!
-//! No physical deletion or retention cleanup is exposed while product decision
-//! B-002 remains open. This database is separate from provider-profile storage.
+//! Conversation deletion is explicit and uses SQLite secure_delete as a best-effort
+//! overwrite of deleted table content. This database is separate from provider-profile storage.
 
 use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::RepositoryFailure;
@@ -183,6 +183,44 @@ impl ConversationRepository for SqliteConversationRepository {
             );
         }
         Ok(result)
+    }
+
+    fn delete_conversation(
+        &mut self,
+        id: &ConversationId,
+    ) -> Result<bool, RepositoryFailure> {
+        self.connection
+            .pragma_update(None, "secure_delete", true)
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
+
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|_| RepositoryFailure::Unavailable)?;
+        let has_streaming_message: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM messages
+                    WHERE conversation_id=?1 AND status='streaming'
+                )",
+                [id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(|_| RepositoryFailure::ReadFailed)?;
+        if has_streaming_message {
+            return Err(RepositoryFailure::Conflict);
+        }
+
+        let deleted = transaction
+            .execute(
+                "DELETE FROM conversations WHERE conversation_id=?1",
+                [id.as_str()],
+            )
+            .map_err(map_write_error)?;
+        transaction
+            .commit()
+            .map_err(|_| RepositoryFailure::WriteFailed)?;
+        Ok(deleted == 1)
     }
 
     fn rename_conversation(
@@ -451,6 +489,78 @@ mod tests {
             assert_eq!(messages[0].sequence(), 1);
             assert_eq!(messages[1].text_content(), "answer");
             assert_eq!(messages[1].status(), MessageStatus::Completed);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn deleting_conversation_cascades_messages_and_survives_reopen() {
+        let path = path("delete");
+        let conversation_id = ConversationId::new("chat-1").unwrap();
+        {
+            let mut repo = SqliteConversationRepository::open(&path).unwrap();
+            let conversation = chat();
+            repo.create_conversation(&conversation).unwrap();
+            repo.insert_message(
+                &Message::user(
+                    MessageId::new("delete-user").unwrap(),
+                    conversation.id().clone(),
+                    1,
+                    "private content to remove",
+                    101,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+            assert!(repo.delete_conversation(&conversation_id).unwrap());
+            assert_eq!(
+                repo.connection
+                    .query_row("PRAGMA secure_delete", [], |row| row.get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+            assert!(repo.find_conversation(&conversation_id).unwrap().is_none());
+            assert!(repo.list_messages(&conversation_id).unwrap().is_empty());
+            assert!(!repo.delete_conversation(&conversation_id).unwrap());
+        }
+        {
+            let repo = SqliteConversationRepository::open(&path).unwrap();
+            assert!(repo.find_conversation(&conversation_id).unwrap().is_none());
+            assert!(repo.list_messages(&conversation_id).unwrap().is_empty());
+            let remaining_messages: i64 = repo
+                .connection
+                .query_row("SELECT COUNT(*) FROM messages", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(remaining_messages, 0);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn deletion_refuses_a_conversation_with_an_active_stream() {
+        let path = path("delete-active");
+        {
+            let mut repo = SqliteConversationRepository::open(&path).unwrap();
+            let conversation = chat();
+            repo.create_conversation(&conversation).unwrap();
+            repo.insert_message(
+                &Message::assistant_streaming(
+                    MessageId::new("active-assistant").unwrap(),
+                    conversation.id().clone(),
+                    1,
+                    101,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+            assert_eq!(
+                repo.delete_conversation(conversation.id()),
+                Err(RepositoryFailure::Conflict)
+            );
+            assert!(repo.find_conversation(conversation.id()).unwrap().is_some());
+            assert_eq!(repo.list_messages(conversation.id()).unwrap().len(), 1);
         }
         std::fs::remove_file(path).unwrap();
     }

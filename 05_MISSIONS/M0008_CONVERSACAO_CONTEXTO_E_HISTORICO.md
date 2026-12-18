@@ -147,3 +147,16 @@ Confirme repo/branch/commit/working tree e que dependências (M0006, M0007) est�
 - Critérios: 0/7 PASS, 0 FAIL, 7/7 NOT_VERIFIED.
 - Riscos: M0008-R1..R5 OPEN; B-002/B-007 OPEN.
 - Estado atual: IN_PROGRESS.
+
+
+## Decisão de produto B-002 aprovada — DEC-017 (2026-12-18)
+
+O responsável de produto aprovou a política de storage/histórico da Capri 1.0. A decisão elimina o bloqueio de definição do B-002, mas a M0008 só promove AC-07 após evidência de implementação e validação.
+
+- Histórico SQLite local e ACL Windows existentes; sem criptografia adicional própria. BitLocker opcional, sem detecção/garantia pela Capri.
+- Retenção indefinida até exclusão explícita; sem purge temporal.
+- Sem backup recorrente gerenciado e sem sincronização pelo aplicativo.
+- Exclusão por conversa com confirmação; cascata de mensagens e secure_delete de melhor esforço. Sem garantia de apagamento forense absoluto ou remoção de cópias externas.
+- Exclusão bloqueada enquanto houver geração Streaming.
+- Anexos/arquivos não são suportados na 1.0.
+- DECISION_LOG/DEC-017 é a autoridade. Implementar e validar exclusão/confirmation UI em AC-07; não mesclar sem autorização humana separada.

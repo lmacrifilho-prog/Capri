@@ -554,6 +554,7 @@ struct CapriRootView {
     conversation_inventory: ConversationInventory,
     conversation_messages: Vec<ConversationMessageItem>,
     selected_conversation_id: Option<String>,
+    pending_conversation_deletion: Option<String>,
     selected_profile_id: Option<String>,
     conversation_notice: Option<String>,
     active_conversation_generation: Option<(String, ConversationCancellation)>,
@@ -606,6 +607,7 @@ impl CapriRootView {
             },
             conversation_messages: Vec::new(),
             selected_conversation_id: None,
+            pending_conversation_deletion: None,
             selected_profile_id: None,
             conversation_notice: None,
             active_conversation_generation: None,
@@ -699,6 +701,105 @@ impl CapriRootView {
         .detach();
     }
 
+    fn request_conversation_deletion(
+        &mut self,
+        conversation_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Finalize ou cancele a geração antes de excluir esta conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.conversation_notice =
+                Some("Selecione novamente a conversa que deseja excluir.".to_owned());
+            cx.notify();
+            return;
+        }
+        self.pending_conversation_deletion = Some(conversation_id);
+        self.conversation_notice = None;
+        cx.notify();
+    }
+
+    fn cancel_conversation_deletion(&mut self, cx: &mut Context<Self>) {
+        self.pending_conversation_deletion = None;
+        cx.notify();
+    }
+
+    fn confirm_conversation_deletion(
+        &mut self,
+        conversation_id: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_conversation_generation.is_some() {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice =
+                Some("Não é possível excluir enquanto uma geração estiver ativa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice =
+                Some("A conversa selecionada mudou. Selecione-a novamente para excluir.".to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(service) = self.runtime.conversation_service() else {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice =
+                Some("O armazenamento local de conversas não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.conversation_notice = Some("Excluindo conversa e mensagens do banco local...".to_owned());
+        cx.notify();
+        let task = cx.background_executor().spawn(async move {
+            let deletion = service.delete_conversation(&conversation_id);
+            let inventory = service.list_conversations();
+            (deletion, inventory)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (deletion, inventory) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.conversation_inventory = match inventory {
+                    Ok(conversations) => ConversationInventory::Loaded(conversations),
+                    Err(_) => ConversationInventory::Unavailable,
+                };
+                view.pending_conversation_deletion = None;
+                match deletion {
+                    Ok(true) => {
+                        if view.selected_conversation_id.as_deref()
+                            == Some(conversation_id.as_str())
+                        {
+                            view.selected_conversation_id = None;
+                            view.conversation_messages.clear();
+                        }
+                        view.conversation_notice = Some(
+                            "Conversa e mensagens removidas do armazenamento local.".to_owned(),
+                        );
+                    }
+                    Ok(false) => {
+                        view.conversation_notice =
+                            Some("A conversa já não existe no armazenamento local.".to_owned());
+                    }
+                    Err(_) => {
+                        view.conversation_notice = Some(
+                            "Não foi possível excluir. Verifique se há uma geração ativa e tente novamente."
+                                .to_owned(),
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn create_conversation(&mut self, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
             self.conversation_notice = Some(
@@ -714,6 +815,7 @@ impl CapriRootView {
             return;
         };
 
+        self.pending_conversation_deletion = None;
         self.conversation_notice = Some("Criando conversa local...".to_owned());
         let task = cx
             .background_executor()
@@ -764,6 +866,7 @@ impl CapriRootView {
         };
 
         self.selected_conversation_id = Some(conversation_id.clone());
+        self.pending_conversation_deletion = None;
         self.conversation_messages.clear();
         self.conversation_notice = Some("Carregando histórico local...".to_owned());
         cx.notify();
@@ -818,6 +921,12 @@ impl CapriRootView {
     }
 
     fn send_conversation_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending_conversation_deletion.is_some() {
+            self.conversation_notice =
+                Some("Cancele a confirmação de exclusão antes de enviar uma mensagem.".to_owned());
+            cx.notify();
+            return;
+        }
         if self.active_conversation_generation.is_some() {
             self.conversation_notice =
                 Some("Já existe uma geração ativa. Cancele-a ou aguarde sua conclusão.".to_owned());
@@ -2692,6 +2801,7 @@ impl CapriRootView {
                 )
                 .child(
                     div()
+                        .id("conversation-context-policy-description")
                         .role(Role::Group)
                         .aria_label(
                             "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
@@ -2718,12 +2828,116 @@ impl CapriRootView {
             .bg(rgb(design_tokens::CANVAS));
 
         if let Some(conversation_id) = self.selected_conversation_id.as_ref() {
-            message_panel = message_panel.child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgb(design_tokens::CARD_META))
-                    .child(format!("CONVERSA {conversation_id}")),
-            );
+            let mut conversation_heading = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::CARD_META))
+                        .child(format!("CONVERSA {conversation_id}")),
+                );
+            if self.active_conversation_generation.is_none() {
+                let delete_id = conversation_id.clone();
+                conversation_heading = conversation_heading.child(
+                    div()
+                        .id("conversation-delete-request")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Solicitar exclusão permanente desta conversa")
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.request_conversation_deletion(delete_id.clone(), cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::WARNING))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Excluir conversa"),
+                );
+            }
+            message_panel = message_panel.child(conversation_heading);
+
+            if self.pending_conversation_deletion.as_deref()
+                == Some(conversation_id.as_str())
+            {
+                let confirm_id = conversation_id.clone();
+                message_panel = message_panel.child(
+                    div()
+                        .id("conversation-delete-confirmation")
+                        .role(Role::Group)
+                        .aria_label("Confirmação de exclusão permanente da conversa")
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SIDEBAR))
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child("Excluir esta conversa e todas as suas mensagens?"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child(
+                                    "A exclusão é permanente. Cópias em backups externos, pontos de restauração ou ferramentas de terceiros não são apagadas pela Capri.",
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .id("conversation-delete-confirm")
+                                        .role(Role::Button)
+                                        .focusable()
+                                        .tab_stop(true)
+                                        .aria_label(
+                                            "Confirmar exclusão permanente desta conversa e de todas as mensagens",
+                                        )
+                                        .on_click(cx.listener(
+                                            move |view, _event, _window, cx| {
+                                                view.confirm_conversation_deletion(
+                                                    confirm_id.clone(),
+                                                    cx,
+                                                );
+                                            },
+                                        ))
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .bg(rgb(design_tokens::WARNING))
+                                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                        .child("Excluir definitivamente"),
+                                )
+                                .child(
+                                    div()
+                                        .id("conversation-delete-cancel")
+                                        .role(Role::Button)
+                                        .focusable()
+                                        .tab_stop(true)
+                                        .aria_label("Cancelar exclusão da conversa")
+                                        .on_click(cx.listener(|view, _event, _window, cx| {
+                                            view.cancel_conversation_deletion(cx);
+                                        }))
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .bg(rgb(design_tokens::SURFACE))
+                                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                        .child("Cancelar"),
+                                ),
+                        ),
+                );
+            }
 
             if self.conversation_messages.is_empty() {
                 message_panel = message_panel.child(
@@ -3547,6 +3761,7 @@ mod tests {
                     status: ProviderProfileStatus::Ready,
                 }]);
             view.selected_conversation_id = Some("conversation-test".to_owned());
+            view.pending_conversation_deletion = Some("conversation-test".to_owned());
             view.conversation_messages = vec![ConversationMessageItem {
                 id: "message-test".to_owned(),
                 sequence: 1,
@@ -3567,6 +3782,9 @@ mod tests {
         assert!(tree.contains("Selecionar perfil"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
+        assert!(tree.contains("Excluir esta conversa e todas as suas mensagens"));
+        assert!(tree.contains("Excluir definitivamente"));
+        assert!(tree.contains("Cancelar exclusão da conversa"));
         assert_eq!(
             view.read_with(cx, |view, _| view.conversation_messages[0].content.clone()),
             "mensagem de teste"

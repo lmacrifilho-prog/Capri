@@ -106,3 +106,19 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Evidência:** testes loopback em `crates/capri-infrastructure/src/ollama_chat_generation_adapter.rs`; CI #472 passou 2/2 jobs no Windows x64 e Windows 11 ARM64 com aplicação x64.
 - **Fontes oficiais:** https://docs.ollama.com/api/chat ; https://docs.ollama.com/api/streaming ; https://docs.ollama.com/api/errors.
 - **Estado:** APPROVED (decisão técnica restrita ao provider Ollama local e aos limites acima).
+
+
+## DEC-017 — Política de privacidade, retenção, backup e exclusão do histórico local
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovador:** responsável de produto; aprovação explícita recebida: “Eu aprovo essa política para a Capri”.
+- **Escopo:** PD-M0002-02 / B-002, para a Capri 1.0.
+- **Storage:** manter SQLite local no diretório protegido por ACL do Windows já implementado. Esta ACL restringe o acesso ao usuário, SYSTEM e administradores conforme a política da instalação; **não é criptografia independente do banco**. Capri 1.0 não adicionará SQLCipher ou outra camada própria de criptografia. A opção por criptografia adicional fica adiada para Change Request/decisão futura. O usuário pode usar BitLocker por conta própria; a Capri não presume, exige ou afirma detectar seu estado.
+- **Retenção:** manter o histórico local indefinidamente até que o usuário solicite explicitamente a exclusão de uma conversa. Não executar purge nem retenção temporal automática.
+- **Backup e sincronização:** Capri 1.0 não criará backup recorrente gerenciado pelo aplicativo nem sincronização de histórico. Backups, snapshots, pontos de restauração e cópias criadas pelo Windows ou ferramentas externas podem reter dados; a exclusão da Capri não os remove nem garante sua expurgação.
+- **Exclusão:** oferecer ação por conversa, com confirmação explícita, informando que a ação é permanente. A operação remove a linha da conversa e todas as mensagens em uma transação SQLite, usando ON DELETE CASCADE e PRAGMA secure_delete=ON como melhor esforço para sobrescrever conteúdo comum de páginas SQLite. A garantia não é de apagamento forense absoluto: SSD wear-levelling, journals/arquivos temporários, snapshots e backups externos podem manter cópias. A interface não pode prometer remoção desses derivados.
+- **Concorrência:** bloquear exclusão enquanto houver mensagem em estado Streaming; o usuário deve aguardar ou cancelar a geração.
+- **Anexos:** anexos e envio de arquivos não são suportados na Capri 1.0. O modelo atual armazena somente texto; a aplicação não aceita, armazena, indexa ou envia anexos/arquivos. Qualquer suporte futuro exige decisão e política próprias.
+- **Consequências:** AC-M0008-07 deve comprovar exclusão confirmada, cascata, reabertura do banco, bloqueio durante streaming e confirmação acessível; AC-07 só passa após os testes e a CI.
+- **Risco residual aceito:** histórico em SQLite não tem criptografia adicional própria e cópias externas ficam fora do escopo de exclusão. Reavaliar por CR antes de alterar essa política.
+- **Estado:** APPROVED.

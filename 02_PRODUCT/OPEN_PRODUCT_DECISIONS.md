@@ -5,7 +5,7 @@ A baseline `CAPRI-1.0-RB-0.1` foi aprovada em 2026-12-14 (DEC-012). Este registr
 | ID | Tema | Limite já aprovado na baseline | Decisão/detalhe ainda pendente | Responsável | Próximo passo |
 |---|---|---|---|---|---|
 | PD-M0002-01 | Providers/models da 1.0 | Ollama local como provider inicial; descoberta dinâmica dos modelos instalados; nenhum modelo global fixo; capabilities apenas com evidência (DEC-013). | Escopo inicial aprovado. Providers remotos e modelos não descobertos/testados não são incluídos automaticamente. | Usuário aprovou; M0007 verifica | Versionar o contrato Ollama/API e validar a identidade, seleção e troca de cada candidato em testes de contrato. |
-| PD-M0002-02 | Histórico e storage | Histórico local por padrão; sem sync automático; segredos separados. SQLite foi selecionado como engine de referência em ADR-CAPRI-012; segredo por referência opaca no Credential Manager em ADR-CAPRI-013. | Wrapper crate e versão runtime verificadas em M0004; criptografia adicional do histórico, retenção temporal, backup recorrente, retenção/expurgo de backups e política final de exclusão continuam abertos. | Usuário aprova política; engenharia/M0004 fixa wrapper e versão | Não implementar full-database encryption, expurgo temporal ou backup recorrente sem decisão explícita; M0004 auditar versão/wrapper/licença. |
+| PD-M0002-02 | Histórico e storage | Histórico local; sem sync/backup recorrente gerenciado pela Capri; segredos separados; SQLite e ACL local; exclusão por conversa com confirmação e secure_delete de melhor esforço; sem anexos. | DEC-017 aprova: sem criptografia adicional própria; retenção até exclusão explícita; cópias externas não são apagadas pela Capri. | Usuário aprovou DEC-017; M0008 implementa e valida | Implementar exclusão por conversa, cascata e UI acessível; manter aviso de risco residual e validar AC-M0008-07. |
 | PD-M0002-03 | Tools nativas | Registry, schemas, classes de risco e policy obrigatórios; shell irrestrito não incluído por padrão. | Catálogo inicial de tools e side effects de cada ferramenta. | Usuário/produto; M0009 | Propor lista mínima, classificar risco/dados e obter aprovação antes de executar. |
 | PD-M0002-04 | Scripts em Skills | **Decidido pela baseline:** importar/listar/inspecionar não executa; scripts arbitrários não são permitidos por padrão. | Qualquer exceção para execução de scripts exige CR, sandbox demonstrada e aprovação específica; não faz parte do caminho padrão da 1.0. | Usuário/produto; M0010 se CR autorizada | Não implementar execução de scripts sem CR e aprovação. |
 | PD-M0002-05 | Browser/MCP | **Limite aprovado:** integrações desabilitadas por padrão, configuradas individualmente, com escopos/tools revisados e revogação. | Transportes, protocolo/subconjunto, servidores de teste e capabilities nominais. | Arquitetura/M0012; aprovação do usuário para escopo externo | M0012 verificar docs oficiais, segurança e contrato do subset autorizado. |
@@ -17,6 +17,20 @@ A baseline `CAPRI-1.0-RB-0.1` foi aprovada em 2026-12-14 (DEC-012). Este registr
 | PD-M0002-11 | ARM64 | **Decidido pela baseline:** ARM64 está fora da matriz automática da 1.0. | Somente reconsiderar mediante CR, build e testes específicos. | Usuário/produto | Manter excluído; abrir CR caso surja requisito concreto. |
 | PD-M0002-12 | Export/import de conversas | Export diagnóstico sanitizado é Should; import/export geral não é Must. | Formato, escopo e UX caso prioridade seja elevada. | Produto; M0008/M0015 | Manter em backlog; qualquer promoção para Must exige CR. |
 | PD-M0002-13 | Telemetria | **Limite aprovado:** telemetria de conteúdo desativada por padrão; qualquer opt-in precisa finalidade e consentimento. | Se haverá coleta opt-in de métricas não-content, retenção, controles e consentimento. | Produto; M0015/M0017 | Manter desligada; não transmitir dados sem decisão/CR e configuração explícitas. |
+
+## PD-M0002-02 — Histórico e storage (APPROVED)
+
+**Decisão:** DEC-017, aprovada pelo responsável de produto em 2026-12-18.
+
+- SQLite local permanece no diretório protegido por ACL do Windows; ACL não equivale a criptografia do banco.
+- Não há criptografia adicional independente na Capri 1.0; SQLCipher fica adiado até Change Request/decisão futura. BitLocker é opcional do usuário e não é presumido nem verificado pelo aplicativo.
+- O histórico permanece até exclusão explícita do usuário; não há retenção temporal nem purge automático.
+- A Capri não cria backup recorrente gerenciado nem sincroniza histórico. Cópias externas (backups, snapshots, pontos de restauração e ferramentas de terceiros) ficam fora do alcance da exclusão do aplicativo.
+- A exclusão é por conversa, com confirmação; remove conversa e mensagens por transação/cascade e PRAGMA secure_delete=ON como melhor esforço, sem promessa de apagamento forense absoluto.
+- Exclusão é bloqueada durante geração em estado Streaming.
+- Anexos e arquivos não são aceitos, armazenados, indexados ou enviados na versão 1.0.
+
+**Implementação/validação:** M0008 deve testar operação de exclusão, cascata, reabertura, conflito com streaming e acessibilidade da confirmação. AC-M0008-07 só passa após CI verde.
 
 ## Regra de execução
 
