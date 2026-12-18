@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — domínio/serviços de aplicação, adapter SQLite e adapter Windows implementados parcialmente; composição e fluxo ponta a ponta ainda pendentes.  
+**Estado atual:** `IN_PROGRESS` — implementação, persistência e contrato local validados em Windows; 4/6 AC PASS. AC-02 aguarda fluxo integrado completo de UI e AC-03 aguarda auditoria ponta a ponta de segredos.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -59,7 +59,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0007-01:** Provider/model suportado está enumerado e versionado.
+- [x] **AC-M0007-01:** Provider/model suportado está enumerado e versionado.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-01.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
 - [ ] **AC-M0007-02:** Configuração inválida não é salva/ativada silenciosamente.
@@ -68,13 +68,13 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [ ] **AC-M0007-03:** Credencial não aparece em logs, export ou config texto puro.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-03.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0007-04:** Falhas comuns são classificadas com mensagem acionável.
+- [x] **AC-M0007-04:** Falhas comuns são classificadas com mensagem acionável.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-04.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0007-05:** Capabilities do provider não são presumidas nem inventadas.
+- [x] **AC-M0007-05:** Capabilities do provider não são presumidas nem inventadas.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-05.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0007-06:** Testes de contrato cobrem sucesso, erro, timeout e cancelamento quando suportado.
+- [x] **AC-M0007-06:** Testes de contrato cobrem sucesso, erro, timeout e cancelamento quando suportado.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-06.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
 
@@ -90,10 +90,10 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0007-R1 | Contrato dinâmico Ollama/modelo ainda precisa de evidência técnica final | AC-01/05 não podem passar sem versão, identidade e capabilities verificadas por candidato | Implementar/validar o contrato dinâmico aprovado por DEC-013; manter capabilities sem evidência como Unknown | OPEN |
+| M0007-R1 | Identidade/capabilities do candidato Ollama | Tag mutável poderia produzir identidade incorreta | SHA-256, versão API, revalidação de tags e capabilities explícitas; CI #50186653669 passou | MITIGATED |
 | M0007-R2 | Escopo de persistência do Credential Manager em aberto | Persistência silenciosa ou incompatível com expectativa do usuário | Exigir Session/Local/Enterprise explicitamente no construtor; não ativar globalmente | OPEN |
-| M0007-R3 | Adapter SQLite de perfis existe, mas ainda não foi composto no runtime, nem possui path/ACL validados ou UI CRUD/lifecycle | Configuração não é funcional ponta a ponta | Compor em LocalAppData privado com ACLs demonstradas; integrar serviços e tela Provedores; não ativar perfil antes do teste | OPEN |
-| M0007-R4 | ProviderConnectionAdapter ainda usa fakes; não existe transporte HTTP real; Credential Manager tem somente round-trip sintético Session na CI | Evidência insuficiente para AC-03/06 | Runs #115/#152 validam CI e lifecycle observado; adicionar adapter real, contract tests, redaction ponta a ponta e resolver Persist antes de produção | OPEN |
+| M0007-R3 | Ciclo integrado completo de UI ainda não demonstrado | AC-02 exige create/edit/test/list/disable/delete na UI | SQLite v4, storage/ACL e Application testados; automatizar fluxo completo via runtime/GPUI | OPEN — AC-02 |
+| M0007-R4 | Adapter Ollama e contract tests passaram; auditoria das superfícies de segredo pendente | AC-03 não pode passar sem exame dessas superfícies | CI #50186653669 passou discovery/HTTP/timeout/cancelamento read/digest/capabilities; auditar logs/export/config/backup/dumps | PARTIALLY MITIGATED — AC-03 OPEN |
 | M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
 ### Atualização de implementação — gateway local e CI #308 (2026-12-17)
@@ -194,3 +194,19 @@ Confirme repo/branch/commit/working tree e que dependências (M0005, M0003) est�
 - Descoberta rejeita alterações do digest ocorridas durante /api/show; teste de conexão revalida a tag antes e depois de /api/show e falha sem evidência diante de divergência.
 - SQLite foi atualizado para schema 2 com migração v1→v2, checksums e teste de preservação de perfil legado sem digest.
 - Testes de regressão para digest ausente/mutável e migração v1 foram adicionados. A execução CI no HEAD após essas alterações ainda está pendente; os ACs continuam NOT_VERIFIED.
+
+
+### Atualização validada — CI #50186653669 e revisão individual dos ACs (2026-12-17)
+
+- Repo: lmacrifilho-prog/Capri; branch: `fix/M0007-connect-error-and-profile-lifecycle`; HEAD: `75ee6a50c77060a35b724365d58a777d7e99cfb8`.
+- PR #6 permanece Draft, aberta e sem merge. `main` permanece em `215d5e761eddf0e38ccab12f35755905bec025b1`.
+- Run [#50186653669](https://github.com/lmacrifilho-prog/Capri/actions/runs/50186653669) terminou SUCCESS nos dois jobs: Windows x64 MSVC/Rust 1.100.1 e Windows 11 Enterprise desktop (aplicação x64 em host ARM64).
+- Rustfmt, Clippy com `-D warnings`, testes do workspace e build release passaram. 98/98 testes por ambiente: 33 Application, 17 Desktop/GPUI, 2 Desktop startup, 15 Domain e 31 Infrastructure.
+- Novos testes de capability explicitamente ausente e round-trip SQLite dos seis estados Supported/Unsupported/Unknown passaram.
+- Ambos os smoke nativos encontraram HWND visível e encerraram o processo com ExitCode 0.
+- Artefato Windows 11 ID `17178640636`, SHA-256 `4fd63f6f5625427abf09ec99ae01242ee14ca6c2352fa771f0a593d9bc7ccb8a`; seis PNGs e métricas inspecionados. Captura 1040×759; DPI 96; redimensionamentos 811×592 e 1019×744; `ForegroundActivationGranted=False`.
+- Estados desta revisão: AC-01 PASS, AC-04 PASS, AC-05 PASS, AC-06 PASS; AC-02 e AC-03 NOT_VERIFIED.
+- AC-01 PASS refere-se a descoberta dinâmica versionada de candidatos Ollama locais, não a certificação universal de modelos.
+- AC-02 permanece NOT_VERIFIED porque o smoke gráfico não executou CRUD completo por interação integrada da UI.
+- AC-03 permanece NOT_VERIFIED porque logs/config/export/backup/crash dumps não foram auditados ponta a ponta; CREDENTIALW.Persist continua OPEN.
+- Relatório: `07_STATE/EVIDENCE/M0007/CI-RUN-50186653669-2026-12-17.md`.
