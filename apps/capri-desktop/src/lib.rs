@@ -887,6 +887,14 @@ impl CapriRootView {
     }
 
     fn select_conversation_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice = Some(
+                "Aguarde ou cancele a geração ativa antes de trocar o perfil. A nova seleção será usada na próxima mensagem."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
         self.selected_profile_id = Some(profile_id);
         self.conversation_notice = Some(
             "Perfil selecionado explicitamente. A geração usa este perfil sem trocar o modelo durante a requisição.".to_owned(),
@@ -3737,6 +3745,45 @@ mod tests {
     }
 
     #[gpui::test]
+    fn profile_selection_is_rejected_during_generation_and_applied_afterward(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, _window, cx| {
+            view.selected_profile_id = Some("profile-before".to_owned());
+            view.active_conversation_generation = Some((
+                "conversation-test".to_owned(),
+                ConversationCancellation::new(),
+            ));
+            view.select_conversation_profile("profile-during".to_owned(), cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.selected_profile_id.clone()),
+            Some("profile-before".to_owned())
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| {
+                view.conversation_notice.clone().unwrap_or_default()
+            }),
+            "Aguarde ou cancele a geração ativa antes de trocar o perfil. A nova seleção será usada na próxima mensagem."
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.active_conversation_generation = None;
+            view.select_conversation_profile("profile-after".to_owned(), cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.selected_profile_id.clone()),
+            Some("profile-after".to_owned())
+        );
+    }
+
+    #[gpui::test]
     fn conversation_route_exposes_local_history_and_explicit_profile_picker(
         cx: &mut TestAppContext,
     ) {
@@ -3782,9 +3829,7 @@ mod tests {
         assert!(tree.contains("Selecionar perfil"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
-        assert!(tree.contains(
-            "Excluir a conversa \"Teste local\" e todas as suas mensagens?"
-        ));
+        assert!(tree.contains("Excluir a conversa \"Teste local\" e todas as suas mensagens?"));
         assert!(tree.contains("Excluir definitivamente"));
         assert!(tree.contains("Cancelar exclusão da conversa"));
         assert_eq!(
