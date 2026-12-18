@@ -122,3 +122,15 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Consequências:** AC-M0008-07 deve comprovar exclusão confirmada, cascata, reabertura do banco, bloqueio durante streaming e confirmação acessível; AC-07 só passa após os testes e a CI.
 - **Risco residual aceito:** histórico em SQLite não tem criptografia adicional própria e cópias externas ficam fora do escopo de exclusão. Reavaliar por CR antes de alterar essa política.
 - **Estado:** APPROVED.
+
+
+## DEC-018 — Contrato de troca explícita de perfil/modelo em runtime
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Escopo:** B-007 / M0008, como detalhamento operacional da seleção dinâmica aprovada na DEC-013.
+- **Decisão:** a Capri permite selecionar, depois da inicialização do aplicativo, qualquer perfil Ollama em estado Ready no seletor da tela Conversas. A seleção é explícita e não exige reiniciar a Capri.
+- **Fronteira de requisição:** o perfil selecionado é capturado no início de cada envio. O perfil/modelo usado por uma geração permanece fixo até o estado terminal; a UI rejeita nova seleção enquanto uma geração está ativa. Depois de conclusão, falha ou cancelamento, o usuário pode selecionar outro perfil, que será usado na próxima mensagem.
+- **Identidade:** o adapter continua sujeito à revalidação da identidade/digest do modelo antes do POST conforme DEC-016. Perfil ausente, não Ready ou com identidade incompatível não inicia geração.
+- **Limite:** a Capri não implementa hot-swap durante stream, não reinicia o processo Ollama e não promete descarregamento imediato/liberação de memória do modelo anterior. A residência e o ciclo de vida interno do modelo são gerenciados pelo Ollama; a Capri escolhe o perfil/modelo da próxima requisição.
+- **Evidência:** seletor acessível na rota Conversas; teste profile_selection_is_rejected_during_generation_and_applied_afterward; CI Windows x64 e Windows 11 ARM64, após conclusão.
+- **Estado:** RESOLVED FOR CAPRI 1.0. B-007 encerrado dentro do escopo acima; mudanças para unload/hot-swap ou controle de memória exigem CR futura.

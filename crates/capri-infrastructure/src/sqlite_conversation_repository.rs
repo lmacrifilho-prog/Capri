@@ -563,6 +563,63 @@ mod tests {
     }
 
     #[test]
+    fn storage_failure_does_not_partially_remove_conversation_history() {
+        let path = path("delete-failure");
+        let conversation_id = ConversationId::new("chat-1").unwrap();
+        {
+            let mut repo = SqliteConversationRepository::open(&path).unwrap();
+            let conversation = chat();
+            repo.create_conversation(&conversation).unwrap();
+            repo.insert_message(
+                &Message::user(
+                    MessageId::new("delete-failure-user").unwrap(),
+                    conversation.id().clone(),
+                    1,
+                    "history must survive a failed deletion",
+                    101,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+            repo.connection
+                .execute_batch(
+                    "CREATE TRIGGER abort_conversation_delete
+                     AFTER DELETE ON conversations
+                     BEGIN
+                         SELECT RAISE(ABORT, 'injected storage failure');
+                     END;",
+                )
+                .unwrap();
+
+            assert!(repo.delete_conversation(&conversation_id).is_err());
+            assert!(repo
+                .find_conversation(&conversation_id)
+                .unwrap()
+                .is_some());
+            let messages = repo.list_messages(&conversation_id).unwrap();
+            assert_eq!(messages.len(), 1);
+            assert_eq!(
+                messages[0].text_content(),
+                "history must survive a failed deletion"
+            );
+        }
+        {
+            let repo = SqliteConversationRepository::open(&path).unwrap();
+            assert!(repo
+                .find_conversation(&conversation_id)
+                .unwrap()
+                .is_some());
+            let messages = repo.list_messages(&conversation_id).unwrap();
+            assert_eq!(messages.len(), 1);
+            assert_eq!(
+                messages[0].text_content(),
+                "history must survive a failed deletion"
+            );
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn interrupted_streams_recover_as_failed_and_not_completed() {
         let path = path("recovery");
         {

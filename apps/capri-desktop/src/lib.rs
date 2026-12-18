@@ -751,8 +751,9 @@ impl CapriRootView {
         self.conversation_notice =
             Some("Excluindo conversa e mensagens do banco local...".to_owned());
         cx.notify();
+        let deletion_conversation_id = conversation_id.clone();
         let task = cx.background_executor().spawn(async move {
-            let deletion = service.delete_conversation(&conversation_id);
+            let deletion = service.delete_conversation(&deletion_conversation_id);
             let inventory = service.list_conversations();
             (deletion, inventory)
         });
