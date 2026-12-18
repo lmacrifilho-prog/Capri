@@ -456,6 +456,24 @@ impl ConversationService {
 
         match generation {
             Ok(_metadata) => {
+                if assistant.text_content().trim().is_empty() {
+                    let timestamp = unix_timestamp_ms()
+                        .ok_or(ChatGenerationFailure::InvalidMessage)?
+                        .max(last_timestamp);
+                    assistant
+                        .fail(timestamp)
+                        .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                    if !self
+                        .repository
+                        .update_message(&assistant)
+                        .map_err(ChatGenerationFailure::Persistence)?
+                    {
+                        return Err(ChatGenerationFailure::Persistence(
+                            RepositoryFailure::Conflict,
+                        ));
+                    }
+                    return Err(ChatGenerationFailure::IncompleteStream);
+                }
                 let timestamp = unix_timestamp_ms()
                     .ok_or(ChatGenerationFailure::InvalidMessage)?
                     .max(last_timestamp);
@@ -602,8 +620,330 @@ mod tests {
             &["user-1".to_owned(), "user-2".to_owned()]
         );
         assert_eq!(snapshot.excluded_messages()[0].message_id, "assistant-1");
-        assert_eq!(snapshot.total_characters(), 25);
+        assert_eq!(snapshot.total_characters(), 23);
     }
+
+    #[derive(Clone, Copy)]
+    enum FakeGenerationBehavior {
+        Complete,
+        FailAfterPartial,
+        CancelAfterPartial,
+        CompleteWithoutContent,
+    }
+
+    #[derive(Default)]
+    struct MemoryConversationRepository {
+        conversations: Vec<Conversation>,
+        messages: Vec<Message>,
+    }
+
+    impl ConversationRepository for MemoryConversationRepository {
+        fn create_conversation(
+            &mut self,
+            conversation: &Conversation,
+        ) -> Result<(), RepositoryFailure> {
+            if self
+                .conversations
+                .iter()
+                .any(|stored| stored.id() == conversation.id())
+            {
+                return Err(RepositoryFailure::Conflict);
+            }
+            self.conversations.push(conversation.clone());
+            Ok(())
+        }
+
+        fn find_conversation(
+            &self,
+            id: &ConversationId,
+        ) -> Result<Option<Conversation>, RepositoryFailure> {
+            Ok(self
+                .conversations
+                .iter()
+                .find(|conversation| conversation.id() == id)
+                .cloned())
+        }
+
+        fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
+            Ok(self.conversations.clone())
+        }
+
+        fn rename_conversation(
+            &mut self,
+            conversation: &Conversation,
+        ) -> Result<bool, RepositoryFailure> {
+            let Some(stored) = self
+                .conversations
+                .iter_mut()
+                .find(|stored| stored.id() == conversation.id())
+            else {
+                return Ok(false);
+            };
+            *stored = conversation.clone();
+            Ok(true)
+        }
+
+        fn list_messages(
+            &self,
+            conversation_id: &ConversationId,
+        ) -> Result<Vec<Message>, RepositoryFailure> {
+            let mut messages = self
+                .messages
+                .iter()
+                .filter(|message| message.conversation_id() == conversation_id)
+                .cloned()
+                .collect::<Vec<_>>();
+            messages.sort_by_key(Message::sequence);
+            Ok(messages)
+        }
+
+        fn insert_message(&mut self, message: &Message) -> Result<(), RepositoryFailure> {
+            if !self
+                .conversations
+                .iter()
+                .any(|conversation| conversation.id() == message.conversation_id())
+            {
+                return Err(RepositoryFailure::InvalidState);
+            }
+            if self.messages.iter().any(|stored| {
+                stored.id() == message.id()
+                    || (stored.conversation_id() == message.conversation_id()
+                        && stored.sequence() == message.sequence())
+            }) {
+                return Err(RepositoryFailure::Conflict);
+            }
+            self.messages.push(message.clone());
+            Ok(())
+        }
+
+        fn update_message(&mut self, message: &Message) -> Result<bool, RepositoryFailure> {
+            let Some(stored) = self
+                .messages
+                .iter_mut()
+                .find(|stored| stored.id() == message.id())
+            else {
+                return Ok(false);
+            };
+            if stored.conversation_id() != message.conversation_id()
+                || stored.sequence() != message.sequence()
+                || stored.status() != MessageStatus::Streaming
+            {
+                return Err(RepositoryFailure::Conflict);
+            }
+            *stored = message.clone();
+            Ok(true)
+        }
+
+        fn recover_interrupted_messages(
+            &mut self,
+            timestamp_unix_ms: i64,
+        ) -> Result<usize, RepositoryFailure> {
+            let mut recovered = 0;
+            for message in &mut self.messages {
+                if message.status() == MessageStatus::Streaming {
+                    message
+                        .fail(timestamp_unix_ms)
+                        .map_err(|_| RepositoryFailure::InvalidState)?;
+                    recovered += 1;
+                }
+            }
+            Ok(recovered)
+        }
+    }
+
+    struct FakeChatGenerationAdapter {
+        behavior: FakeGenerationBehavior,
+        observed_context: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl ChatGenerationAdapter for FakeChatGenerationAdapter {
+        fn generate_stream(
+            &self,
+            _profile: &ProviderProfile,
+            context: &ContextSnapshot,
+            cancellation: &ConversationCancellation,
+            on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
+        ) -> Result<ChatCompletionMetadata, ChatGenerationFailure> {
+            let mut observed = self
+                .observed_context
+                .lock()
+                .map_err(|_| ChatGenerationFailure::Persistence(RepositoryFailure::Unavailable))?;
+            *observed = context
+                .messages()
+                .iter()
+                .map(|message| message.content().to_owned())
+                .collect();
+            drop(observed);
+
+            match self.behavior {
+                FakeGenerationBehavior::Complete => {
+                    on_delta("res")?;
+                    on_delta("ponse")?;
+                    Ok(ChatCompletionMetadata {
+                        model: "fixture-model".to_owned(),
+                        done_reason: Some("stop".to_owned()),
+                    })
+                }
+                FakeGenerationBehavior::FailAfterPartial => {
+                    on_delta("partial")?;
+                    Err(ChatGenerationFailure::IncompleteStream)
+                }
+                FakeGenerationBehavior::CancelAfterPartial => {
+                    on_delta("partial")?;
+                    cancellation.request();
+                    Err(ChatGenerationFailure::Cancelled)
+                }
+                FakeGenerationBehavior::CompleteWithoutContent => Ok(ChatCompletionMetadata {
+                    model: "fixture-model".to_owned(),
+                    done_reason: Some("stop".to_owned()),
+                }),
+            }
+        }
+    }
+
+    fn ready_test_profile() -> ProviderProfile {
+        let mut profile = ProviderProfile::new_awaiting_connection_test(
+            capri_domain::ProfileId::new("profile-1").unwrap(),
+            "Fixture profile",
+            capri_domain::ProviderModelKey::new(
+                capri_domain::ProviderId::new("ollama").unwrap(),
+                capri_domain::ModelId::new("fixture-model").unwrap(),
+            ),
+            capri_domain::ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap(),
+            None,
+            30,
+        )
+        .unwrap()
+        .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
+        .unwrap();
+        profile.mark_ready_after_verified_connection().unwrap();
+        profile
+    }
+
+    fn service_with_fake_adapter(
+        behavior: FakeGenerationBehavior,
+    ) -> (
+        ConversationRepositoryHandle,
+        ConversationService,
+        Arc<Mutex<Vec<String>>>,
+    ) {
+        let repository = ConversationRepositoryHandle::new(MemoryConversationRepository::default());
+        repository.create_conversation(&conversation()).unwrap();
+        let observed_context = Arc::new(Mutex::new(Vec::new()));
+        let adapter = FakeChatGenerationAdapter {
+            behavior,
+            observed_context: observed_context.clone(),
+        };
+        (
+            repository.clone(),
+            ConversationService::new(repository, Arc::new(adapter)),
+            observed_context,
+        )
+    }
+
+    #[test]
+    fn service_persists_user_and_completed_assistant_in_sequence() {
+        let (repository, service, observed_context) =
+            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let response = service
+            .send_message(
+                "chat-1",
+                &ready_test_profile(),
+                "hello",
+                &ConversationCancellation::new(),
+            )
+            .unwrap();
+        let messages = repository
+            .list_messages(&ConversationId::new("chat-1").unwrap())
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].sequence(), 1);
+        assert_eq!(messages[0].role(), MessageRole::User);
+        assert_eq!(messages[0].text_content(), "hello");
+        assert_eq!(messages[0].status(), MessageStatus::Completed);
+        assert_eq!(messages[1].sequence(), 2);
+        assert_eq!(messages[1].role(), MessageRole::Assistant);
+        assert_eq!(messages[1].text_content(), "response");
+        assert_eq!(messages[1].status(), MessageStatus::Completed);
+        assert_eq!(response.status(), MessageStatus::Completed);
+        assert_eq!(*observed_context.lock().unwrap(), vec!["hello".to_owned()]);
+    }
+
+    #[test]
+    fn service_preserves_partial_response_as_failed_after_provider_error() {
+        let (repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::FailAfterPartial);
+        let result = service.send_message(
+            "chat-1",
+            &ready_test_profile(),
+            "hello",
+            &ConversationCancellation::new(),
+        );
+        assert_eq!(result, Err(ChatGenerationFailure::IncompleteStream));
+
+        let messages = repository
+            .list_messages(&ConversationId::new("chat-1").unwrap())
+            .unwrap();
+        assert_eq!(messages[1].status(), MessageStatus::Failed);
+        assert_eq!(messages[1].text_content(), "partial");
+    }
+
+    #[test]
+    fn service_persists_cancelled_partial_response_without_completing_it() {
+        let (repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::CancelAfterPartial);
+        let cancellation = ConversationCancellation::new();
+        let result =
+            service.send_message("chat-1", &ready_test_profile(), "hello", &cancellation);
+        assert_eq!(result, Err(ChatGenerationFailure::Cancelled));
+        assert!(cancellation.is_requested());
+
+        let messages = repository
+            .list_messages(&ConversationId::new("chat-1").unwrap())
+            .unwrap();
+        assert_eq!(messages[1].status(), MessageStatus::Cancelled);
+        assert_eq!(messages[1].text_content(), "partial");
+    }
+
+    #[test]
+    fn service_rejects_empty_success_and_persists_failed_state() {
+        let (repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::CompleteWithoutContent);
+        let result = service.send_message(
+            "chat-1",
+            &ready_test_profile(),
+            "hello",
+            &ConversationCancellation::new(),
+        );
+        assert_eq!(result, Err(ChatGenerationFailure::IncompleteStream));
+
+        let messages = repository
+            .list_messages(&ConversationId::new("chat-1").unwrap())
+            .unwrap();
+        assert_eq!(messages[1].status(), MessageStatus::Failed);
+        assert!(messages[1].text_content().is_empty());
+    }
+
+    #[test]
+    fn service_rejects_empty_user_message_without_persisting_it() {
+        let (repository, service, _) =
+            service_with_fake_adapter(FakeGenerationBehavior::Complete);
+        let result = service.send_message(
+            "chat-1",
+            &ready_test_profile(),
+            "   ",
+            &ConversationCancellation::new(),
+        );
+        assert_eq!(result, Err(ChatGenerationFailure::InvalidMessage));
+        assert!(
+            repository
+                .list_messages(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn context_rejects_foreign_or_out_of_order_messages() {
         let chat = conversation();
