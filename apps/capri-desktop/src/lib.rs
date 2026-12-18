@@ -3100,9 +3100,9 @@ impl EntityInputHandler for CapriRootView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        self.composer_marked_range.as_ref().map(|range| {
-            utf8_range_to_utf16(&self.composer_text, range)
-        })
+        self.composer_marked_range
+            .as_ref()
+            .map(|range| utf8_range_to_utf16(&self.composer_text, range))
     }
 
     fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
