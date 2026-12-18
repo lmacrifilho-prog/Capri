@@ -2281,7 +2281,7 @@ mod tests {
         AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
         ProviderModelDiscoveryAdapter,
     };
-    use capri_domain::{
+    use capri_application::provider_gateway::{
         AuthenticationRequirement, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
         ProviderModelDescriptor, ProviderModelKey,
     };
