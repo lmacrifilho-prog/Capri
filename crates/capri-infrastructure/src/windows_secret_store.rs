@@ -202,6 +202,19 @@ mod tests {
         assert_eq!(store.contains(&reference), Ok(false));
     }
 
+    struct EphemeralCredentialCleanup<'a> {
+        store: &'a WindowsSecretStore,
+        reference: &'a SecretReference,
+        database_path: &'a std::path::Path,
+    }
+
+    impl Drop for EphemeralCredentialCleanup<'_> {
+        fn drop(&mut self) {
+            let _ = self.store.delete(self.reference);
+            let _ = std::fs::remove_file(self.database_path);
+        }
+    }
+
     #[test]
     fn credential_material_is_used_from_the_vault_but_never_persisted_or_debugged() {
         use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
@@ -225,6 +238,11 @@ mod tests {
             std::process::id()
         ));
 
+        let _cleanup = EphemeralCredentialCleanup {
+            store: &store,
+            reference: &reference,
+            database_path: &database_path,
+        };
         store
             .delete(&reference)
             .expect("pre-test cleanup should be idempotent");
@@ -280,10 +298,16 @@ mod tests {
         };
         assert_eq!(persisted.secret_reference(), Some(&reference));
 
-        let profile_debug = format!("{persisted:?}");
-        let store_debug = format!("{store:?}");
+        let presentation = capri_application::ProviderProfileSummary::from(persisted.clone());
+        let presentation_debug = format!("{presentation:?}");
         let reference_value = reference.as_store_key();
         let secret_text = std::str::from_utf8(synthetic_secret).unwrap();
+        assert!(!presentation_debug.contains(reference_value));
+        assert!(!presentation_debug.contains(secret_text));
+        assert!(!presentation_debug.contains("localhost:11434"));
+
+        let profile_debug = format!("{persisted:?}");
+        let store_debug = format!("{store:?}");
         assert!(!profile_debug.contains(reference_value));
         assert!(!profile_debug.contains(secret_text));
         assert!(!profile_debug.contains("localhost:11434"));
