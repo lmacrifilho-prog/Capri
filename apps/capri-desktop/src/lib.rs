@@ -534,9 +534,7 @@ fn apply_conversation_progress_update_to_messages(
             upsert_conversation_message(messages, message);
         }
         ConversationProgressUpdate::TextDelta { message_id, text } => {
-            if let Some(message) = messages
-                .iter_mut()
-                .find(|message| message.id == message_id)
+            if let Some(message) = messages.iter_mut().find(|message| message.id == message_id)
                 && message.status == ConversationMessageStatus::Streaming
             {
                 message.content.push_str(&text);

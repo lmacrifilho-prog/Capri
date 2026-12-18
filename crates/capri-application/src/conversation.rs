@@ -87,10 +87,7 @@ pub struct ConversationMessageItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConversationProgressUpdate {
     Message(ConversationMessageItem),
-    TextDelta {
-        message_id: String,
-        text: String,
-    },
+    TextDelta { message_id: String, text: String },
 }
 
 impl From<Message> for ConversationMessageItem {
@@ -499,7 +496,9 @@ impl ConversationService {
         self.repository
             .insert_message(&user_message)
             .map_err(ChatGenerationFailure::Persistence)?;
-        on_update(ConversationProgressUpdate::Message(user_message.clone().into()));
+        on_update(ConversationProgressUpdate::Message(
+            user_message.clone().into(),
+        ));
 
         let context_messages = self
             .repository
@@ -524,7 +523,9 @@ impl ConversationService {
         self.repository
             .insert_message(&assistant)
             .map_err(ChatGenerationFailure::Persistence)?;
-        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
+        on_update(ConversationProgressUpdate::Message(
+            assistant.clone().into(),
+        ));
 
         let repository = self.repository.clone();
         let mut last_timestamp = assistant_timestamp;
@@ -571,7 +572,9 @@ impl ConversationService {
                             RepositoryFailure::Conflict,
                         ));
                     }
-                    on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
+                    on_update(ConversationProgressUpdate::Message(
+                        assistant.clone().into(),
+                    ));
                     return Err(ChatGenerationFailure::IncompleteStream);
                 }
                 let timestamp = unix_timestamp_ms()
@@ -589,7 +592,9 @@ impl ConversationService {
                         RepositoryFailure::Conflict,
                     ));
                 }
-                on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
+                on_update(ConversationProgressUpdate::Message(
+                    assistant.clone().into(),
+                ));
                 Ok(assistant.into())
             }
             Err(error) => {
@@ -610,7 +615,9 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
-                        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
+                        on_update(ConversationProgressUpdate::Message(
+                            assistant.clone().into(),
+                        ));
                         Err(ChatGenerationFailure::Cancelled)
                     }
                     other => {
@@ -626,7 +633,9 @@ impl ConversationService {
                                 RepositoryFailure::Conflict,
                             ));
                         }
-                        on_update(ConversationProgressUpdate::Message(assistant.clone().into()));
+                        on_update(ConversationProgressUpdate::Message(
+                            assistant.clone().into(),
+                        ));
                         Err(other)
                     }
                 }
