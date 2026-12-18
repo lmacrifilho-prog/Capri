@@ -42,6 +42,70 @@ pub enum ConversationStorageStatus {
     Unavailable,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationMessageRole {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationMessageStatus {
+    Streaming,
+    Completed,
+    Cancelled,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationSummary {
+    pub id: String,
+    pub title: String,
+    pub created_at_unix_ms: i64,
+    pub updated_at_unix_ms: i64,
+}
+
+impl From<Conversation> for ConversationSummary {
+    fn from(conversation: Conversation) -> Self {
+        Self {
+            id: conversation.id().as_str().to_owned(),
+            title: conversation.title().to_owned(),
+            created_at_unix_ms: conversation.created_at_unix_ms(),
+            updated_at_unix_ms: conversation.updated_at_unix_ms(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationMessageItem {
+    pub id: String,
+    pub sequence: u64,
+    pub role: ConversationMessageRole,
+    pub status: ConversationMessageStatus,
+    pub content: String,
+}
+
+impl From<Message> for ConversationMessageItem {
+    fn from(message: Message) -> Self {
+        let role = match message.role() {
+            MessageRole::User => ConversationMessageRole::User,
+            MessageRole::Assistant => ConversationMessageRole::Assistant,
+        };
+        let status = match message.status() {
+            MessageStatus::Streaming => ConversationMessageStatus::Streaming,
+            MessageStatus::Completed => ConversationMessageStatus::Completed,
+            MessageStatus::Cancelled => ConversationMessageStatus::Cancelled,
+            MessageStatus::Failed => ConversationMessageStatus::Failed,
+        };
+        Self {
+            id: message.id().as_str().to_owned(),
+            sequence: message.sequence(),
+            role,
+            status,
+            content: message.text_content(),
+        }
+    }
+}
+
 /// Serialized access to the conversation repository; callers dispatch disk I/O
 /// on an application worker, never from the GPUI render thread.
 #[derive(Clone)]
@@ -329,27 +393,34 @@ impl ConversationService {
         }
     }
 
-    pub fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
-        self.repository.list_conversations()
+    pub fn list_conversations(&self) -> Result<Vec<ConversationSummary>, RepositoryFailure> {
+        self.repository
+            .list_conversations()
+            .map(|conversations| conversations.into_iter().map(Into::into).collect())
     }
 
-    pub fn list_messages(&self, conversation_id: &str) -> Result<Vec<Message>, RepositoryFailure> {
+    pub fn list_messages(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Vec<ConversationMessageItem>, RepositoryFailure> {
         let id = ConversationId::new(conversation_id.to_owned())
             .map_err(|_| RepositoryFailure::InvalidState)?;
-        self.repository.list_messages(&id)
+        self.repository
+            .list_messages(&id)
+            .map(|messages| messages.into_iter().map(Into::into).collect())
     }
 
     pub fn create_conversation(
         &self,
         title: impl Into<String>,
-    ) -> Result<Conversation, RepositoryFailure> {
+    ) -> Result<ConversationSummary, RepositoryFailure> {
         let timestamp = unix_timestamp_ms().ok_or(RepositoryFailure::InvalidState)?;
         let id = ConversationId::new(next_identifier("chat", timestamp))
             .map_err(|_| RepositoryFailure::InvalidState)?;
         let conversation =
             Conversation::new(id, title, timestamp).map_err(|_| RepositoryFailure::InvalidState)?;
         self.repository.create_conversation(&conversation)?;
-        Ok(conversation)
+        Ok(conversation.into())
     }
 
     pub fn send_message(
@@ -358,7 +429,7 @@ impl ConversationService {
         profile: &ProviderProfile,
         content: &str,
         cancellation: &ConversationCancellation,
-    ) -> Result<Message, ChatGenerationFailure> {
+    ) -> Result<ConversationMessageItem, ChatGenerationFailure> {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
         }
@@ -489,7 +560,7 @@ impl ConversationService {
                         RepositoryFailure::Conflict,
                     ));
                 }
-                Ok(assistant)
+                Ok(assistant.into())
             }
             Err(error) => {
                 let timestamp = unix_timestamp_ms()
@@ -866,7 +937,7 @@ mod tests {
         assert_eq!(messages[1].role(), MessageRole::Assistant);
         assert_eq!(messages[1].text_content(), "response");
         assert_eq!(messages[1].status(), MessageStatus::Completed);
-        assert_eq!(response.status(), MessageStatus::Completed);
+        assert_eq!(response.status, ConversationMessageStatus::Completed);
         assert_eq!(*observed_context.lock().unwrap(), vec!["hello".to_owned()]);
     }
 

@@ -13,8 +13,8 @@ use capri_domain::{
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
 use conversation::{
-    ChatGenerationAdapter, ConversationRepositoryHandle, ConversationService,
-    ConversationStorageStatus,
+    ChatGenerationAdapter, ConversationCancellation, ConversationMessageItem,
+    ConversationRepositoryHandle, ConversationService, ConversationStorageStatus,
 };
 use provider_connection::{
     ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
@@ -693,6 +693,46 @@ impl ApplicationRuntime {
             self.conversation_repository.clone()?,
             self.chat_generation_adapter.clone()?,
         ))
+    }
+
+    pub fn list_conversations(
+        &self,
+    ) -> Result<Vec<conversation::ConversationSummary>, RepositoryFailure> {
+        self.conversation_service()
+            .ok_or(RepositoryFailure::Unavailable)?
+            .list_conversations()
+    }
+
+    pub fn list_conversation_messages(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Vec<conversation::ConversationMessageItem>, RepositoryFailure> {
+        self.conversation_service()
+            .ok_or(RepositoryFailure::Unavailable)?
+            .list_messages(conversation_id)
+    }
+
+    /// Resolves an explicit saved profile inside Application so presentation
+    /// code never imports or constructs Domain identifiers/entities.
+    pub fn send_conversation_message(
+        &self,
+        conversation_id: &str,
+        profile_id: &str,
+        content: &str,
+        cancellation: &ConversationCancellation,
+    ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| conversation::ChatGenerationFailure::InvalidProfile)?;
+        let profile = self
+            .profile_repository
+            .as_ref()
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?
+            .find_by_id(&profile_id)
+            .map_err(conversation::ChatGenerationFailure::Persistence)?
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?;
+        self.conversation_service()
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?
+            .send_message(conversation_id, &profile, content, cancellation)
     }
 }
 #[cfg(test)]

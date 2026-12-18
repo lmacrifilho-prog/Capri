@@ -11,10 +11,11 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
-use capri_application::conversation::{ChatGenerationFailure, ConversationCancellation};
+use capri_application::conversation::{
+    ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
+    ConversationMessageRole, ConversationMessageStatus, ConversationSummary,
+};
 use capri_application::provider_connection::ProviderCancellation;
-use capri_domain::ProfileId;
-use capri_domain::conversations::{Conversation, Message, MessageRole, MessageStatus};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
@@ -426,7 +427,7 @@ enum ProviderProfileInventory {
 enum ConversationInventory {
     NotConfigured,
     Loading,
-    Loaded(Vec<Conversation>),
+    Loaded(Vec<ConversationSummary>),
     Unavailable,
 }
 
@@ -481,7 +482,7 @@ pub struct CapriRootView {
     provider_profile_notice: Option<String>,
     active_provider_connection_test: Option<(String, ProviderCancellation)>,
     conversation_inventory: ConversationInventory,
-    conversation_messages: Vec<Message>,
+    conversation_messages: Vec<ConversationMessageItem>,
     selected_conversation_id: Option<String>,
     selected_profile_id: Option<String>,
     conversation_notice: Option<String>,
@@ -651,13 +652,13 @@ impl CapriRootView {
             let _ = this.update(cx, |view, cx| {
                 match result {
                     Ok(conversation) => {
-                        view.selected_conversation_id = Some(conversation.id().as_str().to_owned());
+                        view.selected_conversation_id = Some(conversation.id.clone());
                         view.conversation_messages.clear();
                         if let ConversationInventory::Loaded(conversations) =
                             &mut view.conversation_inventory
                         {
                             conversations.push(conversation);
-                            conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_at_unix_ms()));
+                            conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_at_unix_ms));
                         } else {
                             view.conversation_inventory =
                                 ConversationInventory::Loaded(vec![conversation]);
@@ -765,24 +766,15 @@ impl CapriRootView {
         if content.trim().is_empty() {
             return;
         }
-        let Some(service) = self.runtime.conversation_service() else {
+        if self.runtime.conversation_service().is_none()
+            || self.runtime.provider_profile_repository().is_none()
+        {
             self.conversation_notice =
-                Some("O serviço de conversa não está disponível.".to_owned());
+                Some("O serviço de conversa ou o repositório de perfis não está disponível.".to_owned());
             cx.notify();
             return;
-        };
-        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
-            self.conversation_notice =
-                Some("O repositório de perfis não está disponível.".to_owned());
-            cx.notify();
-            return;
-        };
-        let Ok(profile_id) = ProfileId::new(profile_id_text) else {
-            self.conversation_notice =
-                Some("O perfil selecionado possui identificador inválido.".to_owned());
-            cx.notify();
-            return;
-        };
+        }
+        let runtime = self.runtime.clone();
 
         let cancellation = ConversationCancellation::new();
         self.active_conversation_generation = Some((conversation_id.clone(), cancellation.clone()));
@@ -793,15 +785,14 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let generation = match repository.find_by_id(&profile_id) {
-                Ok(Some(profile)) => {
-                    service.send_message(&conversation_id, &profile, &content, &cancellation)
-                }
-                Ok(None) => Err(ChatGenerationFailure::InvalidProfile),
-                Err(error) => Err(ChatGenerationFailure::Persistence(error)),
-            };
-            let messages = service.list_messages(&conversation_id);
-            let conversations = service.list_conversations();
+            let generation = runtime.send_conversation_message(
+                &conversation_id,
+                &profile_id_text,
+                &content,
+                &cancellation,
+            );
+            let messages = runtime.list_conversation_messages(&conversation_id);
+            let conversations = runtime.list_conversations();
             (generation, messages, conversations)
         });
 
@@ -820,7 +811,7 @@ impl CapriRootView {
                     view.conversation_inventory = ConversationInventory::Loaded(conversations);
                 }
                 view.conversation_notice = Some(match generation {
-                    Ok(message) if message.status() == MessageStatus::Completed => {
+                    Ok(message) if message.status == ConversationMessageStatus::Completed => {
                         "Resposta concluída e salva no histórico local.".to_owned()
                     }
                     Ok(_) => "A geração terminou com estado não conclusivo.".to_owned(),
@@ -2415,7 +2406,7 @@ impl CapriRootView {
             }
             ConversationInventory::Loaded(conversations) => {
                 for conversation in conversations {
-                    let id = conversation.id().as_str().to_owned();
+                    let id = conversation.id.clone();
                     let selected = self.selected_conversation_id.as_deref() == Some(id.as_str());
                     let background = if selected {
                         design_tokens::SURFACE_ACTIVE
@@ -2429,7 +2420,7 @@ impl CapriRootView {
                             .role(Role::Button)
                             .focusable()
                             .tab_stop(true)
-                            .aria_label(format!("Abrir conversa {}", conversation.title()))
+                             .aria_label(format!("Abrir conversa {}", conversation.title))
                             .on_click(cx.listener(move |view, _event, _window, cx| {
                                 view.select_conversation(select_id.clone(), cx);
                             }))
@@ -2445,7 +2436,7 @@ impl CapriRootView {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                    .child(conversation.title().to_owned()),
+                                     .child(conversation.title.clone()),
                             )
                             .child(
                                 div()
@@ -2453,7 +2444,7 @@ impl CapriRootView {
                                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                                     .child(format!(
                                         "Atualizada em {}",
-                                        conversation.updated_at_unix_ms()
+                                        conversation.updated_at_unix_ms
                                     )),
                             ),
                     );
@@ -2585,25 +2576,25 @@ impl CapriRootView {
             } else {
                 for message in &self.conversation_messages {
                     let (speaker, accent) = match message.role() {
-                        MessageRole::User => ("Você", design_tokens::TEXT_PRIMARY),
-                        MessageRole::Assistant => ("Capri", design_tokens::OVERVIEW_ACCENT),
+                        ConversationMessageRole::User => ("Você", design_tokens::TEXT_PRIMARY),
+                        ConversationMessageRole::Assistant => ("Capri", design_tokens::OVERVIEW_ACCENT),
                     };
                     let status = match message.status() {
-                        MessageStatus::Streaming => "Gerando",
+                        ConversationMessageStatus::Streaming => "Gerando",
                         MessageStatus::Completed => "Concluída",
-                        MessageStatus::Cancelled => "Cancelada",
-                        MessageStatus::Failed => "Falhou",
+                        ConversationMessageStatus::Cancelled => "Cancelada",
+                        ConversationMessageStatus::Failed => "Falhou",
                     };
                     message_panel = message_panel.child(
                         div()
                             .id(SharedString::from(format!(
                                 "message-{}",
-                                message.id().as_str()
+                                message.id.as_str()
                             )))
                             .role(Role::Group)
                             .aria_label(format!(
                                 "Mensagem de {speaker}, sequência {}, estado {status}",
-                                message.sequence()
+                                message.sequence
                             ))
                             .flex()
                             .flex_col()
@@ -2633,7 +2624,7 @@ impl CapriRootView {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                    .child(message.text_content()),
+                                    .child(message.content.clone()),
                             ),
                     );
                 }
@@ -3279,24 +3270,29 @@ mod tests {
         window.update(|view, window, cx| {
             view.active_route = AppRoute::Conversations;
             view.conversation_inventory = ConversationInventory::Loaded(vec![
-                Conversation::new(
-                    capri_domain::conversations::ConversationId::new("conversation-test").unwrap(),
-                    "Teste local",
-                    100,
-                )
-                .unwrap(),
+                ConversationSummary {
+                    id: "conversation-test".to_owned(),
+                    title: "Teste local".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                },
             ]);
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
+                    profile_id: "profile-test".to_owned(),
+                    display_name: "Perfil de teste".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "fixture-model".to_owned(),
+                    status: ProviderProfileStatus::Ready,
+                }]);
             view.selected_conversation_id = Some("conversation-test".to_owned());
-            view.conversation_messages = vec![
-                Message::user(
-                    capri_domain::conversations::MessageId::new("message-test").unwrap(),
-                    capri_domain::conversations::ConversationId::new("conversation-test").unwrap(),
-                    1,
-                    "mensagem de teste",
-                    101,
-                )
-                .unwrap(),
-            ];
+            view.conversation_messages = vec![ConversationMessageItem {
+                id: "message-test".to_owned(),
+                sequence: 1,
+                role: ConversationMessageRole::User,
+                status: ConversationMessageStatus::Completed,
+                content: "mensagem de teste".to_owned(),
+            }];
             window.refresh();
             cx.notify();
         });
