@@ -5,10 +5,12 @@
 //! iniciada somente por uma ação explícita do usuário.
 
 use crate::provider_connection::{PersistedConnectionEvidence, ProviderConnectionEvidence};
+pub use capri_domain::{
+    AuthenticationRequirement, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
+    ProviderModelDescriptor, ProviderModelKey,
+};
 use capri_domain::{
-    AuthenticationRequirement, ModelCapabilities, ProfileId, ProviderEndpoint, ProviderId,
-    ProviderModelDescriptor, ProviderModelKey, ProviderProfile, ProviderProfileState,
-    SecretReference, SupportedModelCatalog,
+    ProfileId, ProviderProfile, ProviderProfileState, SecretReference, SupportedModelCatalog,
 };
 use std::fmt;
 use std::time::Duration;
