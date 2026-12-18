@@ -1,45 +1,43 @@
 # M0007 — Auditoria das superfícies de segredo
 
 **Data:** 2026-12-18 (America/Sao_Paulo)  
-**HEAD de código auditado:** `8cec1e7d83ca83d65db85fe6ad5e737cb0e5e81b`.  
-**Estado:** evidência parcial; CI #422 em execução; política `CREDENTIALW.Persist = LocalMachine` aprovada pela DEC-014.
+**HEAD funcional validado:** `c7e78a2e576440c482e3ecfebc5071e87b670ff5`.  
+**CI:** [#423 — SUCCESS, 2/2 jobs](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430).  
+**Estado:** auditoria concluída para o escopo do AC-M0007-03.
 
 ## Escopo e método
 
-Foram lidos os contratos de segurança, o ADR-CAPRI-013, o entry point Windows, o domínio de perfis, Application, SQLite, adapter Ollama, Windows Credential Manager, a view GPUI e o novo módulo de integração GPUI. Foi feita varredura dos 13 arquivos Rust de runtime/teste sob `apps/capri-desktop/src` e `crates/**/src` para chamadas de logging, macros de console, referências a export/import, serialização e uso de segredos.
+Foram examinados os contratos de segurança, ADR-CAPRI-013, entry point Windows, domínio de perfis, Application, SQLite, adapter Ollama, Windows Credential Manager, view GPUI e módulo de integração GPUI. Foi feita varredura dos 13 arquivos Rust de runtime/teste sob `apps/capri-desktop/src` e `crates/**/src` para chamadas de logging, macros de console, referências a export/import, serialização e uso de segredos.
 
-A busca é estática e delimitada ao código presente no repositório; não prova ausência de coleta externa, comportamento de dependências, dumps do sistema operacional ou ferramentas de terceiros.
+A busca é estática e delimitada ao código versionado do aplicativo. Não pretende provar ausência de coleta externa, comportamento interno de dependências, logs do sistema operacional, ferramentas de terceiros ou dumps externos.
 
 ## Resultados
 
-1. **Logs de aplicação:** os 13 arquivos Rust varridos não contêm chamadas diretas `log::`, `tracing::` ou macros de logging/console. Dependências transitivas podem ter logging interno, mas o Capri não registra o material de credencial por essas interfaces.
+1. **Logs de aplicação:** os 13 arquivos Rust varridos não contêm chamadas diretas `log::`, `tracing::` ou macros de logging/console. Nenhuma dessas interfaces recebe material de credencial.
 2. **Export/import:** não foi encontrada rota/função de exportação ou importação de perfis/credenciais.
-3. **Serialização:** o uso de `serde_json` encontrado é do protocolo HTTP do adapter Ollama. Tipos de perfil, referência e credencial não derivam `Serialize` e não existe serialização de configuração para export.
-4. **Banco/configuração:** SQLite contém metadados, endpoint e `secret_reference`; não contém o CredentialBlob. O novo teste de integração grava segredo sintético no Credential Manager, salva perfil em SQLite, reabre o arquivo e procura os bytes exatos do segredo. A referência opaca é armazenada, não o valor da credencial.
-5. **Apresentação/diagnóstico:** `ProviderProfileSummary` exclui endpoint e referência. Debug de perfil, endpoint e referência é redigido. O teste novo também verifica Debug do cofre e a projeção da UI.
-6. **Cofre:** Windows Credential Manager é o backend implementado. O material recuperado usa `Zeroizing`; DEC-014 aprova LocalMachine e a fábrica `for_provider_credentials()` escolhe `Local`; não há fallback plaintext.
-7. **Runtime 1.0:** o provider autorizado é Ollama local sem autenticação e o adapter recusa credenciais inesperadas. A composição atual injeta `NoSecretStore`; credenciais de providers autenticados ainda não estão habilitadas.
-
-## Limite do endpoint em texto
-
-A tabela SQLite contém a URL de endpoint como metadado. O parser rejeita user-info, query e fragmento, mas o path é metadado e não é criptografado. O provider atualmente suportado usa apenas `http://127.0.0.1:11434`; não há token no endpoint. Qualquer provider remoto futuro deve transportar credenciais exclusivamente por `SecretReference`/Credential Manager e nunca embutir segredo em host/path/query.
+3. **Serialização:** o uso de `serde_json` encontrado é do protocolo HTTP do adapter Ollama. Tipos de perfil, referência e credencial não derivam `Serialize`; não há serialização de configuração para export.
+4. **Banco/configuração:** SQLite guarda metadados, endpoint e `secret_reference`; não contém CredentialBlob. O teste de integração escreve segredo sintético no Credential Manager, salva o perfil, reabre o banco e procura os bytes exatos do segredo.
+5. **Apresentação/diagnóstico:** `ProviderProfileSummary` exclui endpoint e referência. Debug de perfil, endpoint, referência e cofre é redigido; o teste confirma ausência do segredo, referência e endpoint nas projeções verificadas.
+6. **Cofre/persistência:** Windows Credential Manager é o backend. O material recuperado usa `Zeroizing`; DEC-014 aprova LocalMachine e a fábrica `for_provider_credentials()` escolhe `Local`; não há fallback plaintext.
+7. **Runtime 1.0:** o provider autorizado é Ollama local sem autenticação; o adapter recusa credenciais inesperadas e a composição injeta `NoSecretStore`. Nenhum provider autenticado está habilitado.
+8. **Endpoint:** embora o tipo genérico armazene URL como metadado, o adapter Ollama exige HTTP loopback e path raiz/vazio. `parse_local_endpoint` rejeita `/api` e qualquer path antes de I/O; `ProviderSetupService` só persiste após validação do adapter. O teste `remote_and_https_endpoints_are_rejected_before_network_access` cobre endpoint loopback com path rejeitado.
 
 ## Decisão de persistência aprovada (DEC-014)
 
-Microsoft documenta:
-- `CRED_PERSIST_SESSION`: vida da sessão de logon atual; desaparece no logoff.
-- `CRED_PERSIST_LOCAL_MACHINE`: sessões futuras do mesmo usuário no mesmo computador; não é compartilhada com outros computadores.
-- `CRED_PERSIST_ENTERPRISE`: pode acompanhar o usuário a outros computadores quando há estado/perfil móvel; caso contrário pode persistir localmente.
+`CRED_PERSIST_LOCAL_MACHINE` está aprovado para futuros providers autenticados. O modificador `Local` do `windows-native-keyring-store 1.1.0` representa esse escopo: sessões futuras do mesmo usuário no mesmo computador, sem roaming. A aprovação não liga o cofre ao runtime Ollama atual.
 
-Fontes oficiais: [CREDENTIALW](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) e [CredGetSessionTypes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credgetsessiontypes).
+## Evidência CI
 
-LocalMachine foi aprovado pelo usuário. A fábrica de provider mapeia para `Local` no `windows-native-keyring-store 1.1.0`, que representa `CRED_PERSIST_LOCAL_MACHINE`. O teste de integração usa essa política e lê a credencial por uma segunda instância do cofre. Session permanece apenas como fixture efêmera do teste legado. Providers autenticados seguem desabilitados até integração específica no runtime e validação de plataforma.
-
-## Próxima evidência automatizada
-
-CI [#422](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291309487), HEAD `8cec1e7d83ca83d65db85fe6ad5e737cb0e5e81b`, inclui:
+[CI #423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430), HEAD `c7e78a2e576440c482e3ecfebc5071e87b670ff5`, executou com SUCCESS em Windows x64 MSVC e Windows 11 Enterprise ARM64. Nos dois runners passaram:
+- `approved_provider_credential_factory_uses_local_machine_persistence`;
 - `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged`;
 - `invalid_configuration_does_not_overwrite_existing_profile_after_reopen`;
 - `provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime`.
 
-**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. A política LocalMachine está aprovada; o teste ainda precisa passar na CI. Providers autenticados permanecem desabilitados até integração e validação próprias.
+Cada runner concluiu 33 testes Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain e 34 Infrastructure, todos sem falhas. Rustfmt, Clippy `-D warnings`, build release e smoke nativo passaram. O runner Win11 publicou artefato gráfico #17223799813 com seis imagens/capturas; a janela fechou com ExitCode 0. O runner x64 também encerrou o processo com ExitCode 0.
+
+## Limites e conclusão
+
+O teste usa segredo sintético e uma segunda instância do cofre no mesmo contexto de usuário; não executa logoff/login físico ou reinício do Windows. Esses testes permanecem validação de plataforma pré-release, não condição do AC de não exposição. A varredura não cobre logs internos de dependências, logs do SO, programas externos de dump ou memória residual após falha. Não há export/import, backup de credenciais, telemetria própria ou crash dump implementado no runtime inspecionado.
+
+**Conclusão:** para o código do aplicativo e o provider atualmente habilitado, não há caminho de aplicação identificado para registrar/exportar o material da credencial ou persistir seu valor em configuração plaintext. O CredentialBlob fica no cofre; SQLite mantém somente referência opaca. **AC-M0007-03: PASS.**

@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — implementação, persistência e contrato local validados em Windows; 4/6 AC PASS. AC-02 aguarda CI dos testes integrados GPUI/SQLite; AC-03 aguarda CI do teste de cofre LocalMachine e da auditoria de superfícies.  
+**Estado atual:** `IN_PROGRESS` — 6/6 AC PASS. AC-02 e AC-03 concluídas com testes integrados e auditoria de segurança; missão permanece em andamento pelas limitações residuais registradas em M0007-R5 e no Definition of Done.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -62,10 +62,10 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [x] **AC-M0007-01:** Provider/model suportado está enumerado e versionado.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-01.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0007-02:** Configuração inválida não é salva/ativada silenciosamente.
+- [x] **AC-M0007-02:** Configuração inválida não é salva/ativada silenciosamente.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-02.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0007-03:** Credencial não aparece em logs, export ou config texto puro.
+- [x] **AC-M0007-03:** Credencial não aparece em logs, export ou config texto puro.
   - Evidência: `07_STATE/EVIDENCE/M0007/AC-M0007-03.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
 - [x] **AC-M0007-04:** Falhas comuns são classificadas com mensagem acionável.
@@ -91,9 +91,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
 | M0007-R1 | Identidade/capabilities do candidato Ollama | Tag mutável poderia produzir identidade incorreta | SHA-256, versão API, revalidação de tags e capabilities explícitas; CI #50186653669 passou | MITIGATED |
-| M0007-R2 | Persistência LocalMachine do Credential Manager | Disponibilidade por sessão do mesmo usuário neste computador | DEC-014 aprovada; fábrica explícita e teste de segunda instância; providers autenticados ainda não habilitados | MITIGATED — CI pendente |
-| M0007-R3 | Ciclo integrado de UI aguardando execução de teste | AC-02 exige create/edit/test/list/disable/delete | Teste GPUI/SQLite com runtime composto adicionado; aguarda CI | VALIDATION PENDING — AC-02 |
-| M0007-R4 | Segredos e superfícies de export/log | AC-03 exige não exposição de credenciais | Varredura estática e teste LocalMachine/SQLite/Debug/DTO adicionados; aguarda CI | VALIDATION PENDING — AC-03 |
+| M0007-R2 | Persistência LocalMachine do Credential Manager | Disponibilidade por sessão do mesmo usuário neste computador | DEC-014 aprovada; fábrica explícita; round-trip LocalMachine passou na CI #423. Providers autenticados ainda não habilitados até integração específica | MITIGATED |
+| M0007-R3 | Ciclo integrado completo de UI | AC-02 exige create/edit/test/list/disable/delete | Teste GPUI/SQLite com runtime composto passou em Windows x64 e Win11 ARM64 na CI #423 | MITIGATED — AC-02 PASS |
+| M0007-R4 | Segredos e superfícies de export/log | AC-03 exige não exposição de credenciais | Varredura dos 13 arquivos, teste Credential Manager/SQLite/Debug/DTO e validação de endpoint passaram na CI #423; dependências/SO/dumps externos permanecem fora do escopo | MITIGATED — AC-03 PASS |
 | M0007-R5 | Integração de rede pode bloquear a thread GPUI se chamada de forma síncrona | UI congelada e cancelamento inefetivo | Separar validação local do teste de conectividade; adotar runtime apenas após ADR/decisão | OPEN |
 
 ### Atualização de implementação — gateway local e CI #308 (2026-12-17)
@@ -106,7 +106,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - O erro de compilação observado no run #306 era teste do Ollama acessando AdapterValidation como se tivesse getters. O teste agora consulta os campos públicos api_revision e capabilities.
 - Run #308 (pull_request): https://github.com/lmacrifilho-prog/Capri/actions/runs/50155058224. No último registro, toolchain/checkout estavam SUCCESS; Windows x64 e Windows 11 GUI continuavam em execução; não há ainda conclusão nem artefato.
 - Run #306 (HEAD bdbe6f5) falhou em compile/test por AdapterValidation; não valida o HEAD atual.
-- Critérios AC-M0007-02/03 continuam NOT_VERIFIED até CI do HEAD atualizado e inspeção individual; não promover por CI verde genérica.
+- AC-02 e AC-03: PASS após inspeção individual dos testes e da CI #423 (2/2 jobs SUCCESS). M0007 totaliza 6/6 AC PASS; a missão continua IN_PROGRESS até resolução/aceitação dos gates residuais do DoD.
 - Pendências: PD-M0002-01 (provider/model 1.0), DEC-014/ADR-CAPRI-013 LocalMachine para providers autenticados, edição/persistência de evidência/lifecycle Ready, contract tests ampliados e auditoria ponta a ponta de logs/config/export/backup/dumps.
 
 ## 11. Relatório de execução
@@ -129,6 +129,19 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Limites: smoke gráfico em Windows 11 Enterprise ARM64 com binário x64 emulado; não demonstra Windows x64 nativo nem Windows 10 22H2. O teste Credential Manager com Session não decide a persistência de produção nem comprova LocalMachine/Enterprise.
 - Decisões/bloqueios: PD-M0002-01 continua OPEN; ADR-CAPRI-013 Persist continua OPEN; adapter SQLite de perfis já existe, mas falta compô-lo no runtime com path/ACL seguros; faltam UI CRUD/lifecycle, adapter HTTP real, worker de rede, contract tests de transporte e auditoria de redaction ponta a ponta.
 - Estado permanece `IN_PROGRESS`; não promover AC por sucesso genérico da CI.
+
+
+
+### Fechamento das AC-02 e AC-03 — 2026-12-18
+
+- Branch: `fix/M0007-connect-error-and-profile-lifecycle`; HEAD funcional validado: `c7e78a2e576440c482e3ecfebc5071e87b670ff5`.
+- CI [#423](https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430): SUCCESS nos dois jobs — Windows x64 MSVC e Windows 11 Enterprise ARM64 (aplicação x64). Rustfmt, Clippy `-D warnings`, testes workspace/all-targets, build release e smoke de janela passaram.
+- Por runner: 33 testes Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain e 34 Infrastructure; 102 testes sem falhas. Os testes específicos de AC-02 e AC-03 foram identificados nos logs individuais como `ok` em ambos os runners.
+- **AC-02 PASS:** rollback SQLite após configuração inválida/reabertura, adapter não chamado e ciclo GPUI/runtime de descobrir/criar/testar/editar/retestar/desativar/remover com inventário persistente reaberto vazio.
+- **AC-03 PASS:** LocalMachine aprovado pela DEC-014; round-trip no Windows Credential Manager via segunda instância, ausência dos bytes secretos no SQLite e ausência de segredo/referência/endpoint em Debug/DTO; auditoria estática de logs/export/serialização e restrição de endpoint do adapter Ollama.
+- Runner Win11: artefato gráfico #17223799813, seis capturas; janela e processo encerrados com ExitCode 0. Runner x64 também encerrou com ExitCode 0.
+- Limites: GPUI TestAppContext invoca handlers reais, mas não simula mouse/teclado físicos nem Ollama real. O round-trip LocalMachine não é um logoff/login físico. Logs internos de dependências, logs do SO e ferramentas externas de dump não foram auditados; não há export/import, backup de credenciais ou crash dump próprio no runtime. Providers autenticados permanecem desabilitados até integração futura.
+- Estado dos critérios: **6/6 PASS**. Estado da missão: **IN_PROGRESS**, sem merge; PR #6 permanece Draft. M0007-R5 e as limitações residuais do Definition of Done precisam de tratamento separado antes de declarar a missão DONE.
 
 ## 12. Encerramento
 
