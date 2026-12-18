@@ -892,12 +892,7 @@ impl CapriRootView {
         }
     }
 
-    fn composer_insert_text(
-        &mut self,
-        text: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn composer_insert_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let range = self.composer_selection.clone();
         let start = range.start;
         self.composer_text.replace_range(range, text);
