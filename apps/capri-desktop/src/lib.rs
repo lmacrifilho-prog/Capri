@@ -471,8 +471,7 @@ impl ViewState {
     }
 }
 
-/// View raiz que mantém apenas o estado de navegação da apresentação.
-pub fn utf8_offset_to_utf16(text: &str, byte_offset: usize) -> usize {
+fn utf8_offset_to_utf16(text: &str, byte_offset: usize) -> usize {
     let byte_offset = byte_offset.min(text.len());
     text.char_indices()
         .take_while(|(index, _)| *index < byte_offset)
@@ -507,6 +506,7 @@ fn utf16_range_to_utf8(text: &str, range: &Range<usize>) -> Range<usize> {
     utf16_offset_to_utf8(text, range.start)..utf16_offset_to_utf8(text, range.end)
 }
 
+/// View raiz responsável pela apresentação e estado interativo do shell.
 struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
@@ -2404,6 +2404,25 @@ impl CapriRootView {
                 .text_color(rgb(design_tokens::TEXT_PRIMARY))
                 .text_size(px(12.))
                 .child("+ Nova conversa"),
+        );
+
+        conversation_list = conversation_list.child(
+            div()
+                .id("conversation-refresh")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .aria_label("Atualizar histórico de conversas")
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.refresh_conversation_inventory(cx);
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .text_size(px(11.))
+                .child("Atualizar histórico"),
         );
 
         match &self.conversation_inventory {
