@@ -313,8 +313,8 @@ fn read_fixed_body(
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk[..count], state, cancellation, on_delta)?;
         if state.completion.is_some() {
-        return Ok(());
-    }
+            return Ok(());
+        }
         remaining -= count;
     }
     flush_final_line(state, cancellation, on_delta)
@@ -349,8 +349,8 @@ fn read_until_eof(
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk, state, cancellation, on_delta)?;
         if state.completion.is_some() {
-        return Ok(());
-    }
+            return Ok(());
+        }
     }
     flush_final_line(state, cancellation, on_delta)
 }
