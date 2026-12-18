@@ -235,8 +235,9 @@ impl fmt::Debug for ProviderChatMessage {
 pub const DEFAULT_CONTEXT_WINDOW_TOKENS: usize = 4_096;
 pub const DEFAULT_RESPONSE_TOKEN_RESERVE: usize = 768;
 pub const DEFAULT_CHAT_TEMPLATE_TOKEN_RESERVE: usize = 256;
-pub const DEFAULT_INPUT_TOKEN_BUDGET: usize =
-    DEFAULT_CONTEXT_WINDOW_TOKENS - DEFAULT_RESPONSE_TOKEN_RESERVE - DEFAULT_CHAT_TEMPLATE_TOKEN_RESERVE;
+pub const DEFAULT_INPUT_TOKEN_BUDGET: usize = DEFAULT_CONTEXT_WINDOW_TOKENS
+    - DEFAULT_RESPONSE_TOKEN_RESERVE
+    - DEFAULT_CHAT_TEMPLATE_TOKEN_RESERVE;
 const PER_MESSAGE_TEMPLATE_TOKEN_RESERVE: usize = 16;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -337,7 +338,6 @@ impl ContextSnapshot {
         }
 
         selected.reverse();
-        truncated.reverse();
 
         let mut included_message_ids = Vec::with_capacity(selected.len());
         let mut total_characters = 0_usize;
@@ -623,7 +623,9 @@ impl ConversationService {
             .map_err(ChatGenerationFailure::Persistence)?;
         let context = ContextSnapshot::build(&conversation_id, &context_messages).map_err(
             |error| match error {
-                ContextBuildError::LatestMessageExceedsBudget => ChatGenerationFailure::ContextTooLarge,
+                ContextBuildError::LatestMessageExceedsBudget => {
+                    ChatGenerationFailure::ContextTooLarge
+                }
                 _ => ChatGenerationFailure::ContextInvalid,
             },
         )?;

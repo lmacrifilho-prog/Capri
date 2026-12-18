@@ -1197,5 +1197,4 @@ mod tests {
             "real Ollama must return non-empty assistant content"
         );
     }
-
 }

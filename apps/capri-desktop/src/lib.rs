@@ -4099,15 +4099,14 @@ mod tests {
                 created_at_unix_ms: 100,
                 updated_at_unix_ms: 100,
             }]);
-            view.provider_profile_inventory = ProviderProfileInventory::Loaded(vec![
-                ProviderProfileSummary {
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
                     profile_id: "profile-smoke".to_owned(),
                     display_name: "Perfil de smoke".to_owned(),
                     provider_id: "ollama".to_owned(),
                     model_id: "qwen2.5:0.5b".to_owned(),
                     status: ProviderProfileStatus::Ready,
-                },
-            ]);
+                }]);
             window.focus(&view.composer_focus, cx);
             view
         });
@@ -4123,7 +4122,9 @@ mod tests {
         );
         assert_eq!(
             window.read(|view, _| view.conversation_notice.clone()),
-            Some("O serviço de conversa ou o repositório de perfis não está disponível.".to_owned())
+            Some(
+                "O serviço de conversa ou o repositório de perfis não está disponível.".to_owned()
+            )
         );
     }
 
