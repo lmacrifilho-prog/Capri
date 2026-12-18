@@ -1,12 +1,12 @@
 use super::*;
 use capri_application::provider_connection::ProviderConnectionAdapter;
 use capri_application::provider_gateway::{
-AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
-ProviderModelDiscoveryAdapter,
+    AdapterValidation, ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
+    ProviderModelDiscoveryAdapter,
 };
 use capri_application::provider_gateway::{
-AuthenticationRequirement, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
-ProviderModelDescriptor, ProviderModelKey,
+    AuthenticationRequirement, ModelCapabilities, ModelId, ProviderEndpoint, ProviderId,
+    ProviderModelDescriptor, ProviderModelKey,
 };
 use capri_infrastructure::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use gpui::TestAppContext;
@@ -136,7 +136,7 @@ fn provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime(
     let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime_for_view, cx));
     cx.simulate_accessibility_activation();
 
-    view.update(cx, |view, app| {
+    view.update_in(cx, |view, app| {
         view.active_route = AppRoute::Providers;
         view.provider_model_discovery =
             ProviderModelDiscoveryState::Loaded(vec![candidate.clone()]);
