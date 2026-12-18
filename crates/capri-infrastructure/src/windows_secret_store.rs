@@ -270,7 +270,10 @@ mod tests {
         // A fresh store instance represents a new application/runtime instance.
         let reopened_store = WindowsSecretStore::for_provider_credentials()
             .expect("a second LocalMachine store instance should initialize");
-        assert_eq!(reopened_store.persistence, CredentialPersistence::LocalMachine);
+        assert_eq!(
+            reopened_store.persistence,
+            CredentialPersistence::LocalMachine
+        );
 
         let profile = ProviderProfile::new_awaiting_connection_test(
             ProfileId::new("credential-audit-profile").unwrap(),
