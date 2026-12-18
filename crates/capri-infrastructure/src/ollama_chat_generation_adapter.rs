@@ -719,9 +719,7 @@ mod tests {
         let worker = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let request = read_request(&stream);
-            let tags = format!(
-                r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#
-            );
+            let tags = format!(r#"{{"models":[{{"name":"{MODEL}","digest":"{digest}"}}]}}"#);
             stream
                 .write_all(&content_length_response(200, &tags))
                 .unwrap();
@@ -876,8 +874,7 @@ mod tests {
     #[test]
     fn callback_cancellation_stops_before_terminal_event() {
         let body = success_events();
-        let (endpoint, worker) =
-            fake_ollama(MODEL_HASH, content_length_response(200, body));
+        let (endpoint, worker) = fake_ollama(MODEL_HASH, content_length_response(200, body));
         let profile = ready_profile(endpoint);
         let context = fixture_context();
         let cancellation = ConversationCancellation::new();
