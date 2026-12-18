@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ollama_chat_generation_adapter;
 pub mod ollama_local_provider_adapter;
 
 #[cfg(windows)]
