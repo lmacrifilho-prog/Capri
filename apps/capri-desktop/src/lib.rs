@@ -767,8 +767,9 @@ impl CapriRootView {
         self.composer_text = title;
         self.composer_selection = 0..self.composer_text.len();
         self.composer_marked_range = None;
-        self.conversation_notice =
-            Some("Digite o novo título. Ctrl+Enter salva; Cancelar descarta a alteração.".to_owned());
+        self.conversation_notice = Some(
+            "Digite o novo título. Ctrl+Enter salva; Cancelar descarta a alteração.".to_owned(),
+        );
         window.notify_text_input_changed(&self.composer_focus);
         window.focus(&self.composer_focus, cx);
         cx.notify();

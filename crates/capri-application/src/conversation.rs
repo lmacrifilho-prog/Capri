@@ -1004,9 +1004,11 @@ mod tests {
     fn service_renames_a_conversation_and_rejects_invalid_titles() {
         let (repository, service, _) = service_with_fake_adapter(FakeGenerationBehavior::Complete);
 
-        assert!(service
-            .rename_conversation("chat-1", "Projeto Capri")
-            .unwrap());
+        assert!(
+            service
+                .rename_conversation("chat-1", "Projeto Capri")
+                .unwrap()
+        );
         let renamed = repository
             .find_conversation(&ConversationId::new("chat-1").unwrap())
             .unwrap()
@@ -1025,9 +1027,11 @@ mod tests {
                 .title(),
             "Projeto Capri"
         );
-        assert!(!service
-            .rename_conversation("missing-conversation", "Outro nome")
-            .unwrap());
+        assert!(
+            !service
+                .rename_conversation("missing-conversation", "Outro nome")
+                .unwrap()
+        );
     }
 
     #[test]
