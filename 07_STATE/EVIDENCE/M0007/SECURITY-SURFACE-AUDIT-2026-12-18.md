@@ -1,36 +1,45 @@
-# M0007 — Auditoria estática das superfícies de segredo
+# M0007 — Auditoria das superfícies de segredo
 
 **Data:** 2026-12-18 (America/Sao_Paulo)  
-**HEAD auditado:** `9cdce3e3228bb24ff669dd5f1cc36f8061666eff`  
-**Estado:** evidência parcial; AC-M0007-03 permanece `NOT_VERIFIED`.
+**HEAD auditado:** `2850fee822740c7bb770aa8cd0b9e6c19c83a4ca`  
+**Estado:** evidência parcial; CI #417 ainda sem conclusão; CREDENTIALW.Persist permanece OPEN.
 
 ## Escopo e método
 
-Foram inspecionados os 16 arquivos de código/configuração sob `apps/` e `crates/` com extensões `.rs`, `.toml`, `.ps1`, `.yml`, `.yaml` e `.json` existentes no HEAD informado. A busca estática procurou chamadas de logging, macros de saída, export/import, backup, telemetria, crash dump, diagnóstico, serialização, cabeçalhos Authorization/Bearer e referências a segredos/credenciais. Também foram lidos `SECURITY_RULES.md`, `RECOVERY_AND_BACKUP.md`, o entry point Windows e as implementações de domínio, Application, SQLite e Credential Manager.
+Foram lidos os contratos de segurança, o ADR-CAPRI-013, o entry point Windows, o domínio de perfis, Application, SQLite, adapter Ollama, Windows Credential Manager, a view GPUI e o novo módulo de integração GPUI. Foi feita varredura dos 13 arquivos Rust de runtime/teste sob `apps/capri-desktop/src` e `crates/**/src` para chamadas de logging, macros de console, referências a export/import, serialização e uso de segredos.
 
-Esta inspeção é uma análise do código presente no repositório; não é uma prova de ausência de recursos introduzidos por dependências externas, mecanismos do sistema operacional ou código fora do escopo listado.
+A busca é estática e delimitada ao código presente no repositório; não prova ausência de coleta externa, comportamento de dependências, dumps do sistema operacional ou ferramentas de terceiros.
 
-## Resultados observados
+## Resultados
 
-1. **Logs:** não há dependência direta `tracing`/`log` nem chamadas/macros de logging nos arquivos runtime inspecionados. Não há rotina própria de log de provider ou credenciais.
-2. **Export/import:** não foi encontrada implementação de exportação/importação de perfis ou de credenciais.
-3. **Backup:** `03_ARCHITECTURE/RECOVERY_AND_BACKUP.md` define requisitos e testes futuros; o adaptador SQLite declara que não escolhe política de backup. Não existe rotina de backup de perfis implementada no escopo inspecionado.
-4. **Telemetria e crash dumps:** não foram encontradas rotinas de telemetria ou captura/serialização de crash dumps no código runtime inspecionado. Isso não prova que o Windows ou ferramentas externas não capturem memória do processo.
-5. **Configuração persistida:** SQLite grava `SecretReference` opaca, não os bytes da credencial. A referência não é o valor da credencial. `ProviderProfileSummary` exclui endpoint e referência; `SecretReference::Debug`, `ProviderEndpoint::Debug` e `ProviderProfile::Debug` redigem valores sensíveis.
-6. **Cofre:** `WindowsSecretStore` não possui fallback para arquivo/plaintext, recebe o escopo de persistência explicitamente e usa `Zeroizing` ao recuperar material. O teste existente usa `Session` apenas para fixture efêmera e não define Persist de produção.
-7. **Runtime atual:** o fluxo aprovado é Ollama local sem autenticação; o adapter recusa credenciais inesperadas. O runtime Application injeta `NoSecretStore` nos casos de uso atuais. O `WindowsSecretStore` ainda não está composto para providers autenticados.
+1. **Logs de aplicação:** os 13 arquivos Rust varridos não contêm chamadas diretas `log::`, `tracing::` ou macros de logging/console. Dependências transitivas podem ter logging interno, mas o Capri não registra o material de credencial por essas interfaces.
+2. **Export/import:** não foi encontrada rota/função de exportação ou importação de perfis/credenciais.
+3. **Serialização:** o uso de `serde_json` encontrado é do protocolo HTTP do adapter Ollama. Tipos de perfil, referência e credencial não derivam `Serialize` e não existe serialização de configuração para export.
+4. **Banco/configuração:** SQLite contém metadados, endpoint e `secret_reference`; não contém o CredentialBlob. O novo teste de integração grava segredo sintético no Credential Manager, salva perfil em SQLite, reabre o arquivo e procura os bytes exatos do segredo. A referência opaca é armazenada, não o valor da credencial.
+5. **Apresentação/diagnóstico:** `ProviderProfileSummary` exclui endpoint e referência. Debug de perfil, endpoint e referência é redigido. O teste novo também verifica Debug do cofre e a projeção da UI.
+6. **Cofre:** Windows Credential Manager é o backend implementado. O material recuperado usa `Zeroizing`; o escopo de Persist é sempre explícito no construtor; não há fallback plaintext.
+7. **Runtime 1.0:** o provider autorizado é Ollama local sem autenticação e o adapter recusa credenciais inesperadas. A composição atual injeta `NoSecretStore`; credenciais de providers autenticados ainda não estão habilitadas.
 
-## Limites não demonstrados
+## Limite do endpoint em texto
 
-- A subdecisão `CREDENTIALW.Persist` (Session/LocalMachine/Enterprise) permanece OPEN em ADR-CAPRI-013. Não foi escolhida nem aplicada uma política de produção.
-- Não foi possível auditar logs, exportações, backups, telemetria ou crash dumps de recursos que ainda não existem no runtime.
-- Não foi demonstrado comportamento de dumps do sistema operacional, ferramentas de terceiros, memória de processo após falha ou restauração de backup.
-- Providers autenticados não estão habilitados no runtime aprovado; habilitá-los exigirá decisão explícita sobre Persist e nova validação.
+A tabela SQLite contém a URL de endpoint como metadado. O parser rejeita user-info, query e fragmento, mas o path é metadado e não é criptografado. O provider atualmente suportado usa apenas `http://127.0.0.1:11434`; não há token no endpoint. Qualquer provider remoto futuro deve transportar credenciais exclusivamente por `SecretReference`/Credential Manager e nunca embutir segredo em host/path/query.
+
+## Decisão de persistência ainda aberta
+
+Microsoft documenta:
+- `CRED_PERSIST_SESSION`: vida da sessão de logon atual; desaparece no logoff.
+- `CRED_PERSIST_LOCAL_MACHINE`: sessões futuras do mesmo usuário no mesmo computador; não é compartilhada com outros computadores.
+- `CRED_PERSIST_ENTERPRISE`: pode acompanhar o usuário a outros computadores quando há estado/perfil móvel; caso contrário pode persistir localmente.
+
+Fontes oficiais: [CREDENTIALW](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) e [CredGetSessionTypes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credgetsessiontypes).
+
+Nenhuma opção foi escolhida para produção. Session usado em teste é somente fixture efêmera. Não habilitar providers autenticados até a subdecisão receber aprovação e a política ser testada nos cenários previstos pelo ADR.
 
 ## Próxima evidência automatizada
 
-O teste `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged` foi acrescentado para gravar segredo sintético no Windows Credential Manager, salvar perfil com a referência opaca em SQLite, fechar/reabrir o banco, examinar seus bytes e verificar as representações Debug. A execução está pendente na CI [#50203053330](https://github.com/lmacrifilho-prog/Capri/actions/runs/50203053330).
+CI [#417](https://github.com/lmacrifilho-prog/Capri/actions/runs/50289279946), HEAD `2850fee822740c7bb770aa8cd0b9e6c19c83a4ca`, inclui:
+- `credential_material_is_used_from_the_vault_but_never_persisted_or_debugged`;
+- `invalid_configuration_does_not_overwrite_existing_profile_after_reopen`;
+- `provider_profile_lifecycle_runs_through_gpui_view_and_persistent_runtime`.
 
-O teste `invalid_configuration_does_not_overwrite_existing_profile_after_reopen` também foi acrescentado para validar rollback de configuração inválida em banco SQLite persistente; sua execução está pendente na mesma CI.
-
-**Conclusão:** esta auditoria reduz a incerteza sobre as superfícies atualmente implementadas, mas não fecha AC-M0007-03. Manter `NOT_VERIFIED` até a CI passar e a decisão de Persist/escopo de providers autenticados ser resolvida antes de aceitar o adapter de credenciais.
+**Conclusão atual:** a implementação impede que o valor da credencial entre no SQLite, Debug ou DTO de apresentação no escopo testado, e a varredura não encontrou logs/export de perfis. O teste ainda precisa passar na CI. A subdecisão Persist e a ativação de providers autenticados permanecem um gate separado.
