@@ -2,7 +2,7 @@
 
 **Fase:** P02  
 **Ordem:** 06  
-**Estado atual:** `IN_PROGRESS` — 6/6 AC PASS; CI #423 e CI #425 concluídas com 2/2 jobs SUCCESS. A preparação de encerramento está completa, mas o DoD ainda aguarda decisão humana sobre o limite residual de cancelamento M0007-R5. PR #6 continua Draft, sem merge.  
+**Estado atual:** `DONE` — 6/6 AC PASS; CI #423 e #425 concluídas com 2/2 jobs SUCCESS; M0007-R5 aceito com risco residual pela DEC-015. PR #6 está pronta para revisão e integração; main ainda não foi alterada.  
 **Dependências:** M0005, M0003  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -94,7 +94,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | M0007-R2 | Persistência LocalMachine do Credential Manager | Disponibilidade por sessão do mesmo usuário neste computador | DEC-014 aprovada; fábrica explícita; round-trip LocalMachine passou na CI #423. Providers autenticados ainda não habilitados até integração específica | MITIGATED |
 | M0007-R3 | Ciclo integrado completo de UI | AC-02 exige create/edit/test/list/disable/delete | Teste GPUI/SQLite com runtime composto passou em Windows x64 e Win11 ARM64 na CI #423 | MITIGATED — AC-02 PASS |
 | M0007-R4 | Segredos e superfícies de export/log | AC-03 exige não exposição de credenciais | Varredura dos 13 arquivos, teste Credential Manager/SQLite/Debug/DTO e validação de endpoint passaram na CI #423; dependências/SO/dumps externos permanecem fora do escopo | MITIGATED — AC-03 PASS |
-| M0007-R5 | Cancelamento de connect/write síncronos não é imediato | O worker de fundo evita congelar a renderização GPUI; uma chamada de rede em andamento pode continuar ocupando um worker até concluir ou atingir o deadline, mesmo após pedido de cancelamento | test_provider_profile usa background_executor; adapter consulta cancelamento antes do I/O e durante leitura com polling de 100 ms; connect usa connect_timeout e write usa write_timeout até o deadline. OutcomeUnknown impede promoção de evidência tardia. Falta decisão sobre aceitar essa semântica ou implementar transporte não bloqueante/cancelável para connect/write | OPEN — DECISÃO HUMANA NECESSÁRIA |
+| M0007-R5 | Cancelamento de connect/write síncronos não é imediato | O worker de fundo evita congelar a renderização GPUI; uma chamada de rede em andamento pode continuar ocupando um worker até concluir ou atingir o deadline, mesmo após pedido de cancelamento | test_provider_profile usa background_executor; adapter consulta cancelamento antes do I/O e durante leitura com polling de 100 ms; connect usa connect_timeout e write usa write_timeout até o deadline. OutcomeUnknown impede promoção de evidência tardia. DEC-015 aceita esta semântica para M0007/1.0; transporte completamente cancelável fica para missão futura | ACCEPTED WITH RESIDUAL RISK — DEC-015 |
 
 ### Atualização de implementação — gateway local e CI #308 (2026-12-17)
 
@@ -153,9 +153,17 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Todas as AC obrigatórias permanecem PASS (6/6). A decisão B-006 foi resolvida pela DEC-014: LocalMachine aprovado; cofre continua não conectado ao runtime Ollama sem autenticação.
 - Revisão de dependências/lockfile: dependências diretas adicionadas e novos pacotes de lockfile foram conferidos quanto a versão, licença declarada e finalidade; detalhes em 07_STATE/EVIDENCE/M0007/DEPENDENCY-REVIEW-2026-12-18.md. Não foi executado cargo audit, cargo deny ou geração de SBOM nesta missão; a análise automatizada completa permanece para M0017.
 - DoD concluído: requisitos/escopo, implementação, arquitetura, seis ACs, testes Windows, formatação/lint/build, revisão focalizada do diff, revisão manual de dependências e lockfile, documentação, riscos/backlog e handoff foram atualizados.
-- DoD pendente: a matriz global exige aceitação explícita de risco alto residual. M0007-R5 está corrigido documentalmente: o teste roda fora da thread de renderização, portanto a UI não congela; entretanto, connect/write síncronos ainda não são canceláveis no meio e podem ocupar um worker até o resultado/deadline. É necessário escolher entre aceitar expressamente essa limitação no escopo M0007/1.0 ou autorizar a implementação de I/O não bloqueante/cancelável antes de encerrar.
+- DoD: M0007-R5 aceito formalmente como risco residual pela DEC-015. A documentação não declara cancelamento imediato de connect/write; o worker pode permanecer ocupado até retorno/timeout, e evidência tardia não é promovida.
 - Limites não executados: nenhum smoke com instalação Ollama real do usuário; nenhuma validação gráfica Windows 10 22H2 ou Windows x64 gráfico nativo; nenhum logoff/login físico para o teste LocalMachine; nenhuma auditoria de logging interno de dependências, logs do sistema operacional ou ferramentas externas de dump. Os limites estão documentados; compatibilidade Windows e threat review amplo continuam nos gates posteriores.
-- Estado de encerramento: PR #6 preparada para revisão, missão M0007 ainda IN_PROGRESS, sem merge. A conclusão de todas as ACs não substitui a decisão sobre R5 nem a aprovação humana do merge.
+- Estado de encerramento: missão M0007 DONE, 6/6 AC PASS, riscos residuais registrados e aceitos na DEC-015. PR #6 está pronta para revisão; merge continua sujeito à autorização humana específica e à CI do HEAD final.
+
+### Encerramento final — 2026-12-18 (DEC-015)
+
+- Estado: DONE; 6/6 critérios de aceitação PASS.
+- R5: ACCEPTED WITH RESIDUAL RISK. Connect/write síncronos permanecem deadline-bounded e não são canceláveis no meio; a UI permanece responsiva porque o teste executa no background_executor. O worker pode permanecer ocupado até retorno/timeout; OutcomeUnknown impede evidência tardia.
+- CI funcional: #423 e #425, ambas 2/2 SUCCESS. A #425 validou 102 testes por runner, Rustfmt, Clippy, release build e smoke nativo Windows x64 / Windows 11 ARM64 (app x64).
+- Limitações: sem smoke Ollama real; sem Windows 10 22H2 ou Windows x64 gráfico nativo; sem logoff/login físico LocalMachine; auditoria automatizada ampla de supply chain permanece em M0017.
+- Integração: PR #6 pronta para revisão; main permanece inalterada até o merge autorizado.
 
 ## 12. Encerramento
 

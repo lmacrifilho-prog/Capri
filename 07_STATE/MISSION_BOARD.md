@@ -4,7 +4,7 @@
 **Repositório de trabalho:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** `215d5e761eddf0e38ccab12f35755905bec025b1`  
 **Branch ativa:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**PR M0007:** [#6 Draft — aberta, sem merge](https://github.com/lmacrifilho-prog/Capri/pull/6)
+**PR M0007:** [#6 Ready for review — aberta, merge pendente](https://github.com/lmacrifilho-prog/Capri/pull/6)
 
 | ID | Fase | Estado | Progresso | Dependência | Observação |
 |---|---|---|---:|---|---|
@@ -14,8 +14,8 @@
 | M0004 | P01 | DONE | 100% (6/6) | M0003 | Ambiente Windows reproduzível |
 | M0005 | P01 | DONE | 100% (6/6 PASS) | M0004 | Fundação GPUI |
 | **M0006** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005 | PR #1 merged; CI pré/pós-merge concluídas |
-| **M0007** | P02 | **IN_PROGRESS** | **6/6 AC PASS** | M0005, M0003 | PR #6 Draft; AC-01..06 PASS; CI #423/#425 SUCCESS 2/2; único gate técnico de encerramento é decisão sobre cancelamento connect/write (M0007-R5) |
-| M0008–M0019 | P02–P06 | BLOCKED | 0% | Conforme missão | Não iniciar antes de dependências e gates |
+| **M0007** | P02 | **DONE** | **100% (6/6 AC PASS)** | M0005, M0003 | PR #6 pronta para revisão; CI #423/#425 SUCCESS 2/2; R5 aceito com risco residual pela DEC-015; integração pendente. |
+| **M0008** | P02 | **READY** | **0%** | M0006, M0007 | Dependências DONE por evidência; iniciar somente após merge da PR #6 e confirmação da main. |
 
 ## M0007 — estado atual
 
@@ -38,6 +38,6 @@
 
 ## Próximo trabalho
 
-1. Obter decisão humana sobre M0007-R5: aceitar a limitação connect/write deadline-bounded e não imediatamente cancelável, ou autorizar transporte não bloqueante/cancelável.
-2. Depois da decisão, atualizar DoD/risco/mission, encerrar M0007 se todos os gates forem atendidos e solicitar autorização separada para merge da PR #6.
-3. Manter providers autenticados desabilitados até integração específica do cofre; manter Windows 10 22H2 e Windows x64 gráfico nativo nos gates posteriores.
+1. Concluir revisão e merge autorizado da PR #6 após confirmar CI do HEAD atual; conferir a main após integração.
+2. Iniciar M0008 em branch própria, lendo integralmente o contrato/governança e os critérios da missão.
+3. Na M0008, não presumir política de exclusão, retenção, backup ou anexos: B-002 continua OPEN e exige decisão do responsável antes de ações destrutivas.
