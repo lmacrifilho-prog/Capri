@@ -4,13 +4,13 @@
 //! before transmitting chat content, and only a terminal done=true event
 //! allows the application to complete the assistant message.
 
-use crate::ollama_local_provider_adapter::{OllamaLocalProviderAdapter, connect_local_endpoint};
+use crate::ollama_local_provider_adapter::OllamaLocalProviderAdapter;
 use capri_application::conversation::{
     ChatCompletionMetadata, ChatGenerationAdapter, ChatGenerationFailure, ContextSnapshot,
     ConversationCancellation,
 };
 use capri_application::provider_gateway::{ProviderFailure, ProviderFailureKind};
-use capri_domain::{ProviderEndpoint, ProviderProfile, ProviderProfileState};
+use capri_domain::{ProviderProfile, ProviderProfileState};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -90,7 +90,7 @@ impl ChatGenerationAdapter for OllamaChatGenerationAdapter {
             ))
         })?;
 
-        let (mut stream, host_header) = connect_local_endpoint(profile.endpoint(), deadline)
+        let (mut stream, host_header) = OllamaLocalProviderAdapter::connect_local_endpoint(profile.endpoint(), deadline)
             .map_err(ChatGenerationFailure::Provider)?;
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
