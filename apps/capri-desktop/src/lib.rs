@@ -2282,30 +2282,29 @@ mod tests {
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
 
-    #[derive(Clone)]
-    struct LifecycleTestAdapter {
-        provider_id: ProviderId,
-        model_digest: String,
+    #[test]
+    fn route_catalog_has_unique_stable_ids() {
+        let mut ids = HashSet::new();
+        for route in AppRoute::ALL {
+            assert!(ids.insert(route.id()));
+            assert!(!route.label().is_empty());
+        }
+        assert_eq!(AppRoute::ALL.len(), 8);
     }
 
-    impl LifecycleTestAdapter {
-        fn validation(&self) -> AdapterValidation {
-            AdapterValidation {
-                api_revision: "api-v1".to_owned(),
-                model_digest: Some(self.model_digest.clone()),
-                capabilities: ModelCapabilities::unknown(),
-            }
-        }
-    }
-
-    impl ProviderModelDiscoveryAdapter for LifecycleTestAdapter {
-        fn provider_id(&self) -> &ProviderId {
-            &self.provider_id
-        }
-
-        fn discover_models(
-            &self,
-   "navigation-conversations",
+    #[test]
+    fn route_catalog_matches_product_area_and_mission_ownership() {
+        let expected = [
+            (
+                AppRoute::Overview,
+                "Visão geral",
+                "navigation-overview",
+                None,
+            ),
+            (
+                AppRoute::Conversations,
+                "Conversas",
+                "navigation-conversations",
                 Some("M0008"),
             ),
             (
