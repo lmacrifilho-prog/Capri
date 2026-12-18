@@ -3830,9 +3830,7 @@ mod tests {
         assert!(tree.contains("Selecionar perfil"));
         assert!(tree.contains("Política de contexto da conversa"));
         assert!(tree.contains("Somente mensagens concluídas desta conversa"));
-        assert!(tree.contains(
-            "Confirmação de exclusão permanente da conversa Teste local"
-        ));
+        assert!(tree.contains("Confirmação de exclusão permanente da conversa Teste local"));
         assert!(tree.contains(
             "Confirmar exclusão permanente da conversa Teste local e de todas as mensagens"
         ));
