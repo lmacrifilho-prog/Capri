@@ -2329,9 +2329,7 @@ mod tests {
                 AuthenticationRequirement::None,
                 ModelCapabilities::unknown(),
             )
-            .and_then(|descriptor| {
-                descriptor.with_model_digest(Some(self.model_digest.clone()))
-            })
+            .and_then(|descriptor| descriptor.with_model_digest(Some(self.model_digest.clone())))
             .map_err(|_| ProviderFailure::new(ProviderFailureKind::Validation, false))?;
             Ok(vec![descriptor])
         }
@@ -2883,8 +2881,7 @@ mod tests {
         .expect("stable profile id should be generated");
 
         let runtime_for_view = runtime.clone();
-        let (view, cx) =
-            cx.add_window_view(move |_, cx| CapriRootView::new(runtime_for_view, cx));
+        let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime_for_view, cx));
         cx.simulate_accessibility_activation();
 
         view.update_in(cx, |view, app| {
@@ -2973,6 +2970,4 @@ mod tests {
         std::fs::remove_file(&database_path)
             .expect("temporary provider lifecycle database should be removed");
     }
-
-
 }
