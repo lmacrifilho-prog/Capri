@@ -67,6 +67,15 @@ impl WindowsSecretStore {
         Ok(Self { store, persistence })
     }
 
+    /// Creates the store for provider credentials under the approved policy.
+    ///
+    /// LocalMachine persists across later logon sessions for the same user on
+    /// this computer. The current unauthenticated Ollama runtime does not wire
+    /// this store; a future authenticated provider must opt into composition.
+    pub fn for_provider_credentials() -> Result<Self, WindowsSecretStoreInitError> {
+        Self::new(CredentialPersistence::LocalMachine)
+    }
+
     fn entry(&self, reference: &SecretReference) -> Result<Entry, SecretStoreFailure> {
         let target = format!("{SERVICE_NAME}.{}", reference.as_store_key());
         let modifiers = HashMap::from([
@@ -163,6 +172,14 @@ mod tests {
     }
 
     #[test]
+    fn approved_provider_credential_factory_uses_local_machine_persistence() {
+        let store = WindowsSecretStore::for_provider_credentials()
+            .expect("Windows Credential Manager should initialize in CI");
+        assert_eq!(store.persistence, CredentialPersistence::LocalMachine);
+        assert_eq!(store.persistence.keyring_value(), "Local");
+    }
+
+    #[test]
     fn credential_size_limit_is_2560_bytes() {
         assert_eq!(MAX_CREDENTIAL_BLOB_BYTES, 2560);
     }
@@ -223,8 +240,8 @@ mod tests {
             ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, ProviderProfile,
         };
 
-        let store = WindowsSecretStore::new(CredentialPersistence::Session)
-            .expect("Windows Credential Manager should initialize in the CI runner");
+        let store = WindowsSecretStore::for_provider_credentials()
+            .expect("Windows Credential Manager LocalMachine store should initialize in CI");
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock should be after the Unix epoch")
@@ -249,6 +266,11 @@ mod tests {
         store
             .store(&reference, synthetic_secret)
             .expect("synthetic secret should be stored only in Credential Manager");
+
+        // A fresh store instance represents a new application/runtime instance.
+        let reopened_store = WindowsSecretStore::for_provider_credentials()
+            .expect("a second LocalMachine store instance should initialize");
+        assert_eq!(reopened_store.persistence, CredentialPersistence::LocalMachine);
 
         let profile = ProviderProfile::new_awaiting_connection_test(
             ProfileId::new("credential-audit-profile").unwrap(),
@@ -280,7 +302,7 @@ mod tests {
             "credential bytes must never appear in the SQLite database"
         );
 
-        let vault_round_trip = store
+        let vault_round_trip = reopened_store
             .with_secret(&reference, |value| value == synthetic_secret)
             .expect("secret should be read from Credential Manager");
         assert!(
@@ -308,11 +330,14 @@ mod tests {
 
         let profile_debug = format!("{persisted:?}");
         let store_debug = format!("{store:?}");
+        let reopened_store_debug = format!("{reopened_store:?}");
         assert!(!profile_debug.contains(reference_value));
         assert!(!profile_debug.contains(secret_text));
         assert!(!profile_debug.contains("localhost:11434"));
         assert!(!store_debug.contains(reference_value));
         assert!(!store_debug.contains(secret_text));
+        assert!(!reopened_store_debug.contains(reference_value));
+        assert!(!reopened_store_debug.contains(secret_text));
         assert!(profile_debug.contains("redacted"));
 
         let cleanup = store.delete(&reference);
