@@ -11,16 +11,16 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
-use capri_application::provider_connection::ProviderCancellation;
 use capri_application::conversation::{ChatGenerationFailure, ConversationCancellation};
-use capri_domain::conversations::{Conversation, Message, MessageRole, MessageStatus};
+use capri_application::provider_connection::ProviderCancellation;
 use capri_domain::ProfileId;
+use capri_domain::conversations::{Conversation, Message, MessageRole, MessageStatus};
 use gpui::prelude::*;
 use gpui::{
     canvas, utf8_to_utf16_offset, utf16_to_utf8_offset, App, Bounds, Context, Div,
     ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding, Pixels, Point, QuitMode,
-    Render, Role, ScrollHandle, SharedString, TitlebarOptions, UTF16Selection, Window,
-    WindowBounds, WindowOptions, div, px, rgb, size,
+    Render, Role, ScrollHandle, SharedString, TitlebarOptions, UTF16Selection, Window, WindowBounds,
+    WindowOptions, div, px, rgb, size,
 };
 use std::ops::Range;
 
@@ -629,8 +629,9 @@ impl CapriRootView {
 
     fn create_conversation(&mut self, cx: &mut Context<Self>) {
         if self.active_conversation_generation.is_some() {
-            self.conversation_notice =
-                Some("Finalize ou cancele a geração ativa antes de criar outra conversa.".to_owned());
+            self.conversation_notice = Some(
+                "Finalize ou cancele a geração ativa antes de criar outra conversa.".to_owned(),
+            );
             cx.notify();
             return;
         }
@@ -684,7 +685,8 @@ impl CapriRootView {
             return;
         }
         let Some(service) = self.runtime.conversation_service() else {
-            self.conversation_notice = Some("O serviço de conversa não está disponível.".to_owned());
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
             cx.notify();
             return;
         };
@@ -728,8 +730,10 @@ impl CapriRootView {
             return;
         };
         if cancellation.request() {
-            self.conversation_notice =
-                Some("Cancelamento solicitado. A resposta parcial não será marcada como concluída.".to_owned());
+            self.conversation_notice = Some(
+                "Cancelamento solicitado. A resposta parcial não será marcada como concluída."
+                    .to_owned(),
+            );
         } else {
             self.conversation_notice =
                 Some("O cancelamento desta geração já foi solicitado.".to_owned());
@@ -745,13 +749,15 @@ impl CapriRootView {
             return;
         }
         let Some(conversation_id) = self.selected_conversation_id.clone() else {
-            self.conversation_notice = Some("Crie ou selecione uma conversa antes de enviar.".to_owned());
+            self.conversation_notice =
+                Some("Crie ou selecione uma conversa antes de enviar.".to_owned());
             cx.notify();
             return;
         };
         let Some(profile_id_text) = self.selected_profile_id.clone() else {
-            self.conversation_notice =
-                Some("Selecione explicitamente um perfil Ollama pronto antes de enviar.".to_owned());
+            self.conversation_notice = Some(
+                "Selecione explicitamente um perfil Ollama pronto antes de enviar.".to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -765,19 +771,20 @@ impl CapriRootView {
             return;
         };
         let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
-            self.conversation_notice = Some("O repositório de perfis não está disponível.".to_owned());
+            self.conversation_notice =
+                Some("O repositório de perfis não está disponível.".to_owned());
             cx.notify();
             return;
         };
         let Ok(profile_id) = ProfileId::new(profile_id_text) else {
-            self.conversation_notice = Some("O perfil selecionado possui identificador inválido.".to_owned());
+            self.conversation_notice =
+                Some("O perfil selecionado possui identificador inválido.".to_owned());
             cx.notify();
             return;
         };
 
         let cancellation = ConversationCancellation::new();
-        self.active_conversation_generation =
-            Some((conversation_id.clone(), cancellation.clone()));
+        self.active_conversation_generation = Some((conversation_id.clone(), cancellation.clone()));
         self.composer_text.clear();
         self.composer_selection = 0..0;
         self.composer_marked_range = None;
@@ -2505,10 +2512,7 @@ impl CapriRootView {
                             }))
                             .text_size(px(11.))
                             .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                            .child(format!(
-                                "{} — {}",
-                                profile.display_name, profile.model_id
-                            )),
+                            .child(format!("{} — {}", profile.display_name, profile.model_id)),
                     );
                 }
                 if ready_count == 0 {
@@ -2516,7 +2520,9 @@ impl CapriRootView {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child("Nenhum perfil pronto. Configure e teste um perfil em Provedores."),
+                            .child(
+                                "Nenhum perfil pronto. Configure e teste um perfil em Provedores.",
+                            ),
                     );
                 }
             }
@@ -2757,16 +2763,13 @@ impl CapriRootView {
             );
         }
 
-        message_panel = message_panel
-            .child(composer)
-            .child(composer_controls);
+        message_panel = message_panel.child(composer).child(composer_controls);
 
         if let Some(notice) = self.conversation_notice.as_ref() {
             message_panel = message_panel.child(
                 div()
                     .id("conversation-notice")
                     .role(Role::Status)
-                    .aria_live(Assertive)
                     .text_size(px(11.))
                     .text_color(rgb(design_tokens::FEEDBACK_DESCRIPTION))
                     .child(notice.clone()),
@@ -3116,8 +3119,7 @@ impl EntityInputHandler for CapriRootView {
         self.composer_marked_range = Some(start..end);
         self.composer_selection = match new_selected_range {
             Some(selection) => {
-                let selection_start =
-                    start + utf16_to_utf8_offset(new_text, selection.start);
+                let selection_start = start + utf16_to_utf8_offset(new_text, selection.start);
                 let selection_end = start + utf16_to_utf8_offset(new_text, selection.end);
                 selection_start..selection_end
             }
@@ -3271,7 +3273,8 @@ mod tests {
     #[test]
     fn conversation_route_exposes_local_history_and_explicit_profile_picker() {
         let mut app = TestApp::new();
-        let mut window = app.open_window(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let mut window =
+            app.open_window(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
         window.update(|view, window, cx| {
             view.active_route = AppRoute::Conversations;
             view.conversation_inventory = ConversationInventory::Loaded(vec![
@@ -3296,7 +3299,7 @@ mod tests {
             window.refresh();
             cx.notify();
         });
-        app.run_until_parked();
+        app.update(|window, app| window.draw(app).clear(app));
         let tree = app.update(|window, app| {
             window.draw(app).clear(app);
             window.debug_a11y_tree_json()
