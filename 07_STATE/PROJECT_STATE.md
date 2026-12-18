@@ -4,7 +4,8 @@
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** `215d5e761eddf0e38ccab12f35755905bec025b1` (inalterada)  
 **Branch ativa:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**HEAD validado:** `75ee6a50c77060a35b724365d58a777d7e99cfb8`  
+**HEAD de código validado:** `75ee6a50c77060a35b724365d58a777d7e99cfb8`  
+**HEAD documental/CI mais recente:** `cace08986da3bfc2fbf587206e5109c99766b4d7` — run #50189107851 SUCCESS (2/2 jobs).  
 **PR:** [#6 Draft, aberta e sem merge](https://github.com/lmacrifilho-prog/Capri/pull/6)
 
 ## Estado das missões
@@ -53,3 +54,8 @@ Artefato Windows 11 ID `17178640636`, SHA-256 `4fd63f6f5625427abf09ec99ae01242ee
 1. **AC-02:** automatizar o fluxo integrado da UI no Windows (criar, editar, testar, listar, desativar e remover), com banco/ACL real e rollback de configuração inválida; o smoke atual não executa essas ações completas.
 2. **AC-03:** auditar logs, configuração serializada, export/import, backups, diagnóstico e crash dumps. Decidir CREDENTIALW.Persist antes de usar credenciais em providers autenticados.
 3. **Limites residuais:** cancelamento cooperativo ocorre antes de I/O e durante leitura; connect/write síncronos são deadline-bounded, não canceláveis no meio. Smoke gráfico em Windows 11 ARM64 com aplicação x64 emulada, DPI 96; não comprova Windows x64 nativo/Windows 10 22H2 ou leitor de tela integral.
+
+
+## CI documental posterior — 2026-12-17
+
+Run [#50189107851](https://github.com/lmacrifilho-prog/Capri/actions/runs/50189107851) terminou SUCCESS nos dois jobs Windows. Artefato GUI ID `17178876709`, digest `856aa72e018cce985eb2d9a21996c27e1bdbc54ea8a14d9d89be5e49f5a5a2cf`. A captura Provedores registra somente o estado vazio; AC-02 e AC-03 permanecem NOT_VERIFIED. Relatório: `07_STATE/EVIDENCE/M0007/CI-RUN-50189107851-2026-12-17.md`.
