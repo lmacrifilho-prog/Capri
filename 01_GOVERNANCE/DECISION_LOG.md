@@ -51,3 +51,44 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limite da aprovação:** a aprovação ratifica o conteúdo e os limites de produto descritos na baseline. Não transforma decisões de implementação ainda abertas (provider/model nominal, mecanismo de storage, catálogo inicial de tools, formato de pacote, etc.) em escolhas concluídas. Restrições já expressas na baseline — por exemplo, ausência de execução arbitrária de scripts por padrão, integração externa desabilitada por padrão, Computer Use em modos delimitados e telemetria de conteúdo desativada por padrão — passam a ser requisitos aprovados. Qualquer exceção ou alteração de Must/escopo continua sujeita a Change Request e aprovação específica.
 - **Consequência:** documentos de requisitos, matriz, evidência e estado devem identificar a baseline como aprovada. M0002 permanece em `IN_REVIEW` enquanto a PR #4 não for integrada; merge exige autorização humana separada.
 - **Estado:** APPROVED.
+
+
+## DEC-013 — Ollama local como provider inicial da Capri 1.0
+
+- **Data:** 2026-12-17 (America/Sao_Paulo).
+- **Solicitante/aprovação:** responsável de produto; aprovação explícita recebida: “Aprovo.”, em resposta à proposta de aprovar Ollama local como provider inicial, com modelos descobertos dinamicamente e possibilidade de trocar o modelo carregado, sem fixar um modelo único.
+- **Contexto:** PD-M0002-01 precisava definir o provider inicial da versão 1.0 e como enumerar modelos sem presumir capabilities.
+- **Decisão aprovada:** Ollama local é o provider inicial. A Capri descobre dinamicamente os modelos instalados na instância local, não fixa um modelo global e permite ao usuário escolher/alterar o modelo associado ao perfil.
+- **Contrato de acesso:** permanece restrito ao escopo local já implementado: loopback explícito, sem provider remoto, sem redirects, sem credenciais para Ollama e sem envio de mensagens de conversa durante descoberta ou teste de conexão. A inferência é local; esta decisão não autoriza envio de conteúdo a serviços de nuvem.
+- **Identidade e compatibilidade:** cada candidato deve ser ligado à revisão da API/server e à identidade do modelo informadas pelo Ollama. A descoberta não transforma todo modelo instalado em modelo universalmente certificado; compatibilidade e capabilities devem ser verificadas individualmente.
+- **Capabilities:** somente aquelas retornadas e comprovadas pelo contrato/documentação podem ser marcadas como suportadas. As demais continuam `Unknown`.
+- **Limites da decisão:** não inclui providers remotos, APIs autenticadas, persistência de credenciais (decidida posteriormente na DEC-014), inferência na nuvem ou hot-swap implícito durante uma requisição ativa. A alteração do modelo selecionado deve ser explícita e respeitar um ponto seguro do ciclo de requisição, definido pelo contrato de runtime.
+- **Consequência:** PD-M0002-01 deixa de ser bloqueio de decisão de produto. M0007 deve concluir contrato/versionamento, seleção/troca, testes de contrato, capabilities e validação no Windows. AC-M0007-01/05 permanecem `NOT_VERIFIED` até que a evidência técnica seja aprovada.
+- **Estado:** APPROVED.
+
+
+## DEC-014 — Persistência LocalMachine para credenciais de providers autenticados
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovação:** usuário; aprovação explícita recebida: “Aprovo.”
+- **Contexto:** ADR-CAPRI-013 escolhia Windows Credential Manager, mas mantinha o campo `CREDENTIALW.Persist` aberto. O desktop precisa conservar credenciais após logoff/login do mesmo usuário neste computador, sem introduzir roaming.
+- **Opções:** Session (descartada por desaparecer no logoff); LocalMachine (aprovada; sessões futuras do mesmo usuário neste computador); Enterprise (descartada por introduzir roaming conforme o perfil/ambiente).
+- **Decisão:** `CRED_PERSIST_LOCAL_MACHINE`, representado no wrapper `windows-native-keyring-store 1.1.0` pelo modificador `persistence = "Local"`. A fábrica `WindowsSecretStore::for_provider_credentials()` codifica a escolha.
+- **Limites:** esta decisão não habilita providers remotos/autenticados por si só. Ollama local continua sem credenciais e o runtime atual não compõe o cofre. Provider autenticado futuro requer integração e validação específicas.
+- **Falha fechada:** se LocalMachine não estiver disponível, retornar erro. Não tentar Session, Enterprise, arquivo ou plaintext como fallback.
+- **Evidência:** teste Windows verifica fábrica LocalMachine e leitura do segredo sintético por uma segunda instância do cofre. A CI não substitui o teste de logoff/login ou reinício físico antes do release.
+- **Fontes:** Microsoft Learn CREDENTIALW/CredGetSessionTypes; docs.rs windows-native-keyring-store 1.1.0.
+- **Estado:** APPROVED.
+
+## DEC-015 — Aceitação do risco residual de cancelamento do transporte Ollama em M0007
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovação:** responsável do projeto; decisão registrada para fechamento técnico de M0007 nesta branch.
+- **Contexto:** M0007-R5 identificou que o teste de conexão é executado no background_executor, evitando bloquear a renderização GPUI; o token cooperativo é respeitado antes do I/O e durante leitura. As chamadas síncronas de connect e write não são interrompidas no meio e ficam limitadas por deadline.
+- **Decisão de escopo:** aceitar esse limite como risco residual conhecido para a entrega M0007/Capri 1.0, sem declarar que cancelamento interrompe connect/write em andamento. Preservar OutcomeUnknown para cancelamento tardio e impedir promoção de evidência obsoleta.
+- **Mitigações atuais:** execução fora do thread de renderização, deadline para as fases síncronas, cancelamento cooperativo onde suportado e testes para cancelamento pré-I/O/durante leitura/resultado tardio.
+- **Risco remanescente:** o worker pode permanecer ocupado até a chamada síncrona retornar ou atingir deadline; portanto, o cancelamento não é imediato nessas fases.
+- **Trabalho futuro:** transporte assíncrono ou cancelável de ponta a ponta, incluindo connect/write, exigirá missão própria, testes de regressão, validação Windows e atualização desta decisão. Não integra o DoD de M0007.
+- **Limitações de validação mantidas:** a CI comprovou Windows x64/MSVC e Windows 11 ARM64 com binário x64; não comprovou Windows 10 22H2 nem Windows x64 gráfico nativo. Não houve smoke opt-in contra Ollama real do usuário. A auditoria de dependências automatizada ampla permanece no gate M0017.
+- **Consequência:** M0007-R5 deixa de bloquear o encerramento, desde que a limitação permaneça documentada e não seja descrita como cancelamento total. AC-M0007-01..06 continuam PASS; a missão pode ser marcada DONE na branch da missão. PR #6 continua Draft e não é mesclada por esta decisão.
+- **Estado:** ACCEPTED WITH RESIDUAL RISK.

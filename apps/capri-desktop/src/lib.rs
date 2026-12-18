@@ -1,11 +1,17 @@
-//! Shell da aplicação desktop Capri.
+//! Shell e composition root da aplicação desktop Capri.
 //!
-//! Esta camada compõe navegação e apresenta estado de interface. Não executa
-//! I/O, não chama adapters e não concede permissões de domínio.
+//! O bootstrap instancia adaptadores antes do loop de UI. As views apresentam
+//! estado e navegação; não executam I/O nem chamam adapters durante a renderização.
 
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+use capri_application::ProviderCapabilityStatus;
+use capri_application::ProviderModelCandidate;
+use capri_application::ProviderProfileStatus;
+use capri_application::ProviderProfileStorageStatus;
+use capri_application::ProviderProfileSummary;
+use capri_application::provider_connection::ProviderCancellation;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
@@ -390,6 +396,23 @@ impl AppRoute {
     }
 }
 
+#[derive(Debug, Clone)]
+enum ProviderProfileInventory {
+    NotConfigured,
+    Loading,
+    Loaded(Vec<ProviderProfileSummary>),
+    Unavailable,
+}
+
+#[derive(Debug, Clone)]
+enum ProviderModelDiscoveryState {
+    NotAvailable,
+    NotRequested,
+    Loading,
+    Loaded(Vec<ProviderModelCandidate>),
+    Failed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // The Loading/Error variants remain available for real operations in later missions.
 // This shell intentionally does not simulate service activity.
@@ -425,6 +448,12 @@ impl ViewState {
 /// View raiz que mantém apenas o estado de navegação da apresentação.
 pub struct CapriRootView {
     runtime: ApplicationRuntime,
+    provider_profile_inventory: ProviderProfileInventory,
+    provider_model_discovery: ProviderModelDiscoveryState,
+    pending_profile_deletion: Option<String>,
+    pending_profile_edit: Option<String>,
+    provider_profile_notice: Option<String>,
+    active_provider_connection_test: Option<(String, ProviderCancellation)>,
     active_route: AppRoute,
     view_state: ViewState,
     navigation_focus: [FocusHandle; 8],
@@ -437,8 +466,31 @@ pub struct CapriRootView {
 impl CapriRootView {
     /// Cria a view e prepara a ordem de foco dos itens de navegação.
     pub fn new(runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
-        Self {
+        let repository = runtime.provider_profile_repository().cloned();
+        let provider_profile_inventory = if repository.is_some() {
+            ProviderProfileInventory::Loading
+        } else {
+            match runtime.provider_profile_storage_status() {
+                ProviderProfileStorageStatus::Unavailable => ProviderProfileInventory::Unavailable,
+                ProviderProfileStorageStatus::NotConfigured
+                | ProviderProfileStorageStatus::Ready => ProviderProfileInventory::NotConfigured,
+            }
+        };
+
+        let provider_model_discovery = if runtime.provider_gateway().is_some() {
+            ProviderModelDiscoveryState::NotRequested
+        } else {
+            ProviderModelDiscoveryState::NotAvailable
+        };
+
+        let view = Self {
             runtime,
+            provider_profile_inventory,
+            provider_model_discovery,
+            pending_profile_deletion: None,
+            pending_profile_edit: None,
+            provider_profile_notice: None,
+            active_provider_connection_test: None,
             active_route: AppRoute::Overview,
             view_state: ViewState::Empty,
             navigation_focus: std::array::from_fn(|index| {
@@ -450,7 +502,27 @@ impl CapriRootView {
             navigation_scroll: ScrollHandle::new(),
             content_scroll: ScrollHandle::new(),
             focused_route: Some(AppRoute::Overview),
+        };
+
+        if let Some(repository) = repository {
+            let load_task = cx
+                .background_executor()
+                .spawn(async move { repository.list_profile_summaries() });
+
+            cx.spawn(async move |this, cx| {
+                let inventory = match load_task.await {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                let _ = this.update(cx, |view, cx| {
+                    view.provider_profile_inventory = inventory;
+                    cx.notify();
+                });
+            })
+            .detach();
         }
+
+        view
     }
 
     fn product_name(&self) -> &'static str {
@@ -472,6 +544,16 @@ impl CapriRootView {
     #[cfg(test)]
     fn set_view_state(&mut self, state: ViewState) {
         self.view_state = state;
+    }
+
+    #[cfg(test)]
+    fn set_provider_profile_inventory(&mut self, inventory: ProviderProfileInventory) {
+        self.provider_profile_inventory = inventory;
+    }
+
+    #[cfg(test)]
+    fn set_pending_profile_deletion(&mut self, profile_id: Option<String>) {
+        self.pending_profile_deletion = profile_id;
     }
 
     fn focused_navigation_route(&self, window: &Window) -> Option<AppRoute> {
@@ -809,6 +891,1000 @@ impl CapriRootView {
             )
     }
 
+    fn begin_profile_edit(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_provider_connection_test.is_some() {
+            self.provider_profile_notice = Some(
+                "A edição está bloqueada enquanto um teste de conexão está em andamento."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        if !matches!(
+            self.provider_model_discovery,
+            ProviderModelDiscoveryState::Loaded(_)
+        ) {
+            self.provider_profile_notice = Some(
+                "Faça uma descoberta atual do Ollama antes de selecionar o novo modelo.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let exists = matches!(
+            &self.provider_profile_inventory,
+            ProviderProfileInventory::Loaded(profiles)
+                if profiles.iter().any(|profile| profile.profile_id == profile_id
+                    && profile.status != ProviderProfileStatus::Disabled)
+        );
+        if !exists {
+            self.provider_profile_notice =
+                Some("O perfil não existe mais ou está desativado.".to_owned());
+            cx.notify();
+            return;
+        }
+        self.pending_profile_edit = Some(profile_id);
+        self.provider_profile_notice = Some(
+            "Selecione um modelo descoberto para atualizar este perfil. A identidade do perfil será preservada e a conexão precisará ser testada novamente.".to_owned(),
+        );
+        cx.notify();
+    }
+
+    fn cancel_profile_edit(&mut self, cx: &mut Context<Self>) {
+        self.pending_profile_edit = None;
+        self.provider_profile_notice =
+            Some("Edição cancelada; nenhum dado foi alterado.".to_owned());
+        cx.notify();
+    }
+
+    fn apply_profile_edit(
+        &mut self,
+        profile_id: String,
+        candidate: ProviderModelCandidate,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de configuração de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(display_name) = (match &self.provider_profile_inventory {
+            ProviderProfileInventory::Loaded(profiles) => profiles
+                .iter()
+                .find(|profile| profile.profile_id == profile_id)
+                .filter(|profile| profile.status != ProviderProfileStatus::Disabled)
+                .map(|profile| profile.display_name.clone()),
+            _ => None,
+        }) else {
+            self.provider_profile_notice =
+                Some("O perfil não existe mais ou está desativado.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = Some(
+            "Validando o novo modelo e atualizando o perfil. A evidência anterior será invalidada."
+                .to_owned(),
+        );
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let result = gateway.edit_profile(&repository, &profile_id, &candidate, display_name);
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                if result.is_ok() {
+                    view.pending_profile_edit = None;
+                }
+                view.provider_profile_notice = Some(match result {
+                    Ok(profile) => format!(
+                        "Perfil {} atualizado. O identificador foi preservado; faça um novo teste de conexão para retornar a Pronto.",
+                        profile.display_name()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn disable_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let action = repository.set_disabled_by_id(&profile_id);
+            let profiles = repository.list_profile_summaries();
+            (action, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (action, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.provider_profile_notice = Some(match action {
+                    Ok(true) => "Perfil desativado.".to_owned(),
+                    Ok(false) => "O perfil não está pendente ou já não existe.".to_owned(),
+                    Err(_) => "Não foi possível desativar o perfil.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn discover_local_models(&mut self, cx: &mut Context<Self>) {
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice = Some(
+                "A descoberta local de providers não está composta neste ambiente.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+
+        self.provider_model_discovery = ProviderModelDiscoveryState::Loading;
+        self.provider_profile_notice =
+            Some("Consultando somente o Ollama local em 127.0.0.1:11434.".to_owned());
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            gateway.discover_models_at("http://127.0.0.1:11434", std::time::Duration::from_secs(8))
+        });
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(models) => {
+                        let count = models.len();
+                        view.provider_model_discovery =
+                            ProviderModelDiscoveryState::Loaded(models);
+                        view.provider_profile_notice = Some(if count == 0 {
+                            "Ollama respondeu, mas não há modelos locais instalados.".to_owned()
+                        } else {
+                            format!("{count} modelo(s) local(is) encontrado(s). Eles são candidatos observados, não aprovação automática para a versão 1.0.")
+                        });
+                    }
+                    Err(error) => {
+                        view.provider_model_discovery = ProviderModelDiscoveryState::Failed;
+                        view.provider_profile_notice =
+                            Some(error.actionable_message().to_owned());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn profile_id_for_local_model(model_id: &str, model_digest: Option<&str>) -> Option<String> {
+        let digest = model_digest?.strip_prefix("sha256:")?;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return None;
+        }
+
+        let mut value = String::from("ollama-");
+        let mut separator_pending = false;
+        for character in model_id.chars() {
+            if value.len() >= 66 {
+                break;
+            }
+            if character.is_ascii_alphanumeric() {
+                value.push(character.to_ascii_lowercase());
+                separator_pending = false;
+            } else if !separator_pending && value.len() > 7 {
+                value.push('-');
+                separator_pending = true;
+            }
+        }
+        while value.ends_with('-') {
+            value.pop();
+        }
+        if value.len() <= 7 {
+            return None;
+        }
+        value.push('-');
+        value.push_str(&digest[..10]);
+        Some(value)
+    }
+
+    fn create_local_provider_profile(
+        &mut self,
+        candidate: ProviderModelCandidate,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de configuração de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        let model_id = candidate.model_id().to_owned();
+        let Some(profile_id) =
+            Self::profile_id_for_local_model(&model_id, candidate.model_digest())
+        else {
+            self.provider_profile_notice = Some(
+                "Não foi possível gerar um identificador local seguro para este modelo.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let display_suffix: String = model_id.chars().take(108).collect();
+        let display_name = format!("Ollama - {display_suffix}");
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice =
+            Some("Salvando perfil local como pendente de teste.".to_owned());
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let result =
+                gateway.configure_candidate(&repository, &candidate, &profile_id, display_name, 45);
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.provider_profile_notice = Some(match result {
+                    Ok(profile) => format!(
+                        "Perfil {} criado como Aguardando teste. Nenhum modelo foi ativado.",
+                        profile.display_name()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn test_provider_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_provider_connection_test.is_some() {
+            self.provider_profile_notice =
+                Some("Já existe um teste de conexão em andamento. Aguarde ou cancele-o antes de iniciar outro.".to_owned());
+            cx.notify();
+            return;
+        }
+
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local de perfis está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(gateway) = self.runtime.provider_gateway().cloned() else {
+            self.provider_profile_notice =
+                Some("O serviço de teste de providers não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        let cancellation = ProviderCancellation::new();
+        self.active_provider_connection_test = Some((profile_id.clone(), cancellation.clone()));
+        self.provider_profile_notice = Some(
+            "Testando somente a identidade do endpoint/modelo; nenhuma mensagem será enviada. É possível cancelar a leitura da resposta.".to_owned(),
+        );
+        cx.notify();
+
+        let task_profile_id = profile_id.clone();
+        let task_cancellation = cancellation.clone();
+        let task = cx.background_executor().spawn(async move {
+            let result = gateway.test_connection(&repository, &task_profile_id, &task_cancellation);
+            let profiles = repository.list_profile_summaries();
+            (result, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view
+                    .active_provider_connection_test
+                    .as_ref()
+                    .is_some_and(|(active_id, _)| active_id == &profile_id)
+                {
+                    view.active_provider_connection_test = None;
+                }
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.provider_profile_notice = Some(match result {
+                    Ok(evidence) => format!(
+                        "Conexão verificada ({}). Evidência persistida e perfil marcado como Pronto.",
+                        evidence.api_revision()
+                    ),
+                    Err(error) => error.actionable_message().to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn cancel_provider_profile_test(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some((active_id, cancellation)) = self.active_provider_connection_test.as_ref() else {
+            return;
+        };
+        if active_id != &profile_id {
+            return;
+        }
+
+        if cancellation.request() {
+            self.provider_profile_notice = Some(
+                "Cancelamento solicitado. A operação será encerrada quando o adapter alcançar o próximo ponto de verificação.".to_owned(),
+            );
+        } else {
+            self.provider_profile_notice =
+                Some("O cancelamento deste teste já foi solicitado.".to_owned());
+        }
+        cx.notify();
+    }
+
+    fn request_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        self.pending_profile_deletion = Some(profile_id);
+        self.provider_profile_notice = None;
+        cx.notify();
+    }
+
+    fn cancel_profile_deletion(&mut self, cx: &mut Context<Self>) {
+        self.pending_profile_deletion = None;
+        cx.notify();
+    }
+
+    fn confirm_profile_deletion(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        let Some(repository) = self.runtime.provider_profile_repository().cloned() else {
+            self.provider_profile_notice =
+                Some("O armazenamento local não está disponível.".to_owned());
+            self.pending_profile_deletion = None;
+            cx.notify();
+            return;
+        };
+
+        self.provider_profile_inventory = ProviderProfileInventory::Loading;
+        self.provider_profile_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let action = repository.delete_by_id(&profile_id);
+            let profiles = repository.list_profile_summaries();
+            (action, profiles)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (action, profiles) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.provider_profile_inventory = match profiles {
+                    Ok(profiles) => ProviderProfileInventory::Loaded(profiles),
+                    Err(_) => ProviderProfileInventory::Unavailable,
+                };
+                view.pending_profile_deletion = None;
+                view.provider_profile_notice = Some(match action {
+                    Ok(true) => {
+                        "Metadados do perfil removidos. A credencial do cofre não foi revogada."
+                            .to_owned()
+                    }
+                    Ok(false) => "O perfil não existe mais.".to_owned(),
+                    Err(_) => "Não foi possível remover os metadados do perfil.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn provider_profile_row(
+        &self,
+        profile: &ProviderProfileSummary,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let profile_id = profile.profile_id.clone();
+        let is_delete_pending =
+            self.pending_profile_deletion.as_deref() == Some(profile_id.as_str());
+
+        let mut row = div()
+            .id(SharedString::from(format!("p-{profile_id}")))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Perfil {}. Provedor {}. Modelo {}. Estado {}.",
+                profile.display_name,
+                profile.provider_id,
+                profile.model_id,
+                profile.status.label()
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::STATUS_SURFACE))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(profile.display_name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "{} / {} — {}",
+                        profile.provider_id,
+                        profile.model_id,
+                        profile.status.label()
+                    )),
+            );
+
+        if profile.status == ProviderProfileStatus::AwaitingConnectionTest {
+            match self.active_provider_connection_test.as_ref() {
+                Some((active_id, cancellation)) if active_id == &profile_id => {
+                    if cancellation.is_requested() {
+                        row = row.child(
+                            div()
+                                .id(SharedString::from(format!("pt-cancelling-{profile_id}")))
+                                .role(Role::Group)
+                                .aria_label("Cancelando teste; aguardando o adapter alcançar o próximo ponto de verificação")
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child("Cancelando teste..."),
+                        );
+                    } else {
+                        let cancel_id = profile_id.clone();
+                        row = row.child(
+                            div()
+                                .id(SharedString::from(format!("pt-cancel-{profile_id}")))
+                                .role(Role::Button)
+                                .focusable()
+                                .tab_stop(true)
+                                .aria_label(format!(
+                                    "Cancelar teste de conexão do perfil {}",
+                                    profile.display_name
+                                ))
+                                .on_click(cx.listener(move |view, _event, _window, cx| {
+                                    view.cancel_provider_profile_test(cancel_id.clone(), cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::SURFACE))
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Cancelar teste"),
+                        );
+                    }
+                }
+                Some(_) => {
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pt-blocked-{profile_id}")))
+                            .role(Role::Group)
+                            .aria_label("Outro teste de conexão está em andamento")
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Outro teste de conexão está em andamento."),
+                    );
+                }
+                None => {
+                    let test_id = profile_id.clone();
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pt-{profile_id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!(
+                                "Testar conexão do perfil {}",
+                                profile.display_name
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.test_provider_profile(test_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child("Testar conexão"),
+                    );
+
+                    let disable_id = profile_id.clone();
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("pd-{profile_id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!("Desativar perfil {}", profile.display_name))
+                            .aria_keyshortcuts("Enter Space")
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.disable_provider_profile(disable_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child("Desativar"),
+                    );
+                }
+            }
+        }
+
+        if self.pending_profile_edit.as_deref() == Some(profile_id.as_str()) {
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "providers.profile.edit-cancel.{profile_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Cancelar edição do perfil")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.cancel_profile_edit(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Cancelar edição"),
+            );
+        } else if profile.status != ProviderProfileStatus::Disabled {
+            let edit_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "providers.profile.edit.{profile_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Editar modelo do perfil {}", profile.display_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.begin_profile_edit(edit_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Editar modelo"),
+            );
+        }
+
+        if is_delete_pending {
+            let confirm_id = profile_id.clone();
+            row = row
+                .child(
+                    div()
+                        .id(SharedString::from(format!("providers.profile.delete-confirm.{}", profile_id)))
+                        .role(Role::Group)
+                        .aria_label("Confirmar remoção apenas dos metadados do perfil")
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("profile-delete-warning")
+                                .role(Role::Group)
+                                .aria_label(
+                                    "A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada.",
+                                )
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child(
+                                    "A remoção apaga somente os metadados locais. A credencial no Windows Credential Manager não será apagada, pois sua referência pode ser compartilhada.",
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("providers.profile.delete-cancel.{}", profile_id)))
+                                .role(Role::Button)
+                                .focusable()
+                                .tab_stop(true)
+                                .aria_label("Cancelar remoção do perfil")
+                                .on_click(cx.listener(|view, _event, _window, cx| {
+                                    view.cancel_profile_deletion(cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::SURFACE))
+                                .child("Cancelar"),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("providers.profile.delete-submit.{}", profile_id)))
+                                .role(Role::Button)
+                                .focusable()
+                                .tab_stop(true)
+                                .aria_label(format!(
+                                    "Confirmar remoção dos metadados de {}",
+                                    profile.display_name
+                                ))
+                                .on_click(cx.listener(move |view, _event, _window, cx| {
+                                    view.confirm_profile_deletion(confirm_id.clone(), cx);
+                                }))
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .bg(rgb(design_tokens::WARNING))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Confirmar remoção"),
+                        ),
+                );
+        } else {
+            let request_id = profile_id.clone();
+            let display_name = profile.display_name.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("pr-{profile_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Remover metadados do perfil {}", display_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.request_profile_deletion(request_id.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Remover metadados"),
+            );
+        }
+
+        row
+    }
+
+    fn capability_status_label(status: ProviderCapabilityStatus) -> &'static str {
+        match status {
+            ProviderCapabilityStatus::Unknown => "não verificado",
+            ProviderCapabilityStatus::Supported => "suportado",
+            ProviderCapabilityStatus::Unsupported => "não suportado",
+        }
+    }
+
+    fn provider_model_candidate_row(
+        &self,
+        candidate: &ProviderModelCandidate,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let provider_id = candidate.provider_id().to_owned();
+        let model_id = candidate.model_id().to_owned();
+        let api_revision = candidate.api_revision().to_owned();
+        let model_digest = candidate
+            .model_digest()
+            .map(|digest| digest.chars().take(18).collect::<String>())
+            .unwrap_or_else(|| "digest indisponível".to_owned());
+        let tool_calling = candidate.tool_calling();
+        let multimodal_input = candidate.multimodal_input();
+        let create_candidate = candidate.clone();
+        let row_id = Self::profile_id_for_local_model(&model_id, candidate.model_digest())
+            .unwrap_or_else(|| "invalid-model".to_owned());
+
+        let mut row = div()
+            .id(SharedString::from(format!("providers-candidate-{row_id}")))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Modelo candidato {provider_id} {model_id}. Revisão {api_revision}. Digest {model_digest}. Ferramentas {}. Visão {}.",
+                Self::capability_status_label(tool_calling),
+                Self::capability_status_label(multimodal_input)
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::STATUS_SURFACE))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(format!("{provider_id} / {model_id}")),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "API {api_revision} · Digest {model_digest} · Ferramentas: {} · Visão: {}",
+                        Self::capability_status_label(tool_calling),
+                        Self::capability_status_label(multimodal_input)
+                    )),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("providers-candidate-create-{row_id}")))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Criar perfil pendente para {model_id}"))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.create_local_provider_profile(create_candidate.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Criar perfil pendente"),
+            );
+
+        if let Some(profile_id) = self.pending_profile_edit.clone() {
+            let selected_candidate = candidate.clone();
+            let target_id = profile_id.clone();
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "providers-candidate-apply-edit-{row_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!(
+                        "Atualizar perfil existente {profile_id} para o modelo {model_id}"
+                    ))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.apply_profile_edit(target_id.clone(), selected_candidate.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Atualizar perfil selecionado"),
+            );
+        }
+        row
+    }
+
+    fn provider_model_discovery_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .id("providers-local-model-discovery")
+            .role(Role::Group)
+            .accessibility_id("capri.providers.local-model-discovery")
+            .aria_label("Descoberta sob demanda de modelos Ollama locais")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("MODELOS LOCAIS"),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child("Descoberta do Ollama"),
+            );
+
+        match &self.provider_model_discovery {
+            ProviderModelDiscoveryState::NotAvailable => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Este ambiente não compôs o adaptador local Ollama."),
+                );
+            }
+            ProviderModelDiscoveryState::NotRequested => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Nenhuma consulta foi iniciada. Ao solicitar, a Capri consulta somente 127.0.0.1:11434; não há descoberta automática no startup."),
+                );
+            }
+            ProviderModelDiscoveryState::Loading => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Consultando o servidor local e verificando individualmente os modelos instalados..."),
+                );
+            }
+            ProviderModelDiscoveryState::Loaded(models) if models.is_empty() => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("O Ollama respondeu, mas não informou modelos locais instalados."),
+                );
+            }
+            ProviderModelDiscoveryState::Loaded(models) => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "{} modelo(s) encontrado(s). A descoberta não aprova automaticamente o catálogo da Capri 1.0.",
+                            models.len()
+                        )),
+                );
+                for descriptor in models {
+                    panel = panel.child(self.provider_model_candidate_row(descriptor, cx));
+                }
+            }
+            ProviderModelDiscoveryState::Failed => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child(
+                            "A consulta anterior falhou. Nenhum modelo foi adicionado ao catálogo.",
+                        ),
+                );
+            }
+        }
+
+        if self.runtime.provider_gateway().is_some() {
+            panel = panel.child(
+                div()
+                    .id("providers-local-model-discover")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Descobrir modelos no Ollama local em 127.0.0.1:11434")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.discover_local_models(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Descobrir modelos locais no Ollama"),
+            );
+        }
+
+        panel
+    }
+
+    fn provider_profile_inventory_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let (title, description, accessible) = match &self.provider_profile_inventory {
+            ProviderProfileInventory::NotConfigured => (
+                "Não carregado".to_owned(),
+                "O inventário local não foi conectado ao runtime.".to_owned(),
+                "Inventário de perfis não configurado.".to_owned(),
+            ),
+            ProviderProfileInventory::Loading => (
+                "Carregando".to_owned(),
+                "Os perfis salvos estão sendo consultados fora da thread de renderização."
+                    .to_owned(),
+                "Carregando perfis locais.".to_owned(),
+            ),
+            ProviderProfileInventory::Unavailable => (
+                "Indisponível".to_owned(),
+                "Não foi possível ler os perfis locais. Nenhum armazenamento alternativo será usado."
+                    .to_owned(),
+                "Inventário de perfis indisponível; nenhum fallback foi ativado.".to_owned(),
+            ),
+            ProviderProfileInventory::Loaded(profiles) if profiles.is_empty() => (
+                "Nenhum perfil salvo".to_owned(),
+                "Ainda não há perfis locais cadastrados.".to_owned(),
+                "Nenhum perfil local salvo.".to_owned(),
+            ),
+            ProviderProfileInventory::Loaded(profiles) => {
+                let title = format!("{} perfil(is) salvo(s)", profiles.len());
+                (
+                    title,
+                    "Perfis locais carregados. Nenhum perfil é ativado automaticamente.".to_owned(),
+                    format!("{} perfil(is) local(is) salvo(s)", profiles.len()),
+                )
+            }
+        };
+
+        let mut panel = div()
+            .id("providers-profile-inventory")
+            .role(Role::Group)
+            .accessibility_id("capri.providers.profile-inventory")
+            .aria_label(accessible)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("PERFIS LOCAIS"),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(description),
+            );
+
+        if let ProviderProfileInventory::Loaded(profiles) = &self.provider_profile_inventory {
+            for profile in profiles {
+                panel = panel.child(self.provider_profile_row(profile, cx));
+            }
+        }
+
+        if let Some(notice) = &self.provider_profile_notice {
+            panel = panel.child(
+                div()
+                    .id("providers-profile-notice")
+                    .role(Role::Group)
+                    .aria_label(notice.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice.clone()),
+            );
+        }
+
+        panel
+    }
+
     fn render_feedback(state: ViewState) -> impl IntoElement {
         let (label, title, description) = state.copy();
         let (background, accent) = match state {
@@ -853,7 +1929,7 @@ impl CapriRootView {
             )
     }
 
-    fn render_content(&self) -> Div {
+    fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
         if self.active_route == AppRoute::Overview {
@@ -933,6 +2009,132 @@ impl CapriRootView {
                                 .child("Provedores, conversas, ferramentas e automações serão liberados por missões independentes, com validações próprias."),
                         ),
                 );
+        } else if self.active_route == AppRoute::Providers {
+            page = page
+                .child(Self::page_heading(
+                    "INTEGRAÇÕES",
+                    "Provedores",
+                    "Configure e acompanhe provedores somente depois que o contrato e as credenciais estiverem aprovados.",
+                ))
+                .child(
+                    div()
+                        .id("providers-empty-state")
+                        .role(Role::Group)
+                        .accessibility_id("capri.providers.empty")
+                        .aria_label("Nenhum perfil Ollama configurado")
+                        .aria_description("DEC-013 aprova Ollama local como provider inicial da Capri 1.0. Modelos instalados são descobertos sob demanda; nenhum modelo fixo é definido globalmente. A seleção e a troca são feitas por perfil. Capabilities não declaradas permanecem Unknown. O teste local não envia mensagens nem ativa perfis. Outros providers e persistência de credenciais para providers autenticados permanecem fora desta aprovação.")
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .p_5()
+                        .rounded_lg()
+                        .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                                .child("NENHUM PERFIL OLLAMA CONFIGURADO"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(17.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Ollama local é o provider inicial aprovado; os modelos instalados são descobertos dinamicamente."),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::OVERVIEW_TEXT))
+                                .child("Não há um modelo único fixado: o usuário seleciona entre os modelos retornados pela instalação local e pode alterar o modelo do perfil. Cada capability só é apresentada quando declarada pelo provider; os demais estados permanecem Unknown."),
+                        ),
+                )
+                .child(self.provider_model_discovery_panel(cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .w_full()
+                        .gap_4()
+                        .child(
+                            div()
+                                .id("providers-catalog-status")
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.catalog-status")
+                                .aria_label(
+                                    "DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência.",
+                                )
+                                .child(Self::info_card(
+                                    "PROVIDER INICIAL",
+                                    "Ollama local aprovado",
+                                    "Modelos instalados são candidatos dinâmicos. O servidor e a identidade de cada modelo são verificados na descoberta; capabilities não são presumidas.",
+                                    design_tokens::WARNING,
+                                )),
+                        )
+                        .child(
+                            div()
+                                .id("providers-credential-store-status")
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.credential-store-status")
+                                .aria_label(
+                                    "Windows Credential Manager não configurado; a política de persistência aguarda decisão explícita.",
+                                )
+                                .child(Self::info_card(
+                                    "COFRE DE CREDENCIAIS",
+                                    "Não configurado",
+                                    "O escopo de persistência do Windows Credential Manager ainda não foi escolhido. Nenhuma credencial foi armazenada.",
+                                    design_tokens::NEUTRAL_ACCENT,
+                                )),
+                        )
+                        .child({
+                            let (title, description, accessible, accent) =
+                                match self.runtime.provider_profile_storage_status() {
+                                    ProviderProfileStorageStatus::Ready => (
+                                        "Inicializado",
+                                        "O SQLite local foi aberto após auditoria do diretório e das ACLs. Criação de perfil pendente, listagem, desativação e remoção estão disponíveis; edição, ativação e persistência de evidências ainda não.",
+                                        "Armazenamento local de perfis inicializado; operações sobre perfis pendentes disponíveis.",
+                                        design_tokens::NEUTRAL_ACCENT,
+                                    ),
+                                    ProviderProfileStorageStatus::Unavailable => (
+                                        "Indisponível",
+                                        "O caminho, a ACL ou o banco não passou na verificação. Nenhum diretório alternativo ou armazenamento em texto puro será usado.",
+                                        "Armazenamento local indisponível; nenhum fallback foi ativado.",
+                                        design_tokens::WARNING,
+                                    ),
+                                    ProviderProfileStorageStatus::NotConfigured => (
+                                        "Não composto",
+                                        "O runtime ainda não recebeu um repositório local de perfis.",
+                                        "Armazenamento local de perfis não composto.",
+                                        design_tokens::NEUTRAL_ACCENT,
+                                    ),
+                                };
+                            div()
+                                .id("providers-profile-storage-status")
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.profile-storage-status")
+                                .aria_label(accessible)
+                                .child(Self::info_card(
+                                    "ARMAZENAMENTO LOCAL DE PERFIS",
+                                    title,
+                                    description,
+                                    accent,
+                                ))
+                        })
+                        .child(
+                            div()
+                                .id("providers-connection-test-status")
+                                .role(Role::Group)
+                                .accessibility_id("capri.providers.connection-test-status")
+                                .aria_label("Teste de conexão local disponível sob demanda; não envia mensagens nem ativa perfis.")
+                                .child(Self::info_card(
+                                    "TESTE DE CONEXÃO",
+                                    "Disponível sob demanda",
+                                    "O teste local consulta versão e identidade do modelo sem enviar mensagens. O resultado não é persistido e não ativa o perfil.",
+                                    design_tokens::WARNING,
+                                )),
+                        ),
+                )
+                .child(self.provider_profile_inventory_panel(cx))
+                .child(Self::render_feedback(ViewState::Empty));
         } else {
             let mission = self.active_route.owner_mission().unwrap_or("M0006");
             page = page
@@ -1021,7 +2223,7 @@ impl Render for CapriRootView {
                             .overflow_y_scroll()
                             .track_scroll(&self.content_scroll)
                             .p_8()
-                            .child(self.render_content()),
+                            .child(self.render_content(cx)),
                     ),
             )
     }
@@ -1036,14 +2238,14 @@ fn bind_shell_keys(cx: &mut App) {
     ]);
 }
 
-/// Inicializa o runtime e executa o ciclo de vida da aplicação GPUI.
-pub fn run() {
+/// Inicia a aplicação usando o runtime já composto pelo ponto de entrada do desktop.
+pub fn run(runtime: ApplicationRuntime) {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(|cx: &mut App| {
+        .run(move |cx: &mut App| {
             bind_shell_keys(cx);
 
-            let runtime = ApplicationRuntime::start();
+            let runtime = runtime.clone();
             let initial_bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(initial_bounds)),
@@ -1070,6 +2272,9 @@ pub fn run() {
             cx.activate(true);
         });
 }
+
+#[cfg(test)]
+mod provider_lifecycle_integration_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1214,6 +2419,128 @@ mod tests {
             assert!(bounds.size.width > px(0.0));
             assert!(bounds.size.height > px(0.0));
         }
+    }
+
+    #[gpui::test]
+    fn providers_page_renders_application_inventory_without_enabling_external_actions(
+        cx: &mut TestAppContext,
+    ) {
+        let runtime = ApplicationRuntime::start();
+        let (view, cx) = cx.add_window_view(move |_, cx| CapriRootView::new(runtime, cx));
+
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _app| {
+            view.active_route = AppRoute::Providers;
+            view.set_provider_profile_inventory(ProviderProfileInventory::Loaded(vec![
+                ProviderProfileSummary {
+                    profile_id: "inventory-profile".to_owned(),
+                    display_name: "Inventory sample".to_owned(),
+                    provider_id: "test-provider".to_owned(),
+                    model_id: "test-model-v1".to_owned(),
+                    status: ProviderProfileStatus::AwaitingConnectionTest,
+                },
+            ]));
+            view.set_pending_profile_deletion(Some("inventory-profile".to_owned()));
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the application profile inventory");
+
+        assert!(tree.contains("Inventory sample"));
+        assert!(tree.contains("test-provider"));
+        assert!(tree.contains("test-model-v1"));
+        assert!(tree.contains("Aguardando teste"));
+        assert!(tree.contains("Testar conexão"));
+        assert!(tree.contains("Editar modelo"));
+        assert!(tree.contains("Desativar"));
+        assert!(tree.contains("Confirmar remoção"));
+        assert!(tree.contains("credencial no Windows Credential Manager não será apagada"));
+        assert!(!tree.contains("Conectar agora"));
+        assert!(!tree.contains("Ativar provedor"));
+    }
+
+    #[gpui::test]
+    fn provider_connection_test_can_be_cancelled_from_profile_row(cx: &mut TestAppContext) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let cancellation = ProviderCancellation::new();
+
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _app| {
+            view.active_route = AppRoute::Providers;
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
+                    profile_id: "inventory-profile".to_owned(),
+                    display_name: "Inventory sample".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "candidate-model".to_owned(),
+                    status: ProviderProfileStatus::AwaitingConnectionTest,
+                }]);
+            view.active_provider_connection_test =
+                Some(("inventory-profile".to_owned(), cancellation.clone()));
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the active provider test cancellation");
+        assert!(initial_tree.contains("Cancelar teste"));
+
+        view.update(cx, |view, app| {
+            view.cancel_provider_profile_test("inventory-profile".to_owned(), app);
+        });
+        assert!(cancellation.is_requested());
+        cx.run_until_parked();
+
+        let cancelled_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the pending cancellation state");
+        assert!(cancelled_tree.contains("Cancelando teste"));
+        assert!(!cancelled_tree.contains("Cancelar teste"));
+    }
+
+    #[gpui::test]
+    fn providers_page_explains_pending_decisions_without_enabling_external_actions(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _app| {
+            view.active_route = AppRoute::Providers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the providers empty state");
+
+        assert!(tree.contains("Nenhum perfil Ollama configurado"));
+        assert!(tree.contains(
+            "DEC-013: Ollama local aprovado; modelos dinâmicos; capabilities dependem de evidência."
+        ));
+        assert!(tree.contains("nenhum modelo fixo é definido globalmente"));
+        assert!(tree.contains("Windows Credential Manager não configurado"));
+        assert!(tree.contains("Descoberta sob demanda de modelos Ollama locais"));
+        assert!(!tree.contains("Conectar agora"));
+        assert!(!tree.contains("Ativar provedor"));
     }
 
     #[gpui::test]

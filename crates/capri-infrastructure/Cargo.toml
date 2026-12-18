@@ -4,5 +4,19 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[dependencies]
+capri-application = { path = "../capri-application" }
+capri-domain = { path = "../capri-domain" }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+serde_json = "=1.0.157"
+url = "=2.5.9"
+
+[target.'cfg(windows)'.dependencies]
+keyring-core = "=1.1.0"
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
+seaworthy-fsguard = "=1.0.0"
+win-desktop-utils = { version = "=0.5.7", default-features = false, features = ["paths"] }
+zeroize = "=1.9.2"
+
 [lints.rust]
 unsafe_code = "forbid"

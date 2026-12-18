@@ -4,5 +4,8 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[dependencies]
+url = "=2.5.9"
+
 [lints.rust]
 unsafe_code = "forbid"

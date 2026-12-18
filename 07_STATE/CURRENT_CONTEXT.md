@@ -1,22 +1,51 @@
-# Contexto atual da Capri — M0006
+# Contexto atual da Capri — transição M0007 → M0008
 
-**Atualizado:** 2026-12-16 (America/Sao_Paulo)  
-**Main base:** `8727a235b442af404482c375938dcc27c04ea7e0`  
-**Branch:** `mission/M0006-shell-navigation-visual-structure`  
-**PR #11:** OPEN/Draft, candidata definitiva. **PR #10:** OPEN/Draft, substituída.  
-**M0006:** 6/6 AC PASS com evidência versionada. Consulte o HEAD ativo diretamente na PR #11.
+**Atualizado:** 2026-12-18 (America/Sao_Paulo)
+**Repo:** https://github.com/lmacrifilho-prog/Capri
+**Main atual antes do merge:** 215d5e761eddf0e38ccab12f35755905bec025b1
+**Branch de integração:** fix/M0007-connect-error-and-profile-lifecycle
+**PR M0007:** https://github.com/lmacrifilho-prog/Capri/pull/6 — Ready for review; merge pendente.
+**M0007:** DONE; 6/6 AC PASS; DEC-015 aceita R5 com risco residual.
+**M0008:** READY após dependências M0006 e M0007 concluídas por evidência; implementação aguarda integração da PR #6 à main.
 
-## CI e evidências
-- Run #157: https://github.com/macrifilho13-netizen/Capri/actions/runs/49830124298 — SUCCESS nos dois jobs, no HEAD `d1023654b46523f9b865a6da11a110ec9a4814b5`.
-- Run #154: https://github.com/macrifilho13-netizen/Capri/actions/runs/49822717531 — SUCCESS nos dois jobs e smoke gráfico completo; artefato `capri-windows11-desktop-49822717531`.
-- Cinco PNGs e arquivo `metrics.txt` baixados e inspecionados.
-- Bounds: 1040×759 inicial, 811×592 menor, 1019×744 maior; DPI 96→96.
-- Captura de foco: foco visual em Painel operacional; captura selecionada: Painel operacional ativa após Enter.
-- Métricas registram `ForegroundActivationGranted=False`; smoke envia mensagens Win32 ao HWND, não teclado físico.
-- AC-01/04/05 referenciam as capturas do run #154. AC-02/03/06 foram cobertos pela mesma suíte de CI, incluindo testes de arquitetura, estados e tokens.
+## Evidência de M0007
 
-## Limitações e riscos residuais
-Runner gráfico Windows 11 Enterprise ARM64 com binário x64 emulado; Windows x64 nativo e Windows 10 22H2 não comprovados. DPI físico 96 apenas; escala 1,5× simulada. Mensagens Win32 não equivalem a teclado físico ou auditoria de leitor de tela.
+- CI #423: https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430 — 2/2 SUCCESS.
+- CI #425: https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857 — 2/2 SUCCESS; 102 testes por runner, Rustfmt, Clippy -D warnings, release build e smoke nativo.
+- Código funcional validado em Windows x64 MSVC e Windows 11 ARM64 com aplicação x64.
+- AC-M0007-01..06: 6/6 PASS, fichas individuais em 07_STATE/EVIDENCE/M0007/.
+- DEC-015: R5 aceito com risco residual; connect/write síncronos seguem deadline-bounded e não são interrompidos no meio. O worker pode permanecer ocupado até retorno/timeout; OutcomeUnknown impede evidência tardia.
+- Limitações mantidas: sem smoke Ollama real, sem Windows 10 22H2 ou Windows x64 gráfico nativo, sem logoff/login físico de LocalMachine; auditoria automática ampla de supply chain fica para M0017.
 
-## Gate final
-O diff consolidado foi revisado. Um commit documental corrige referências antigas de HEAD/estado e descrições de evidência pendente; A validação de CI do HEAD atual deve ser conferida na aba Checks da PR #11, sempre comparando o SHA do run com o SHA atual da branch antes de qualquer merge. Após a integração, confirmar CI pós-merge e encerrar #10 sem merge. Não iniciar M0007 antes de concluir M0006.
+## Próxima missão — M0008: Conversação, contexto e histórico
+
+Documento: 05_MISSIONS/M0008_CONVERSACAO_CONTEXTO_E_HISTORICO.md.
+
+Objetivo: entregar fluxo central de conversa com contexto explícito, histórico persistente e cancelamento. Sete critérios iniciais NOT_VERIFIED:
+- AC-01: envio e recebimento ponta a ponta;
+- AC-02: ordem e consistência após restart;
+- AC-03: estados streaming/completed/cancelled/failed distinguíveis;
+- AC-04: contexto minimizado e explicável;
+- AC-05: resposta parcial cancelada nunca exibida como completa;
+- AC-06: falhas não corrompem conversa nem travam a UI;
+- AC-07: política de exclusão e anexos testada/documentada.
+
+A UI de Conversas ainda é placeholder do shell. M0007 fornece provider gateway para discovery/configuração/teste, mas não equivale a um adapter completo de geração de conversa.
+
+## Decisões e riscos a preservar
+
+- Ollama local permanece o provider inicial aprovado por DEC-013; discovery e teste M0007 não enviam conteúdo de chat.
+- Streaming/capabilities só podem ser usados quando a API realmente suportar e a evidência confirmar.
+- B-002 permanece OPEN: retenção, criptografia adicional, backup/restore e exclusão do histórico precisam de política explícita.
+- B-007 permanece OPEN: definir troca do modelo ativo após startup, respeitando requests em andamento e estado da conversa; não fazer hot-swap implícito.
+- Não implementar exclusão irreversível, limpeza de derivados/índices ou política de anexos sem decisão aprovada.
+- Sem sync/telemetria de conteúdo por padrão; não colocar secrets no histórico ou no SQLite de perfis.
+- Providers autenticados continuam desabilitados até integração própria do cofre.
+
+## Próxima ação imediata
+
+1. Confirmar que a PR #6 foi integrada e que a main contém o merge commit.
+2. Confirmar estado atual de CI da branch principal após o merge; não assumir resultados por herança.
+3. Criar branch exclusiva de M0008 a partir da main integrada.
+4. Ler as entradas obrigatórias listadas na missão M0008 e executar apenas essa missão.
+5. Tratar B-002/B-007 como decisões abertas; começar por inspeção arquitetural e desenho de contratos, sem ações destrutivas ou mudança de escopo.

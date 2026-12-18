@@ -1,4 +1,4 @@
-# Registro de riscos vivo — Capri / M0006
+# Registro de riscos vivo — Capri
 
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
 |---|---|---|---|---|---|
@@ -7,14 +7,20 @@
 | R-003 | GPUI pré-1.0 e APIs sujeitas a breaking changes | Média | Alto | Pins exatos, lockfile e CI | MITIGATED |
 | R-004 | Prompt injection em provider/browser/Skill | Alta | Crítico | Separação instrução/dado e policy futura | OPEN |
 | R-005 | Side effect não autorizado | Média | Crítico | Deny-by-default e aprovação backend | OPEN |
-| R-006 | Exposição de credenciais/histórico | Média | Crítico | Secret storage e minimização | OPEN |
+| R-006 | Exposição de credenciais/histórico | Média | Crítico | AC-M0007-03 mitigado no escopo do aplicativo; CI #423/#425. Risco de logging interno de dependências, logs do SO, ferramentas externas e dumps permanece fora da auditoria de M0007 | OPEN — risco residual amplo |
 | R-007 | Computer Use atua no alvo errado | Média | Crítico | Resolver target, preview, aprovação e pós-condição | OPEN |
 | R-008 | Storage/migração perde dados | Média | Alto | Transação, backup/restore e testes | OPEN |
 | R-009 | Dependência/licença/supply chain incompatível | Média | Alto | Review, lockfile, audit e SBOM | OPEN |
 | R-010 | Distribuição não confiável | Média | Alto | Provenance, hash/assinatura e rollback | OPEN |
 | M0006-R1 | Compatibilidade fora do runner gráfico não comprovada | Média | Alto | Limitar conclusão ao Windows 11 ARM64 com app x64 emulado; Win10/x64 nativo pendentes | OPEN |
-| M0006-R2 | Evidência de foco não equivale a teclado físico | Média | Médio | Documentar Win32 PostMessage e `ForegroundActivationGranted=False`; validação manual futura | OPEN |
+| M0006-R2 | Evidência de foco não equivale a teclado físico | Média | Médio | Documentar PostMessage e ForegroundActivationGranted=False | OPEN |
 | M0006-R3 | DPI físico limitado ao runner de 96 DPI | Média | Médio | Escala 1,5× coberta apenas por teste simulado | OPEN |
-| M0006-R4 | CI pós-merge ainda precisa ser confirmado | Média | Alto | Confirmar workflow na main depois da integração | OPEN |
+| M0006-R4 | CI pós-merge precisava confirmação | Média | Alto | Run #12 SUCCESS; risco de integração encerrado | CLOSED |
+| M0007-R1 | Identidade de tag Ollama mutável | Média | Alto | DEC-013; digest SHA-256 ligado a descriptor/perfil/evidência e revalidação antes/depois de /api/show; CI #50186653669 passou | MITIGATED |
+| M0007-R2 | Política de persistência Credential Manager | Média | Alto | DEC-014 aprova LocalMachine; fábrica explícita e round-trip por segunda instância passaram nas CI #423/#425. Providers autenticados continuam desabilitados até integração específica | MITIGATED |
+| M0007-R3 | Ciclo integrado de UI | Média | Alto | Teste GPUI/runtime/SQLite cobre create/test/edit/retest/disable/delete e reabertura; passou Windows x64 e Win11 nas CI #423/#425 | MITIGATED — AC-02 PASS |
+| M0007-R4 | Exposição de credencial em logs/export/config | Média | Alto | Auditoria estática 13 arquivos, teste Credential Manager LocalMachine/SQLite/Debug/DTO e rejeição de endpoint com path passaram nas CI #423/#425. Dependências/SO/dumps externos permanecem fora do escopo do AC | MITIGATED — AC-03 PASS |
+| M0007-R5 | Cancelamento de connect/write síncronos não é imediato | Média | Alto | Background executor mantém UI responsiva; deadlines limitam chamadas síncronas; cancelamento cooperativo antes do I/O/durante leitura; OutcomeUnknown evita evidência tardia; DEC-015 aceita o limite para M0007/1.0; transporte totalmente cancelável fica para missão futura | ACCEPTED WITH RESIDUAL RISK — DEC-015 |
+| M0007-R6 | Tag Ollama pode mudar durante inspeção de metadados | Média | Alto | Digest SHA-256; inventário relido após show e conexão revalida antes/depois; CI Windows #50186653669 passou | MITIGATED |
 
-M0006: seis critérios de aceitação possuem evidência PASS versionada. Riscos residuais de plataforma e método permanecem explicitamente abertos e não são mascarados.
+M0007 está DONE com 6/6 critérios PASS; CI #423 e #425 concluídas com 2/2 jobs SUCCESS; M0007-R5 foi aceito com risco residual pela DEC-015. Connect/write permanecem síncronos e deadline-bounded. Providers autenticados continuam desabilitados até integração específica; R-006 amplo permanece OPEN para dependências, SO e ferramentas externas.

@@ -4,25 +4,575 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::{CAPRI_IDENTITY, ProductIdentity};
+pub mod provider_connection;
+pub mod provider_gateway;
 
-/// Estado mínimo inicializado pela camada de aplicação.
+use capri_domain::{
+    CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
+    ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
+};
+use provider_connection::{
+    ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
+    ProviderConnectionAdapter, ProviderConnectionEvidence, ProviderConnectionTestService,
+};
+use provider_gateway::{
+    ProviderConfigurationAdapter, ProviderFailure, ProviderFailureKind,
+    ProviderModelDiscoveryAdapter, ProviderProfileDraft, ProviderProfileRepository,
+    ProviderSecretStore, ProviderSetupError, ProviderSetupService, RepositoryFailure,
+    SecretStoreFailure,
+};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ApplicationRuntime {
-    identity: ProductIdentity,
+pub enum ProviderProfileStorageStatus {
+    NotConfigured,
+    Ready,
+    Unavailable,
 }
 
-impl ApplicationRuntime {
-    /// Inicializa o núcleo da aplicação sem efeitos externos.
-    pub const fn start() -> Self {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderProfileStatus {
+    AwaitingConnectionTest,
+    Ready,
+    Disabled,
+}
+
+impl ProviderProfileStatus {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AwaitingConnectionTest => "Aguardando teste",
+            Self::Ready => "Pronto",
+            Self::Disabled => "Desativado",
+        }
+    }
+}
+
+/// Safe presentation contract for a saved provider profile.
+///
+/// Deliberately excludes endpoint, credential reference, timeout and any
+/// secret material. Desktop views consume this DTO rather than domain objects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderProfileSummary {
+    /// Opaque local profile ID. It is not a credential or provider secret.
+    pub profile_id: String,
+    pub display_name: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub status: ProviderProfileStatus,
+}
+
+impl From<ProviderProfile> for ProviderProfileSummary {
+    fn from(profile: ProviderProfile) -> Self {
+        let status = match profile.state() {
+            ProviderProfileState::AwaitingConnectionTest => {
+                ProviderProfileStatus::AwaitingConnectionTest
+            }
+            ProviderProfileState::Ready => ProviderProfileStatus::Ready,
+            ProviderProfileState::Disabled => ProviderProfileStatus::Disabled,
+        };
+
         Self {
-            identity: CAPRI_IDENTITY,
+            profile_id: profile.id().as_str().to_owned(),
+            display_name: profile.display_name().to_owned(),
+            provider_id: profile.key().provider_id().as_str().to_owned(),
+            model_id: profile.key().model_id().as_str().to_owned(),
+            status,
+        }
+    }
+}
+
+/// Shared, serialized access to the provider-profile repository.
+///
+/// The synchronous repository is never accessed from GPUI rendering. Callers
+/// must dispatch these operations from an application worker before updating UI.
+#[derive(Clone)]
+pub struct ProviderProfileRepositoryHandle {
+    repository: Arc<Mutex<Box<dyn ProviderProfileRepository>>>,
+}
+
+impl std::fmt::Debug for ProviderProfileRepositoryHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProviderProfileRepositoryHandle([configured])")
+    }
+}
+
+impl ProviderProfileRepositoryHandle {
+    pub fn new<R>(repository: R) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            repository: Arc::new(Mutex::new(Box::new(repository))),
         }
     }
 
-    /// Identidade apresentada pela camada de apresentação.
+    fn lock(
+        &self,
+    ) -> Result<MutexGuard<'_, Box<dyn ProviderProfileRepository>>, RepositoryFailure> {
+        self.repository
+            .lock()
+            .map_err(|_| RepositoryFailure::Unavailable)
+    }
+
+    /// Validates a profile against the approved catalog and provider adapter
+    /// before any repository write. This is synchronous local work and must be
+    /// dispatched by an application worker, never from the GPUI render thread.
+    pub fn configure_profile<A, S>(
+        &self,
+        catalog: &SupportedModelCatalog,
+        adapter: &A,
+        secret_store: &S,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError>
+    where
+        A: ProviderConfigurationAdapter + ?Sized,
+        S: ProviderSecretStore,
+    {
+        let mut repository = self.lock().map_err(ProviderSetupError::from)?;
+        ProviderSetupService::new(catalog, adapter, secret_store, repository.as_mut())
+            .configure(draft)
+    }
+
+    pub fn find_by_id(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<ProviderProfile>, RepositoryFailure> {
+        self.lock()?.find_by_id(profile_id)
+    }
+
+    pub fn list_profiles(&self) -> Result<Vec<ProviderProfile>, RepositoryFailure> {
+        self.lock()?.list_profiles()
+    }
+
+    /// Returns presentation-safe metadata without endpoint or credential references.
+    pub fn list_profile_summaries(&self) -> Result<Vec<ProviderProfileSummary>, RepositoryFailure> {
+        let profiles = self.lock()?.list_profiles()?;
+        Ok(profiles
+            .into_iter()
+            .map(ProviderProfileSummary::from)
+            .collect())
+    }
+
+    /// Edit a profile while preserving its immutable ID. The resulting profile
+    /// is always pending and the repository invalidates all prior evidence.
+    pub fn edit_profile<A, S>(
+        &self,
+        catalog: &SupportedModelCatalog,
+        adapter: &A,
+        secret_store: &S,
+        profile_id: &ProfileId,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError>
+    where
+        A: ProviderConfigurationAdapter + ?Sized,
+        S: ProviderSecretStore,
+    {
+        let mut repository = self.lock().map_err(ProviderSetupError::from)?;
+        ProviderSetupService::new(catalog, adapter, secret_store, repository.as_mut())
+            .edit(profile_id, draft)
+    }
+
+    /// Persists a connection attestation only when it belongs to the current
+    /// profile revision. The repository performs the state and evidence write
+    /// in one transaction.
+    pub fn persist_connection_evidence_and_mark_ready(
+        &self,
+        profile_id: &ProfileId,
+        evidence: &ProviderConnectionEvidence,
+    ) -> Result<bool, RepositoryFailure> {
+        self.lock()?
+            .persist_connection_evidence_and_mark_ready(profile_id, evidence)
+    }
+
+    pub fn connection_evidence(
+        &self,
+        profile_id: &ProfileId,
+    ) -> Result<Option<PersistedConnectionEvidence>, RepositoryFailure> {
+        self.lock()?.connection_evidence(profile_id)
+    }
+
+    pub fn set_disabled(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+        self.lock()?.set_disabled(profile_id)
+    }
+
+    /// Parses a UI-supplied opaque identifier before disabling a pending profile.
+    pub fn set_disabled_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
+        let profile_id = ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        self.set_disabled(&profile_id)
+    }
+
+    pub fn delete(&self, profile_id: &ProfileId) -> Result<bool, RepositoryFailure> {
+        self.lock()?.delete(profile_id)
+    }
+
+    /// Removes profile metadata only; credential revocation remains a separate operation.
+    pub fn delete_by_id(&self, profile_id: &str) -> Result<bool, RepositoryFailure> {
+        let profile_id = ProfileId::new(profile_id).map_err(|_| RepositoryFailure::InvalidState)?;
+        self.delete(&profile_id)
+    }
+}
+
+/// Capability status exposed by the application presentation contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderCapabilityStatus {
+    Unknown,
+    Supported,
+    Unsupported,
+}
+
+impl From<CapabilityStatus> for ProviderCapabilityStatus {
+    fn from(value: CapabilityStatus) -> Self {
+        match value {
+            CapabilityStatus::Unknown => Self::Unknown,
+            CapabilityStatus::Supported => Self::Supported,
+            CapabilityStatus::Unsupported => Self::Unsupported,
+        }
+    }
+}
+
+/// Presentation-safe candidate returned by explicit provider discovery.
+/// Domain descriptors and endpoint values remain encapsulated in Application.
+#[derive(Debug, Clone)]
+pub struct ProviderModelCandidate {
+    descriptor: ProviderModelDescriptor,
+    endpoint: ProviderEndpoint,
+}
+
+impl ProviderModelCandidate {
+    fn new(descriptor: ProviderModelDescriptor, endpoint: ProviderEndpoint) -> Self {
+        Self {
+            descriptor,
+            endpoint,
+        }
+    }
+
+    pub fn provider_id(&self) -> &str {
+        self.descriptor.key().provider_id().as_str()
+    }
+
+    pub fn model_id(&self) -> &str {
+        self.descriptor.key().model_id().as_str()
+    }
+
+    pub fn api_revision(&self) -> &str {
+        self.descriptor.api_revision()
+    }
+
+    pub fn model_digest(&self) -> Option<&str> {
+        self.descriptor.model_digest()
+    }
+
+    pub fn tool_calling(&self) -> ProviderCapabilityStatus {
+        self.descriptor.capabilities().tool_calling.into()
+    }
+
+    pub fn multimodal_input(&self) -> ProviderCapabilityStatus {
+        self.descriptor.capabilities().multimodal_input.into()
+    }
+}
+
+/// Serviços de provider disponíveis depois de uma descoberta explícita.
+#[derive(Clone)]
+pub struct ProviderGatewayRuntime {
+    discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+    configuration: Arc<dyn ProviderConfigurationAdapter>,
+    connection: Arc<dyn ProviderConnectionAdapter>,
+    catalog: Arc<Mutex<SupportedModelCatalog>>,
+}
+
+impl std::fmt::Debug for ProviderGatewayRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProviderGatewayRuntime([configured])")
+    }
+}
+
+struct NoSecretStore;
+
+impl ProviderSecretStore for NoSecretStore {
+    fn contains(
+        &self,
+        _reference: &capri_domain::SecretReference,
+    ) -> Result<bool, SecretStoreFailure> {
+        Ok(false)
+    }
+
+    fn store(
+        &self,
+        _reference: &capri_domain::SecretReference,
+        _secret: &[u8],
+    ) -> Result<(), SecretStoreFailure> {
+        Err(SecretStoreFailure::Unavailable)
+    }
+
+    fn with_secret<R, F>(
+        &self,
+        _reference: &capri_domain::SecretReference,
+        _consume: F,
+    ) -> Result<R, SecretStoreFailure>
+    where
+        F: FnOnce(&[u8]) -> R,
+    {
+        Err(SecretStoreFailure::Unavailable)
+    }
+
+    fn delete(&self, _reference: &capri_domain::SecretReference) -> Result<(), SecretStoreFailure> {
+        Ok(())
+    }
+}
+
+impl ProviderGatewayRuntime {
+    pub fn new(
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self {
+        Self {
+            discovery,
+            configuration,
+            connection,
+            catalog: Arc::new(Mutex::new(SupportedModelCatalog::default())),
+        }
+    }
+
+    /// Executa a descoberta somente quando o usuário a solicita.
+    /// O snapshot substitui o catálogo anterior de forma atômica.
+    pub fn discover_models_at(
+        &self,
+        endpoint: &str,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelCandidate>, ProviderFailure> {
+        let endpoint = ProviderEndpoint::parse(endpoint.to_owned())
+            .map_err(|_| ProviderFailure::new(ProviderFailureKind::Validation, false))?;
+        self.discover_models(&endpoint, timeout)
+    }
+
+    pub fn discover_models(
+        &self,
+        endpoint: &ProviderEndpoint,
+        timeout: Duration,
+    ) -> Result<Vec<ProviderModelCandidate>, ProviderFailure> {
+        let provider_id = self.discovery.provider_id();
+        if provider_id != self.configuration.provider_id()
+            || provider_id != self.connection.provider_id()
+        {
+            return Err(ProviderFailure::new(ProviderFailureKind::Validation, false));
+        }
+
+        let descriptors = self.discovery.discover_models(endpoint, timeout)?;
+        let mut catalog = SupportedModelCatalog::default();
+        for descriptor in &descriptors {
+            catalog.insert(descriptor.clone()).map_err(
+                |CatalogError::DuplicateProviderModel| {
+                    ProviderFailure::new(ProviderFailureKind::Validation, false)
+                },
+            )?;
+        }
+
+        let mut current = self
+            .catalog
+            .lock()
+            .map_err(|_| ProviderFailure::new(ProviderFailureKind::Internal, false))?;
+        *current = catalog;
+        Ok(descriptors
+            .into_iter()
+            .map(|descriptor| ProviderModelCandidate::new(descriptor, endpoint.clone()))
+            .collect())
+    }
+
+    /// Validates and persists an explicitly selected discovery candidate.
+    /// The profile remains AwaitingConnectionTest and no credential is stored here.
+    pub fn configure_candidate(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        candidate: &ProviderModelCandidate,
+        profile_id: &str,
+        display_name: String,
+        request_timeout_seconds: u16,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        let draft = ProviderProfileDraft {
+            id,
+            display_name,
+            key: candidate.descriptor.key().clone(),
+            model_digest: candidate.descriptor.model_digest().map(str::to_owned),
+            endpoint: candidate.endpoint.clone(),
+            secret_reference: None,
+            request_timeout_seconds,
+        };
+        self.configure_profile(repository, draft)
+    }
+
+    /// Valida e persiste metadados; o perfil continua aguardando teste de conexão.
+    pub fn configure_profile(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        draft: ProviderProfileDraft,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let catalog = self
+            .catalog
+            .lock()
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .clone();
+        repository.configure_profile(&catalog, self.configuration.as_ref(), &NoSecretStore, draft)
+    }
+
+    /// Renames or changes the configuration of an existing profile after
+    /// rediscovery and full adapter/catalog validation. The profile ID is fixed.
+    pub fn edit_profile(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        profile_id: &str,
+        candidate: &ProviderModelCandidate,
+        display_name: String,
+    ) -> Result<ProviderProfile, ProviderSetupError> {
+        let id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ProviderSetupError::InvalidConfiguration)?;
+        let existing = repository
+            .find_by_id(&id)
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .ok_or(ProviderSetupError::RepositoryConflict)?;
+        let draft = ProviderProfileDraft {
+            id: id.clone(),
+            display_name,
+            key: candidate.descriptor.key().clone(),
+            model_digest: candidate.descriptor.model_digest().map(str::to_owned),
+            endpoint: candidate.endpoint.clone(),
+            secret_reference: existing.secret_reference().cloned(),
+            request_timeout_seconds: existing.request_timeout_seconds(),
+        };
+        let catalog = self
+            .catalog
+            .lock()
+            .map_err(|_| ProviderSetupError::RepositoryUnavailable)?
+            .clone();
+        repository
+            .edit_profile(
+                &catalog,
+                self.configuration.as_ref(),
+                &NoSecretStore,
+                &id,
+                draft,
+            )
+            .map_err(|error| match error {
+                ProviderSetupError::RepositoryUnavailable
+                | ProviderSetupError::RepositoryReadFailed
+                | ProviderSetupError::RepositoryWriteFailed
+                | ProviderSetupError::RepositoryCorruptData
+                | ProviderSetupError::RepositoryInvalidState
+                | ProviderSetupError::RepositoryConflict => error,
+                _ => ProviderSetupError::InvalidConfiguration,
+            })
+    }
+
+    /// Testa endpoint e modelo sem enviar mensagens de conversa nem ativar perfil.
+    pub fn test_connection(
+        &self,
+        repository: &ProviderProfileRepositoryHandle,
+        profile_id: &str,
+        cancellation: &ProviderCancellation,
+    ) -> Result<ProviderConnectionEvidence, ConnectionTestError> {
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| ConnectionTestError::ProfileNotFound)?;
+        let profile = repository
+            .find_by_id(&profile_id)
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?
+            .ok_or(ConnectionTestError::ProfileNotFound)?;
+        let catalog = self
+            .catalog
+            .lock()
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?
+            .clone();
+        let service =
+            ProviderConnectionTestService::new(&catalog, self.connection.as_ref(), &NoSecretStore);
+        let evidence = service.test_connection(&profile, cancellation)?;
+        let persisted = repository
+            .persist_connection_evidence_and_mark_ready(&profile_id, &evidence)
+            .map_err(|_| ConnectionTestError::RepositoryUnavailable)?;
+        if !persisted {
+            return Err(ConnectionTestError::DescriptorMismatch);
+        }
+        Ok(evidence)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ApplicationRuntime {
+    identity: ProductIdentity,
+    profile_repository: Option<ProviderProfileRepositoryHandle>,
+    provider_gateway: Option<ProviderGatewayRuntime>,
+    profile_storage_status: ProviderProfileStorageStatus,
+}
+
+impl ApplicationRuntime {
+    /// Creates a pure runtime with provider-profile storage not yet composed.
+    pub const fn start() -> Self {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: None,
+            provider_gateway: None,
+            profile_storage_status: ProviderProfileStorageStatus::NotConfigured,
+        }
+    }
+
+    pub fn with_provider_profile_repository<R>(repository: R) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
+            provider_gateway: None,
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+        }
+    }
+
+    /// Records a fail-closed storage startup failure without creating a fallback.
+    pub const fn with_provider_profile_storage_unavailable() -> Self {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: None,
+            provider_gateway: None,
+            profile_storage_status: ProviderProfileStorageStatus::Unavailable,
+        }
+    }
+
+    pub fn with_provider_gateway<R>(
+        repository: R,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+        }
+    }
+
     pub const fn identity(&self) -> ProductIdentity {
         self.identity
+    }
+
+    pub const fn provider_profile_storage_status(&self) -> ProviderProfileStorageStatus {
+        self.profile_storage_status
+    }
+
+    pub fn provider_profile_repository(&self) -> Option<&ProviderProfileRepositoryHandle> {
+        self.profile_repository.as_ref()
+    }
+
+    pub fn provider_gateway(&self) -> Option<&ProviderGatewayRuntime> {
+        self.provider_gateway.as_ref()
     }
 }
 
@@ -31,8 +581,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn runtime_starts_with_capri_identity() {
+    fn runtime_starts_with_capri_identity_and_storage_unconfigured() {
         let runtime = ApplicationRuntime::start();
         assert_eq!(runtime.identity().name(), "Capri");
+        assert_eq!(
+            runtime.provider_profile_storage_status(),
+            ProviderProfileStorageStatus::NotConfigured
+        );
+        assert!(runtime.provider_profile_repository().is_none());
+    }
+
+    #[test]
+    fn unavailable_provider_storage_is_not_exposed_as_a_repository() {
+        let runtime = ApplicationRuntime::with_provider_profile_storage_unavailable();
+        assert_eq!(
+            runtime.provider_profile_storage_status(),
+            ProviderProfileStorageStatus::Unavailable
+        );
+        assert!(runtime.provider_profile_repository().is_none());
+    }
+
+    #[test]
+    fn profile_summary_contains_only_non_secret_presentation_metadata() {
+        use capri_domain::{
+            ModelId, ProfileId, ProviderEndpoint, ProviderId, ProviderModelKey, SecretReference,
+        };
+
+        let profile = ProviderProfile::new_awaiting_connection_test(
+            ProfileId::new("summary-profile").unwrap(),
+            "Summary sample",
+            ProviderModelKey::new(
+                ProviderId::new("test-provider").unwrap(),
+                ModelId::new("test-model-v1").unwrap(),
+            ),
+            ProviderEndpoint::parse("https://private.example.com/v1/tenant-token-marker").unwrap(),
+            Some(SecretReference::new("capri/test/secret-marker").unwrap()),
+            30,
+        )
+        .unwrap();
+
+        let summary = ProviderProfileSummary::from(profile);
+
+        assert_eq!(summary.profile_id, "summary-profile");
+        assert_eq!(summary.display_name, "Summary sample");
+        assert_eq!(summary.provider_id, "test-provider");
+        assert_eq!(summary.model_id, "test-model-v1");
+        assert_eq!(
+            summary.status,
+            ProviderProfileStatus::AwaitingConnectionTest
+        );
+        let debug = format!("{summary:?}");
+        assert!(!debug.contains("secret-marker"));
+        assert!(!debug.contains("private.example.com"));
+        assert!(!debug.contains("tenant-token-marker"));
     }
 }

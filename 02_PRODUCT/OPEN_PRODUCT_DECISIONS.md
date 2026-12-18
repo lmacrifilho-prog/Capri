@@ -4,7 +4,7 @@ A baseline `CAPRI-1.0-RB-0.1` foi aprovada em 2026-12-14 (DEC-012). Este registr
 
 | ID | Tema | Limite já aprovado na baseline | Decisão/detalhe ainda pendente | Responsável | Próximo passo |
 |---|---|---|---|---|---|
-| PD-M0002-01 | Providers/models da 1.0 | Pelo menos um par real, enumerado e testado; capabilities não presumidas. | Lista nominal de provider/model, endpoint/API suportada e condições de custo/privacidade. | Usuário/produto; M0007 verifica | Escolher par inicial; M0007 verificar documentação oficial e contrato real. |
+| PD-M0002-01 | Providers/models da 1.0 | Ollama local como provider inicial; descoberta dinâmica dos modelos instalados; nenhum modelo global fixo; capabilities apenas com evidência (DEC-013). | Escopo inicial aprovado. Providers remotos e modelos não descobertos/testados não são incluídos automaticamente. | Usuário aprovou; M0007 verifica | Versionar o contrato Ollama/API e validar a identidade, seleção e troca de cada candidato em testes de contrato. |
 | PD-M0002-02 | Histórico e storage | Histórico local por padrão; sem sync automático; segredos separados. SQLite foi selecionado como engine de referência em ADR-CAPRI-012; segredo por referência opaca no Credential Manager em ADR-CAPRI-013. | Wrapper crate e versão runtime verificadas em M0004; criptografia adicional do histórico, retenção temporal, backup recorrente, retenção/expurgo de backups e política final de exclusão continuam abertos. | Usuário aprova política; engenharia/M0004 fixa wrapper e versão | Não implementar full-database encryption, expurgo temporal ou backup recorrente sem decisão explícita; M0004 auditar versão/wrapper/licença. |
 | PD-M0002-03 | Tools nativas | Registry, schemas, classes de risco e policy obrigatórios; shell irrestrito não incluído por padrão. | Catálogo inicial de tools e side effects de cada ferramenta. | Usuário/produto; M0009 | Propor lista mínima, classificar risco/dados e obter aprovação antes de executar. |
 | PD-M0002-04 | Scripts em Skills | **Decidido pela baseline:** importar/listar/inspecionar não executa; scripts arbitrários não são permitidos por padrão. | Qualquer exceção para execução de scripts exige CR, sandbox demonstrada e aprovação específica; não faz parte do caminho padrão da 1.0. | Usuário/produto; M0010 se CR autorizada | Não implementar execução de scripts sem CR e aprovação. |
@@ -25,3 +25,16 @@ A baseline `CAPRI-1.0-RB-0.1` foi aprovada em 2026-12-14 (DEC-012). Este registr
 - Detalhes de implementação podem ser decididos nas missões atribuídas, desde que não mudem comportamento/escopo, dados transmitidos, permissões ou risco residual.
 - Decisões que alterem Must, plataforma, sync, coleta, credenciais, autonomia ou release exigem registro formal em DECISION_LOG/ADR e CR quando aplicável.
 - Missões futuras devem bloquear apenas o subescopo cuja escolha crítica ainda não esteja tomada; não podem presumir opção ou executar integração externa sem aprovação.
+
+
+## PD-M0002-01 — Provider inicial da Capri 1.0 (APPROVED)
+
+**Decisão:** DEC-013, aprovada pelo responsável de produto em 2026-12-17.
+
+- **Provider inicial:** Ollama local, acessado explicitamente por loopback. O escopo atual do adapter continua limitado a HTTP local, sem endpoints remotos, redirects, credenciais ou envio de conteúdo de conversa durante descoberta e teste de conexão.
+- **Modelos:** os modelos instalados são enumerados dinamicamente a partir da instalação local do Ollama. Não existe um único modelo fixado globalmente para a Capri 1.0. O usuário pode escolher um candidato e alterar o modelo associado ao perfil.
+- **Identidade e versão:** a descoberta deve conservar a revisão da API/server observada e a identidade do modelo retornada pelo provider. Candidatos locais são validados individualmente; o resultado de descoberta não é uma certificação universal de compatibilidade para qualquer modelo ou versão.
+- **Capabilities:** somente declarar o que a API/documentação e a resposta real do modelo comprovarem. Ausência de evidência permanece `Unknown`; não inferir streaming, structured output ou outras capacidades.
+- **Limites:** esta aprovação não inclui providers remotos, serviços de nuvem, chamadas de inferência externas, escolha de política de persistência de credenciais para futuros providers autenticados, nem alteração do escopo de segurança/privacidade da baseline. A troca de modelo é uma escolha explícita do usuário; trocar um modelo durante uma requisição em andamento exige contrato de runtime específico e não deve ocorrer implicitamente.
+
+A decisão de provider/model está aprovada, mas AC-M0007-01 e AC-M0007-05 só poderão passar após o contrato versionado, os testes de identidade/capabilities e a CI do HEAD final fornecerem evidência suficiente.
