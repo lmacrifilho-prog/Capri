@@ -231,6 +231,7 @@ impl Message {
             timestamp,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn restored(
         id: MessageId,
         conversation_id: ConversationId,
