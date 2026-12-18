@@ -2437,7 +2437,7 @@ impl CapriRootView {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                     .child(conversation.title.clone()),
+                                    .child(conversation.title.clone()),
                             )
                             .child(
                                 div()
@@ -2590,10 +2590,7 @@ impl CapriRootView {
                     };
                     message_panel = message_panel.child(
                         div()
-                            .id(SharedString::from(format!(
-                                "message-{}",
-                                message.id
-                            )))
+                            .id(SharedString::from(format!("message-{}", message.id)))
                             .role(Role::Group)
                             .aria_label(format!(
                                 "Mensagem de {speaker}, sequência {}, estado {status}",
