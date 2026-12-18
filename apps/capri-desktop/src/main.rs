@@ -3,10 +3,10 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-#[cfg(windows)]
-use std::sync::Arc;
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
+#[cfg(windows)]
+use std::sync::Arc;
 
 #[cfg(test)]
 fn compose_runtime<R, E>(open_repository: impl FnOnce() -> Result<R, E>) -> ApplicationRuntime

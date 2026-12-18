@@ -517,12 +517,30 @@ impl std::fmt::Debug for ApplicationRuntime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ApplicationRuntime")
             .field("identity", &self.identity)
-            .field("provider_profile_storage_status", &self.profile_storage_status)
-            .field("conversation_storage_status", &self.conversation_storage_status)
-            .field("provider_repository_configured", &self.profile_repository.is_some())
-            .field("provider_gateway_configured", &self.provider_gateway.is_some())
-            .field("conversation_repository_configured", &self.conversation_repository.is_some())
-            .field("chat_generation_configured", &self.chat_generation_adapter.is_some())
+            .field(
+                "provider_profile_storage_status",
+                &self.profile_storage_status,
+            )
+            .field(
+                "conversation_storage_status",
+                &self.conversation_storage_status,
+            )
+            .field(
+                "provider_repository_configured",
+                &self.profile_repository.is_some(),
+            )
+            .field(
+                "provider_gateway_configured",
+                &self.provider_gateway.is_some(),
+            )
+            .field(
+                "conversation_repository_configured",
+                &self.conversation_repository.is_some(),
+            )
+            .field(
+                "chat_generation_configured",
+                &self.chat_generation_adapter.is_some(),
+            )
             .finish()
     }
 }

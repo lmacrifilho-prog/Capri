@@ -304,7 +304,6 @@ pub trait ChatGenerationAdapter: Send + Sync {
     ) -> Result<ChatCompletionMetadata, ChatGenerationFailure>;
 }
 
-
 /// Application use case for local chat. It pins one validated provider profile
 /// for the entire request and persists the user message before invoking I/O.
 #[derive(Clone)]
@@ -324,17 +323,17 @@ impl ConversationService {
         repository: ConversationRepositoryHandle,
         adapter: Arc<dyn ChatGenerationAdapter>,
     ) -> Self {
-        Self { repository, adapter }
+        Self {
+            repository,
+            adapter,
+        }
     }
 
     pub fn list_conversations(&self) -> Result<Vec<Conversation>, RepositoryFailure> {
         self.repository.list_conversations()
     }
 
-    pub fn list_messages(
-        &self,
-        conversation_id: &str,
-    ) -> Result<Vec<Message>, RepositoryFailure> {
+    pub fn list_messages(&self, conversation_id: &str) -> Result<Vec<Message>, RepositoryFailure> {
         let id = ConversationId::new(conversation_id.to_owned())
             .map_err(|_| RepositoryFailure::InvalidState)?;
         self.repository.list_messages(&id)
@@ -433,29 +432,26 @@ impl ConversationService {
 
         let repository = self.repository.clone();
         let mut last_timestamp = assistant_timestamp;
-        let generation = self.adapter.generate_stream(
-            profile,
-            &context,
-            cancellation,
-            &mut |delta| {
-                let timestamp = unix_timestamp_ms()
-                    .ok_or(ChatGenerationFailure::InvalidMessage)?
-                    .max(last_timestamp);
-                assistant
-                    .append_text(delta, timestamp)
-                    .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
-                if !repository
-                    .update_message(&assistant)
-                    .map_err(ChatGenerationFailure::Persistence)?
-                {
-                    return Err(ChatGenerationFailure::Persistence(
-                        RepositoryFailure::Conflict,
-                    ));
-                }
-                last_timestamp = timestamp;
-                Ok(())
-            },
-        );
+        let generation =
+            self.adapter
+                .generate_stream(profile, &context, cancellation, &mut |delta| {
+                    let timestamp = unix_timestamp_ms()
+                        .ok_or(ChatGenerationFailure::InvalidMessage)?
+                        .max(last_timestamp);
+                    assistant
+                        .append_text(delta, timestamp)
+                        .map_err(|_| ChatGenerationFailure::InvalidMessage)?;
+                    if !repository
+                        .update_message(&assistant)
+                        .map_err(ChatGenerationFailure::Persistence)?
+                    {
+                        return Err(ChatGenerationFailure::Persistence(
+                            RepositoryFailure::Conflict,
+                        ));
+                    }
+                    last_timestamp = timestamp;
+                    Ok(())
+                });
 
         match generation {
             Ok(_metadata) => {
@@ -516,9 +512,7 @@ impl ConversationService {
         }
     }
 
-    pub fn recover_interrupted_messages(
-        &self,
-    ) -> Result<usize, RepositoryFailure> {
+    pub fn recover_interrupted_messages(&self) -> Result<usize, RepositoryFailure> {
         let timestamp = unix_timestamp_ms().ok_or(RepositoryFailure::InvalidState)?;
         self.repository.recover_interrupted_messages(timestamp)
     }

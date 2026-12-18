@@ -294,7 +294,9 @@ fn read_fixed_body(
     let initial = std::mem::take(buffer);
     state.total_bytes = initial.len();
     feed_ndjson(&initial, state, cancellation, on_delta)?;
-    if state.completion.is_some() { return Ok(()); }
+    if state.completion.is_some() {
+        return Ok(());
+    }
     while remaining > 0 {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
@@ -310,7 +312,9 @@ fn read_fixed_body(
             .filter(|total| *total <= MAX_CHAT_STREAM_BYTES)
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk[..count], state, cancellation, on_delta)?;
-        if state.completion.is_some() { return Ok(()); }
+        if state.completion.is_some() {
+        return Ok(());
+    }
         remaining -= count;
     }
     flush_final_line(state, cancellation, on_delta)
@@ -327,7 +331,9 @@ fn read_until_eof(
     let initial = std::mem::take(buffer);
     state.total_bytes = initial.len();
     feed_ndjson(&initial, state, cancellation, on_delta)?;
-    if state.completion.is_some() { return Ok(()); }
+    if state.completion.is_some() {
+        return Ok(());
+    }
     loop {
         if cancellation.is_requested() {
             return Err(ChatGenerationFailure::Cancelled);
@@ -342,7 +348,9 @@ fn read_until_eof(
             .filter(|total| *total <= MAX_CHAT_STREAM_BYTES)
             .ok_or_else(validation_failure)?;
         feed_ndjson(&chunk, state, cancellation, on_delta)?;
-        if state.completion.is_some() { return Ok(()); }
+        if state.completion.is_some() {
+        return Ok(());
+    }
     }
     flush_final_line(state, cancellation, on_delta)
 }
