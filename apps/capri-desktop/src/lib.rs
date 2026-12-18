@@ -2692,6 +2692,10 @@ impl CapriRootView {
                 )
                 .child(
                     div()
+                        .role(Role::Group)
+                        .aria_label(
+                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
+                        )
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::TEXT_SECONDARY))
                         .child(
