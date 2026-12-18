@@ -491,6 +491,34 @@ mod tests {
     }
 
     #[test]
+    fn renamed_conversation_title_survives_reopen_and_rejects_stale_updates() {
+        let path = path("rename");
+        {
+            let mut repo = SqliteConversationRepository::open(&path).unwrap();
+            let original = chat();
+            repo.create_conversation(&original).unwrap();
+
+            let mut renamed = original.clone();
+            renamed.rename("Projeto Capri", 101).unwrap();
+            assert!(repo.rename_conversation(&renamed).unwrap());
+
+            let mut stale = original.clone();
+            stale.rename("Título antigo", 100).unwrap();
+            assert!(!repo.rename_conversation(&stale).unwrap());
+        }
+        {
+            let repo = SqliteConversationRepository::open(&path).unwrap();
+            let conversation = repo
+                .find_conversation(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .unwrap();
+            assert_eq!(conversation.title(), "Projeto Capri");
+            assert_eq!(conversation.updated_at_unix_ms(), 101);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn deleting_conversation_cascades_messages_and_survives_reopen() {
         let path = path("delete");
         let conversation_id = ConversationId::new("chat-1").unwrap();

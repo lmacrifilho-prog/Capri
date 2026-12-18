@@ -421,6 +421,25 @@ impl ConversationService {
             .map(|messages| messages.into_iter().map(Into::into).collect())
     }
 
+    pub fn rename_conversation(
+        &self,
+        conversation_id: &str,
+        title: &str,
+    ) -> Result<bool, RepositoryFailure> {
+        let id = ConversationId::new(conversation_id.to_owned())
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        let Some(mut conversation) = self.repository.find_conversation(&id)? else {
+            return Ok(false);
+        };
+        let timestamp = unix_timestamp_ms()
+            .ok_or(RepositoryFailure::InvalidState)?
+            .max(conversation.updated_at_unix_ms());
+        conversation
+            .rename(title.to_owned(), timestamp)
+            .map_err(|_| RepositoryFailure::InvalidState)?;
+        self.repository.rename_conversation(&conversation)
+    }
+
     pub fn delete_conversation(&self, conversation_id: &str) -> Result<bool, RepositoryFailure> {
         let id = ConversationId::new(conversation_id.to_owned())
             .map_err(|_| RepositoryFailure::InvalidState)?;
@@ -979,6 +998,36 @@ mod tests {
             ConversationService::new(repository, Arc::new(adapter)),
             observed_context,
         )
+    }
+
+    #[test]
+    fn service_renames_a_conversation_and_rejects_invalid_titles() {
+        let (repository, service, _) = service_with_fake_adapter(FakeGenerationBehavior::Complete);
+
+        assert!(service
+            .rename_conversation("chat-1", "Projeto Capri")
+            .unwrap());
+        let renamed = repository
+            .find_conversation(&ConversationId::new("chat-1").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(renamed.title(), "Projeto Capri");
+
+        assert_eq!(
+            service.rename_conversation("chat-1", "  "),
+            Err(RepositoryFailure::InvalidState)
+        );
+        assert_eq!(
+            repository
+                .find_conversation(&ConversationId::new("chat-1").unwrap())
+                .unwrap()
+                .unwrap()
+                .title(),
+            "Projeto Capri"
+        );
+        assert!(!service
+            .rename_conversation("missing-conversation", "Outro nome")
+            .unwrap());
     }
 
     #[test]
