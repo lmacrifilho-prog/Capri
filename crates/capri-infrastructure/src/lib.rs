@@ -2,10 +2,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ollama_chat_generation_adapter;
 pub mod ollama_local_provider_adapter;
 
 #[cfg(windows)]
 pub mod windows_secret_store;
+
+pub mod sqlite_conversation_repository;
 
 pub mod sqlite_provider_profile_repository;
 

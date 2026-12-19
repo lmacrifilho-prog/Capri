@@ -11,19 +11,40 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
+use capri_application::conversation::{
+    ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
+    ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
+    ConversationSummary,
+};
 use capri_application::provider_connection::ProviderCancellation;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Div, FocusHandle, KeyBinding, QuitMode, Render, Role, ScrollHandle,
-    SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgb, size,
+    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
+    Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
+    UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
 };
+use std::ops::Range;
+use std::sync::mpsc::{self, TryRecvError};
+use std::time::Duration;
 
 gpui::actions!(
     capri_shell,
-    [FocusNext, FocusPrevious, ActivateFocusedRoute]
+    [
+        FocusNext,
+        FocusPrevious,
+        ActivateFocusedRoute,
+        ComposerBackspace,
+        ComposerDelete,
+        ComposerMoveLeft,
+        ComposerMoveRight,
+        ComposerSelectAll,
+        ComposerNewline,
+        ComposerSend
+    ]
 );
 
 const NAVIGATION_KEY_CONTEXT: &str = "CapriNavigation";
+const COMPOSER_KEY_CONTEXT: &str = "CapriComposer";
 
 /// Tokens visuais usados pela apresentação. Os valores correspondem a
 /// docs/M0006_SHELL_NAVIGATION.md e são protegidos por testes WCAG AA.
@@ -405,6 +426,14 @@ enum ProviderProfileInventory {
 }
 
 #[derive(Debug, Clone)]
+enum ConversationInventory {
+    NotConfigured,
+    Loading,
+    Loaded(Vec<ConversationSummary>),
+    Unavailable,
+}
+
+#[derive(Debug, Clone)]
 enum ProviderModelDiscoveryState {
     NotAvailable,
     NotRequested,
@@ -445,8 +474,76 @@ impl ViewState {
     }
 }
 
-/// View raiz que mantém apenas o estado de navegação da apresentação.
-pub struct CapriRootView {
+fn utf8_offset_to_utf16(text: &str, byte_offset: usize) -> usize {
+    let byte_offset = byte_offset.min(text.len());
+    text.char_indices()
+        .take_while(|(index, _)| *index < byte_offset)
+        .map(|(_, character)| character.len_utf16())
+        .sum()
+}
+
+fn utf16_offset_to_utf8(text: &str, utf16_offset: usize) -> usize {
+    let mut utf16_cursor = 0usize;
+    for (byte_index, character) in text.char_indices() {
+        if utf16_cursor >= utf16_offset {
+            return byte_index;
+        }
+        let next_utf16_cursor = utf16_cursor + character.len_utf16();
+        if utf16_offset < next_utf16_cursor {
+            // Clamp offsets inside a surrogate pair to a Unicode scalar boundary.
+            return byte_index;
+        }
+        utf16_cursor = next_utf16_cursor;
+        if utf16_cursor == utf16_offset {
+            return byte_index + character.len_utf8();
+        }
+    }
+    text.len()
+}
+
+fn utf8_range_to_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
+    utf8_offset_to_utf16(text, range.start)..utf8_offset_to_utf16(text, range.end)
+}
+
+fn utf16_range_to_utf8(text: &str, range: &Range<usize>) -> Range<usize> {
+    utf16_offset_to_utf8(text, range.start)..utf16_offset_to_utf8(text, range.end)
+}
+
+/// View raiz responsável pela apresentação e estado interativo do shell.
+fn upsert_conversation_message(
+    messages: &mut Vec<ConversationMessageItem>,
+    message: ConversationMessageItem,
+) {
+    if let Some(existing) = messages
+        .iter_mut()
+        .find(|existing| existing.id == message.id)
+    {
+        *existing = message;
+    } else {
+        messages.push(message);
+    }
+    messages.sort_by_key(|message| message.sequence);
+}
+
+fn apply_conversation_progress_update_to_messages(
+    messages: &mut Vec<ConversationMessageItem>,
+    update: ConversationProgressUpdate,
+) {
+    match update {
+        ConversationProgressUpdate::Message(message) => {
+            upsert_conversation_message(messages, message);
+        }
+        ConversationProgressUpdate::TextDelta { message_id, text } => {
+            if let Some(message) = messages.iter_mut().find(|message| message.id == message_id)
+                && message.status == ConversationMessageStatus::Streaming
+            {
+                message.content.push_str(&text);
+            }
+        }
+    }
+}
+
+struct CapriRootView {
     runtime: ApplicationRuntime,
     provider_profile_inventory: ProviderProfileInventory,
     provider_model_discovery: ProviderModelDiscoveryState,
@@ -454,6 +551,20 @@ pub struct CapriRootView {
     pending_profile_edit: Option<String>,
     provider_profile_notice: Option<String>,
     active_provider_connection_test: Option<(String, ProviderCancellation)>,
+    conversation_inventory: ConversationInventory,
+    conversation_messages: Vec<ConversationMessageItem>,
+    selected_conversation_id: Option<String>,
+    pending_conversation_deletion: Option<String>,
+    editing_conversation_id: Option<String>,
+    conversation_rename_in_progress: bool,
+    rename_composer_backup: Option<(String, Range<usize>, Option<Range<usize>>)>,
+    selected_profile_id: Option<String>,
+    conversation_notice: Option<String>,
+    active_conversation_generation: Option<(String, ConversationCancellation)>,
+    composer_text: String,
+    composer_selection: Range<usize>,
+    composer_marked_range: Option<Range<usize>>,
+    composer_focus: FocusHandle,
     active_route: AppRoute,
     view_state: ViewState,
     navigation_focus: [FocusHandle; 8],
@@ -482,6 +593,7 @@ impl CapriRootView {
         } else {
             ProviderModelDiscoveryState::NotAvailable
         };
+        let conversation_storage_configured = runtime.conversation_service().is_some();
 
         let view = Self {
             runtime,
@@ -491,6 +603,24 @@ impl CapriRootView {
             pending_profile_edit: None,
             provider_profile_notice: None,
             active_provider_connection_test: None,
+            conversation_inventory: if conversation_storage_configured {
+                ConversationInventory::Loading
+            } else {
+                ConversationInventory::NotConfigured
+            },
+            conversation_messages: Vec::new(),
+            selected_conversation_id: None,
+            pending_conversation_deletion: None,
+            editing_conversation_id: None,
+            conversation_rename_in_progress: false,
+            rename_composer_backup: None,
+            selected_profile_id: None,
+            conversation_notice: None,
+            active_conversation_generation: None,
+            composer_text: String::new(),
+            composer_selection: 0..0,
+            composer_marked_range: None,
+            composer_focus: cx.focus_handle().tab_index(10).tab_stop(true),
             active_route: AppRoute::Overview,
             view_state: ViewState::Empty,
             navigation_focus: std::array::from_fn(|index| {
@@ -522,6 +652,23 @@ impl CapriRootView {
             .detach();
         }
 
+        if let Some(service) = view.runtime.conversation_service() {
+            let load_task = cx
+                .background_executor()
+                .spawn(async move { service.list_conversations() });
+            cx.spawn(async move |this, cx| {
+                let inventory = match load_task.await {
+                    Ok(conversations) => ConversationInventory::Loaded(conversations),
+                    Err(_) => ConversationInventory::Unavailable,
+                };
+                let _ = this.update(cx, |view, cx| {
+                    view.conversation_inventory = inventory;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+
         view
     }
 
@@ -531,6 +678,658 @@ impl CapriRootView {
 
     fn product_version(&self) -> &'static str {
         self.runtime.identity().version()
+    }
+
+    fn refresh_conversation_inventory(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.conversation_service() else {
+            self.conversation_inventory = ConversationInventory::NotConfigured;
+            self.conversation_notice =
+                Some("O armazenamento ou o adaptador de conversa não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.conversation_inventory = ConversationInventory::Loading;
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { service.list_conversations() });
+        cx.spawn(async move |this, cx| {
+            let inventory = match task.await {
+                Ok(conversations) => ConversationInventory::Loaded(conversations),
+                Err(_) => ConversationInventory::Unavailable,
+            };
+            let _ = this.update(cx, |view, cx| {
+                view.conversation_inventory = inventory;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn request_conversation_deletion(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Finalize ou cancele a geração antes de excluir esta conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de excluir a conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.conversation_notice =
+                Some("Selecione novamente a conversa que deseja excluir.".to_owned());
+            cx.notify();
+            return;
+        }
+        self.pending_conversation_deletion = Some(conversation_id);
+        self.conversation_notice = None;
+        cx.notify();
+    }
+
+    fn request_conversation_rename(
+        &mut self,
+        conversation_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Finalize ou cancele a geração ativa antes de renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.conversation_notice =
+                Some("Selecione novamente a conversa que deseja renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        let title = match &self.conversation_inventory {
+            ConversationInventory::Loaded(conversations) => conversations
+                .iter()
+                .find(|conversation| conversation.id.as_str() == conversation_id.as_str())
+                .map(|conversation| conversation.title.clone()),
+            _ => None,
+        };
+        let Some(title) = title else {
+            self.conversation_notice =
+                Some("Não foi possível carregar o título atual da conversa.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.pending_conversation_deletion = None;
+        self.rename_composer_backup = Some((
+            self.composer_text.clone(),
+            self.composer_selection.clone(),
+            self.composer_marked_range.clone(),
+        ));
+        self.editing_conversation_id = Some(conversation_id);
+        self.conversation_rename_in_progress = false;
+        self.composer_text = title;
+        self.composer_selection = 0..self.composer_text.len();
+        self.composer_marked_range = None;
+        self.conversation_notice = Some(
+            "Digite o novo título. Ctrl+Enter salva; Cancelar descarta a alteração.".to_owned(),
+        );
+        window.notify_text_input_changed(&self.composer_focus);
+        window.focus(&self.composer_focus, cx);
+        cx.notify();
+    }
+
+    fn restore_composer_after_rename(&mut self) {
+        if let Some((text, selection, marked_range)) = self.rename_composer_backup.take() {
+            self.composer_text = text;
+            self.composer_selection = selection;
+            self.composer_marked_range = marked_range;
+        }
+    }
+
+    fn cancel_conversation_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.conversation_rename_in_progress {
+            self.conversation_notice =
+                Some("Aguarde o salvamento do novo título antes de cancelar.".to_owned());
+            cx.notify();
+            return;
+        }
+        self.editing_conversation_id = None;
+        self.restore_composer_after_rename();
+        self.conversation_notice = Some("Renomeação cancelada.".to_owned());
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn save_conversation_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(conversation_id) = self.editing_conversation_id.clone() else {
+            return;
+        };
+        if self.conversation_rename_in_progress {
+            return;
+        }
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Aguarde ou cancele a geração antes de renomear.".to_owned());
+            cx.notify();
+            return;
+        }
+        let title = self.composer_text.clone();
+        let Some(service) = self.runtime.conversation_service() else {
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.conversation_rename_in_progress = true;
+        self.conversation_notice = Some("Salvando novo título no histórico local...".to_owned());
+        cx.notify();
+        let task_conversation_id = conversation_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            let renamed = service.rename_conversation(&task_conversation_id, &title);
+            let inventory = service.list_conversations();
+            (renamed, inventory)
+        });
+        cx.spawn(async move |this, cx| {
+            let (renamed, inventory) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.conversation_inventory = match inventory {
+                    Ok(conversations) => ConversationInventory::Loaded(conversations),
+                    Err(_) => ConversationInventory::Unavailable,
+                };
+                view.conversation_rename_in_progress = false;
+                match renamed {
+                    Ok(true) => {
+                        view.editing_conversation_id = None;
+                        view.restore_composer_after_rename();
+                        view.conversation_notice =
+                            Some("Conversa renomeada e salva no histórico local.".to_owned());
+                    }
+                    Ok(false) => {
+                        view.editing_conversation_id = None;
+                        view.restore_composer_after_rename();
+                        view.conversation_notice =
+                            Some("A conversa não existe mais no histórico local.".to_owned());
+                    }
+                    Err(_) => {
+                        view.conversation_notice = Some(
+                            "Não foi possível renomear. Use um título não vazio, sem quebras de linha, e tente novamente."
+                                .to_owned(),
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn cancel_conversation_deletion(&mut self, cx: &mut Context<Self>) {
+        self.pending_conversation_deletion = None;
+        cx.notify();
+    }
+
+    fn confirm_conversation_deletion(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if self.active_conversation_generation.is_some() {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice =
+                Some("Não é possível excluir enquanto uma geração estiver ativa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.selected_conversation_id.as_deref() != Some(conversation_id.as_str()) {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice = Some(
+                "A conversa selecionada mudou. Selecione-a novamente para excluir.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let Some(service) = self.runtime.conversation_service() else {
+            self.pending_conversation_deletion = None;
+            self.conversation_notice =
+                Some("O armazenamento local de conversas não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.conversation_notice =
+            Some("Excluindo conversa e mensagens do banco local...".to_owned());
+        cx.notify();
+        let deletion_conversation_id = conversation_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            let deletion = service.delete_conversation(&deletion_conversation_id);
+            let inventory = service.list_conversations();
+            (deletion, inventory)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (deletion, inventory) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.conversation_inventory = match inventory {
+                    Ok(conversations) => ConversationInventory::Loaded(conversations),
+                    Err(_) => ConversationInventory::Unavailable,
+                };
+                view.pending_conversation_deletion = None;
+                match deletion {
+                    Ok(true) => {
+                        if view.selected_conversation_id.as_deref()
+                            == Some(conversation_id.as_str())
+                        {
+                            view.selected_conversation_id = None;
+                            view.conversation_messages.clear();
+                        }
+                        view.conversation_notice = Some(
+                            "Conversa e mensagens removidas do armazenamento local.".to_owned(),
+                        );
+                    }
+                    Ok(false) => {
+                        view.conversation_notice =
+                            Some("A conversa já não existe no armazenamento local.".to_owned());
+                    }
+                    Err(_) => {
+                        view.conversation_notice = Some(
+                            "Não foi possível excluir. Verifique se há uma geração ativa e tente novamente."
+                                .to_owned(),
+                        );
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn create_conversation(&mut self, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de criar outra conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice = Some(
+                "Finalize ou cancele a geração ativa antes de criar outra conversa.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let Some(service) = self.runtime.conversation_service() else {
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.pending_conversation_deletion = None;
+        self.conversation_notice = Some("Criando conversa local...".to_owned());
+        let task = cx
+            .background_executor()
+            .spawn(async move { service.create_conversation("Nova conversa") });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(conversation) => {
+                        view.selected_conversation_id = Some(conversation.id.clone());
+                        view.conversation_messages.clear();
+                        if let ConversationInventory::Loaded(conversations) =
+                            &mut view.conversation_inventory
+                        {
+                            conversations.push(conversation);
+                            conversations.sort_by_key(|item| std::cmp::Reverse(item.updated_at_unix_ms));
+                        } else {
+                            view.conversation_inventory =
+                                ConversationInventory::Loaded(vec![conversation]);
+                        }
+                        view.conversation_notice = Some(
+                            "Conversa criada e armazenada localmente. Selecione um perfil pronto para enviar mensagens.".to_owned(),
+                        );
+                    }
+                    Err(_) => {
+                        view.conversation_notice =
+                            Some("Não foi possível criar a conversa no armazenamento local.".to_owned());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn select_conversation(&mut self, conversation_id: String, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.conversation_notice =
+                Some("Salve ou cancele a renomeação antes de trocar de conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Aguarde ou cancele a geração ativa antes de trocar de conversa.".to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(service) = self.runtime.conversation_service() else {
+            self.conversation_notice =
+                Some("O serviço de conversa não está disponível.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.selected_conversation_id = Some(conversation_id.clone());
+        self.pending_conversation_deletion = None;
+        self.conversation_messages.clear();
+        self.conversation_notice = Some("Carregando histórico local...".to_owned());
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { service.list_messages(&conversation_id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                match result {
+                    Ok(messages) => {
+                        view.conversation_messages = messages;
+                        view.conversation_notice = None;
+                    }
+                    Err(_) => {
+                        view.conversation_notice =
+                            Some("Não foi possível ler as mensagens desta conversa.".to_owned());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn select_conversation_profile(&mut self, profile_id: String, cx: &mut Context<Self>) {
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice = Some(
+                "Aguarde ou cancele a geração ativa antes de trocar o perfil. A nova seleção será usada na próxima mensagem."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        self.selected_profile_id = Some(profile_id);
+        self.conversation_notice = Some(
+            "Perfil selecionado explicitamente. A geração usa este perfil sem trocar o modelo durante a requisição.".to_owned(),
+        );
+        cx.notify();
+    }
+
+    fn cancel_conversation_generation(&mut self, cx: &mut Context<Self>) {
+        let Some((_, cancellation)) = self.active_conversation_generation.as_ref() else {
+            return;
+        };
+        if cancellation.request() {
+            self.conversation_notice = Some(
+                "Cancelamento solicitado. A resposta parcial não será marcada como concluída."
+                    .to_owned(),
+            );
+        } else {
+            self.conversation_notice =
+                Some("O cancelamento desta geração já foi solicitado.".to_owned());
+        }
+        cx.notify();
+    }
+
+    fn apply_conversation_progress_update(&mut self, update: ConversationProgressUpdate) {
+        apply_conversation_progress_update_to_messages(&mut self.conversation_messages, update);
+    }
+
+    fn send_conversation_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing_conversation_id.is_some() {
+            self.save_conversation_rename(cx);
+            return;
+        }
+        if self.pending_conversation_deletion.is_some() {
+            self.conversation_notice =
+                Some("Cancele a confirmação de exclusão antes de enviar uma mensagem.".to_owned());
+            cx.notify();
+            return;
+        }
+        if self.active_conversation_generation.is_some() {
+            self.conversation_notice =
+                Some("Já existe uma geração ativa. Cancele-a ou aguarde sua conclusão.".to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(conversation_id) = self.selected_conversation_id.clone() else {
+            self.conversation_notice =
+                Some("Crie ou selecione uma conversa antes de enviar.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Some(profile_id_text) = self.selected_profile_id.clone() else {
+            self.conversation_notice = Some(
+                "Selecione explicitamente um perfil Ollama pronto antes de enviar.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let content = self.composer_text.clone();
+        if content.trim().is_empty() {
+            return;
+        }
+        if self.runtime.conversation_service().is_none()
+            || self.runtime.provider_profile_repository().is_none()
+        {
+            self.conversation_notice = Some(
+                "O serviço de conversa ou o repositório de perfis não está disponível.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let runtime = self.runtime.clone();
+
+        let cancellation = ConversationCancellation::new();
+        self.active_conversation_generation = Some((conversation_id.clone(), cancellation.clone()));
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        self.conversation_notice = Some("Enviando mensagem ao perfil selecionado...".to_owned());
+        cx.notify();
+
+        let (progress_sender, progress_receiver) =
+            mpsc::channel::<Option<ConversationProgressUpdate>>();
+        let task = cx.background_executor().spawn(async move {
+            let generation = runtime.send_conversation_message_with_updates(
+                &conversation_id,
+                &profile_id_text,
+                &content,
+                &cancellation,
+                &mut |message| {
+                    let _ = progress_sender.send(Some(message));
+                },
+            );
+            let _ = progress_sender.send(None);
+            let messages = runtime.list_conversation_messages(&conversation_id);
+            let conversations = runtime.list_conversations();
+            (generation, messages, conversations)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let mut stream_finished = false;
+            while !stream_finished {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                loop {
+                    match progress_receiver.try_recv() {
+                        Ok(Some(message)) => {
+                            let _ = this.update(cx, |view, cx| {
+                                view.apply_conversation_progress_update(message);
+                                cx.notify();
+                            });
+                        }
+                        Ok(None) | Err(TryRecvError::Disconnected) => {
+                            stream_finished = true;
+                            break;
+                        }
+                        Err(TryRecvError::Empty) => break,
+                    }
+                }
+            }
+            let (generation, messages, conversations) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.active_conversation_generation = None;
+                match messages {
+                    Ok(messages) => view.conversation_messages = messages,
+                    Err(_) => {
+                        view.conversation_notice =
+                            Some("A geração terminou, mas o histórico não pôde ser atualizado.".to_owned());
+                    }
+                }
+                if let Ok(conversations) = conversations {
+                    view.conversation_inventory = ConversationInventory::Loaded(conversations);
+                }
+                view.conversation_notice = Some(match generation {
+                    Ok(message) if message.status == ConversationMessageStatus::Completed => {
+                        "Resposta concluída e salva no histórico local.".to_owned()
+                    }
+                    Ok(_) => "A geração terminou com estado não conclusivo.".to_owned(),
+                    Err(ChatGenerationFailure::Cancelled) => {
+                        "Geração cancelada. O conteúdo parcial foi preservado e não será reutilizado no contexto.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::IncompleteStream) => {
+                        "O provider não concluiu o stream. A resposta parcial foi marcada como falha.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::InvalidProfile) => {
+                        "O perfil não está pronto ou mudou desde a seleção. Nenhuma geração foi iniciada.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::InvalidMessage) => {
+                        "A mensagem é inválida ou excede o limite permitido.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::Persistence(_)) => {
+                        "O armazenamento local falhou durante a geração. Consulte o estado do histórico antes de tentar novamente.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::Provider(_)) => {
+                        "O provider Ollama falhou. A resposta parcial, se houver, foi preservada como falha.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::ConversationNotFound) => {
+                        "A conversa selecionada não existe mais.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::ContextInvalid) => {
+                        "O contexto da conversa não passou na validação.".to_owned()
+                    }
+                    Err(ChatGenerationFailure::ContextTooLarge) => {
+                        "A mensagem mais recente excede o limite de contexto de 3.072 unidades. Reduza o texto e tente novamente.".to_owned()
+                    }
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn composer_replacement_range(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
+        match range_utf16 {
+            Some(range) => utf16_range_to_utf8(&self.composer_text, &range),
+            None => self
+                .composer_marked_range
+                .clone()
+                .unwrap_or_else(|| self.composer_selection.clone()),
+        }
+    }
+
+    fn composer_insert_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let range = self.composer_selection.clone();
+        let start = range.start;
+        self.composer_text.replace_range(range, text);
+        let caret = start + text.len();
+        self.composer_selection = caret..caret;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn composer_backspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.composer_selection.clone();
+        if range.is_empty() && range.start > 0 {
+            let previous = self.composer_text[..range.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0);
+            range = previous..range.start;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.composer_text.replace_range(range, "");
+            self.composer_selection = start..start;
+            self.composer_marked_range = None;
+            window.notify_text_input_changed(&self.composer_focus);
+            cx.notify();
+        }
+    }
+
+    fn composer_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.composer_selection.clone();
+        if range.is_empty() && range.end < self.composer_text.len() {
+            let next = self.composer_text[range.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| range.end + index + character.len_utf8())
+                .unwrap_or(self.composer_text.len());
+            range = range.end..next;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.composer_text.replace_range(range, "");
+            self.composer_selection = start..start;
+            self.composer_marked_range = None;
+            window.notify_text_input_changed(&self.composer_focus);
+            cx.notify();
+        }
+    }
+
+    fn composer_move_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.composer_selection.is_empty() {
+            self.composer_text[..self.composer_selection.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0)
+        } else {
+            self.composer_selection.start
+        };
+        self.composer_selection = cursor..cursor;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn composer_move_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.composer_selection.is_empty() {
+            self.composer_text[self.composer_selection.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| {
+                    self.composer_selection.end + index + character.len_utf8()
+                })
+                .unwrap_or(self.composer_text.len())
+        } else {
+            self.composer_selection.end
+        };
+        self.composer_selection = cursor..cursor;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn composer_select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer_selection = 0..self.composer_text.len();
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
     }
 
     fn select_route(&mut self, route: AppRoute, cx: &mut Context<Self>) {
@@ -1929,6 +2728,691 @@ impl CapriRootView {
             )
     }
 
+    fn conversation_workspace(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut conversation_list = div()
+            .id("conversation-list")
+            .role(Role::Group)
+            .aria_label("Histórico de conversas")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .w(px(250.))
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SIDEBAR));
+
+        conversation_list = conversation_list.child(
+            div()
+                .id("conversation-create")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .aria_label("Criar nova conversa")
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.create_conversation(cx);
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .text_size(px(12.))
+                .child("+ Nova conversa"),
+        );
+
+        conversation_list = conversation_list.child(
+            div()
+                .id("conversation-refresh")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .aria_label("Atualizar histórico de conversas")
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.refresh_conversation_inventory(cx);
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .text_size(px(11.))
+                .child("Atualizar histórico"),
+        );
+
+        match &self.conversation_inventory {
+            ConversationInventory::NotConfigured => {
+                conversation_list = conversation_list.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Histórico não composto neste runtime."),
+                );
+            }
+            ConversationInventory::Loading => {
+                conversation_list = conversation_list.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Carregando conversas..."),
+                );
+            }
+            ConversationInventory::Unavailable => {
+                conversation_list = conversation_list.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("O histórico local está indisponível."),
+                );
+            }
+            ConversationInventory::Loaded(conversations) if conversations.is_empty() => {
+                conversation_list = conversation_list.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Nenhuma conversa salva."),
+                );
+            }
+            ConversationInventory::Loaded(conversations) => {
+                for conversation in conversations {
+                    let id = conversation.id.clone();
+                    let selected = self.selected_conversation_id.as_deref() == Some(id.as_str());
+                    let background = if selected {
+                        design_tokens::SURFACE_ACTIVE
+                    } else {
+                        design_tokens::SIDEBAR
+                    };
+                    let select_id = id.clone();
+                    conversation_list = conversation_list.child(
+                        div()
+                            .id(SharedString::from(format!("conversation-{id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!("Abrir conversa {}", conversation.title))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.select_conversation(select_id.clone(), cx);
+                            }))
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .w_full()
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(background))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child(conversation.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                    .child(format!(
+                                        "Atualizada em {}",
+                                        conversation.updated_at_unix_ms
+                                    )),
+                            ),
+                    );
+                }
+            }
+        }
+
+        let mut profile_panel = div()
+            .id("conversation-profile-picker")
+            .role(Role::Group)
+            .aria_label("Seleção explícita de perfil de geração")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE));
+
+        profile_panel = profile_panel.child(
+            div()
+                .text_size(px(11.))
+                .text_color(rgb(design_tokens::SECTION_TITLE))
+                .child("PERFIL OLLAMA"),
+        );
+
+        match &self.provider_profile_inventory {
+            ProviderProfileInventory::Loaded(profiles) => {
+                let mut ready_count = 0usize;
+                for profile in profiles
+                    .iter()
+                    .filter(|profile| profile.status == ProviderProfileStatus::Ready)
+                {
+                    ready_count += 1;
+                    let id = profile.profile_id.clone();
+                    let selected = self.selected_profile_id.as_deref() == Some(id.as_str());
+                    let select_id = id.clone();
+                    profile_panel = profile_panel.child(
+                        div()
+                            .id(SharedString::from(format!("conversation-profile-{id}")))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .aria_label(format!(
+                                "Selecionar perfil pronto {} usando {}",
+                                profile.display_name, profile.model_id
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.select_conversation_profile(select_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(if selected {
+                                design_tokens::SURFACE_ACTIVE
+                            } else {
+                                design_tokens::SIDEBAR
+                            }))
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!("{} — {}", profile.display_name, profile.model_id)),
+                    );
+                }
+                if ready_count == 0 {
+                    profile_panel = profile_panel.child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(
+                                "Nenhum perfil pronto. Configure e teste um perfil em Provedores.",
+                            ),
+                    );
+                }
+            }
+            ProviderProfileInventory::Loading => {
+                profile_panel = profile_panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Carregando perfis..."),
+                );
+            }
+            ProviderProfileInventory::Unavailable | ProviderProfileInventory::NotConfigured => {
+                profile_panel = profile_panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("Perfis indisponíveis neste runtime."),
+                );
+            }
+        }
+
+        if let Some(selected_id) = self.selected_profile_id.as_ref() {
+            profile_panel = profile_panel.child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                    .child(format!("Perfil selecionado: {selected_id}")),
+            );
+        }
+
+        profile_panel = profile_panel.child(
+            div()
+                .id("conversation-context-policy")
+                .role(Role::Group)
+                .aria_label("Política de contexto da conversa")
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_md()
+                .bg(rgb(design_tokens::SIDEBAR))
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                        .child("CONTEXTO ENVIADO"),
+                )
+                .child(
+                    div()
+                        .id("conversation-context-policy-description")
+                        .role(Role::Group)
+                        .aria_label(
+                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto. Orçamento conservador: até 3.072 unidades de entrada, dentro de uma janela de 4.096; reserva 768 para a resposta e 256 para o template. Mensagens antigas são removidas primeiro; a mensagem mais recente não é descartada. Reduzir o texto é necessário se ela exceder o limite.",
+                        )
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(
+                            "Somente mensagens concluídas desta conversa são enviadas ao provider local. Outras conversas, mensagens em geração, canceladas ou com falha, anexos e arquivos ficam fora do contexto.",
+                        )
+                        .child(
+                            "Orçamento conservador: até 3.072 unidades de entrada, dentro de uma janela de 4.096; reserva 768 para a resposta e 256 para o template. Mensagens antigas são removidas primeiro; a mensagem mais recente não é descartada. Reduzir o texto é necessário se ela exceder o limite.",
+                        ),
+                ),
+        );
+
+        let mut message_panel = div()
+            .id("conversation-thread")
+            .role(Role::Group)
+            .aria_label("Mensagens da conversa selecionada")
+            .flex()
+            .flex_col()
+            .gap_3()
+            .flex_1()
+            .min_w_0()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::CANVAS));
+
+        if let Some(conversation_id) = self.selected_conversation_id.as_ref() {
+            let conversation_title = match &self.conversation_inventory {
+                ConversationInventory::Loaded(conversations) => conversations
+                    .iter()
+                    .find(|conversation| conversation.id == *conversation_id)
+                    .map(|conversation| conversation.title.clone())
+                    .unwrap_or_else(|| format!("ID {conversation_id}")),
+                _ => format!("ID {conversation_id}"),
+            };
+            let mut conversation_heading = div().flex().items_center().gap_3().child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!("CONVERSA {conversation_title}")),
+            );
+            if self.active_conversation_generation.is_none()
+                && self.editing_conversation_id.is_none()
+            {
+                let rename_id = conversation_id.clone();
+                conversation_heading = conversation_heading.child(
+                    div()
+                        .id("conversation-rename-request")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!("Renomear conversa {conversation_title}"))
+                        .on_click(cx.listener(move |view, _event, window, cx| {
+                            view.request_conversation_rename(rename_id.clone(), window, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Renomear"),
+                );
+                let delete_id = conversation_id.clone();
+                conversation_heading = conversation_heading.child(
+                    div()
+                        .id("conversation-delete-request")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Solicitar exclusão permanente desta conversa")
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.request_conversation_deletion(delete_id.clone(), cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::WARNING))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Excluir conversa"),
+                );
+            }
+            message_panel = message_panel.child(conversation_heading);
+
+            if self.pending_conversation_deletion.as_deref() == Some(conversation_id.as_str()) {
+                let confirm_id = conversation_id.clone();
+                message_panel = message_panel.child(
+                    div()
+                        .id("conversation-delete-confirmation")
+                        .role(Role::Group)
+                        .aria_label(format!(
+                            "Confirmação de exclusão permanente da conversa {conversation_title}"
+                        ))
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SIDEBAR))
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child(format!(
+                                    "Excluir a conversa \"{conversation_title}\" e todas as suas mensagens?"
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child(
+                                    "A exclusão é permanente. Cópias em backups externos, pontos de restauração ou ferramentas de terceiros não são apagadas pela Capri.",
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .id("conversation-delete-confirm")
+                                        .role(Role::Button)
+                                        .focusable()
+                                        .tab_stop(true)
+                                        .aria_label(format!(
+                                            "Confirmar exclusão permanente da conversa {conversation_title} e de todas as mensagens"
+                                        ))
+                                        .on_click(cx.listener(
+                                            move |view, _event, _window, cx| {
+                                                view.confirm_conversation_deletion(
+                                                    confirm_id.clone(),
+                                                    cx,
+                                                );
+                                            },
+                                        ))
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .bg(rgb(design_tokens::WARNING))
+                                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                        .child("Excluir definitivamente"),
+                                )
+                                .child(
+                                    div()
+                                        .id("conversation-delete-cancel")
+                                        .role(Role::Button)
+                                        .focusable()
+                                        .tab_stop(true)
+                                        .aria_label("Cancelar exclusão da conversa")
+                                        .on_click(cx.listener(|view, _event, _window, cx| {
+                                            view.cancel_conversation_deletion(cx);
+                                        }))
+                                        .px_3()
+                                        .py_2()
+                                        .rounded_md()
+                                        .bg(rgb(design_tokens::SURFACE))
+                                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                        .child("Cancelar"),
+                                ),
+                        ),
+                );
+            }
+
+            if self.conversation_messages.is_empty() {
+                message_panel = message_panel.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Esta conversa ainda não possui mensagens."),
+                );
+            } else {
+                for message in &self.conversation_messages {
+                    let (speaker, accent) = match message.role {
+                        ConversationMessageRole::User => ("Você", design_tokens::TEXT_PRIMARY),
+                        ConversationMessageRole::Assistant => {
+                            ("Capri", design_tokens::OVERVIEW_ACCENT)
+                        }
+                    };
+                    let status = match message.status {
+                        ConversationMessageStatus::Streaming => "Gerando",
+                        ConversationMessageStatus::Completed => "Concluída",
+                        ConversationMessageStatus::Cancelled => "Cancelada",
+                        ConversationMessageStatus::Failed => "Falhou",
+                    };
+                    message_panel = message_panel.child(
+                        div()
+                            .id(SharedString::from(format!("message-{}", message.id)))
+                            .role(Role::Group)
+                            .aria_label(format!(
+                                "Mensagem de {speaker}, sequência {}, estado {status}",
+                                message.sequence
+                            ))
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_3()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(accent))
+                                            .child(speaker),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.))
+                                            .text_color(rgb(design_tokens::CARD_META))
+                                            .child(status),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child(message.content.clone()),
+                            ),
+                    );
+                }
+            }
+        } else {
+            message_panel = message_panel.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Crie uma conversa ou selecione uma existente para ver o histórico."),
+            );
+        }
+
+        let composer_text = self.composer_text.clone();
+        let composer_focus = self.composer_focus.clone();
+        let composer_entity = cx.entity();
+        let is_renaming_conversation = self.editing_conversation_id.is_some();
+        let composer_display = if composer_text.is_empty() {
+            if is_renaming_conversation {
+                "Digite o novo título da conversa. Ctrl+Enter salva.".to_owned()
+            } else {
+                "Digite sua mensagem. Enter cria uma linha; Ctrl+Enter envia.".to_owned()
+            }
+        } else {
+            composer_text.clone()
+        };
+        let mut composer = div()
+            .id("conversation-composer")
+            .key_context(COMPOSER_KEY_CONTEXT)
+            .track_focus(&self.composer_focus)
+            .tab_stop(true)
+            .aria_label(if is_renaming_conversation {
+                "Editor do título da conversa"
+            } else {
+                "Campo de mensagem da conversa"
+            })
+            .flex()
+            .flex_col()
+            .gap_2()
+            .w_full()
+            .min_h(px(112.))
+            .p_3()
+            .rounded_lg()
+            .border_1()
+            .border_color(rgb(design_tokens::BORDER))
+            .bg(rgb(design_tokens::SURFACE))
+            .on_click(cx.listener(|view, _event, window, cx| {
+                window.focus(&view.composer_focus, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                view.composer_backspace(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                view.composer_delete(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                view.composer_move_left(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                view.composer_move_right(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                view.composer_select_all(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                view.composer_insert_text("\n", window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSend, window, cx| {
+                view.send_conversation_message(window, cx);
+            }))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(if composer_text.is_empty() {
+                        design_tokens::TEXT_SECONDARY
+                    } else {
+                        design_tokens::TEXT_PRIMARY
+                    }))
+                    .child(composer_display),
+            );
+
+        composer = composer.child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, app| {
+                    window.handle_input(
+                        &composer_focus,
+                        ElementInputHandler::new(bounds, composer_entity.clone()),
+                        app,
+                    );
+                },
+            )
+            .size_full(),
+        );
+
+        let mut composer_controls = div().flex().items_center().gap_2();
+        if let Some((active_id, cancellation)) = self.active_conversation_generation.as_ref() {
+            let _ = active_id;
+            let is_requested = cancellation.is_requested();
+            composer_controls = composer_controls.child(
+                div()
+                    .id("conversation-cancel-generation")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Solicitar cancelamento da geração ativa")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.cancel_conversation_generation(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::WARNING))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(if is_requested {
+                        "Cancelamento solicitado"
+                    } else {
+                        "Cancelar geração"
+                    }),
+            );
+        } else if is_renaming_conversation && self.conversation_rename_in_progress {
+            composer_controls = composer_controls.child(
+                div()
+                    .id("conversation-rename-saving")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Salvando título..."),
+            );
+        } else if is_renaming_conversation {
+            composer_controls = composer_controls
+                .child(
+                    div()
+                        .id("conversation-rename-save")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Salvar novo título da conversa")
+                        .on_click(cx.listener(|view, _event, _window, cx| {
+                            view.save_conversation_rename(cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Salvar nome"),
+                )
+                .child(
+                    div()
+                        .id("conversation-rename-cancel")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Cancelar renomeação da conversa")
+                        .on_click(cx.listener(|view, _event, window, cx| {
+                            view.cancel_conversation_rename(window, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Cancelar"),
+                );
+        } else {
+            composer_controls = composer_controls.child(
+                div()
+                    .id("conversation-send")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Enviar mensagem ao perfil selecionado")
+                    .on_click(cx.listener(|view, _event, window, cx| {
+                        view.send_conversation_message(window, cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::ACCENT))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child("Enviar"),
+            );
+        }
+
+        message_panel = message_panel.child(composer).child(composer_controls);
+
+        if let Some(notice) = self.conversation_notice.as_ref() {
+            message_panel = message_panel.child(
+                div()
+                    .id("conversation-notice")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::FEEDBACK_DESCRIPTION))
+                    .child(notice.clone()),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_row()
+            .gap_3()
+            .w_full()
+            .child(conversation_list)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .flex_1()
+                    .min_w_0()
+                    .child(profile_panel)
+                    .child(message_panel),
+            )
+    }
+
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
@@ -2135,6 +3619,14 @@ impl CapriRootView {
                 )
                 .child(self.provider_profile_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
+        } else if self.active_route == AppRoute::Conversations {
+            page = page
+                .child(Self::page_heading(
+                    "WORKSPACE",
+                    "Conversas",
+                    "Histórico local, contexto explícito e geração vinculada ao perfil selecionado.",
+                ))
+                .child(self.conversation_workspace(cx));
         } else {
             let mission = self.active_route.owner_mission().unwrap_or("M0006");
             page = page
@@ -2168,6 +3660,135 @@ impl CapriRootView {
         }
 
         page
+    }
+}
+
+impl EntityInputHandler for CapriRootView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let range_utf8 = self.composer_replacement_range(Some(range));
+        *adjusted_range = Some(utf8_range_to_utf16(&self.composer_text, &range_utf8));
+        self.composer_text.get(range_utf8).map(str::to_owned)
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: utf8_range_to_utf16(&self.composer_text, &self.composer_selection),
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.composer_marked_range
+            .as_ref()
+            .map(|range| utf8_range_to_utf16(&self.composer_text, range))
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.composer_marked_range = None;
+        cx.notify();
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.composer_selection = utf16_range_to_utf8(&self.composer_text, &range_utf16);
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(
+            &self.composer_text,
+            self.composer_text.len(),
+        ))
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.composer_replacement_range(range);
+        let start = replacement.start;
+        self.composer_text.replace_range(replacement, text);
+        let cursor = start + text.len();
+        self.composer_selection = cursor..cursor;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.composer_replacement_range(range);
+        let start = replacement.start;
+        self.composer_text.replace_range(replacement, new_text);
+        let end = start + new_text.len();
+        self.composer_marked_range = Some(start..end);
+        self.composer_selection = match new_selected_range {
+            Some(selection) => {
+                let selection_utf8 = utf16_range_to_utf8(new_text, &selection);
+                let selection_start = start + selection_utf8.start;
+                let selection_end = start + selection_utf8.end;
+                selection_start..selection_end
+            }
+            None => end..end,
+        };
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(
+            &self.composer_text,
+            self.composer_text.len(),
+        ))
     }
 }
 
@@ -2235,6 +3856,13 @@ fn bind_shell_keys(cx: &mut App) {
         KeyBinding::new("shift-tab", FocusPrevious, None),
         KeyBinding::new("enter", ActivateFocusedRoute, Some(NAVIGATION_KEY_CONTEXT)),
         KeyBinding::new("space", ActivateFocusedRoute, Some(NAVIGATION_KEY_CONTEXT)),
+        KeyBinding::new("backspace", ComposerBackspace, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("delete", ComposerDelete, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("left", ComposerMoveLeft, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("right", ComposerMoveRight, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("ctrl-a", ComposerSelectAll, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("enter", ComposerNewline, Some(COMPOSER_KEY_CONTEXT)),
+        KeyBinding::new("ctrl-enter", ComposerSend, Some(COMPOSER_KEY_CONTEXT)),
     ]);
 }
 
@@ -2281,6 +3909,286 @@ mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
+
+    #[test]
+    fn composer_utf16_and_utf8_offsets_round_trip_for_portuguese_and_emoji() {
+        let value = "ação 🚀";
+        let byte_offset = value.find('🚀').unwrap();
+        let utf16_offset = utf8_offset_to_utf16(value, byte_offset);
+        assert_eq!(utf16_offset, 5);
+        assert_eq!(utf16_offset_to_utf8(value, utf16_offset), byte_offset);
+        assert_eq!(utf16_offset_to_utf8(value, utf16_offset + 2), value.len());
+        assert_eq!(utf8_range_to_utf16(value, &(0..value.len())), 0..7);
+        assert_eq!(utf16_range_to_utf8(value, &(0..7)), 0..value.len());
+    }
+
+    #[test]
+    fn composer_utf16_offsets_clamp_inside_surrogate_pairs() {
+        let value = "a🚀b";
+        assert_eq!(utf16_offset_to_utf8(value, 2), 1);
+        assert_eq!(utf16_offset_to_utf8(value, 3), 5);
+    }
+
+    #[test]
+    fn conversation_progress_snapshots_replace_by_id_and_preserve_sequence_order() {
+        let mut messages = Vec::new();
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::Message(ConversationMessageItem {
+                id: "assistant-message".to_owned(),
+                sequence: 2,
+                role: ConversationMessageRole::Assistant,
+                status: ConversationMessageStatus::Streaming,
+                content: String::new(),
+            }),
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::Message(ConversationMessageItem {
+                id: "user-message".to_owned(),
+                sequence: 1,
+                role: ConversationMessageRole::User,
+                status: ConversationMessageStatus::Completed,
+                content: "pergunta".to_owned(),
+            }),
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: "par".to_owned(),
+            },
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: "cial completa".to_owned(),
+            },
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::Message(ConversationMessageItem {
+                id: "assistant-message".to_owned(),
+                sequence: 2,
+                role: ConversationMessageRole::Assistant,
+                status: ConversationMessageStatus::Completed,
+                content: "parcial completa".to_owned(),
+            }),
+        );
+        apply_conversation_progress_update_to_messages(
+            &mut messages,
+            ConversationProgressUpdate::TextDelta {
+                message_id: "assistant-message".to_owned(),
+                text: " texto tardio".to_owned(),
+            },
+        );
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].id, "user-message");
+        assert_eq!(messages[1].id, "assistant-message");
+        assert_eq!(messages[1].content, "parcial completa");
+        assert_eq!(messages[1].status, ConversationMessageStatus::Completed);
+    }
+
+    #[gpui::test]
+    fn profile_selection_is_rejected_during_generation_and_applied_afterward(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, _window, cx| {
+            view.selected_profile_id = Some("profile-before".to_owned());
+            view.active_conversation_generation = Some((
+                "conversation-test".to_owned(),
+                ConversationCancellation::new(),
+            ));
+            view.select_conversation_profile("profile-during".to_owned(), cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.selected_profile_id.clone()),
+            Some("profile-before".to_owned())
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| {
+                view.conversation_notice.clone().unwrap_or_default()
+            }),
+            "Aguarde ou cancele a geração ativa antes de trocar o perfil. A nova seleção será usada na próxima mensagem."
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.active_conversation_generation = None;
+            view.select_conversation_profile("profile-after".to_owned(), cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.selected_profile_id.clone()),
+            Some("profile-after".to_owned())
+        );
+    }
+
+    #[gpui::test]
+    fn conversation_rename_uses_the_existing_composer_and_can_be_cancelled(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, cx| {
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
+                    id: "conversation-test".to_owned(),
+                    title: "Teste local".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                }]);
+            view.selected_conversation_id = Some("conversation-test".to_owned());
+            view.composer_text = "rascunho não enviado".to_owned();
+            view.composer_selection = 9.."rascunho não enviado".len();
+            view.request_conversation_rename("conversation-test".to_owned(), window, cx);
+        });
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.editing_conversation_id.clone()),
+            Some("conversation-test".to_owned())
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_text.clone()),
+            "Teste local"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_selection.clone()),
+            0.."Teste local".len()
+        );
+        assert!(!view.read_with(cx, |view, _| view.conversation_rename_in_progress));
+
+        view.update_in(cx, |view, window, cx| {
+            view.cancel_conversation_rename(window, cx);
+        });
+        assert_eq!(
+            view.read_with(cx, |view, _| view.editing_conversation_id.clone()),
+            None
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_text.clone()),
+            "rascunho não enviado"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _| view.composer_selection.clone()),
+            9.."rascunho não enviado".len()
+        );
+    }
+
+    #[test]
+    fn conversation_composer_accepts_text_and_dispatches_keyboard_send_action() {
+        let mut app = TestApp::new();
+        app.update(bind_shell_keys);
+
+        let mut window = app.open_window(|window, cx| {
+            let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            view.active_route = AppRoute::Conversations;
+            view.selected_conversation_id = Some("conversation-smoke".to_owned());
+            view.selected_profile_id = Some("profile-smoke".to_owned());
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
+                    id: "conversation-smoke".to_owned(),
+                    title: "Teste do composer".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                }]);
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
+                    profile_id: "profile-smoke".to_owned(),
+                    display_name: "Perfil de smoke".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "qwen2.5:0.5b".to_owned(),
+                    status: ProviderProfileStatus::Ready,
+                }]);
+            window.focus(&view.composer_focus, cx);
+            view
+        });
+
+        window.simulate_keystrokes("h e l l o");
+        assert_eq!(window.read(|view, _| view.composer_text.clone()), "hello");
+
+        window.simulate_keystrokes("ctrl-enter");
+        assert_eq!(
+            window.read(|view, _| view.composer_text.clone()),
+            "hello",
+            "the composer must preserve the draft when runtime prerequisites are unavailable"
+        );
+        assert_eq!(
+            window.read(|view, _| view.conversation_notice.clone()),
+            Some(
+                "O serviço de conversa ou o repositório de perfis não está disponível.".to_owned()
+            )
+        );
+    }
+
+    #[gpui::test]
+    fn conversation_route_exposes_local_history_and_explicit_profile_picker(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _app| {
+            view.active_route = AppRoute::Conversations;
+            view.conversation_inventory =
+                ConversationInventory::Loaded(vec![ConversationSummary {
+                    id: "conversation-test".to_owned(),
+                    title: "Teste local".to_owned(),
+                    created_at_unix_ms: 100,
+                    updated_at_unix_ms: 100,
+                }]);
+            view.provider_profile_inventory =
+                ProviderProfileInventory::Loaded(vec![ProviderProfileSummary {
+                    profile_id: "profile-test".to_owned(),
+                    display_name: "Perfil de teste".to_owned(),
+                    provider_id: "ollama".to_owned(),
+                    model_id: "fixture-model".to_owned(),
+                    status: ProviderProfileStatus::Ready,
+                }]);
+            view.selected_conversation_id = Some("conversation-test".to_owned());
+            view.pending_conversation_deletion = Some("conversation-test".to_owned());
+            view.composer_text = "rascunho não enviado".to_owned();
+            view.composer_selection = "rascunho não ".len().."rascunho não enviado".len();
+            view.conversation_messages = vec![ConversationMessageItem {
+                id: "message-test".to_owned(),
+                sequence: 1,
+                role: ConversationMessageRole::User,
+                status: ConversationMessageStatus::Completed,
+                content: "mensagem de teste".to_owned(),
+            }];
+            window.refresh();
+        });
+        cx.run_until_parked();
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the Conversations route in the accessibility tree");
+        assert!(tree.contains("Histórico de conversas"));
+        assert!(tree.contains("Selecionar perfil"));
+        assert!(tree.contains("Renomear conversa Teste local"));
+        assert!(tree.contains("Política de contexto da conversa"));
+        assert!(tree.contains("Somente mensagens concluídas desta conversa"));
+        assert!(tree.contains("Orçamento conservador: até 3.072 unidades de entrada"));
+        assert!(tree.contains("Confirmação de exclusão permanente da conversa Teste local"));
+        assert!(tree.contains(
+            "Confirmar exclusão permanente da conversa Teste local e de todas as mensagens"
+        ));
+        assert!(tree.contains("Cancelar exclusão da conversa"));
+        assert_eq!(
+            view.read_with(cx, |view, _| view.conversation_messages[0].content.clone()),
+            "mensagem de teste"
+        );
+    }
 
     #[test]
     fn route_catalog_has_unique_stable_ids() {
@@ -2395,7 +4303,7 @@ mod tests {
         cx.simulate_accessibility_activation();
         for state in [ViewState::Empty, ViewState::Loading, ViewState::Error] {
             view.update_in(cx, |view, window, _app| {
-                view.active_route = AppRoute::Conversations;
+                view.active_route = AppRoute::Tools;
                 view.set_view_state(state);
                 window.refresh();
             });
