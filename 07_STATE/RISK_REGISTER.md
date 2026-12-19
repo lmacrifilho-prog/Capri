@@ -1,5 +1,8 @@
 # Registro de riscos vivo — Capri
 
+**Atualizado:** 2026-12-19 (America/Sao_Paulo)  
+**Evidência M0008:** CI #50397034238 — 2/2 jobs SUCCESS, commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
+
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
 |---|---|---|---|---|---|
 | R-001 | Working tree local do usuário não observável | Alta | Alto | Não afirmar estado local | OPEN |
@@ -14,11 +17,15 @@
 | R-010 | Distribuição não confiável | Média | Alto | Provenance, hash/assinatura e rollback | OPEN |
 | M0006-R1..R4 | Limites de ambiente/foco/DPI | Média | Alto/Médio | Documentados nas evidências M0006 | OPEN |
 | M0007-R5 | Cancelamento connect/write síncronos não é imediato | Média | Alto | Deadline, background executor, OutcomeUnknown | ACCEPTED WITH RESIDUAL RISK — DEC-015 |
-| M0008-R1 | Implementação/validação da exclusão local | Média | Alto | DEC-017; cascade, bloqueio Streaming, rollback/reopen e CI #505 2/2 SUCCESS | MITIGATED — AC-07 PASS |
-| M0008-R2 | Ollama real do usuário não testado | Média | Médio | Fixture loopback cobre contrato; requer smoke controlado com instalação real antes do release | OPEN |
-| M0008-R3 | Contexto pode exceder janela de tokens | Média | Médio | Filtro por conversa/status implementado; falta orçamento/truncamento por tokens | OPEN |
-| M0008-R4 | Composer GPUI não exercitado manualmente | Média | Médio | Application/adapter/SQLite e a11y GPUI testados; falta teclado/mouse manual na rota Conversas | OPEN |
+| M0008-R1 | Implementação/validação da exclusão local | Média | Alto | DEC-017; cascade, bloqueio Streaming, rollback/reopen e CI Windows 2/2 | MITIGATED — AC-07 PASS |
+| M0008-R2 | Ollama real não exercitado com instalação e modelo efetivos | Média | Médio | CI Windows instalou Ollama oficial, baixou qwen2.5:0.5b, verificou digest e concluiu geração real por /api/chat | MITIGATED — USER MACHINE NOT VERIFIED |
+| M0008-R3 | Contexto pode exceder janela de tokens | Média | Médio | Orçamento de entrada 3.072, reserva de resposta/template, truncamento do histórico mais antigo e rejeição da mensagem atual se não couber | MITIGATED — TOKENIZER IS CONSERVATIVE UTF-8 UPPER BOUND |
+| M0008-R4 | Composer GPUI não exercitado por interação | Média | Médio | Teste GPUI simula digitação e Ctrl+Enter; validado nos dois runners Windows | MITIGATED — MANUAL UAT / SUCCESSFUL SEND WITH USER PROFILE REMAINS |
 | M0008-R5 | Falha de armazenamento durante exclusão | Média | Alto | Teste com falha injetada confirma rollback/reopen; disk-full/power-loss e latência quantitativa não simulados | MITIGATED — LIMITATIONS DOCUMENTED |
 | M0008-R6 | SQLite sem criptografia adicional própria | Média | Alto | DEC-017 aceita ACL protegida como controle 1.0; BitLocker opcional; cópias externas fora do alcance | ACCEPTED WITH RESIDUAL RISK — DEC-017 |
 
-M0008 está DONE na branch, 7/7 AC PASS. CI #505 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222) passou nos dois runners Windows com 145 testes do workspace por runner. R1 mitigado; R5 mitigado com limitações; R6 aceito em DEC-017. R2/R3/R4 permanecem riscos médios abertos e explícitos. PR #7 Draft, main inalterada.
+## M0008 — conclusão de riscos
+
+CI #50397034238 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238) passou nos dois jobs Windows no commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`. R2 foi exercitado por instalação do Ollama oficial e inferência real com `qwen2.5:0.5b`. R3 tem orçamento/truncamento conservador implementado e testado. R4 tem teste automatizado GPUI de digitação/atalho; validação manual física e envio bem-sucedido em uma instalação pessoal continuam como UAT pré-release.
+
+R1 e R2/R3/R4 não devem ser interpretados como garantias sobre o computador do usuário. Working tree local continua NOT_VERIFIED. M0008 está DONE na branch, 7/7 AC PASS. PR #7 permanece Draft e não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. M0009 não iniciada.

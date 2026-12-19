@@ -1,9 +1,9 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-18  
+**Atualizado:** 2026-12-19 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
-**Branch M0008:** `mission/M0008-conversation-context-history`; HEAD funcional validado `1f1de18dce5a152aa6ebb6f7d761e53c043de37c`.  
+**Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
 
@@ -14,16 +14,18 @@
 - M0005: DONE, 6/6 PASS.
 - M0006: DONE, 6/6 PASS.
 - M0007: DONE, 6/6 PASS; PR #6 integrada.
-- **M0008: DONE na branch, 7/7 AC PASS; CI #505 2/2 SUCCESS; PR #7 Draft, sem merge.**
-- M0009: não iniciada.
+- **M0008: DONE na branch, 7/7 AC PASS; CI #50397034238 2/2 SUCCESS.**
+- M0009: NOT_STARTED; aguarda instrução/autorização explícita.
 
 ## Fechamento de M0008
 
 - AC-01..07 PASS. Fichas individuais em `07_STATE/EVIDENCE/M0008/`.
-- CI #505: https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222; 145 testes do workspace por runner Windows x64 e Windows 11 Enterprise ARM64 com aplicação x64.
-- Job IDs: `155439768204` (Windows x64) e `155439769133` (Windows 11 GUI).
-- Artefato GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222/artifacts/17265167584. Relatório: `CI-RUN-50382768222-2026-12-18.md`.
-- DEC-017 resolveu B-002 e foi aplicada a AC-07; DEC-018 resolveu B-007.
-- Renomeação documentada em `FEATURE-M0008-CONVERSATION-RENAME.md`.
-- Riscos R2/R3/R4 permanecem abertos e documentados: Ollama real, orçamento de tokens, teste manual do composer. R5 mitigado com limitações; R6 aceito com risco residual.
+- CI #50397034238: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238.
+- Windows x64 job `155489637026`: 150 testes do workspace, smoke real Ollama (1 pass), fmt, Clippy e release build.
+- Windows 11 GUI job `155489637597`: suíte do workspace, build, smoke de janela/resize/focus e captura.
+- Artefato GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938.
+- DEC-017 resolveu B-002; DEC-018 resolveu B-007.
+- Renomeação em `FEATURE-M0008-CONVERSATION-RENAME.md`.
+- R2/R3/R4 mitigados com resíduos descritos em `RISK-M0008-R2-R3-R4.md`: usuário não teve sua própria instalação Ollama verificada; orçamento não é tokenizer exato; teste GPUI não é UAT físico com perfil pessoal.
+- R5 mitigado com limitações; R6 aceito com risco residual.
 - `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #7 requer revisão e aprovação humana específica antes de merge.

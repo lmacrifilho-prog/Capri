@@ -4,24 +4,27 @@ Repo: https://github.com/lmacrifilho-prog/Capri
 Branch: `mission/M0008-conversation-context-history`  
 PR #7: Draft, aberta e NÃO mesclada.  
 Main/base: `4940282a88f95b113654cf379df26d96cdd484f2`  
-HEAD funcional validado: `1f1de18dce5a152aa6ebb6f7d761e53c043de37c`  
+Commit funcional validado: `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`  
 Working tree local: `NOT_VERIFIED`.
 
 ## Estado
 
-M0006 DONE 6/6; M0007 DONE 6/6; M0008 DONE na branch 7/7 AC PASS. Não reabrir nem reiniciar a M0008 sem motivo concreto. M0009 NÃO INICIADA; não começar sem instrução/autorização explícita.
+M0006 DONE 6/6; M0007 DONE 6/6; M0008 DONE na branch 7/7 AC PASS. Não reabrir M0008 sem motivo concreto. R2/R3/R4 estão MITIGATED com limitações explícitas; evidências em `07_STATE/EVIDENCE/M0008/RISK-M0008-R2-R3-R4.md`. M0009 NÃO INICIADA; não começar sem instrução/autorização explícita do usuário.
 
 ## Evidência final M0008
 
-CI #505: https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222, 2/2 SUCCESS no commit `1f1de18dce5a152aa6ebb6f7d761e53c043de37c`. Windows x64 job 155439768204 e Windows 11 job 155439769133, 145 testes do workspace aprovados por runner. Smoke de janela e artefato de sete arquivos: https://github.com/lmacrifilho-prog/Capri/actions/runs/50382768222/artifacts/17265167584. Fichas e relatório em `07_STATE/EVIDENCE/M0008/`.
+CI #50397034238: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238 — 2/2 SUCCESS no commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
+- Windows x64 job `155489637026`: 150 testes de workspace, fmt, Clippy, build release e smoke separado com Ollama oficial + qwen2.5:0.5b; geração real passou.
+- Windows 11 Enterprise ARM64/app x64 job `155489637597`: 150 testes de workspace, build, smoke de janela, resize/DPI/focus, fechamento limpo e captura.
+- Artefato GUI de 7 arquivos: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938.
+- Relatórios `CI-RUN-50397034238-2026-12-18.md`, `AC-M0008-01.md`, `AC-M0008-04.md`, `AC-M0008-07.md` e `RISK-M0008-R2-R3-R4.md`.
 
-## Decisões
+## Riscos residuais
 
-DEC-013 Ollama local; DEC-014 Credential Manager LocalMachine para providers autenticados futuros; DEC-015 risco residual connect/write; DEC-016 protocolo Ollama NDJSON; DEC-017 retenção até exclusão explícita, sem sync/backup gerenciados/crypto própria, sem anexos; DEC-018 seleção explícita de perfil Ready para a próxima mensagem, sem hot-swap durante geração. B-002 e B-007 RESOLVED.
-
-## Limitações
-
-Ollama real do usuário não testado; sem teste manual de composer; sem orçamento/truncamento numérico de tokens; sem disk-full/power-loss real; sem métrica quantitativa de latência; sem validação Windows 10 22H2 ou Windows x64 gráfico nativo nesta CI. ACL não equivale a criptografia; secure_delete não garante apagamento forense absoluto.
+- R2: runner real passou; a instalação pessoal do usuário não foi verificada.
+- R3: orçamento conservador UTF-8, não tokenizer exato por modelo.
+- R4: GPUI automatizado passou; UAT manual e envio completo com perfil pessoal não feitos.
+- Sem disk-full/power-loss real, métrica quantitativa de latência, Windows 10 22H2 ou smoke gráfico Windows x64 nativo. ACL não equivale a criptografia; secure_delete não garante apagamento forense absoluto.
 
 ## Governança
 

@@ -4,7 +4,7 @@ Baseline `CAPRI-1.0-RB-0.1` aprovada em DEC-012. Decisões de escopo abaixo perm
 
 | ID | Tema | Decisão/limite | Estado | Próximo passo |
 |---|---|---|---|---|
-| PD-M0002-01 | Provider/model | Ollama local; descoberta dinâmica; capabilities apenas com evidência (DEC-013) | APPROVED / M0007 DONE | Sem provider remoto nesta etapa |
+| PD-M0002-01 | Provider/model | Ollama local; descoberta dinâmica; capabilities apenas com evidência (DEC-013); smoke real com instalação oficial e modelo local validado em CI #50397034238 | APPROVED / M0007 DONE / M0008 real smoke PASS | Perfil/modelo em máquina do usuário permanece dependente do ambiente local |
 | PD-M0002-02 | Histórico/storage | DEC-017: retenção até exclusão explícita; sem backup/sync gerenciados; sem criptografia adicional própria; exclusão confirmada; sem anexos | RESOLVED — M0008 AC-07 PASS | Risco de ACL/ausência de crypto documentado |
 | PD-M0002-03 | Tools nativas | Registry/schemas/classes de risco/policy; sem shell irrestrito por padrão | OPEN | Missão futura; obter aprovação de catálogo |
 | PD-M0002-04 | Scripts em Skills | Importar/listar/inspecionar não executa scripts arbitrários por padrão | APPROVED BY BASELINE | Exceções exigem CR e sandbox |
@@ -22,11 +22,11 @@ Baseline `CAPRI-1.0-RB-0.1` aprovada em DEC-012. Decisões de escopo abaixo perm
 
 DEC-017 aprovada em 2026-12-18. SQLite local com ACL existente, sem criptografia adicional própria na 1.0. Retenção indefinida até exclusão explícita. Sem purge temporal, backup recorrente gerenciado ou sincronização. Exclusão por conversa com confirmação, cascade transacional e secure_delete de melhor esforço; bloqueio durante Streaming. Anexos/arquivos não são suportados, armazenados, indexados ou enviados. Backups/snapshots/cópias externas não são removidos pela Capri.
 
-**Implementação/validação M0008:** exclusão confirmada e transacional, cascade, bloqueio Streaming, rollback sob falha injetada, reabertura SQLite e confirmação acessível passaram na CI #505 2/2. AC-M0008-07 PASS. Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-07.md`.
+**Implementação/validação M0008:** exclusão confirmada e transacional, cascade, bloqueio Streaming, rollback sob falha injetada, reabertura SQLite e confirmação acessível passaram na CI #50397034238 (2/2). AC-M0008-07 PASS. Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-07.md`.
 
 ## PD-M0002-01 — Provider Ollama local (APPROVED)
 
-DEC-013 aprova Ollama local, descoberta dinâmica e verificação individual do modelo/capabilities. DEC-016 define POST /api/chat NDJSON, apenas done:true conclui, sem retry automático. M0007/M0008 evidências na pasta `07_STATE/EVIDENCE`.
+DEC-013 aprova Ollama local, descoberta dinâmica e verificação individual do modelo/capabilities. DEC-016 define POST /api/chat NDJSON, apenas done:true conclui, sem retry automático. O smoke real da CI #50397034238 instalou Ollama oficial no runner Windows, baixou `qwen2.5:0.5b`, verificou digest e concluiu resposta por streaming. A instalação no computador do usuário permanece dependente de validação local.
 
 ## PD-M0002-07 — Voz/avatar
 
