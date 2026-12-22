@@ -53,5 +53,5 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Branch exclusiva criada a partir do HEAD da M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
 - CI #50460977467: 2/2 jobs SUCCESS (Windows 11 GUI e Windows x64 MSVC).
 - PR #7 continua Draft e não mesclada; nenhuma alteração em `main`.
-- Inspeção inicial confirma quatro crates e ausência de módulo de ferramentas no Domain/Application. Plano inicial: contratos de domínio → registry/policy/approval/dispatcher na Application → adapters/audit após definição dos contratos.
-- AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS no início.
+- Criado módulo de domínio `capri_domain::tools` com identificador, versão, risco, permissões, origem, schema recursivo, manifesto e testes unitários. Registry/policy/approval/dispatcher ainda não implementados.
+- CI #51138211275 está em andamento no commit `8936ab9976008bd66026f6604b1b9b990d948d0c`. AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS.
