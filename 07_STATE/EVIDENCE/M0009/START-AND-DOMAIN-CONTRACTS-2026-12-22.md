@@ -63,3 +63,5 @@ O contrato inicial contém:
 - Correção aplicada em `tools.rs` no commit `2ede38bc9c016a952279f06338df6995eca39f46`, seguindo o diff de Rustfmt observado nos logs.
 - Ainda não há CI observada para o commit corrigido `2ede38b...`; formatação, compilação e testes continuam NOT_VERIFIED.
 - A falha foi de formatação, não há evidência ainda sobre compilação ou comportamento dos novos testes.
+
+- Run #51138458205 verificou o commit `2ede38bc9c016a952279f06338df6995eca39f46` e ainda falhou somente em `cargo fmt --check`, apontando diferenças adicionais em ToolVersion, variantes ToolSchema, ramo String e argumentos de teste. Correções adicionais aplicadas no commit `2933cfb0a42bd33ebba21e72572d78d9c3a8107d`. Nova CI para esse commit ainda não observada; não declarar fmt/test/build PASS.
