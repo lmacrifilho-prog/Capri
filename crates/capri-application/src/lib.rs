@@ -792,6 +792,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tool_dispatch_is_unavailable_until_backend_dispatcher_is_composed() {
+        use capri_domain::tools::{ToolId, ToolValue, ToolVersion};
+
+        let runtime = ApplicationRuntime::start();
+        let invocation = ToolInvocation::new(
+            ToolId::new("text-metrics").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            None,
+            ToolValue::Null,
+        )
+        .unwrap();
+
+        assert_eq!(
+            runtime.dispatch_tool(invocation, None, &ToolCancellation::new()),
+            Err(ToolDispatchFailure::ExecutorUnavailable)
+        );
+    }
+
+    #[test]
     fn runtime_starts_with_capri_identity_and_storage_unconfigured() {
         let runtime = ApplicationRuntime::start();
         assert_eq!(runtime.identity().name(), "Capri");
