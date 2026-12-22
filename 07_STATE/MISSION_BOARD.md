@@ -54,4 +54,4 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - CI #50460977467: 2/2 jobs SUCCESS (Windows 11 GUI e Windows x64 MSVC).
 - PR #7 continua Draft e não mesclada; nenhuma alteração em `main`.
 - Criado módulo de domínio `capri_domain::tools` com identificador, versão, risco, permissões, origem, schema recursivo, manifesto e testes unitários. Registry/policy/approval/dispatcher ainda não implementados.
-- CI #51138211275 está em andamento no commit `8936ab9976008bd66026f6604b1b9b990d948d0c`. AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS.
+- CI #51138211275 falhou em `cargo fmt --check` no commit `8936ab9976008bd66026f6604b1b9b990d948d0c`; correção aplicada em `2ede38bc9c016a952279f06338df6995eca39f46`, aguardando nova validação. AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS.
