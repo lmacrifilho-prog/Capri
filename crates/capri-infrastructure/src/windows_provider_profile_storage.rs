@@ -6,6 +6,7 @@
 
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::ProviderProfileRepository;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
@@ -18,6 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const APPLICATION_DIRECTORY: &str = "Capri";
 const DATABASE_FILE: &str = "provider-profiles.sqlite3";
 const CONVERSATION_DATABASE_FILE: &str = "conversation-history.sqlite3";
+const TOOL_AUDIT_DATABASE_FILE: &str = "tool-audit.sqlite3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageError {
@@ -108,6 +110,74 @@ fn audit_private_directory(
         .with_accounts(&accounts, "current user");
     audit_directory(directory, &policy)
         .map_err(|_| ProviderProfileStorageError::DirectoryNotPrivate)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolAuditStorageError {
+    LocalAppDataUnavailable,
+    ProcessIdentityUnavailable,
+    InvalidApplicationPath,
+    DirectoryCreationFailed,
+    DirectoryNotPrivate,
+    DatabaseUnavailable,
+}
+
+/// Opens the tool audit database under the same protected LocalAppData directory
+/// used by provider and conversation storage. No caller-selected path is accepted.
+pub fn open_default_tool_audit_sink() -> Result<SqliteToolAuditSink, ToolAuditStorageError> {
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| ToolAuditStorageError::LocalAppDataUnavailable)?;
+    open_tool_audit_in_directory(&application_directory)
+}
+
+/// Kept private so production callers cannot redirect audit records to an arbitrary path.
+fn open_tool_audit_in_directory(
+    application_directory: &Path,
+) -> Result<SqliteToolAuditSink, ToolAuditStorageError> {
+    if !application_directory.is_absolute()
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(ToolAuditStorageError::InvalidApplicationPath);
+    }
+
+    let user_sid = process_user()
+        .map_err(|_| ToolAuditStorageError::ProcessIdentityUnavailable)?
+        .ok_or(ToolAuditStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(application_directory, &user_sid)
+        .map_err(map_tool_audit_storage_error)?;
+
+    let database_path = application_directory.join(TOOL_AUDIT_DATABASE_FILE);
+    let sink = SqliteToolAuditSink::open(&database_path)
+        .map_err(|_| ToolAuditStorageError::DatabaseUnavailable)?;
+
+    audit_private_directory(application_directory, &user_sid)
+        .map_err(map_tool_audit_storage_error)?;
+    Ok(sink)
+}
+
+fn map_tool_audit_storage_error(error: ProviderProfileStorageError) -> ToolAuditStorageError {
+    match error {
+        ProviderProfileStorageError::LocalAppDataUnavailable => {
+            ToolAuditStorageError::LocalAppDataUnavailable
+        }
+        ProviderProfileStorageError::ProcessIdentityUnavailable => {
+            ToolAuditStorageError::ProcessIdentityUnavailable
+        }
+        ProviderProfileStorageError::InvalidApplicationPath => {
+            ToolAuditStorageError::InvalidApplicationPath
+        }
+        ProviderProfileStorageError::DirectoryCreationFailed => {
+            ToolAuditStorageError::DirectoryCreationFailed
+        }
+        ProviderProfileStorageError::DirectoryNotPrivate => ToolAuditStorageError::DirectoryNotPrivate,
+        ProviderProfileStorageError::DatabaseUnavailable
+        | ProviderProfileStorageError::DatabaseCorrupt => {
+            ToolAuditStorageError::DatabaseUnavailable
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +292,27 @@ mod tests {
     }
 
     #[test]
+    fn audit_store_reopens_inside_the_protected_application_directory() {
+        let test_parent = unique_test_parent("audit");
+        std::fs::create_dir(&test_parent).expect("test parent should be created");
+        let directory = test_parent.join(APPLICATION_DIRECTORY);
+
+        let sink = open_tool_audit_in_directory(&directory)
+            .expect("audit database should open in a newly protected directory");
+        assert!(directory.join(TOOL_AUDIT_DATABASE_FILE).is_file());
+        drop(sink);
+
+        let reopened = open_tool_audit_in_directory(&directory)
+            .expect("audit database should reopen under the same ACL");
+        let user_sid = process_user().unwrap().unwrap();
+        audit_private_directory(&directory, &user_sid)
+            .expect("audit database should inherit the protected directory ACL");
+        drop(reopened);
+
+        std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
+    }
+
+    #[test]
     fn refuses_preexisting_directory_with_untrusted_writer_without_repairing_it() {
         let test_parent = unique_test_parent("untrusted");
         std::fs::create_dir(&test_parent).expect("test parent should be created");
@@ -236,6 +327,11 @@ mod tests {
         assert!(matches!(
             result,
             Err(ProviderProfileStorageError::DirectoryNotPrivate)
+        ));
+        let audit_result = open_tool_audit_in_directory(&directory);
+        assert!(matches!(
+            audit_result,
+            Err(ToolAuditStorageError::DirectoryNotPrivate)
         ));
         std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
     }

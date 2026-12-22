@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+#[cfg(windows)]
+use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(windows)]
@@ -20,6 +22,26 @@ where
 }
 
 #[cfg(windows)]
+fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
+    let audit_sink =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
+        {
+            Ok(sink) => sink,
+            Err(_) => return runtime,
+        };
+    let audit_port: Arc<dyn ToolAuditSink> = Arc::new(audit_sink);
+
+    // No grants are created here: the dispatcher is composed, but policy remains deny-by-default.
+    match capri_infrastructure::builtin_tool_executor::text_metrics_dispatcher(
+        ToolPolicyEngine::new(),
+        audit_port,
+    ) {
+        Ok(dispatcher) => runtime.with_tool_dispatcher(dispatcher),
+        Err(_) => runtime,
+    }
+}
+
+#[cfg(windows)]
 fn create_application_runtime() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
@@ -33,26 +55,28 @@ fn create_application_runtime() -> ApplicationRuntime {
     let chat_adapter = Arc::new(
         capri_infrastructure::ollama_chat_generation_adapter::OllamaChatGenerationAdapter::new(),
     );
-    match capri_infrastructure::windows_provider_profile_storage::open_default_conversation_repository() {
-        Ok(conversation_repository) => {
-            ApplicationRuntime::with_provider_gateway_and_conversation_repository(
-                repository,
-                conversation_repository,
-                adapter.clone(),
-                adapter.clone(),
-                adapter,
-                chat_adapter,
-            )
-        }
-        Err(_) => {
-            ApplicationRuntime::with_provider_gateway_and_conversation_storage_unavailable(
-                repository,
-                adapter.clone(),
-                adapter.clone(),
-                adapter,
-            )
-        }
-    }
+    let runtime =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_conversation_repository() {
+            Ok(conversation_repository) => {
+                ApplicationRuntime::with_provider_gateway_and_conversation_repository(
+                    repository,
+                    conversation_repository,
+                    adapter.clone(),
+                    adapter.clone(),
+                    adapter,
+                    chat_adapter,
+                )
+            }
+            Err(_) => {
+                ApplicationRuntime::with_provider_gateway_and_conversation_storage_unavailable(
+                    repository,
+                    adapter.clone(),
+                    adapter.clone(),
+                    adapter,
+                )
+            }
+        };
+    attach_tool_runtime(runtime)
 }
 
 #[cfg(not(windows))]
