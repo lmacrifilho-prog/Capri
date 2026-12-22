@@ -42,6 +42,7 @@ pub struct SkillActivationReview {
     pub origin: String,
     pub content_hash: String,
     pub capabilities: Vec<SkillCapabilityReview>,
+    pub dependencies: Vec<String>,
     pub script_execution: &'static str,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -386,6 +387,7 @@ impl SkillService {
             origin: manifest.origin().label().to_owned(),
             content_hash: manifest.content_hash().to_owned(),
             capabilities,
+            dependencies: manifest.dependencies().iter().map(|id| id.as_str().to_owned()).collect(),
             script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
         })
     }
@@ -674,6 +676,7 @@ mod tests {
         let v2 = s.inspect(&id(), SkillVersion::new(2, 0, 0)).unwrap();
         assert_eq!(v2.status, SkillStatus::ImportedInactive);
         assert_eq!(v2.review.capabilities[0].tool_id, "workspace-read");
+        assert!(v2.review.dependencies.is_empty());
         s.activate(&id(), SkillVersion::new(2, 0, 0)).unwrap();
         assert_eq!(a.reviews.lock().unwrap().len(), 2);
     }
