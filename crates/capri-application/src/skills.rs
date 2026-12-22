@@ -322,10 +322,10 @@ impl SkillService {
             .dispatcher
             .dispatch(invocation, None, &cancellation)
             .map_err(SkillServiceFailure::ToolRejected);
-        if let Ok(mut catalog) = self.catalog.lock() {
-            if let Some(entry) = catalog.entries.get_mut(&(id.clone(), version)) {
-                entry.active.remove(&invocation_id);
-            }
+        if let Ok(mut catalog) = self.catalog.lock()
+            && let Some(entry) = catalog.entries.get_mut(&(id.clone(), version))
+        {
+            entry.active.remove(&invocation_id);
         }
         result
     }
