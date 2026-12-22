@@ -387,7 +387,11 @@ impl SkillService {
             origin: manifest.origin().label().to_owned(),
             content_hash: manifest.content_hash().to_owned(),
             capabilities,
-            dependencies: manifest.dependencies().iter().map(|id| id.as_str().to_owned()).collect(),
+            dependencies: manifest
+                .dependencies()
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect(),
             script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
         })
     }
