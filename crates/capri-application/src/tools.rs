@@ -986,11 +986,7 @@ mod tests {
         );
         let invalid = invocation(ToolValue::Boolean(false));
         assert!(matches!(
-            dispatcher.dispatch(
-                invalid,
-                None,
-                &ToolCancellation::new()
-            ),
+            dispatcher.dispatch(invalid, None, &ToolCancellation::new()),
             Err(ToolDispatchFailure::InvalidInput(
                 ToolSchemaFailure::TypeMismatch
             ))
@@ -1207,11 +1203,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            dispatcher.dispatch(
-                unknown,
-                None,
-                &ToolCancellation::new(),
-            ),
+            dispatcher.dispatch(unknown, None, &ToolCancellation::new(),),
             Err(ToolDispatchFailure::UnknownTool)
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
@@ -1280,11 +1272,7 @@ mod tests {
             Arc::new(RecordingAudit::default()),
         );
         assert_eq!(
-            dispatcher.dispatch(
-                operation,
-                Some(&approval_id),
-                &ToolCancellation::new(),
-            ),
+            dispatcher.dispatch(operation, Some(&approval_id), &ToolCancellation::new(),),
             Err(ToolDispatchFailure::PermissionDenied(
                 ToolPolicyFailure::PermissionNotGranted(ToolPermission::WriteWorkspace)
             ))
