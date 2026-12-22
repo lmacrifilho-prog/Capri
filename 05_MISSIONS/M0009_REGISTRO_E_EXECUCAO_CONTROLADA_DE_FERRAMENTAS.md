@@ -2,7 +2,7 @@
 
 **Fase:** P03  
 **Ordem:** 08  
-**Estado atual:** `DONE` — 7/7 AC PASS; CI #567 2/2 SUCCESS em 2026-12-22 — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 (M0008) e PR #8 (M0009, empilhada sobre M0008) permanecem abertas/Draft e sem merge; `main` não foi alterada.  
+**Estado atual:** `DONE` — encerrada em 2026-12-22, 7/7 AC PASS, CI #567 2/2 SUCCESS. Branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 (M0008) e PR #8 (M0009, empilhada sobre M0008) permanecem abertas/Draft e sem merge; `main` não foi alterada.  
 **Dependências:** M0003, M0008  
 **Peso inicial:** 1 unidade no roadmap documental.
 
