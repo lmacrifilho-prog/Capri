@@ -547,7 +547,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "chat_generation_configured",
                 &self.chat_generation_adapter.is_some(),
             )
-            .field("tool_dispatcher_configured", &self.tool_dispatcher.is_some())
+            .field(
+                "tool_dispatcher_configured",
+                &self.tool_dispatcher.is_some(),
+            )
             .finish()
     }
 }
