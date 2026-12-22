@@ -4515,7 +4515,9 @@ mod tests {
                         tool_id: "text-metrics".to_owned(),
                         tool_version: "1.0.0".to_owned(),
                         risk: capri_application::skills::ToolRisk::ReadOnly,
-                        permissions: vec![capri_application::skills::ToolPermission::ReadConversation],
+                        permissions: vec![
+                            capri_application::skills::ToolPermission::ReadConversation,
+                        ],
                     }],
                     dependencies: Vec::new(),
                     script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
