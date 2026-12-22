@@ -3500,8 +3500,9 @@ impl CapriRootView {
                 self.skill_activation_notice = None;
             }
             Ok(_) => {
-                self.skill_activation_notice =
-                    Some("A Skill não está mais aguardando ativação; atualize o catálogo.".to_owned());
+                self.skill_activation_notice = Some(
+                    "A Skill não está mais aguardando ativação; atualize o catálogo.".to_owned(),
+                );
             }
             Err(error) => {
                 self.skill_activation_notice =
@@ -3533,7 +3534,8 @@ impl CapriRootView {
             return;
         }
 
-        self.skill_activation_notice = match service.activate_version(&pending.id, &pending.version) {
+        self.skill_activation_notice = match service.activate_version(&pending.id, &pending.version)
+        {
             Ok(()) => Some(format!(
                 "A Skill {} v{} foi ativada. Cada ferramenta continua sujeita à Policy Engine.",
                 pending.review.skill_id, pending.review.version

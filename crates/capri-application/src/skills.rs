@@ -237,20 +237,12 @@ impl SkillService {
         self.inspect(&id, version)
     }
 
-    pub fn activate_version(
-        &self,
-        id: &str,
-        version: &str,
-    ) -> Result<(), SkillServiceFailure> {
+    pub fn activate_version(&self, id: &str, version: &str) -> Result<(), SkillServiceFailure> {
         let (id, version) = Self::parse_identity(id, version)?;
         self.activate(&id, version)
     }
 
-    pub fn revoke_version(
-        &self,
-        id: &str,
-        version: &str,
-    ) -> Result<usize, SkillServiceFailure> {
+    pub fn revoke_version(&self, id: &str, version: &str) -> Result<usize, SkillServiceFailure> {
         let (id, version) = Self::parse_identity(id, version)?;
         self.revoke(&id, version)
     }
