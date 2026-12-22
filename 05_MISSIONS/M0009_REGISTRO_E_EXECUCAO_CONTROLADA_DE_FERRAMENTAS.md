@@ -108,7 +108,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Governança: PR #7 não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge/publicação autorizado nesta etapa.
 - Inspeção inicial: arquitetura modular de quatro crates; Domain e Application sem dependências de UI/rede; Infrastructure contém adapters concretos. Ainda não há módulos de tools no domínio/aplicação.
 - Plano inicial: definir contratos puros de manifesto/schema/risco/permission no Domain; implementar registry, policy, approval e dispatcher na Application; adapters e audit persistente somente após os contratos e limites estarem definidos. Manter deny-by-default e sem execução de shell arbitrário.
-- Estado de código/testes: implementação M0009 ainda não iniciada; todos os sete ACs permanecem `NOT_VERIFIED`.
+- Estado de código/testes: contratos iniciais de domínio implementados em `crates/capri-domain/src/tools.rs`, com testes unitários adicionados; runtime/dispatcher ainda não implementados. Todos os sete ACs permanecem `NOT_VERIFIED` até CI e evidência completa.
 
 ## Relatório de execução (preencher ao concluir)
 
