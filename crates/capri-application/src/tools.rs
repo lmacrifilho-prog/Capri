@@ -6,13 +6,12 @@
 #![forbid(unsafe_code)]
 
 use capri_domain::tools::{
-    ToolId, ToolManifest, ToolPermission, ToolRisk, ToolSchemaFailure, ToolValue,
-    ToolVersion,
+    ToolId, ToolManifest, ToolPermission, ToolRisk, ToolSchemaFailure, ToolValue, ToolVersion,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::mpsc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -381,10 +380,7 @@ impl fmt::Debug for ToolApprovalService {
 }
 
 impl ToolApprovalService {
-    pub fn new(
-        port: Arc<dyn ToolApprovalPort>,
-        ledger: ToolApprovalLedger,
-    ) -> Self {
+    pub fn new(port: Arc<dyn ToolApprovalPort>, ledger: ToolApprovalLedger) -> Self {
         Self { port, ledger }
     }
 
@@ -595,8 +591,7 @@ impl ToolDispatcher {
             return Err(ToolDispatchFailure::VersionMismatch);
         }
 
-        let input_bytes =
-            json_size(&invocation.input).ok_or(ToolDispatchFailure::InputTooLarge)?;
+        let input_bytes = json_size(&invocation.input).ok_or(ToolDispatchFailure::InputTooLarge)?;
         if input_bytes > manifest.max_input_bytes() {
             return Err(ToolDispatchFailure::InputTooLarge);
         }
@@ -644,11 +639,8 @@ impl ToolDispatcher {
         let worker = thread::Builder::new()
             .name("capri-tool-executor".to_owned())
             .spawn(move || {
-                let result = executor.execute(
-                    &worker_manifest,
-                    &worker_invocation,
-                    &worker_cancellation,
-                );
+                let result =
+                    executor.execute(&worker_manifest, &worker_invocation, &worker_cancellation);
                 let _ = sender.send(result);
             });
         if worker.is_err() {
@@ -663,7 +655,9 @@ impl ToolDispatcher {
             return Err(ToolDispatchFailure::ExecutorUnavailable);
         }
 
-        let output = match receiver.recv_timeout(Duration::from_millis(manifest.timeout_ms() as u64)) {
+        let output = match receiver
+            .recv_timeout(Duration::from_millis(manifest.timeout_ms() as u64))
+        {
             Ok(Ok(output)) => output,
             Ok(Err(ToolExecutionFailure::Cancelled)) => {
                 self.finish_event(
@@ -723,10 +717,7 @@ impl ToolDispatcher {
             )?;
             return Err(ToolDispatchFailure::OutputTooLarge);
         }
-        if let Err(error) = manifest
-            .output_schema()
-            .validate(&output, MAX_SCHEMA_DEPTH)
-        {
+        if let Err(error) = manifest.output_schema().validate(&output, MAX_SCHEMA_DEPTH) {
             self.finish_event(
                 &manifest,
                 principal,
@@ -1001,7 +992,9 @@ mod tests {
                 None,
                 &ToolCancellation::new()
             ),
-            Err(ToolDispatchFailure::InvalidInput(ToolSchemaFailure::TypeMismatch))
+            Err(ToolDispatchFailure::InvalidInput(
+                ToolSchemaFailure::TypeMismatch
+            ))
         ));
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
@@ -1028,9 +1021,7 @@ mod tests {
         policy
             .revoke(ToolPrincipal::Model, ToolPermission::ReadWorkspace)
             .unwrap();
-        assert!(policy
-            .authorize(&definition, ToolPrincipal::Model)
-            .is_err());
+        assert!(policy.authorize(&definition, ToolPrincipal::Model).is_err());
     }
 
     #[test]
@@ -1061,19 +1052,13 @@ mod tests {
                 ToolPrincipal::Human,
             )
             .unwrap();
-        assert!(ledger
-            .consume(
-                &approval,
-                &approved_invocation,
-                ToolPrincipal::Human
-            )
-            .is_ok());
+        assert!(
+            ledger
+                .consume(&approval, &approved_invocation, ToolPrincipal::Human)
+                .is_ok()
+        );
         assert_eq!(
-            ledger.consume(
-                &approval,
-                &approved_invocation,
-                ToolPrincipal::Human
-            ),
+            ledger.consume(&approval, &approved_invocation, ToolPrincipal::Human),
             Err(ToolApprovalFailure::Missing)
         );
     }
