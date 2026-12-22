@@ -30,6 +30,9 @@ use provider_gateway::{
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use tools::{
+    ToolApprovalId, ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageStatus {
@@ -513,6 +516,7 @@ pub struct ApplicationRuntime {
     conversation_repository: Option<ConversationRepositoryHandle>,
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
+    tool_dispatcher: Option<Arc<ToolDispatcher>>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -543,6 +547,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "chat_generation_configured",
                 &self.chat_generation_adapter.is_some(),
             )
+            .field("tool_dispatcher_configured", &self.tool_dispatcher.is_some())
             .finish()
     }
 }
@@ -558,6 +563,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            tool_dispatcher: None,
         }
     }
 
@@ -573,6 +579,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            tool_dispatcher: None,
         }
     }
 
@@ -586,6 +593,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            tool_dispatcher: None,
         }
     }
 
@@ -610,6 +618,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            tool_dispatcher: None,
         }
     }
 
@@ -639,6 +648,7 @@ impl ApplicationRuntime {
             )),
             conversation_storage_status: ConversationStorageStatus::Ready,
             chat_generation_adapter: Some(chat_generation),
+            tool_dispatcher: None,
         }
     }
 
@@ -663,7 +673,29 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            tool_dispatcher: None,
         }
+    }
+
+    /// Attaches the backend-enforced tool dispatcher after infrastructure
+    /// adapters, policy, approval and audit ports have been composed.
+    pub fn with_tool_dispatcher(mut self, dispatcher: ToolDispatcher) -> Self {
+        self.tool_dispatcher = Some(Arc::new(dispatcher));
+        self
+    }
+
+    /// Dispatches a model-originated tool invocation through backend policy.
+    /// Presentation code cannot choose the principal or bypass approval checks.
+    pub fn dispatch_tool(
+        &self,
+        invocation: ToolInvocation,
+        approval_id: Option<&ToolApprovalId>,
+        cancellation: &ToolCancellation,
+    ) -> Result<capri_domain::tools::ToolValue, ToolDispatchFailure> {
+        self.tool_dispatcher
+            .as_ref()
+            .ok_or(ToolDispatchFailure::ExecutorUnavailable)?
+            .dispatch(invocation, approval_id, cancellation)
     }
 
     pub const fn identity(&self) -> ProductIdentity {
