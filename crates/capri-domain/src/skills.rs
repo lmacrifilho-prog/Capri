@@ -1,5 +1,6 @@
 //! Contratos versionados para Skills. Conteúdo é dado declarativo não confiável.
 #![forbid(unsafe_code)]
+use crate::tools::{ToolId, ToolVersion};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
