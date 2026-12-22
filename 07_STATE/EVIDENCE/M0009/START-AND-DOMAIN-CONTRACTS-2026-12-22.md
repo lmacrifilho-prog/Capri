@@ -55,3 +55,11 @@ O contrato inicial contém:
 3. Introduzir autorização deny-by-default e approval vinculada a uma invocation imutável, com consumo único e expiração.
 4. Cobrir backend recheck, replay, approval expirado, parâmetros/alvo divergentes e chamadas concorrentes.
 5. Só então implementar adapters de demonstração não destrutivos, limites de execução, cancelamento/outcome unknown e audit sanitizada.
+
+
+## CI inicial e correção
+
+- Run #51138211275 executou o commit `8936ab9976008bd66026f6604b1b9b990d948d0c` no Windows x64 MSVC. O job falhou em `cargo fmt --all -- --check` por diferenças de formatação em `tools.rs`; a execução parou antes de Clippy, testes do workspace e build da Capri. O job Windows 11 foi skipped porque a execução foi push, não pull_request.
+- Correção aplicada em `tools.rs` no commit `2ede38bc9c016a952279f06338df6995eca39f46`, seguindo o diff de Rustfmt observado nos logs.
+- Ainda não há CI observada para o commit corrigido `2ede38b...`; formatação, compilação e testes continuam NOT_VERIFIED.
+- A falha foi de formatação, não há evidência ainda sobre compilação ou comportamento dos novos testes.
