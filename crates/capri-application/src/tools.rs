@@ -591,6 +591,11 @@ impl ToolDispatcher {
 
     /// Connects the approval boundary to a port that requires an explicit human decision.
     /// Sensitive tools remain unavailable when no approval port is configured.
+    /// Immutable manifest snapshot used for Skill capability review.
+    pub fn manifest(&self, id: &ToolId) -> Option<ToolManifest> {
+        self.registry.get(id).cloned()
+    }
+
     pub fn with_approval_port(mut self, port: Arc<dyn ToolApprovalPort>) -> Self {
         self.approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
         self

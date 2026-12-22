@@ -7,6 +7,7 @@
 pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
+pub mod skills;
 pub mod tools;
 
 use capri_domain::{
@@ -30,6 +31,7 @@ use provider_gateway::{
 };
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use skills::SkillService;
 use tools::{
     ToolApprovalId, ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation,
 };
@@ -517,6 +519,7 @@ pub struct ApplicationRuntime {
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
+    skill_service: Option<SkillService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -551,6 +554,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "tool_dispatcher_configured",
                 &self.tool_dispatcher.is_some(),
             )
+            .field("skill_service_configured", &self.skill_service.is_some())
             .finish()
     }
 }
@@ -567,6 +571,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -583,6 +588,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -597,6 +603,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -622,6 +629,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -652,6 +660,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Ready,
             chat_generation_adapter: Some(chat_generation),
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -677,14 +686,27 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
     /// adapters, policy, approval and audit ports have been composed.
     pub fn with_tool_dispatcher(mut self, dispatcher: ToolDispatcher) -> Self {
-        self.tool_dispatcher = Some(Arc::new(dispatcher));
+        let dispatcher = Arc::new(dispatcher);
+        self.skill_service = Some(SkillService::new(Arc::clone(&dispatcher)));
+        self.tool_dispatcher = Some(dispatcher);
         self
+    }
+
+    /// Adds an explicit human approval boundary for Skill activation.
+    pub fn with_skill_approval_port(mut self, approval: Arc<dyn skills::SkillApprovalPort>) -> Self {
+        self.skill_service = self.skill_service.take().map(|service| service.with_approval_port(approval));
+        self
+    }
+
+    pub fn skill_service(&self) -> Option<&SkillService> {
+        self.skill_service.as_ref()
     }
 
     /// Dispatches a model-originated tool invocation through backend policy.
