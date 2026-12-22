@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 use crate::tools::{ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation};
 use capri_domain::skills::{SkillFailure, SkillId, SkillManifest, SkillPackage, SkillVersion};
-use capri_domain::tools::{ToolPermission, ToolRisk};
+pub use capri_domain::tools::{ToolPermission, ToolRisk};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,6 +65,8 @@ pub struct SkillCatalogEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillServiceFailure {
     InvalidPackage(SkillFailure),
+    InvalidSkillId,
+    InvalidSkillVersion,
     UnknownToolCapability,
     DuplicateVersion,
     VersionContentConflict,
@@ -83,6 +85,8 @@ impl fmt::Display for SkillServiceFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidPackage(e) => write!(f, "pacote inválido: {e}"),
+            Self::InvalidSkillId => f.write_str("identificador de Skill inválido"),
+            Self::InvalidSkillVersion => f.write_str("versão de Skill inválida"),
             Self::UnknownToolCapability => {
                 f.write_str("capability aponta para ferramenta ausente ou versão incompatível")
             }
@@ -213,6 +217,44 @@ impl SkillService {
             })
             .collect())
     }
+    /// Parses identifiers inside Application so the GPUI view uses only application contracts.
+    fn parse_identity(
+        id: &str,
+        version: &str,
+    ) -> Result<(SkillId, SkillVersion), SkillServiceFailure> {
+        let id = SkillId::new(id.to_owned()).map_err(|_| SkillServiceFailure::InvalidSkillId)?;
+        let version =
+            SkillVersion::parse(version).map_err(|_| SkillServiceFailure::InvalidSkillVersion)?;
+        Ok((id, version))
+    }
+
+    pub fn inspect_version(
+        &self,
+        id: &str,
+        version: &str,
+    ) -> Result<SkillCatalogEntry, SkillServiceFailure> {
+        let (id, version) = Self::parse_identity(id, version)?;
+        self.inspect(&id, version)
+    }
+
+    pub fn activate_version(
+        &self,
+        id: &str,
+        version: &str,
+    ) -> Result<(), SkillServiceFailure> {
+        let (id, version) = Self::parse_identity(id, version)?;
+        self.activate(&id, version)
+    }
+
+    pub fn revoke_version(
+        &self,
+        id: &str,
+        version: &str,
+    ) -> Result<usize, SkillServiceFailure> {
+        let (id, version) = Self::parse_identity(id, version)?;
+        self.revoke(&id, version)
+    }
+
     pub fn inspect(
         &self,
         id: &SkillId,

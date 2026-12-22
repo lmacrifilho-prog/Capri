@@ -19,9 +19,8 @@ use capri_application::conversation::{
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::skills::{
     SkillActivationReview, SkillApprovalDecision, SkillApprovalPort, SkillCatalogEntry,
-    SkillServiceFailure, SkillStatus,
+    SkillServiceFailure, SkillStatus, ToolPermission, ToolRisk,
 };
-use capri_domain::skills::{SkillId, SkillVersion};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
@@ -562,8 +561,8 @@ impl SkillApprovalPort for UiSkillApprovalPort {
 }
 
 struct PendingSkillActivationReview {
-    id: SkillId,
-    version: SkillVersion,
+    id: String,
+    version: String,
     review: SkillActivationReview,
 }
 
@@ -3485,41 +3484,24 @@ impl CapriRootView {
         version: String,
         cx: &mut Context<Self>,
     ) {
-        let id = match SkillId::new(skill_id) {
-            Ok(id) => id,
-            Err(_) => {
-                self.skill_activation_notice = Some("Identificador da Skill inválido.".to_owned());
-                cx.notify();
-                return;
-            }
-        };
-        let version = match SkillVersion::parse(&version) {
-            Ok(version) => version,
-            Err(_) => {
-                self.skill_activation_notice = Some("Versão da Skill inválida.".to_owned());
-                cx.notify();
-                return;
-            }
-        };
         let Some(service) = self.runtime.skill_service() else {
             self.skill_activation_notice = Some("Runtime de Skills indisponível.".to_owned());
             cx.notify();
             return;
         };
-        match service.inspect(&id, version) {
+        match service.inspect_version(&skill_id, &version) {
             Ok(entry) if entry.status == SkillStatus::ImportedInactive => {
                 self.skill_approval_port.clear();
                 self.pending_skill_activation_review = Some(PendingSkillActivationReview {
-                    id,
+                    id: skill_id,
                     version,
                     review: entry.review,
                 });
                 self.skill_activation_notice = None;
             }
             Ok(_) => {
-                self.skill_activation_notice = Some(
-                    "A Skill não está mais aguardando ativação; atualize o catálogo.".to_owned(),
-                );
+                self.skill_activation_notice =
+                    Some("A Skill não está mais aguardando ativação; atualize o catálogo.".to_owned());
             }
             Err(error) => {
                 self.skill_activation_notice =
@@ -3551,7 +3533,7 @@ impl CapriRootView {
             return;
         }
 
-        self.skill_activation_notice = match service.activate(&pending.id, pending.version) {
+        self.skill_activation_notice = match service.activate_version(&pending.id, &pending.version) {
             Ok(()) => Some(format!(
                 "A Skill {} v{} foi ativada. Cada ferramenta continua sujeita à Policy Engine.",
                 pending.review.skill_id, pending.review.version
@@ -3573,28 +3555,12 @@ impl CapriRootView {
     }
 
     fn revoke_skill(&mut self, skill_id: String, version: String, cx: &mut Context<Self>) {
-        let id = match SkillId::new(skill_id) {
-            Ok(id) => id,
-            Err(_) => {
-                self.skill_activation_notice = Some("Identificador da Skill inválido.".to_owned());
-                cx.notify();
-                return;
-            }
-        };
-        let version = match SkillVersion::parse(&version) {
-            Ok(version) => version,
-            Err(_) => {
-                self.skill_activation_notice = Some("Versão da Skill inválida.".to_owned());
-                cx.notify();
-                return;
-            }
-        };
         let Some(service) = self.runtime.skill_service() else {
             self.skill_activation_notice = Some("Runtime de Skills indisponível.".to_owned());
             cx.notify();
             return;
         };
-        self.skill_activation_notice = match service.revoke(&id, version) {
+        self.skill_activation_notice = match service.revoke_version(&skill_id, &version) {
             Ok(cancelled) => Some(format!(
                 "Skill revogada. Novas chamadas bloqueadas; cancelamento solicitado para {cancelled} execução(ões) ativa(s)."
             )),
@@ -4531,8 +4497,8 @@ mod tests {
         view.update_in(cx, |view, _window, cx| {
             view.active_route = AppRoute::Skills;
             view.pending_skill_activation_review = Some(PendingSkillActivationReview {
-                id: SkillId::new("document-summary").unwrap(),
-                version: SkillVersion::new(1, 0, 0),
+                id: "document-summary".to_owned(),
+                version: "1.0.0".to_owned(),
                 review: SkillActivationReview {
                     skill_id: "document-summary".to_owned(),
                     version: "1.0.0".to_owned(),
@@ -4545,8 +4511,8 @@ mod tests {
                     capabilities: vec![capri_application::skills::SkillCapabilityReview {
                         tool_id: "text-metrics".to_owned(),
                         tool_version: "1.0.0".to_owned(),
-                        risk: capri_domain::tools::ToolRisk::ReadOnly,
-                        permissions: vec![capri_domain::tools::ToolPermission::ReadConversation],
+                        risk: ToolRisk::ReadOnly,
+                        permissions: vec![ToolPermission::ReadConversation],
                     }],
                     dependencies: Vec::new(),
                     script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
