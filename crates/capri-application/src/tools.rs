@@ -322,18 +322,19 @@ impl ToolApprovalLedger {
             .entries
             .lock()
             .map_err(|_| ToolApprovalFailure::Unavailable)?;
-        if entries.contains_key(&id) {
-            return Err(ToolApprovalFailure::DuplicateId);
+        match entries.entry(id) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(StoredApproval {
+                    invocation,
+                    principal,
+                    expires_at,
+                });
+                Ok(())
+            }
+            std::collections::btree_map::Entry::Occupied(_) => {
+                Err(ToolApprovalFailure::DuplicateId)
+            }
         }
-        entries.insert(
-            id,
-            StoredApproval {
-                invocation,
-                principal,
-                expires_at,
-            },
-        );
-        Ok(())
     }
 
     /// Removes the grant before checking it: even a mismatched attempt burns it.
