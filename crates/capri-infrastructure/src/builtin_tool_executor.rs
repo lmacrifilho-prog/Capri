@@ -8,6 +8,7 @@
 use capri_application::tools::{
     ToolApprovalLedger, ToolAuditSink, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
     ToolExecutionFailure, ToolExecutor, ToolInvocation, ToolPolicyEngine, ToolRegistry,
+    ToolRegistryFailure,
 };
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue,
@@ -16,6 +17,12 @@ use capri_domain::tools::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const TEXT_METRICS_TOOL_ID: &str = "text-metrics";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolRuntimeBuildFailure {
+    InvalidManifest,
+    DuplicateRegistration,
+}
 
 pub fn text_metrics_manifest() -> Result<ToolManifest, ToolValueError> {
     let mut input_properties = BTreeMap::new();
@@ -65,11 +72,13 @@ pub fn text_metrics_manifest() -> Result<ToolManifest, ToolValueError> {
 pub fn text_metrics_dispatcher(
     policy: ToolPolicyEngine,
     audit: std::sync::Arc<dyn ToolAuditSink>,
-) -> Result<ToolDispatcher, ToolDispatchFailure> {
+) -> Result<ToolDispatcher, ToolRuntimeBuildFailure> {
     let mut registry = ToolRegistry::new();
     registry
-        .register(text_metrics_manifest().map_err(|_| ToolDispatchFailure::UnknownTool)?)
-        .map_err(|_| ToolDispatchFailure::UnknownTool)?;
+        .register(text_metrics_manifest().map_err(|_| ToolRuntimeBuildFailure::InvalidManifest)?)
+        .map_err(|error: ToolRegistryFailure| match error {
+            ToolRegistryFailure::DuplicateTool => ToolRuntimeBuildFailure::DuplicateRegistration,
+        })?;
     Ok(ToolDispatcher::new(
         registry,
         policy,
