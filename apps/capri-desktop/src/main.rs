@@ -3,10 +3,10 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-#[cfg(windows)]
-use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
+#[cfg(windows)]
+use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
 #[cfg(windows)]
 use std::sync::Arc;
 
