@@ -810,6 +810,83 @@ mod tests {
         );
     }
 
+    struct RuntimeToolExecutor;
+
+    impl tools::ToolExecutor for RuntimeToolExecutor {
+        fn execute(
+            &self,
+            _manifest: &capri_domain::tools::ToolManifest,
+            _invocation: &ToolInvocation,
+            _cancellation: &ToolCancellation,
+        ) -> Result<capri_domain::tools::ToolValue, tools::ToolExecutionFailure> {
+            Ok(capri_domain::tools::ToolValue::Boolean(true))
+        }
+    }
+
+    struct RuntimeAudit;
+
+    impl tools::ToolAuditSink for RuntimeAudit {
+        fn record(&self, _event: tools::ToolAuditEvent) -> Result<(), tools::ToolAuditFailure> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn application_runtime_dispatches_only_through_composed_backend() {
+        use capri_domain::tools::{
+            ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue,
+            ToolVersion,
+        };
+        use std::collections::BTreeSet;
+
+        let manifest = ToolManifest::new(
+            ToolId::new("runtime-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            "Runtime composition test",
+            ToolOrigin::BuiltIn,
+            ToolRisk::ReadOnly,
+            BTreeSet::from([ToolPermission::ReadConversation]),
+            ToolSchema::String { max_length: 16 },
+            ToolSchema::Boolean,
+            1_000,
+            128,
+            128,
+            true,
+        )
+        .unwrap();
+        let mut registry = tools::ToolRegistry::new();
+        registry.register(manifest).unwrap();
+
+        let policy = tools::ToolPolicyEngine::new();
+        policy
+            .grant(
+                tools::ToolPrincipal::Model,
+                ToolPermission::ReadConversation,
+            )
+            .unwrap();
+
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            tools::ToolApprovalLedger::new(),
+            Arc::new(RuntimeToolExecutor),
+            Arc::new(RuntimeAudit),
+        );
+        let runtime = ApplicationRuntime::start().with_tool_dispatcher(dispatcher);
+        let invocation = ToolInvocation::new(
+            ToolId::new("runtime-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            None,
+            ToolValue::String("bounded input".to_owned()),
+        )
+        .unwrap();
+
+        assert_eq!(
+            runtime.dispatch_tool(invocation, None, &ToolCancellation::new()),
+            Ok(ToolValue::Boolean(true))
+        );
+    }
+
     #[test]
     fn runtime_starts_with_capri_identity_and_storage_unconfigured() {
         let runtime = ApplicationRuntime::start();
