@@ -51,6 +51,6 @@ DEC-016 fixa protocolo Ollama NDJSON. DEC-017 resolve B-002; DEC-018 resolve B-0
 - CI #50460977467: 2/2 jobs SUCCESS; PR #7 permanece Draft, aberta e sem merge.
 - `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; working tree local NOT_VERIFIED.
 - M0003 e M0008 são dependências DONE por evidência; M0008 7/7 AC PASS.
-- Arquitetura observada: quatro crates (`capri-domain`, `capri-application`, `capri-infrastructure`, `capri-desktop`); ainda não existem módulos de tool no Domain/Application.
+- Arquitetura observada: quatro crates (`capri-domain`, `capri-application`, `capri-infrastructure`, `capri-desktop`). Primeiro módulo de ferramentas criado em `capri-domain::tools`; Application ainda sem registry/dispatcher.
 - Plano inicial: contratos de manifesto, schema, risco e permissões em Domain; registry, policy engine, approvals e dispatcher em Application; adapters e audit persistente em Infrastructure depois de contratos estáveis. Sem shell arbitrário; deny-by-default.
-- M0009 AC-01..07 permanecem NOT_VERIFIED; código M0009 ainda não iniciado.
+- M0009 AC-01..07 permanecem NOT_VERIFIED; nenhum AC pode ser promovido antes de CI e evidência ponta a ponta.
