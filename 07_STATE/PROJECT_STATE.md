@@ -1,61 +1,31 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-18 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-19 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main integrada:** `215d5e761eddf0e38ccab12f35755905bec025b1` (inalterada)  
-**Branch ativa:** `fix/M0007-connect-error-and-profile-lifecycle`  
-**HEAD final validado pela CI #425:** `3a7b05a647b5d0cec593c81d6a3a524e001f186d`  
-**HEAD funcional dos testes de provider/lifecycle:** `c7e78a2e576440c482e3ecfebc5071e87b670ff5`  
-**PR:** [#6 Draft, aberta e sem merge](https://github.com/lmacrifilho-prog/Capri/pull/6)
+**Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
+**Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
+**PR #7:** Draft e aberta, não mesclada.  
+**Working tree local:** `NOT_VERIFIED`.
 
 ## Estado das missões
 
 - M0003: DONE.
 - M0004: DONE.
 - M0005: DONE, 6/6 PASS.
-- M0006: DONE, 6/6 PASS; PR #1 integrada.
-- **M0007: DONE, 6/6 AC PASS; CI #423 e #425 verdes; R5 aceito como risco residual limitado ao worker e registrado na DEC-015.**
-- M0008 em diante: aguardam dependências e gates da DAG.
+- M0006: DONE, 6/6 PASS.
+- M0007: DONE, 6/6 PASS; PR #6 integrada.
+- **M0008: DONE na branch, 7/7 AC PASS; CI #50397034238 2/2 SUCCESS.**
+- M0009: NOT_STARTED; aguarda instrução/autorização explícita.
 
-## Estado técnico de M0007
+## Fechamento de M0008
 
-| Área | Estado atual |
-|---|---|
-| Provider/model 1.0 | DEC-013 aprova Ollama local; descoberta dinâmica por ação explícita, sem modelo global fixo |
-| Identidade do modelo | SHA-256 de `/api/tags`, ligado a descriptor/perfil/evidência e revalidado |
-| Capabilities | Seis campos; apenas declarações explícitas são mapeadas; ausência permanece Unknown |
-| Configuração/edição | Validação fail-closed; edição preserva ID, avança revisão e exige novo teste |
-| Evidência de conexão | Tipo verificado separado da projeção persistida; Ready transacional somente para evidência atual |
-| SQLite | Schema v4, revisão monotônica de perfil/evidência, migração e reabertura cobertas |
-| Runtime Windows | SQLite LocalAppData/ACL fail-closed + Ollama local composto no entry point |
-| UI Provedores | Descoberta, inventário e ciclo GPUI/SQLite integrado (criar/testar/editar/retestar/desativar/remover) comprovado pela CI #423 |
-| Erros/contrato | Classes e mensagens acionáveis; HTTP loopback, timeout e cancelamento cooperativo durante leitura testados |
-| Segredos | Debug/DTO redigidos; SQLite guarda referência opaca; auditoria de logs/export/config concluída no escopo M0007; LocalMachine aprovado na DEC-014; testes passaram nas CI #423 e #425 |
-
-## Critérios de aceitação M0007
-
-| Critério | Estado | Evidência |
-|---|---|---|
-| AC-01 Provider/model enumerado e versionado | **PASS** | DEC-013, descriptor dinâmico, digest, contract tests, CI #50186653669 |
-| AC-02 Configuração inválida não é salva/ativada silenciosamente | **PASS** | Teste de rollback após reabertura + ciclo GPUI/SQLite; CI #423 2/2 jobs SUCCESS |
-| AC-03 Segredo ausente de logs/export/config plaintext | **PASS** | Auditoria 13 arquivos + Credential Manager LocalMachine/segunda instância + SQLite/Debug/DTO; CI #423 2/2 jobs SUCCESS |
-| AC-04 Falhas classificadas com mensagem acionável | **PASS** | HTTP/network/timeout/retryability/sanitização, CI #50186653669 |
-| AC-05 Capabilities não presumidas | **PASS** | Teste de mapeamento e round-trip dos seis estados, CI #50186653669 |
-| AC-06 Contract tests de sucesso/erro/timeout/cancelamento | **PASS** | TCP loopback, timeout, cancelamento read, UI view-state, CI #50186653669 |
-
-## Última validação de CI — 2026-12-18
-
-- CI #423 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50291432430), HEAD funcional c7e78a2e576440c482e3ecfebc5071e87b670ff5: 2/2 jobs SUCCESS. Em cada runner, 102 testes passaram; os quatro testes dedicados a AC-02/03 foram confirmados nos logs individuais.
-- CI #425 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50293771857), HEAD final 3a7b05a647b5d0cec593c81d6a3a524e001f186d: 2/2 jobs SUCCESS (Windows x64 e Windows 11 ARM64). Por runner: 102 testes (33 Application, 18 Desktop/GPUI, 2 Desktop startup, 15 Domain, 34 Infrastructure); Rustfmt, Clippy -D warnings, build release e smoke nativo aprovados.
-- O diff entre #423 e #425 altera apenas documentos/estado e um comentário de teste; nenhuma lógica funcional do provider/lifecycle mudou.
-- Artefato Win11 #425 ID 17225577600, capri-windows11-desktop-50293771857; janela fechada com ExitCode 0 nos dois runners.
-- Fichas individuais de AC-01 a AC-06 permanecem PASS.
-
-## Limitações e gates residuais
-
-1. **M0007-R5 — aceito como risco residual para Capri 1.0:** test_provider_profile executa no background_executor, portanto a renderização GPUI não bloqueia. Cancelamento é observado antes do I/O e durante leitura (poll de 100 ms); connect e write continuam síncronos e deadline-bounded, não interrompíveis no meio. Um cancelamento durante essas chamadas pode manter o worker ocupado até retorno/timeout; resultado tardio não é promovido como evidência válida e OutcomeUnknown é preservado. Uma implementação de transporte verdadeiramente cancelável fica fora do escopo de M0007 e deve ser tratada em missão futura, com testes próprios.
-2. A validação gráfica foi Windows 11 ARM64 com executável x64 emulado, DPI 96; não comprova Windows 10 22H2 nem Windows x64 gráfico nativo.
-3. O teste LocalMachine cria uma segunda instância do cofre no mesmo contexto de usuário; não faz logoff/login físico ou reinício do Windows. Providers autenticados continuam desabilitados até integração própria.
-4. AC-03 cobre o código do aplicativo, não logging interno de dependências, logs do sistema operacional, ferramentas externas de dump ou cópias de memória após falha. Não há export/import, backup de credenciais ou crash dump próprio implementado no runtime inspecionado.
-
-M0007 está **DONE**, com **6/6 critérios PASS**, CI #423/#425 verdes e decisão residual M0007-R5 registrada em DEC-015. O encerramento técnico é registrado na branch da missão; PR #6 permanece Draft, aberta e sem merge, e `main` permanece inalterada até revisão/autorização de merge separada.
+- AC-01..07 PASS. Fichas individuais em `07_STATE/EVIDENCE/M0008/`.
+- CI #50397034238: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238.
+- Windows x64 job `155489637026`: 150 testes do workspace, smoke real Ollama (1 pass), fmt, Clippy e release build.
+- Windows 11 GUI job `155489637597`: suíte do workspace, build, smoke de janela/resize/focus e captura.
+- Artefato GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938.
+- DEC-017 resolveu B-002; DEC-018 resolveu B-007.
+- Renomeação em `FEATURE-M0008-CONVERSATION-RENAME.md`.
+- R2/R3/R4 mitigados com resíduos descritos em `RISK-M0008-R2-R3-R4.md`: usuário não teve sua própria instalação Ollama verificada; orçamento não é tokenizer exato; teste GPUI não é UAT físico com perfil pessoal.
+- R5 mitigado com limitações; R6 aceito com risco residual.
+- `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #7 requer revisão e aprovação humana específica antes de merge.

@@ -92,3 +92,45 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limitações de validação mantidas:** a CI comprovou Windows x64/MSVC e Windows 11 ARM64 com binário x64; não comprovou Windows 10 22H2 nem Windows x64 gráfico nativo. Não houve smoke opt-in contra Ollama real do usuário. A auditoria de dependências automatizada ampla permanece no gate M0017.
 - **Consequência:** M0007-R5 deixa de bloquear o encerramento, desde que a limitação permaneça documentada e não seja descrita como cancelamento total. AC-M0007-01..06 continuam PASS; a missão pode ser marcada DONE na branch da missão. PR #6 continua Draft e não é mesclada por esta decisão.
 - **Estado:** ACCEPTED WITH RESIDUAL RISK.
+
+
+## DEC-016 — Contrato de geração Ollama local para M0008
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Escopo:** decisão técnica de integração M0008, sem alteração da baseline de produto nem ampliação de destinos de rede.
+- **Contrato:** a Capri envia `POST /api/chat` para o endpoint Ollama local aprovado, com `stream: true`, modelo ligado ao perfil explicitamente selecionado e somente mensagens concluídas da conversa selecionada.
+- **Streaming:** eventos NDJSON são processados incrementalmente; `message.content` produz deltas; apenas evento terminal `done: true` autoriza o resultado de geração a retornar sucesso e o serviço a persistir `Completed`.
+- **Falhas:** evento de erro do provider, erro HTTP, resposta truncada, EOF sem evento terminal, timeout ou falha de parsing não são sucesso. Conteúdo parcial já recebido é preservado com estado `Failed`, salvo cancelamento confirmado que resulte em `Cancelled`.
+- **Cancelamento:** o token cancela o consumo local de forma cooperativa. Encerrar leitura local não constitui prova de que o servidor interrompeu imediatamente a inferência. Não realizar retry automático.
+- **Identidade:** revalidar digest SHA-256 do modelo antes de enviar conteúdo de conversa; mismatch aborta antes do POST.
+- **Evidência:** testes loopback em `crates/capri-infrastructure/src/ollama_chat_generation_adapter.rs`; CI #472 passou 2/2 jobs no Windows x64 e Windows 11 ARM64 com aplicação x64.
+- **Fontes oficiais:** https://docs.ollama.com/api/chat ; https://docs.ollama.com/api/streaming ; https://docs.ollama.com/api/errors.
+- **Estado:** APPROVED (decisão técnica restrita ao provider Ollama local e aos limites acima).
+
+
+## DEC-017 — Política de privacidade, retenção, backup e exclusão do histórico local
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Solicitante/aprovador:** responsável de produto; aprovação explícita recebida: “Eu aprovo essa política para a Capri”.
+- **Escopo:** PD-M0002-02 / B-002, para a Capri 1.0.
+- **Storage:** manter SQLite local no diretório protegido por ACL do Windows já implementado. Esta ACL restringe o acesso ao usuário, SYSTEM e administradores conforme a política da instalação; **não é criptografia independente do banco**. Capri 1.0 não adicionará SQLCipher ou outra camada própria de criptografia. A opção por criptografia adicional fica adiada para Change Request/decisão futura. O usuário pode usar BitLocker por conta própria; a Capri não presume, exige ou afirma detectar seu estado.
+- **Retenção:** manter o histórico local indefinidamente até que o usuário solicite explicitamente a exclusão de uma conversa. Não executar purge nem retenção temporal automática.
+- **Backup e sincronização:** Capri 1.0 não criará backup recorrente gerenciado pelo aplicativo nem sincronização de histórico. Backups, snapshots, pontos de restauração e cópias criadas pelo Windows ou ferramentas externas podem reter dados; a exclusão da Capri não os remove nem garante sua expurgação.
+- **Exclusão:** oferecer ação por conversa, com confirmação explícita, informando que a ação é permanente. A operação remove a linha da conversa e todas as mensagens em uma transação SQLite, usando ON DELETE CASCADE e PRAGMA secure_delete=ON como melhor esforço para sobrescrever conteúdo comum de páginas SQLite. A garantia não é de apagamento forense absoluto: SSD wear-levelling, journals/arquivos temporários, snapshots e backups externos podem manter cópias. A interface não pode prometer remoção desses derivados.
+- **Concorrência:** bloquear exclusão enquanto houver mensagem em estado Streaming; o usuário deve aguardar ou cancelar a geração.
+- **Anexos:** anexos e envio de arquivos não são suportados na Capri 1.0. O modelo atual armazena somente texto; a aplicação não aceita, armazena, indexa ou envia anexos/arquivos. Qualquer suporte futuro exige decisão e política próprias.
+- **Consequências:** AC-M0008-07 deve comprovar exclusão confirmada, cascata, reabertura do banco, bloqueio durante streaming e confirmação acessível; AC-07 só passa após os testes e a CI.
+- **Risco residual aceito:** histórico em SQLite não tem criptografia adicional própria e cópias externas ficam fora do escopo de exclusão. Reavaliar por CR antes de alterar essa política.
+- **Estado:** APPROVED.
+
+
+## DEC-018 — Contrato de troca explícita de perfil/modelo em runtime
+
+- **Data:** 2026-12-18 (America/Sao_Paulo).
+- **Escopo:** B-007 / M0008, como detalhamento operacional da seleção dinâmica aprovada na DEC-013.
+- **Decisão:** a Capri permite selecionar, depois da inicialização do aplicativo, qualquer perfil Ollama em estado Ready no seletor da tela Conversas. A seleção é explícita e não exige reiniciar a Capri.
+- **Fronteira de requisição:** o perfil selecionado é capturado no início de cada envio. O perfil/modelo usado por uma geração permanece fixo até o estado terminal; a UI rejeita nova seleção enquanto uma geração está ativa. Depois de conclusão, falha ou cancelamento, o usuário pode selecionar outro perfil, que será usado na próxima mensagem.
+- **Identidade:** o adapter continua sujeito à revalidação da identidade/digest do modelo antes do POST conforme DEC-016. Perfil ausente, não Ready ou com identidade incompatível não inicia geração.
+- **Limite:** a Capri não implementa hot-swap durante stream, não reinicia o processo Ollama e não promete descarregamento imediato/liberação de memória do modelo anterior. A residência e o ciclo de vida interno do modelo são gerenciados pelo Ollama; a Capri escolhe o perfil/modelo da próxima requisição.
+- **Evidência:** seletor acessível na rota Conversas; teste profile_selection_is_rejected_during_generation_and_applied_afterward; CI Windows x64 e Windows 11 ARM64, após conclusão.
+- **Estado:** RESOLVED FOR CAPRI 1.0. B-007 encerrado dentro do escopo acima; mudanças para unload/hot-swap ou controle de memória exigem CR futura.

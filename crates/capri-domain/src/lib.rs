@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod conversations;
 pub mod providers;
 pub use providers::*;
 

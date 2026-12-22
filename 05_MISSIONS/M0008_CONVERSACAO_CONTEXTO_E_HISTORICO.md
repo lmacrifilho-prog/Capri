@@ -1,125 +1,65 @@
 # M0008 — Conversação, contexto e histórico
 
-**Fase:** P02  
-**Ordem:** 07  
-**Estado inicial:** `BLOCKED`  
-**Dependências:** M0006, M0007  
-**Peso inicial:** 1 unidade no roadmap documental.
+**Fase:** P02 | **Ordem:** 07  
+**Estado:** `DONE` — 7/7 critérios `PASS`.  
+**Branch:** `mission/M0008-conversation-context-history` | **Base:** `4940282a88f95b113654cf379df26d96cdd484f2` | **Commit funcional validado:** `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`  
+**PR #7:** Draft, aberta e não mesclada.
 
-## 1. Objetivo
+## Objetivo
 
-Entregar fluxo central de conversa com contexto explícito, histórico persistente e cancelamento.
+Entregar fluxo funcional de conversação com contexto explícito, histórico persistente, streaming, cancelamento, tratamento de falhas e gestão de conversas.
 
-## 2. Resultado esperado
+## Escopo entregue
 
-Conversa ponta a ponta com mensagens, estados, streaming (se suportado), histórico e exclusão conforme política.
+- Domain Conversation/Message e estados Streaming/Completed/Cancelled/Failed.
+- ConversationService, ContextSnapshot, política de contexto e cancelamento cooperativo.
+- SQLite com migração/checksum, histórico ordenado, reabertura e recuperação de streams interrompidos.
+- Adapter Ollama local POST `/api/chat` com NDJSON; somente `done:true` conclui.
+- GPUI com histórico, composer, deltas, cancelamento, estados, seleção explícita de perfil Ready, painel acessível de contexto, renomeação e exclusão confirmada.
+- Contexto limita-se à conversa selecionada e mensagens Completed; orçamento de entrada 3.072, reserva 768 para resposta e 256 para template, janela 4.096; truncamento mais antigo primeiro.
+- Renomeação persistente; validação de título; preservação de rascunho/cursor.
+- Exclusão transacional por conversa, cascade, `secure_delete=ON` como melhor esforço e bloqueio durante Streaming.
+- Anexos/arquivos fora da Capri 1.0.
 
-## 3. Por que esta missão existe
+## Critérios de aceitação
 
-Esta missão transforma uma parte do roadmap em resultado verificável. Ela não autoriza executar trabalho de missões futuras. O foco é produzir a menor entrega completa que satisfaça os requisitos associados, mantenha a arquitetura e reduza os riscos descritos.
+| Critério | Estado | Evidência |
+|---|---|---|
+| AC-01 Enviar/receber resposta | PASS | Application + adapter loopback/SQLite e smoke separado Ollama real |
+| AC-02 Histórico após restart | PASS | ordem, reopen, recuperação de stream |
+| AC-03 Estados distintos | PASS | invariantes Domain/Application/UI |
+| AC-04 Contexto minimizado/explicável | PASS | ContextSnapshot, orçamento/truncamento e painel acessível |
+| AC-05 Cancelamento sem completar parcial | PASS | teste end-to-end e reopen |
+| AC-06 Falhas sem corrupção/bloqueio do render | PASS | falha parcial + background executor |
+| AC-07 Política de exclusão/anexos | PASS | DEC-017 + cascade/rollback/Streaming |
 
-## 4. Entradas obrigatórias
+**Total: 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED.**
 
-- `AI_RULES.md` e `AGENTS.md`.
-- `01_GOVERNANCE/OPERATING_CONTRACT.md`, `DEFINITION_OF_DONE.md`, `SECURITY_RULES.md`, `HUMAN_APPROVALS.md`.
-- `02_PRODUCT/PRODUCT_VISION.md`, `V1_SCOPE.md`, `REQUIREMENTS.md`, `ACCEPTANCE_TRACEABILITY.md`.
-- `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md` e documentos do domínio correspondente.
-- `04_ROADMAP/ROADMAP.md` e `PHASE_GATES.md`.
-- `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`.
-- Entregáveis/evidências de todas as dependências: M0006, M0007.
+## Decisões
 
-## 5. Tarefas detalhadas
+- DEC-016: contrato Ollama local NDJSON.
+- DEC-017: retenção até exclusão explícita; sem backup/sync gerenciados; sem criptografia própria adicional; exclusão confirmada; anexos não suportados; cópias externas fora do alcance.
+- DEC-018: seleção de perfil Ready após startup; geração mantém perfil inicial; sem hot-swap durante stream.
+- B-002 RESOLVED por DEC-017 e AC-07; B-007 RESOLVED por DEC-018.
 
-1. Definir modelo conversation/message/part e transições.
-2. Implementar composer, envio, resposta, streaming e status de operação.
-3. Montar contexto respeitando limites, seleção e privacidade.
-4. Persistir e recuperar histórico com migração inicial.
-5. Implementar cancelamento e tratamento de resposta parcial.
-6. Permitir renomear/selecionar/excluir conversa conforme escopo.
-7. Testar falhas de provider, storage, timeout, restart e duplicidade.
+## Validação
 
-## 6. Limites e não objetivos
+[CI #50397034238](https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238) — 2/2 SUCCESS no commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
+- Windows x64 job `155489637026`: 150 testes do workspace; smoke real com Ollama oficial e `qwen2.5:0.5b` — 1 passed; fmt, Clippy e release build.
+- Windows 11 Enterprise ARM64/app x64 job `155489637597`: suíte do workspace, build, smoke de janela e captura; processo encerrou com ExitCode 0.
+- Artefato de sete arquivos: [capri-windows11-desktop-50397034238](https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938).
+- Relatório: `07_STATE/EVIDENCE/M0008/CI-RUN-50397034238-2026-12-18.md`.
+- Evidência específica R2/R3/R4: `07_STATE/EVIDENCE/M0008/RISK-M0008-R2-R3-R4.md`.
 
-- Não implementar escopo pertencente a outra missão.
-- Não alterar baseline, arquitetura, permissões ou dependências críticas sem registrar decisão/CR.
-- Não presumir que API, versão ou serviço funciona sem verificar fonte oficial e testar.
-- Não descartar alteração preexistente do usuário.
-- Não transformar protótipo, mock ou stub em alegação de funcionalidade pronta.
-- Operações externas, destrutivas, privilegiadas, push, merge e publicação seguem `HUMAN_APPROVALS.md`.
-- Se o estado real contradisser o plano, documentar a divergência e solicitar decisão apenas se irreversível/material.
+## Riscos e limites residuais
 
-## 7. Entregáveis
+- R2 MITIGATED: integração real no runner Windows passou; máquina pessoal do usuário não foi testada.
+- R3 MITIGATED: limite conservador por bytes UTF-8; não é tokenizer exato por modelo.
+- R4 MITIGATED: digitação/atalho GPUI automatizados; UAT físico e envio completo em runtime pessoal permanecem pré-release.
+- R5 mitigado com limitações: sem disk-full/power-loss real nem métrica quantitativa de latência.
+- R6 aceito via DEC-017: SQLite sem criptografia própria adicional; ACL não equivale a criptografia; `secure_delete` não é garantia forense.
+- CI gráfica feita em Windows 11 ARM64 com app x64; não comprova Windows 10 22H2 nem Windows x64 gráfico nativo.
 
-- Artefato funcional/documental correspondente ao resultado esperado.
-- Testes e validações criados/ajustados dentro do escopo.
-- Documentação técnica e de uso pertinente.
-- Evidência por critério em `07_STATE/EVIDENCE/` ou local rastreável no repo.
-- Relatório de execução atualizado neste arquivo.
-- Atualização do estado, board, riscos, backlog e próximo prompt.
+## Governança
 
-## 8. Critérios de aceitação
-
-- [ ] **AC-M0008-01:** Usuário envia e recebe resposta em fluxo testado.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-02:** Histórico mantém ordem/consistência após restart.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-03:** Estados streaming/completed/cancelled/failed são distinguíveis.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-04:** Contexto enviado é minimizado e explicável.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-05:** Cancelamento não apresenta resposta parcial como completa.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-06:** Falhas não corrompem conversa nem travam UI.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0008-07:** Política de exclusão e anexos está testada/documentada.
-  - Evidência: `07_STATE/EVIDENCE/M0008/AC-M0008-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-
-## 9. Plano de validação
-
-- Validar cada entregável contra critério associado.
-- Executar testes pertinentes em ambiente identificado; não substituir teste real por afirmação.
-- Cobrir fluxo positivo, negativo, limites, timeout/cancelamento e regressão quando aplicável.
-- Registrar comandos exatos, exit code e resumo de saída; sanitizar dados.
-- Se o recurso depender de serviço/credencial indisponível, registrar `NOT_VERIFIED` e impacto.
-
-## 10. Riscos e bloqueios específicos
-
-| ID | Risco | Impacto | Mitigação/evidência | Estado |
-|---|---|---|---|---|
-| M0008-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
-| M0008-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
-
-## 11. Relatório de execução
-
-## Relatório de execução (preencher ao concluir)
-
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
-- Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
-
-## 12. Encerramento
-
-Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
-
-## 13. Prompt de execução
-
-> ## Prompt autocontido para executar M0008
-
-Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
-
-Confirme repo/branch/commit/working tree e que dependências (M0006, M0007) estão `DONE` com evidências. Execute exclusivamente **M0008 — Conversação, contexto e histórico**. Objetivo: Entregar fluxo central de conversa com contexto explícito, histórico persistente e cancelamento. Resultado esperado: Conversa ponta a ponta com mensagens, estados, streaming (se suportado), histórico e exclusão conforme política. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+M0008 está DONE na branch. `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`; working tree local permanece NOT_VERIFIED. PR #7 continua Draft. Não mesclar, fechar PR, publicar release ou iniciar M0009 sem autorização humana separada.

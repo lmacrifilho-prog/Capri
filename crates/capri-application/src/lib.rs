@@ -4,12 +4,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
 
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
+};
+use conversation::{
+    ChatGenerationAdapter, ConversationCancellation, ConversationMessageItem,
+    ConversationProgressUpdate, ConversationRepositoryHandle, ConversationService,
+    ConversationStorageStatus,
 };
 use provider_connection::{
     ConnectionTestError, PersistedConnectionEvidence, ProviderCancellation,
@@ -497,22 +503,60 @@ impl ProviderGatewayRuntime {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
     profile_repository: Option<ProviderProfileRepositoryHandle>,
     provider_gateway: Option<ProviderGatewayRuntime>,
     profile_storage_status: ProviderProfileStorageStatus,
+    conversation_repository: Option<ConversationRepositoryHandle>,
+    conversation_storage_status: ConversationStorageStatus,
+    chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
+}
+
+impl std::fmt::Debug for ApplicationRuntime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApplicationRuntime")
+            .field("identity", &self.identity)
+            .field(
+                "provider_profile_storage_status",
+                &self.profile_storage_status,
+            )
+            .field(
+                "conversation_storage_status",
+                &self.conversation_storage_status,
+            )
+            .field(
+                "provider_repository_configured",
+                &self.profile_repository.is_some(),
+            )
+            .field(
+                "provider_gateway_configured",
+                &self.provider_gateway.is_some(),
+            )
+            .field(
+                "conversation_repository_configured",
+                &self.conversation_repository.is_some(),
+            )
+            .field(
+                "chat_generation_configured",
+                &self.chat_generation_adapter.is_some(),
+            )
+            .finish()
+    }
 }
 
 impl ApplicationRuntime {
-    /// Creates a pure runtime with provider-profile storage not yet composed.
+    /// Creates a pure runtime with external I/O and storage not yet composed.
     pub const fn start() -> Self {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::NotConfigured,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
         }
     }
 
@@ -525,16 +569,22 @@ impl ApplicationRuntime {
             profile_repository: Some(ProviderProfileRepositoryHandle::new(repository)),
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
         }
     }
 
-    /// Records a fail-closed storage startup failure without creating a fallback.
+    /// Records a fail-closed provider storage startup failure without creating a fallback.
     pub const fn with_provider_profile_storage_unavailable() -> Self {
         Self {
             identity: CAPRI_IDENTITY,
             profile_repository: None,
             provider_gateway: None,
             profile_storage_status: ProviderProfileStorageStatus::Unavailable,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::Unavailable,
+            chat_generation_adapter: None,
         }
     }
 
@@ -556,6 +606,62 @@ impl ApplicationRuntime {
                 connection,
             )),
             profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::NotConfigured,
+            chat_generation_adapter: None,
+        }
+    }
+
+    pub fn with_provider_gateway_and_conversation_repository<R, C>(
+        provider_repository: R,
+        conversation_repository: C,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+        chat_generation: Arc<dyn ChatGenerationAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+        C: conversation::ConversationRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(provider_repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: Some(ConversationRepositoryHandle::new(
+                conversation_repository,
+            )),
+            conversation_storage_status: ConversationStorageStatus::Ready,
+            chat_generation_adapter: Some(chat_generation),
+        }
+    }
+
+    pub fn with_provider_gateway_and_conversation_storage_unavailable<R>(
+        provider_repository: R,
+        discovery: Arc<dyn ProviderModelDiscoveryAdapter>,
+        configuration: Arc<dyn ProviderConfigurationAdapter>,
+        connection: Arc<dyn ProviderConnectionAdapter>,
+    ) -> Self
+    where
+        R: ProviderProfileRepository + 'static,
+    {
+        Self {
+            identity: CAPRI_IDENTITY,
+            profile_repository: Some(ProviderProfileRepositoryHandle::new(provider_repository)),
+            provider_gateway: Some(ProviderGatewayRuntime::new(
+                discovery,
+                configuration,
+                connection,
+            )),
+            profile_storage_status: ProviderProfileStorageStatus::Ready,
+            conversation_repository: None,
+            conversation_storage_status: ConversationStorageStatus::Unavailable,
+            chat_generation_adapter: None,
         }
     }
 
@@ -574,8 +680,80 @@ impl ApplicationRuntime {
     pub fn provider_gateway(&self) -> Option<&ProviderGatewayRuntime> {
         self.provider_gateway.as_ref()
     }
-}
 
+    pub const fn conversation_storage_status(&self) -> ConversationStorageStatus {
+        self.conversation_storage_status
+    }
+
+    pub fn conversation_repository(&self) -> Option<&ConversationRepositoryHandle> {
+        self.conversation_repository.as_ref()
+    }
+
+    pub fn conversation_service(&self) -> Option<ConversationService> {
+        Some(ConversationService::new(
+            self.conversation_repository.clone()?,
+            self.chat_generation_adapter.clone()?,
+        ))
+    }
+
+    pub fn list_conversations(
+        &self,
+    ) -> Result<Vec<conversation::ConversationSummary>, RepositoryFailure> {
+        self.conversation_service()
+            .ok_or(RepositoryFailure::Unavailable)?
+            .list_conversations()
+    }
+
+    pub fn list_conversation_messages(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Vec<conversation::ConversationMessageItem>, RepositoryFailure> {
+        self.conversation_service()
+            .ok_or(RepositoryFailure::Unavailable)?
+            .list_messages(conversation_id)
+    }
+
+    /// Resolves an explicit saved profile inside Application so presentation
+    /// code never imports or constructs Domain identifiers/entities.
+    pub fn send_conversation_message(
+        &self,
+        conversation_id: &str,
+        profile_id: &str,
+        content: &str,
+        cancellation: &ConversationCancellation,
+    ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
+        self.send_conversation_message_with_updates(
+            conversation_id,
+            profile_id,
+            content,
+            cancellation,
+            &mut |_| {},
+        )
+    }
+
+    /// Worker-thread send API that reports persisted conversation snapshots.
+    pub fn send_conversation_message_with_updates(
+        &self,
+        conversation_id: &str,
+        profile_id: &str,
+        content: &str,
+        cancellation: &ConversationCancellation,
+        on_update: &mut dyn FnMut(ConversationProgressUpdate),
+    ) -> Result<ConversationMessageItem, conversation::ChatGenerationFailure> {
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| conversation::ChatGenerationFailure::InvalidProfile)?;
+        let profile = self
+            .profile_repository
+            .as_ref()
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?
+            .find_by_id(&profile_id)
+            .map_err(conversation::ChatGenerationFailure::Persistence)?
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?;
+        self.conversation_service()
+            .ok_or(conversation::ChatGenerationFailure::InvalidProfile)?
+            .send_message_with_updates(conversation_id, &profile, content, cancellation, on_update)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
