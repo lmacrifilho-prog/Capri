@@ -29,9 +29,9 @@ use provider_gateway::{
     ProviderSecretStore, ProviderSetupError, ProviderSetupService, RepositoryFailure,
     SecretStoreFailure,
 };
+use skills::SkillService;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use skills::SkillService;
 use tools::{
     ToolApprovalId, ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation,
 };
@@ -700,8 +700,14 @@ impl ApplicationRuntime {
     }
 
     /// Adds an explicit human approval boundary for Skill activation.
-    pub fn with_skill_approval_port(mut self, approval: Arc<dyn skills::SkillApprovalPort>) -> Self {
-        self.skill_service = self.skill_service.take().map(|service| service.with_approval_port(approval));
+    pub fn with_skill_approval_port(
+        mut self,
+        approval: Arc<dyn skills::SkillApprovalPort>,
+    ) -> Self {
+        self.skill_service = self
+            .skill_service
+            .take()
+            .map(|service| service.with_approval_port(approval));
         self
     }
 

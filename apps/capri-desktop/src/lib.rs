@@ -11,13 +11,13 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
-use capri_application::skills::SkillCatalogEntry;
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
     ConversationSummary,
 };
 use capri_application::provider_connection::ProviderCancellation;
+use capri_application::skills::SkillCatalogEntry;
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
@@ -3415,14 +3415,23 @@ impl CapriRootView {
     }
 
     fn skills_workspace(&self) -> Div {
-        let mut panel=div().id("skills-catalog").role(Role::Group)
+        let mut panel = div()
+            .id("skills-catalog")
+            .role(Role::Group)
             .accessibility_id("capri.skills.catalog")
-            .aria_label("Catálogo de Skills; conteúdo importado permanece inativo até aprovação explícita.")
-            .flex().flex_col().gap_4().w_full();
-        if let Some(service)=self.runtime.skill_service() {
-            let approval=if service.approval_available() {
+            .aria_label(
+                "Catálogo de Skills; conteúdo importado permanece inativo até aprovação explícita.",
+            )
+            .flex()
+            .flex_col()
+            .gap_4()
+            .w_full();
+        if let Some(service) = self.runtime.skill_service() {
+            let approval = if service.approval_available() {
                 "Aprovação humana configurada. Cada versão exige revisão própria."
-            } else { "Ativação bloqueada: aprovação humana ainda não está conectada." };
+            } else {
+                "Ativação bloqueada: aprovação humana ainda não está conectada."
+            };
             panel=panel.child(div().id("skills-security-policy").role(Role::Group)
                 .accessibility_id("capri.skills.security-policy")
                 .aria_label("Importar, listar e inspecionar não executa conteúdo. Scripts são bloqueados.")
@@ -3440,44 +3449,140 @@ impl CapriRootView {
                         .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
                             .child("O catálogo valida manifesto versionado, origem local, hash SHA-256 e arquivos Markdown limitados. A seleção de pacote pela interface ainda não está conectada.")));
                 }
-                Ok(entries)=>for entry in entries { panel=panel.child(Self::render_skill_entry(&entry)); },
-                Err(_)=>panel=panel.child(div().id("skills-catalog-error").role(Role::Group)
-                    .accessibility_id("capri.skills.error").aria_label("Catálogo de Skills indisponível.")
-                    .p_4().rounded_lg().bg(rgb(design_tokens::ERROR_SURFACE)).child("Não foi possível consultar o catálogo de Skills.")),
+                Ok(entries) => {
+                    for entry in entries {
+                        panel = panel.child(Self::render_skill_entry(&entry));
+                    }
+                }
+                Err(_) => {
+                    panel = panel.child(
+                        div()
+                            .id("skills-catalog-error")
+                            .role(Role::Group)
+                            .accessibility_id("capri.skills.error")
+                            .aria_label("Catálogo de Skills indisponível.")
+                            .p_4()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::ERROR_SURFACE))
+                            .child("Não foi possível consultar o catálogo de Skills."),
+                    )
+                }
             }
         } else {
-            panel=panel.child(div().id("skills-runtime-unavailable").role(Role::Group)
-                .accessibility_id("capri.skills.unavailable")
-                .aria_label("Runtime de ferramentas não configurado; Skills permanecem indisponíveis.")
-                .p_4().rounded_lg().bg(rgb(design_tokens::STATUS_SURFACE))
-                .child("Runtime de ferramentas não configurado. Nenhuma Skill pode ser ativada."));
+            panel = panel.child(
+                div()
+                    .id("skills-runtime-unavailable")
+                    .role(Role::Group)
+                    .accessibility_id("capri.skills.unavailable")
+                    .aria_label(
+                        "Runtime de ferramentas não configurado; Skills permanecem indisponíveis.",
+                    )
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::STATUS_SURFACE))
+                    .child(
+                        "Runtime de ferramentas não configurado. Nenhuma Skill pode ser ativada.",
+                    ),
+            );
         }
         panel
     }
 
-    fn render_skill_entry(entry:&SkillCatalogEntry)->Div {
-        let review=&entry.review;
-        let mut card=div().id(SharedString::from(format!("skill-{}",review.skill_id)))
+    fn render_skill_entry(entry: &SkillCatalogEntry) -> Div {
+        let review = &entry.review;
+        let mut card = div()
+            .id(SharedString::from(format!("skill-{}", review.skill_id)))
             .role(Role::Group)
-            .accessibility_id(SharedString::from(format!("capri.skills.{}",review.skill_id)))
-            .aria_label(SharedString::from(format!("Skill {} v{}: {}",review.name,review.version,entry.status.label())))
-            .flex().flex_col().gap_2().p_4().rounded_lg().bg(rgb(design_tokens::SURFACE))
-            .child(div().text_size(px(15.)).text_color(rgb(design_tokens::CARD_TITLE)).child(review.name.clone()))
-            .child(div().text_size(px(11.)).text_color(rgb(design_tokens::CARD_META))
-                .child(format!("{} · v{} · {} · {}",review.skill_id,review.version,review.origin,entry.status.label())))
-            .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY)).child(review.description.clone()))
-            .child(div().text_size(px(11.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                .child(format!("Autor: {} · Licença: {} · {}",review.author,review.license,review.script_execution)));
+            .accessibility_id(SharedString::from(format!(
+                "capri.skills.{}",
+                review.skill_id
+            )))
+            .aria_label(SharedString::from(format!(
+                "Skill {} v{}: {}",
+                review.name,
+                review.version,
+                entry.status.label()
+            )))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child(review.name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!(
+                        "{} · v{} · {} · {}",
+                        review.skill_id,
+                        review.version,
+                        review.origin,
+                        entry.status.label()
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(review.description.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "Autor: {} · Licença: {} · {}",
+                        review.author, review.license, review.script_execution
+                    )),
+            );
         for cap in &review.capabilities {
-            let permissions=cap.permissions.iter().map(|p|format!("{p:?}")).collect::<Vec<_>>().join(", ");
-            card=card.child(div().flex().flex_col().gap_1().p_3().rounded_md().bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
-                    .child(format!("{} v{} · risco {:?}",cap.tool_id,cap.tool_version,cap.risk)))
-                .child(div().text_size(px(11.)).text_color(rgb(design_tokens::OVERVIEW_TEXT))
-                    .child(format!("Permissões requeridas: {}",permissions))));
+            let permissions = cap
+                .permissions
+                .iter()
+                .map(|p| format!("{p:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!(
+                                "{} v{} · risco {:?}",
+                                cap.tool_id, cap.tool_version, cap.risk
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::OVERVIEW_TEXT))
+                            .child(format!("Permissões requeridas: {}", permissions)),
+                    ),
+            );
         }
-        card.child(div().text_size(px(10.)).text_color(rgb(design_tokens::MUTED))
-            .child(format!("Integridade: {}",&review.content_hash[..review.content_hash.len().min(23)])))
+        card.child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(design_tokens::MUTED))
+                .child(format!(
+                    "Integridade: {}",
+                    &review.content_hash[..review.content_hash.len().min(23)]
+                )),
+        )
     }
 
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
