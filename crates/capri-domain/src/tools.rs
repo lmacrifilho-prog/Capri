@@ -159,7 +159,10 @@ impl ToolSchema {
                 }
                 for (key, value) in values {
                     let Some(schema) = properties.get(key) else {
-                        return if *allow_additional_properties { Ok(()) } else { Err(ToolSchemaFailure::UnknownField) };
+                        if *allow_additional_properties {
+                            continue;
+                        }
+                        return Err(ToolSchemaFailure::UnknownField);
                     };
                     schema.validate_at(value, depth + 1, max_depth)?;
                 }
