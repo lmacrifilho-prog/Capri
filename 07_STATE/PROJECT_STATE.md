@@ -1,6 +1,6 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-19 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-22 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
