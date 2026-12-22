@@ -2,9 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod builtin_tool_executor;
 pub mod ollama_chat_generation_adapter;
 pub mod ollama_local_provider_adapter;
-pub mod builtin_tool_executor;
 
 #[cfg(windows)]
 pub mod windows_secret_store;
