@@ -39,3 +39,13 @@
 - PR #7 permanece Draft e sem merge; `main` permanece inalterada. Working tree local continua `NOT_VERIFIED`.
 - Inspeção de arquitetura: modular monolith de quatro crates. Criado `capri_domain::tools` com ToolId, ToolVersion, ToolRisk, ToolPermission, ToolOrigin, ToolValue, ToolSchema e ToolManifest; testes adicionados. Runtime de execução ainda ausente.
 - CI #51138211275 falhou em `cargo fmt --check` no commit `8936ab9976008bd66026f6604b1b9b990d948d0c`; correções adicionais aplicadas no commit `2933cfb0a42bd33ebba21e72572d78d9c3a8107d`, após a CI #51138458205 ainda apontar diferenças de Rustfmt no commit `2ede38b...`. CI do HEAD atual ainda não observada; Clippy, testes e build não foram alcançados. AC-M0009-01..07: `NOT_VERIFIED`.
+
+## Atualização M0009 — 2026-12-22
+
+- PR #8 criada em Draft, base `mission/M0008-conversation-context-history`, head `mission/M0009-controlled-tool-execution`. PR #7 segue Draft. Nenhuma mesclada.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Pipeline parcial implementado: Domain tool contracts; Application registry, deny-by-default policy, approval ledger single-use, dispatcher, timeout/cancelamento e limite de quatro workers; audit SQLite; ferramenta read-only `text-metrics`; ponto de composição no `ApplicationRuntime`.
+- CI #542 falhou em dois erros de compilação, corrigidos em `11440f045789ad9f23a90cee67331fb6a5bd74a5`. CI #544 passou fmt e iniciou Clippy, mas foi cancelada por push subsequente. Runs #545/#546 também canceladas. Nenhuma CI completa e não cancelada foi confirmada para o HEAD atual.
+- Adaptador de aprovação humana na UI e bootstrap real do executor/audit ainda pendentes; smoke GUI M0009 não executado.
+- AC-M0009-01..07: `NOT_VERIFIED`, 0/7 PASS.
+- Evidência: `07_STATE/EVIDENCE/M0009/PROGRESS-APPLICATION-PIPELINE-2026-12-22.md`.
