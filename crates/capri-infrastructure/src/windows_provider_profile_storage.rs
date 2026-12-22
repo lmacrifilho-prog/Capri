@@ -172,7 +172,9 @@ fn map_tool_audit_storage_error(error: ProviderProfileStorageError) -> ToolAudit
         ProviderProfileStorageError::DirectoryCreationFailed => {
             ToolAuditStorageError::DirectoryCreationFailed
         }
-        ProviderProfileStorageError::DirectoryNotPrivate => ToolAuditStorageError::DirectoryNotPrivate,
+        ProviderProfileStorageError::DirectoryNotPrivate => {
+            ToolAuditStorageError::DirectoryNotPrivate
+        }
         ProviderProfileStorageError::DatabaseUnavailable
         | ProviderProfileStorageError::DatabaseCorrupt => {
             ToolAuditStorageError::DatabaseUnavailable
