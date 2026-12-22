@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-19 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main integrada:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -15,7 +15,7 @@
 - M0006: DONE, 6/6 PASS.
 - M0007: DONE, 6/6 PASS; PR #6 integrada.
 - **M0008: DONE na branch, 7/7 AC PASS; CI #50397034238 2/2 SUCCESS.**
-- M0009: NOT_STARTED; aguarda instrução/autorização explícita.
+- **M0009: IN_PROGRESS** na branch `mission/M0009-controlled-tool-execution`, criada a partir do HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`).
 
 ## Fechamento de M0008
 
@@ -29,3 +29,13 @@
 - R2/R3/R4 mitigados com resíduos descritos em `RISK-M0008-R2-R3-R4.md`: usuário não teve sua própria instalação Ollama verificada; orçamento não é tokenizer exato; teste GPUI não é UAT físico com perfil pessoal.
 - R5 mitigado com limitações; R6 aceito com risco residual.
 - `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #7 requer revisão e aprovação humana específica antes de merge.
+
+
+## Abertura da M0009 — 2026-12-22
+
+- Branch: `mission/M0009-controlled-tool-execution`.
+- Base: `33010bb3da264a47e8fe7f4fe561cd3f95c86992`; CI #50460977467 com 2/2 jobs SUCCESS.
+- Dependências M0003/M0008 verificadas por evidência. M0008: 7/7 AC PASS.
+- PR #7 permanece Draft e sem merge; `main` permanece inalterada. Working tree local continua `NOT_VERIFIED`.
+- Inspeção de arquitetura: modular monolith de quatro crates; ausência de implementação de tools no Domain/Application. Plano de execução será iniciado pelo contrato de domínio e serviço de aplicação, com policy deny-by-default e validação no backend.
+- AC-M0009-01..07: `NOT_VERIFIED` (implementação ainda não começou).
