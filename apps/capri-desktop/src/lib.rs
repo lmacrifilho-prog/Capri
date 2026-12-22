@@ -19,7 +19,7 @@ use capri_application::conversation::{
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::skills::{
     SkillActivationReview, SkillApprovalDecision, SkillApprovalPort, SkillCatalogEntry,
-    SkillServiceFailure, SkillStatus, ToolPermission, ToolRisk,
+    SkillServiceFailure, SkillStatus,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -3932,6 +3932,7 @@ impl CapriRootView {
             ),
             SkillStatus::Revoked => card.child(
                 div()
+                    .id("skills-revoked-status")
                     .role(Role::Status)
                     .text_size(px(11.))
                     .text_color(rgb(design_tokens::MUTED))
@@ -4513,8 +4514,8 @@ mod tests {
                     capabilities: vec![capri_application::skills::SkillCapabilityReview {
                         tool_id: "text-metrics".to_owned(),
                         tool_version: "1.0.0".to_owned(),
-                        risk: ToolRisk::ReadOnly,
-                        permissions: vec![ToolPermission::ReadConversation],
+                        risk: capri_application::skills::ToolRisk::ReadOnly,
+                        permissions: vec![capri_application::skills::ToolPermission::ReadConversation],
                     }],
                     dependencies: Vec::new(),
                     script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
