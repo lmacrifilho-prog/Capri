@@ -3414,7 +3414,7 @@ impl CapriRootView {
             )
     }
 
-    fn skills_workspace(&self) -> Div {
+    fn skills_workspace(&self) -> impl IntoElement {
         let mut panel = div()
             .id("skills-catalog")
             .role(Role::Group)
@@ -3488,7 +3488,7 @@ impl CapriRootView {
         panel
     }
 
-    fn render_skill_entry(entry: &SkillCatalogEntry) -> Div {
+    fn render_skill_entry(entry: &SkillCatalogEntry) -> impl IntoElement {
         let review = &entry.review;
         let mut card = div()
             .id(SharedString::from(format!("skill-{}", review.skill_id)))
