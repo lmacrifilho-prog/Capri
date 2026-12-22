@@ -653,6 +653,8 @@ mod tests {
             dependent,
         )
         .unwrap();
+        let review = s.inspect(&id(), SkillVersion::new(1, 0, 0)).unwrap();
+        assert_eq!(review.review.dependencies, vec!["required-skill"]);
 
         assert_eq!(
             s.activate(&id(), SkillVersion::new(1, 0, 0)),

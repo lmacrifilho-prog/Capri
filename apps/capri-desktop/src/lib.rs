@@ -5,7 +5,6 @@
 
 #![forbid(unsafe_code)]
 
-
 use capri_application::ApplicationRuntime;
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
