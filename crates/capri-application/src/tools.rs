@@ -1318,7 +1318,7 @@ mod tests {
                 &ToolCancellation::new(),
             ),
             Err(ToolDispatchFailure::PermissionDenied(
-                ToolPolicyFailure::NoPermissionsGranted
+                ToolPolicyFailure::PermissionNotGranted(ToolPermission::WriteWorkspace)
             ))
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
