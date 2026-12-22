@@ -1210,6 +1210,166 @@ mod tests {
     }
 
     #[test]
+    fn unknown_tool_is_rejected_before_execution() {
+        let registry = ToolRegistry::new();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            ToolPolicyEngine::new(),
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        );
+        let unknown = ToolInvocation::new(
+            ToolId::new("unknown-tool").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            None,
+            ToolValue::String("read".to_owned()),
+        )
+        .unwrap();
+        assert_eq!(
+            dispatcher.dispatch(
+                unknown,
+                ToolPrincipal::Model,
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::UnknownTool)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn approval_is_bound_to_exact_input_and_mismatch_burns_the_grant() {
+        let ledger = ToolApprovalLedger::new();
+        let approved = invocation(ToolValue::String("approved".to_owned()));
+        let changed = invocation(ToolValue::String("changed".to_owned()));
+        let approval_id = ToolApprovalId::new("approval-0000000002").unwrap();
+        ledger
+            .issue(
+                approval_id.clone(),
+                approved.clone(),
+                ToolPrincipal::Human,
+                Duration::from_secs(30),
+            )
+            .unwrap();
+        assert_eq!(
+            ledger.consume(&approval_id, &changed, ToolPrincipal::Human),
+            Err(ToolApprovalFailure::OperationMismatch)
+        );
+        assert_eq!(
+            ledger.consume(&approval_id, &approved, ToolPrincipal::Human),
+            Err(ToolApprovalFailure::Missing)
+        );
+    }
+
+    #[test]
+    fn backend_policy_revocation_blocks_an_already_approved_operation() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 64 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Human, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let ledger = ToolApprovalLedger::new();
+        let approval_service =
+            ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
+        let operation = invocation(ToolValue::String("change".to_owned()));
+        let approval_id = approval_service
+            .request(
+                &registry,
+                &policy,
+                &operation,
+                ToolPrincipal::Human,
+            )
+            .unwrap();
+        policy
+            .revoke(ToolPrincipal::Human, ToolPermission::WriteWorkspace)
+            .unwrap();
+
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ledger,
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        );
+        assert_eq!(
+            dispatcher.dispatch(
+                operation,
+                ToolPrincipal::Human,
+                Some(&approval_id),
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::PermissionDenied(
+                ToolPolicyFailure::NoPermissionsGranted
+            ))
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn invalid_output_schema_is_blocked_and_audited() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                ToolSchema::String { max_length: 64 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::ReadWorkspace)
+            .unwrap();
+        let audit = Arc::new(RecordingAudit::default());
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            Arc::new(StaticExecutor {
+                output: ToolValue::String("wrong-type".to_owned()),
+                calls: AtomicUsize::new(0),
+            }),
+            audit.clone(),
+        );
+        assert_eq!(
+            dispatcher.dispatch(
+                invocation(ToolValue::String("read".to_owned())),
+                ToolPrincipal::Model,
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::InvalidOutput(
+                ToolSchemaFailure::TypeMismatch
+            ))
+        );
+        assert_eq!(
+            audit.events.lock().unwrap().last().unwrap().outcome,
+            ToolAuditOutcome::InvalidOutput
+        );
+    }
+
+    #[test]
     fn json_size_counts_escaped_strings_and_utf8_bytes() {
         assert_eq!(json_string_size("a\né"), Some(7));
         assert_eq!(json_size(&ToolValue::Boolean(false)), Some(5));
