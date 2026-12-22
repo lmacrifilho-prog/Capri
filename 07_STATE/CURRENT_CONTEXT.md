@@ -9,7 +9,7 @@ PR #7: Draft, aberta, não mesclada. Working tree local: `NOT_VERIFIED`.
 - M0006 DONE, 6/6 PASS, PR #1 integrada.
 - M0007 DONE, 6/6 PASS, PR #6 integrada.
 - M0008 DONE na branch, **7/7 AC PASS**; CI #50397034238 2/2 SUCCESS.
-- M0009 NÃO INICIADA; aguarda autorização/instrução explícita do usuário.
+- **M0009 IN_PROGRESS** — branch `mission/M0009-controlled-tool-execution`, base `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
 
 ## M0008: resultado
 
@@ -43,3 +43,14 @@ R4 MITIGATED — GPUI keyboard interaction automatizada; UAT manual/envio com pe
 R5 mitigado com limitações; R6 aceito em DEC-017. Permanecem fora da CI: disk-full/power-loss, latência quantitativa, Windows 10 22H2 e smoke gráfico Windows x64 nativo.
 
 DEC-016 fixa protocolo Ollama NDJSON. DEC-017 resolve B-002; DEC-018 resolve B-007. PR #7 continua Draft; não mesclar nem iniciar M0009 sem autorização humana explícita.
+
+
+## M0009 — contexto de abertura (2026-12-22)
+
+- Branch: `mission/M0009-controlled-tool-execution`; criada a partir do HEAD M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
+- CI #50460977467: 2/2 jobs SUCCESS; PR #7 permanece Draft, aberta e sem merge.
+- `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; working tree local NOT_VERIFIED.
+- M0003 e M0008 são dependências DONE por evidência; M0008 7/7 AC PASS.
+- Arquitetura observada: quatro crates (`capri-domain`, `capri-application`, `capri-infrastructure`, `capri-desktop`); ainda não existem módulos de tool no Domain/Application.
+- Plano inicial: contratos de manifesto, schema, risco e permissões em Domain; registry, policy engine, approvals e dispatcher em Application; adapters e audit persistente em Infrastructure depois de contratos estáveis. Sem shell arbitrário; deny-by-default.
+- M0009 AC-01..07 permanecem NOT_VERIFIED; código M0009 ainda não iniciado.
