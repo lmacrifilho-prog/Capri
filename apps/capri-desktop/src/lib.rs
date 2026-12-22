@@ -4380,6 +4380,52 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn skills_activation_review_exposes_capabilities_before_confirmation(cx: &mut TestAppContext) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        view.update_in(cx, |view, _window, cx| {
+            view.active_route = AppRoute::Skills;
+            view.pending_skill_activation_review = Some(PendingSkillActivationReview {
+                id: SkillId::new("document-summary").unwrap(),
+                version: SkillVersion::new(1, 0, 0),
+                review: SkillActivationReview {
+                    skill_id: "document-summary".to_owned(),
+                    version: "1.0.0".to_owned(),
+                    name: "Document Summary".to_owned(),
+                    description: "Summarizes selected documents.".to_owned(),
+                    author: "Capri".to_owned(),
+                    license: "MIT".to_owned(),
+                    origin: "Importação local".to_owned(),
+                    content_hash: format!("sha256:{}", "a".repeat(64)),
+                    capabilities: vec![capri_application::skills::SkillCapabilityReview {
+                        tool_id: "text-metrics".to_owned(),
+                        tool_version: "1.0.0".to_owned(),
+                        risk: capri_domain::tools::ToolRisk::ReadOnly,
+                        permissions: vec![capri_domain::tools::ToolPermission::ReadConversation],
+                    }],
+                    dependencies: Vec::new(),
+                    script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
+                },
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the Skills activation review");
+
+        assert!(tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+        assert!(tree.contains("text-metrics v1.0.0"));
+        assert!(tree.contains("Nível de risco: ReadOnly"));
+        assert!(tree.contains("Permissões requeridas: ReadConversation"));
+        assert!(tree.contains("Aprovar ativação"));
+        assert!(tree.contains("Negar"));
+    }
+
     #[test]
     fn composer_utf16_and_utf8_offsets_round_trip_for_portuguese_and_emoji() {
         let value = "ação 🚀";
