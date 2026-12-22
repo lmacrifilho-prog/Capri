@@ -25,9 +25,13 @@ impl ToolId {
         if value.is_empty()
             || value.len() > 96
             || !value.as_bytes()[0].is_ascii_lowercase()
-            || !value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            || !value
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
-            return Err(ToolValueError("tool_id deve ser kebab-case ASCII em minúsculas"));
+            return Err(ToolValueError(
+                "tool_id deve ser kebab-case ASCII em minúsculas",
+            ));
         }
         Ok(Self(value))
     }
@@ -153,7 +157,14 @@ impl ToolSchema {
                 }
                 Ok(())
             }
-            (Self::Object { properties, required, allow_additional_properties }, ToolValue::Object(values)) => {
+            (
+                Self::Object {
+                    properties,
+                    required,
+                    allow_additional_properties,
+                },
+                ToolValue::Object(values),
+            ) => {
                 if required.iter().any(|key| !values.contains_key(key)) {
                     return Err(ToolSchemaFailure::MissingRequiredField);
                 }
@@ -207,10 +218,14 @@ impl ToolManifest {
     ) -> Result<Self, ToolValueError> {
         let description = description.into();
         if description.trim().is_empty() || description.len() > 512 {
-            return Err(ToolValueError("descrição da ferramenta vazia ou acima de 512 bytes"));
+            return Err(ToolValueError(
+                "descrição da ferramenta vazia ou acima de 512 bytes",
+            ));
         }
         if timeout_ms == 0 || timeout_ms > 120_000 {
-            return Err(ToolValueError("timeout da ferramenta deve estar entre 1 e 120000 ms"));
+            return Err(ToolValueError(
+                "timeout da ferramenta deve estar entre 1 e 120000 ms",
+            ));
         }
         if max_input_bytes == 0 || max_input_bytes > 1_048_576 {
             return Err(ToolValueError("limite de entrada inválido"));
@@ -218,33 +233,77 @@ impl ToolManifest {
         if max_output_bytes == 0 || max_output_bytes > 1_048_576 {
             return Err(ToolValueError("limite de saída inválido"));
         }
-        if risk == ToolRisk::ReadOnly && permissions.iter().any(|permission| {
-            matches!(permission, ToolPermission::WriteWorkspace | ToolPermission::ClipboardWrite | ToolPermission::DesktopInteract)
-        }) {
-            return Err(ToolValueError("ferramenta ReadOnly não pode declarar permissão de escrita/interação"));
+        if risk == ToolRisk::ReadOnly
+            && permissions.iter().any(|permission| {
+                matches!(
+                    permission,
+                    ToolPermission::WriteWorkspace
+                        | ToolPermission::ClipboardWrite
+                        | ToolPermission::DesktopInteract
+                )
+            })
+        {
+            return Err(ToolValueError(
+                "ferramenta ReadOnly não pode declarar permissão de escrita/interação",
+            ));
         }
         if risk >= ToolRisk::Sensitive && permissions.is_empty() {
-            return Err(ToolValueError("ferramenta sensível precisa declarar permissões explícitas"));
+            return Err(ToolValueError(
+                "ferramenta sensível precisa declarar permissões explícitas",
+            ));
         }
         Ok(Self {
-            id, version, description, origin, risk, permissions, input_schema,
-            output_schema, timeout_ms, max_input_bytes, max_output_bytes,
+            id,
+            version,
+            description,
+            origin,
+            risk,
+            permissions,
+            input_schema,
+            output_schema,
+            timeout_ms,
+            max_input_bytes,
+            max_output_bytes,
             supports_cancellation,
         })
     }
 
-    pub fn id(&self) -> &ToolId { &self.id }
-    pub const fn version(&self) -> ToolVersion { self.version }
-    pub fn description(&self) -> &str { &self.description }
-    pub const fn origin(&self) -> ToolOrigin { self.origin }
-    pub const fn risk(&self) -> ToolRisk { self.risk }
-    pub fn permissions(&self) -> &BTreeSet<ToolPermission> { &self.permissions }
-    pub fn input_schema(&self) -> &ToolSchema { &self.input_schema }
-    pub fn output_schema(&self) -> &ToolSchema { &self.output_schema }
-    pub const fn timeout_ms(&self) -> u32 { self.timeout_ms }
-    pub const fn max_input_bytes(&self) -> usize { self.max_input_bytes }
-    pub const fn max_output_bytes(&self) -> usize { self.max_output_bytes }
-    pub const fn supports_cancellation(&self) -> bool { self.supports_cancellation }
+    pub fn id(&self) -> &ToolId {
+        &self.id
+    }
+    pub const fn version(&self) -> ToolVersion {
+        self.version
+    }
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+    pub const fn origin(&self) -> ToolOrigin {
+        self.origin
+    }
+    pub const fn risk(&self) -> ToolRisk {
+        self.risk
+    }
+    pub fn permissions(&self) -> &BTreeSet<ToolPermission> {
+        &self.permissions
+    }
+    pub fn input_schema(&self) -> &ToolSchema {
+        &self.input_schema
+    }
+    pub fn output_schema(&self) -> &ToolSchema {
+        &self.output_schema
+    }
+    pub const fn timeout_ms(&self) -> u32 {
+        self.timeout_ms
+    }
+    pub const fn max_input_bytes(&self) -> usize {
+        self.max_input_bytes
+    }
+    pub const fn max_output_bytes(&self) -> usize {
+        self.max_output_bytes
+    }
+    pub const fn supports_cancellation(&self) -> bool {
+        self.supports_cancellation
+    }
 }
 
 #[cfg(test)]
@@ -282,34 +341,57 @@ mod tests {
             ("path".to_owned(), ToolValue::String("README.md".to_owned())),
             ("shell".to_owned(), ToolValue::String("rm -rf".to_owned())),
         ]));
-        assert_eq!(object_schema().validate(&invalid, 8), Err(ToolSchemaFailure::UnknownField));
+        assert_eq!(
+            object_schema().validate(&invalid, 8),
+            Err(ToolSchemaFailure::UnknownField)
+        );
     }
 
     #[test]
     fn object_schema_requires_declared_fields_and_checks_types() {
         let missing = ToolValue::Object(BTreeMap::new());
-        assert_eq!(object_schema().validate(&missing, 8), Err(ToolSchemaFailure::MissingRequiredField));
+        assert_eq!(
+            object_schema().validate(&missing, 8),
+            Err(ToolSchemaFailure::MissingRequiredField)
+        );
 
-        let wrong_type = ToolValue::Object(BTreeMap::from([
-            ("path".to_owned(), ToolValue::Boolean(true)),
-        ]));
-        assert_eq!(object_schema().validate(&wrong_type, 8), Err(ToolSchemaFailure::TypeMismatch));
+        let wrong_type = ToolValue::Object(BTreeMap::from([(
+            "path".to_owned(),
+            ToolValue::Boolean(true),
+        )]));
+        assert_eq!(
+            object_schema().validate(&wrong_type, 8),
+            Err(ToolSchemaFailure::TypeMismatch)
+        );
     }
 
     #[test]
     fn nested_arrays_obey_item_count_and_depth_limits() {
         let schema = ToolSchema::Array {
             items: Box::new(ToolSchema::Array {
-                items: Box::new(ToolSchema::Integer { minimum: Some(0), maximum: Some(10) }),
+                items: Box::new(ToolSchema::Integer {
+                    minimum: Some(0),
+                    maximum: Some(10),
+                }),
                 max_items: 2,
             }),
             max_items: 2,
         };
         let value = ToolValue::Array(vec![ToolValue::Array(vec![ToolValue::Integer(1)])]);
         assert!(schema.validate(&value, 2).is_ok());
-        assert_eq!(schema.validate(&value, 0), Err(ToolSchemaFailure::NestingTooDeep));
-        let too_many = ToolValue::Array(vec![ToolValue::Array(vec![ToolValue::Integer(1), ToolValue::Integer(2), ToolValue::Integer(3)])]);
-        assert_eq!(schema.validate(&too_many, 8), Err(ToolSchemaFailure::ArrayTooLong));
+        assert_eq!(
+            schema.validate(&value, 0),
+            Err(ToolSchemaFailure::NestingTooDeep)
+        );
+        let too_many = ToolValue::Array(vec![ToolValue::Array(vec![
+            ToolValue::Integer(1),
+            ToolValue::Integer(2),
+            ToolValue::Integer(3),
+        ])]);
+        assert_eq!(
+            schema.validate(&too_many, 8),
+            Err(ToolSchemaFailure::ArrayTooLong)
+        );
     }
 
     #[test]
@@ -323,7 +405,10 @@ mod tests {
             BTreeSet::from([ToolPermission::WriteWorkspace]),
             object_schema(),
             ToolSchema::String { max_length: 256 },
-            5_000, 16_384, 16_384, true,
+            5_000,
+            16_384,
+            16_384,
+            true,
         );
         assert!(result.is_err());
     }
