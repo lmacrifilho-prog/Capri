@@ -558,6 +558,7 @@ pub struct ToolDispatcher {
     registry: Arc<ToolRegistry>,
     policy: ToolPolicyEngine,
     approvals: ToolApprovalLedger,
+    approval_service: Option<ToolApprovalService>,
     executor: Arc<dyn ToolExecutor>,
     audit: Arc<dyn ToolAuditSink>,
     active_workers: Arc<AtomicUsize>,
@@ -581,10 +582,18 @@ impl ToolDispatcher {
             registry: Arc::new(registry),
             policy,
             approvals,
+            approval_service: None,
             executor,
             audit,
             active_workers: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    /// Connects the approval boundary to a port that requires an explicit human decision.
+    /// Sensitive tools remain unavailable when no approval port is configured.
+    pub fn with_approval_port(mut self, port: Arc<dyn ToolApprovalPort>) -> Self {
+        self.approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
+        self
     }
 
     pub fn dispatch(
@@ -618,9 +627,20 @@ impl ToolDispatcher {
             .map_err(ToolDispatchFailure::PermissionDenied)?;
 
         if manifest.risk() >= ToolRisk::Sensitive {
-            let id = approval_id.ok_or(ToolDispatchFailure::ApprovalRequired)?;
+            let issued_id = match approval_id {
+                Some(id) => id.clone(),
+                None => {
+                    let service = self
+                        .approval_service
+                        .as_ref()
+                        .ok_or(ToolDispatchFailure::ApprovalRequired)?;
+                    service
+                        .request(&self.registry, &self.policy, &invocation)
+                        .map_err(ToolDispatchFailure::ApprovalInvalid)?
+                }
+            };
             self.approvals
-                .consume(id, &invocation, principal)
+                .consume(&issued_id, &invocation, principal)
                 .map_err(ToolDispatchFailure::ApprovalInvalid)?;
         }
 
@@ -1073,6 +1093,98 @@ mod tests {
             ledger.consume(&approval, &approved_invocation, ToolPrincipal::Model),
             Err(ToolApprovalFailure::Missing)
         );
+    }
+
+    #[test]
+    fn sensitive_dispatch_requires_and_uses_the_configured_human_approval_port() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 32 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .with_approval_port(Arc::new(ApprovePort));
+
+        let result = dispatcher.dispatch(
+            invocation(ToolValue::String("approved-content".to_owned())),
+            None,
+            &ToolCancellation::new(),
+        );
+
+        assert_eq!(result, Ok(ToolValue::Boolean(true)));
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
+    }
+
+    struct DenyPort;
+
+    impl ToolApprovalPort for DenyPort {
+        fn request_approval(
+            &self,
+            _request: &ToolApprovalRequest,
+        ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+            Ok(ToolApprovalDecision::Denied)
+        }
+    }
+
+    #[test]
+    fn sensitive_dispatch_never_executes_when_human_approval_is_denied() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 32 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .with_approval_port(Arc::new(DenyPort));
+
+        assert_eq!(
+            dispatcher.dispatch(
+                invocation(ToolValue::String("denied-content".to_owned())),
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Denied))
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]
