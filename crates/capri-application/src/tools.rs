@@ -1096,6 +1096,46 @@ mod tests {
     }
 
     #[test]
+    fn sensitive_dispatch_fails_closed_without_an_approval_port() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 32 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        );
+
+        assert_eq!(
+            dispatcher.dispatch(
+                invocation(ToolValue::String("unapproved-content".to_owned())),
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::ApprovalRequired)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
     fn sensitive_dispatch_requires_and_uses_the_configured_human_approval_port() {
         let mut registry = ToolRegistry::new();
         registry
