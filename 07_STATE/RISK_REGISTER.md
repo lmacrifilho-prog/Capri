@@ -31,22 +31,22 @@ CI #50397034238 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034
 R1 e R2/R3/R4 não devem ser interpretados como garantias sobre o computador do usuário. Working tree local continua NOT_VERIFIED. M0008 está DONE na branch, 7/7 AC PASS. PR #7 permanece Draft e não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. M0009 não iniciada.
 
 
-## M0009 — riscos atualizados em 2026-12-22
+## M0009 — riscos após CI final #567
 
 | ID | Risco | Prob. | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|---|
-| M0009-R1 | Schema incompleto ou permissivo permite entrada ambígua | Média | Alto | Subset explícito, limites de profundidade/tamanho e rejeição fail-closed; testes negativos em AC-01 | MITIGATED — CI final pendente |
-| M0009-R2 | Aprovação reutilizada em outra operação/alvo/parâmetros | Média | Crítico | Igualdade estrutural de tool/version/target/params/principal, expiração, uso único e burn em mismatch; testes em AC-03 | MITIGATED — UI port permanece gate |
-| M0009-R3 | UI contornada por chamada direta ao backend | Média | Crítico | Policy Engine no dispatcher, principal fixo Model e revalidação pré-execução; testes de revogação pós-approval em AC-04 | MITIGATED — CI final pendente |
-| M0009-R4 | Timeout/cancelamento reportado como parada confirmada apesar de efeito incerto | Média | Alto | Timeout gera TimedOutOutcomeUnknown, propaga cancellation e não faz retry; teste em AC-05 | MITIGATED — CI final pendente |
-| M0009-R5 | Audit armazena payload privado ou segredo | Média | Crítico | SQLite guarda apenas metadata; schema sem colunas de input/output/target/content; arquivo real reaberto e colunas permitidas conferidas em AC-07 | MITIGATED — CI final pendente |
-| M0009-R6 | Ausência de broker/modal de aprovação humana na interface | Média | Crítico | Sem grants no bootstrap e sem tool sensível ativa; fail-closed sem port. Broker GPUI obrigatório antes de registrar/conceder a primeira tool sensível | MITIGATED WITH ACTIVATION GATE |
-| M0009-R7 | Runtime parcial não composto no bootstrap de produção | Média | Alto | Sink SQLite e dispatcher compostos no bootstrap Windows; erro de storage/factory não instala dispatcher; grants permanecem vazios | MITIGATED — CI final pendente |
-| M0009-R8 | Validação CI interrompida por commits sucessivos | Alta | Alto | Erros fmt corrigidos até 618f277; CI #564 run 51147020392 executando dois jobs. Nenhum AC promovido antes da conclusão | OPEN |
-| M0009-R9 | Limite de quatro workers sem teste de estresse dedicado | Média | Médio | Limite imposto atomicamente; testes de timeout/cancelamento e limites de payload existem. Teste de concorrência sob carga continua recomendado | OPEN — residual |
+| M0009-R1 | Schema incompleto ou permissivo permite entrada ambígua | Média | Alto | Subset explícito, limites de profundidade/tamanho e rejeição fail-closed; AC-01 PASS, CI #567 2/2 | MITIGATED |
+| M0009-R2 | Aprovação reutilizada em outra operação/alvo/parâmetros | Média | Crítico | Igualdade estrutural, expiração, uso único e burn em mismatch; AC-03 PASS | MITIGATED |
+| M0009-R3 | UI contornada por chamada direta ao backend | Média | Crítico | Policy autoritativa, principal fixo Model e revalidação/revogação; AC-04 PASS; bootstrap sem grants | MITIGATED |
+| M0009-R4 | Timeout/cancelamento reportado como parada confirmada apesar de efeito incerto | Média | Alto | TimedOutOutcomeUnknown, cancelamento cooperativo e sem retry; AC-05 PASS | MITIGATED |
+| M0009-R5 | Audit armazena payload privado ou segredo | Média | Crítico | SQLite metadata-only, reopen e colunas permitidas; AC-07 PASS | MITIGATED |
+| M0009-R6 | Ausência de broker/modal GPUI de aprovação humana | Média | Crítico | Sem grants no bootstrap; ausência de port falha fechado. Modal GPUI não conectado; impede habilitação da primeira tool Sensitive/Destructive (B-008) | CONTROLLED — ACTIVATION GATE |
+| M0009-R7 | Runtime parcial não composto no bootstrap de produção | Média | Alto | Audit sink e dispatcher compostos no bootstrap Windows; erro mantém runtime fail-closed; CI #567 PASS | MITIGATED |
+| M0009-R8 | Validação CI interrompida por commits sucessivos | Alta | Alto | Correções consolidadas; CI #567 concluiu 2/2 SUCCESS no commit 3fb53d9 | RESOLVED |
+| M0009-R9 | Limite de quatro workers sem teste de estresse prolongado | Média | Médio | Teste determinístico ocupa quatro slots, rejeita a quinta chamada e confere auditoria; stress prolongado fora do escopo | MITIGATED — RESIDUAL DOCUMENTED |
 
-## Situação de validação
+## Validação final
 
-A execução #564 (https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392) está ligada ao commit de código 618f277dc733672e04b84eea8ec855709c0bc732. Na última consulta, Windows x64 e Windows 11 estavam em andamento; captura GUI e artefato pendentes. Não marcar ACs como PASS antes do resultado 2/2 e inspeção da captura.
+CI #567 (https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612) no commit `3fb53d902140a59190c96f5c94623e25872fff2a` terminou SUCCESS 2/2. Foram aprovados Rustfmt, Clippy, 180 testes do workspace por job, release build, smoke real Ollama, janela nativa e Windows 11 GUI. O artefato #17586491309 foi inspecionado. O runner negou foreground activation; a captura utilizou PrintWindow no HWND verificado.
 
-Main permanece 4940282a88f95b113654cf379df26d96cdd484f2; PR #7 e PR #8 continuam Draft e sem merge.
+M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder grants nem habilitar ferramenta sensível até conectar broker/modal de aprovação GPUI. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; PR #7 e #8 seguem Draft, sem merge.

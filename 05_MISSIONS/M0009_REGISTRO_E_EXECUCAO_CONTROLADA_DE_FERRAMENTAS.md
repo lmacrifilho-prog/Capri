@@ -2,7 +2,7 @@
 
 **Fase:** P03  
 **Ordem:** 08  
-**Estado atual:** `IN_PROGRESS` — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 (M0008) e PR #8 (M0009, empilhada sobre M0008) permanecem abertas/Draft e sem merge; `main` não foi alterada.  
+**Estado atual:** `DONE` — 7/7 AC PASS; CI #567 2/2 SUCCESS em 2026-12-22 — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 (M0008) e PR #8 (M0009, empilhada sobre M0008) permanecem abertas/Draft e sem merge; `main` não foi alterada.  
 **Dependências:** M0003, M0008  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -60,27 +60,27 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0009-01:** Tool desconhecida/schema inválido é rejeitado antes de executar.
+- [x] **AC-M0009-01:** Tool desconhecida/schema inválido é rejeitado antes de executar.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-02:** Nenhuma permissão implícita é concedida ao modelo/agent.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-02:** Nenhuma permissão implícita é concedida ao modelo/agent.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-03:** Ação sensível requer approval válido vinculado à operação.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-03:** Ação sensível requer approval válido vinculado à operação.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-04:** Backend revalida permissão independentemente da UI.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-04:** Backend revalida permissão independentemente da UI.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-05:** Timeout, cancelamento e limites são aplicados.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-05:** Timeout, cancelamento e limites são aplicados.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-06:** Output inválido/excessivo é bloqueado ou truncado com status.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-06:** Output inválido/excessivo é bloqueado ou truncado com status.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0009-07:** Audit event registra operação sem vazar secrets.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
+- [x] **AC-M0009-07:** Audit event registra operação sem vazar secrets.
   - Evidência: `07_STATE/EVIDENCE/M0009/AC-M0009-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado final: `PASS` — ver ficha individual e CI #567.
 
 ## 9. Plano de validação
 
@@ -147,3 +147,15 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 3. Conferir testes/resultados da CI contra cada ficha AC-01..07 e atualizar apenas critérios sustentados por evidência.
 4. Manter o gate de UI: não conceder grants nem registrar tool sensível até existir broker/modal GPUI com resumo de ação/alvo/efeito e decisão explícita.
 5. Atualizar estado/board/riscos/backlog e PR #8. Conclusão da missão não autoriza merge; PRs continuam Draft até revisão/decisão humana.
+
+
+## 14. Encerramento validado — 2026-12-22
+
+- **M0009 DONE — 7/7 critérios PASS.**
+- Commit de código validado: `3fb53d902140a59190c96f5c94623e25872fff2a`.
+- CI #567: https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612 — Windows x64 e Windows 11 GUI, 2/2 SUCCESS.
+- Workspace: 180 testes aprovados por job, zero falhas; Rustfmt, Clippy e release build passaram. Smoke real Ollama e ciclo de vida da janela também passaram.
+- Smoke gráfico Windows 11 validado: janela, resize, DPI reportado, foco, navegação por teclado e encerramento limpo. Artefato de sete arquivos: https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612/artifacts/17586491309. Capturas revisadas; runner negou foreground activation e a captura foi feita por PrintWindow no HWND validado.
+- Fichas individuais AC-M0009-01..07: todas PASS. Relatório: `07_STATE/EVIDENCE/M0009/CI-RUN-51148576612-2026-12-22.md`.
+- Limitação: broker/modal GPUI de aprovação não está conectado. O bootstrap não concede grants nem habilita tools sensíveis; B-008/M0009-R6 é gate obrigatório antes de expor a primeira tool Sensitive/Destructive.
+- PR #8 permanece Draft e não mesclada; PR #7 permanece Draft. Main inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`. Encerramento não autoriza merge nem início de M0010.

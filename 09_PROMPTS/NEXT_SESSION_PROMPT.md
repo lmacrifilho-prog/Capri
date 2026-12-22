@@ -1,52 +1,24 @@
-# PROMPT DE CONTINUIDADE — CAPRI / FECHAMENTO M0009
+# PROMPT DE CONTINUIDADE — CAPRI
 
 Repo: https://github.com/lmacrifilho-prog/Capri  
-Branch: mission/M0009-controlled-tool-execution  
-PR #8: Draft, aberta, base mission/M0008-conversation-context-history, sem merge.  
-PR #7: Draft, aberta, sem merge.  
+PR #7 (M0008): Draft, aberta e não mesclada.  
+PR #8 (M0009): Draft, aberta, base mission/M0008-conversation-context-history, não mesclada.  
 Main: 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.  
-Último commit de código: 618f277dc733672e04b84eea8ec855709c0bc732.  
-Confirme HEAD real via GitHub antes de agir.
+M0009: **DONE — 7/7 AC PASS**. Commit de código validado: 3fb53d902140a59190c96f5c94623e25872fff2a.  
+CI #567: https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612 — 2/2 SUCCESS.  
+Artefato GUI #17586491309 inspecionado: https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612/artifacts/17586491309.
 
-## Missão ativa
+## Resultado M0009
+- Domain contracts/schemas, registry e policy deny-by-default.
+- Approval backend vinculado estruturalmente, expiração e uso único; revalidação no dispatcher.
+- Timeout, cancelamento, byte limits e teto de quatro workers com teste concorrente determinístico.
+- Executor read-only text-metrics.
+- Audit SQLite metadata-only, teste de persistência/reopen e composição no bootstrap Windows.
+- CI Windows x64 + Windows 11 2/2, 180 testes workspace/job, Rustfmt, Clippy, build release, integração real Ollama e GUI smoke.
+- AC-M0009-01..07: PASS; fichas em 07_STATE/EVIDENCE/M0009/.
 
-Fechar M0009 — Registro e execução controlada de ferramentas, sem começar M0010 e sem mesclar PRs.
+## Limitação controlada — B-008 / M0009-R6
+O broker/modal visual GPUI de aprovação humana não está conectado. O bootstrap concede zero grants e não habilita tools Sensitive/Destructive. Não conceder grants nem expor ferramentas sensíveis até implementar a UI que mostre ação, alvo, consequência e escopo e receba decisão humana explícita. O contrato backend não é autorização para ativar tool sensível.
 
-## Implementação existente
-
-- Domain contracts/manifests/schemas.
-- Application registry, policy deny-by-default, approval service/ledger single-use e dispatcher com revalidação backend.
-- Timeout/cancelamento/limites e executor read-only text-metrics.
-- SQLite audit metadata-only, persistência em arquivo/reopen e bootstrap Windows com diretório protegido.
-- Bootstrap não concede grants; falhas storage/factory mantêm dispatcher indisponível.
-- Port de aprovação e testes backend existem. Modal/broker GPUI ainda não foi integrado; nenhuma tool sensível pode ser habilitada antes disso.
-
-## Primeira ação obrigatória: CI #564
-
-Consultar https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392.  
-HEAD de código esperado: 618f277dc733672e04b84eea8ec855709c0bc732.
-
-Verificar os dois jobs:
-1. Windows x64 MSVC / Rust 1.100.1.
-2. Windows 11 Enterprise desktop / native GUI smoke.
-
-Se algum falhar, obter log, corrigir o diagnóstico real na branch da missão e validar novamente. Não marcar PASS por inferência. Se ambos passarem, baixar e inspecionar o artefato Windows 11; confirmar janela Capri válida e fechamento limpo.
-
-## ACs e fichas individuais
-
-Fichas em 07_STATE/EVIDENCE/M0009/:
-- AC-M0009-01.md — schema/tool desconhecida.
-- AC-M0009-02.md — deny-by-default.
-- AC-M0009-03.md — approval válido, exato e single-use.
-- AC-M0009-04.md — backend revalida/revogação.
-- AC-M0009-05.md — timeout/cancelamento/limites.
-- AC-M0009-06.md — output schema/bytes.
-- AC-M0009-07.md — audit metadata-only e persistência.
-
-Atualizar cada ficha para PASS apenas com teste específico + CI correspondente. Manter NOT_VERIFIED se faltar evidência. Registrar que não há teste dedicado de estresse para limite de quatro workers.
-
-## Gates e governança
-
-- Broker/modal visual de aprovação ainda pendente. A política atual mantém permissões vazias; não registrar ou habilitar tool Sensitive/Destructive até existir UI de aprovação que mostre ação, alvo, consequência e escopo e exija decisão explícita.
-- Atualizar mission report, PROJECT_STATE, MISSION_BOARD, RISK_REGISTER, BACKLOG e este prompt.
-- Manter PR #8 Draft e main inalterada. Não fazer merge, fechar PR, release ou iniciar M0010 sem autorização específica.
+## Próximo trabalho
+M0009 encerrada na branch. A próxima missão planejada é M0010; não iniciar nem mesclar PRs sem instrução/autorização específica do usuário. Ao iniciar M0010, ler os documentos obrigatórios da missão e conferir o HEAD atual. Resolver B-008 antes de ativar a primeira ferramenta sensível.

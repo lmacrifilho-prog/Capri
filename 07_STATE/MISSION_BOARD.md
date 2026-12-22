@@ -14,7 +14,7 @@
 | M0006 | P02 | DONE | 100% (6/6 PASS) | M0005 |
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
-| **M0009** | **P03** | **IN_PROGRESS** | **0%** | M0003, M0008 — DONE por evidência |
+| **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -59,3 +59,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Aprovação visual GPUI não está integrada. O bootstrap não concede permissões; tools sensíveis permanecem indisponíveis até existir broker/modal e grants explícitos.
 - Fichas AC-M0009-01.md a AC-M0009-07.md criadas; todas NOT_VERIFIED até concluir CI e revisar artefato.
 - PR #8 Draft sobre a branch M0008; PR #7 Draft. Nenhuma mesclada. Main continua 4940282a88f95b113654cf379df26d96cdd484f2.
+
+
+## M0009 — encerramento 2026-12-22
+
+- **DONE — 100%, 7/7 AC PASS.**
+- Commit de código validado: `3fb53d902140a59190c96f5c94623e25872fff2a`.
+- CI #567: https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612 — dois jobs SUCCESS, Windows x64 e Windows 11 Enterprise GUI.
+- 180 testes workspace aprovados por job, Clippy/Rustfmt/build release passaram; integração real Ollama e GUI smoke passaram.
+- Captura inspecionada no artefato #17586491309. Ressalva: foreground activation não foi concedida pelo runner, captura por PrintWindow no HWND validado.
+- Fichas individuais AC-M0009-01..07: PASS.
+- B-008 permanece GATED: broker/modal GPUI humano precisa existir antes de conceder grants ou ativar tool Sensitive/Destructive.
+- PR #8 segue Draft sobre M0008, PR #7 segue Draft; main inalterada.

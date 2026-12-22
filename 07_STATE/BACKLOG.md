@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | B-001 | Provider inicial da Capri 1.0 | M0002 / DEC-013 | Must decision | RESOLVED — Ollama local; descoberta dinâmica e verificação por perfil |
 | B-002 | Storage, criptografia, retenção, backup e exclusão | PD-M0002-02 / DEC-017 | Must decision | **RESOLVED** — DEC-017 aprovada; exclusão, cascade, bloqueio Streaming, rollback e confirmação GPUI implementados; AC-07 PASS; CI #505 2/2 SUCCESS. Sem criptografia adicional própria em 1.0, risco residual aceito |
-| B-003 | Catálogo inicial de tools nativas | PD-M0002-03 | Must decision | OPEN — depende de M0009 e aprovação de escopo |
+| B-003 | Catálogo inicial de tools nativas | PD-M0002-03 | Must decision | OPEN — M0009 concluiu a fundação do dispatcher; catálogo inicial e autorização de cada tool dependem de definição explícita de escopo |
 | B-004 | Execução de scripts em Skills | PD-M0002-04 | Must decision | OPEN — scripts arbitrários não executam por padrão |
 | B-005 | Browser/MCP, Computer Use, voz/avatar, instalação/update, Windows, ARM64, export/import e telemetria | PD-M0002-05..13 | Must decisions por tema | OPEN — ver OPEN_PRODUCT_DECISIONS.md |
 | B-006 | Persistência Credential Manager | DEC-014 | Must decision | RESOLVED — LocalMachine; não habilita providers autenticados |
