@@ -74,6 +74,7 @@ pub enum SkillServiceFailure {
     ApprovalDenied,
     ApprovalFailed,
     CapabilityNotDeclared,
+    DependencyUnavailable,
     CatalogUnavailable,
     ToolRejected(ToolDispatchFailure),
 }
@@ -97,6 +98,7 @@ impl fmt::Display for SkillServiceFailure {
             Self::ApprovalDenied => f.write_str("ativação negada pelo responsável humano"),
             Self::ApprovalFailed => f.write_str("falha na fronteira de aprovação humana"),
             Self::CapabilityNotDeclared => f.write_str("capability não declarada pela Skill"),
+            Self::DependencyUnavailable => f.write_str("dependências da Skill não estão ativas"),
             Self::CatalogUnavailable => f.write_str("catálogo de Skills indisponível"),
             Self::ToolRejected(e) => write!(f, "dispatcher rejeitou a ferramenta: {e:?}"),
         }
@@ -113,6 +115,16 @@ struct SkillRecord {
 #[derive(Default)]
 struct SkillCatalog {
     entries: BTreeMap<(SkillId, SkillVersion), SkillRecord>,
+}
+
+impl SkillCatalog {
+    fn dependencies_are_active(&self, manifest: &SkillManifest) -> bool {
+        manifest.dependencies().iter().all(|dependency| {
+            self.entries.iter().any(|((id, _), record)| {
+                id == dependency && record.status == SkillStatus::Active
+            })
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -240,6 +252,9 @@ impl SkillService {
             if entry.package.manifest().content_hash() != review.content_hash {
                 return Err(SkillServiceFailure::VersionContentConflict);
             }
+            if !catalog.dependencies_are_active(entry.package.manifest()) {
+                return Err(SkillServiceFailure::DependencyUnavailable);
+            }
         }
         match approval
             .request_activation(&review)
@@ -252,15 +267,22 @@ impl SkillService {
             .catalog
             .lock()
             .map_err(|_| SkillServiceFailure::CatalogUnavailable)?;
+        let dependency_state = {
+            let entry = catalog
+                .entries
+                .get(&(id.clone(), version))
+                .ok_or(SkillServiceFailure::NotFound)?;
+            entry.status == SkillStatus::ImportedInactive
+                && entry.package.manifest().content_hash() == review.content_hash
+                && catalog.dependencies_are_active(entry.package.manifest())
+        };
+        if !dependency_state {
+            return Err(SkillServiceFailure::DependencyUnavailable);
+        }
         let entry = catalog
             .entries
             .get_mut(&(id.clone(), version))
             .ok_or(SkillServiceFailure::NotFound)?;
-        if entry.status != SkillStatus::ImportedInactive
-            || entry.package.manifest().content_hash() != review.content_hash
-        {
-            return Err(SkillServiceFailure::NotInactive);
-        }
         entry.status = SkillStatus::Active;
         Ok(())
     }
@@ -490,8 +512,22 @@ mod tests {
         BTreeMap::from([("SKILL.md".into(), text.into())])
     }
     fn manifest(ver: &str, tool: &str, f: &BTreeMap<String, String>) -> String {
+        manifest_with_dependencies("example-skill", ver, tool, f, &[])
+    }
+    fn manifest_with_dependencies(
+        id: &str,
+        ver: &str,
+        tool: &str,
+        f: &BTreeMap<String, String>,
+        dependencies: &[&str],
+    ) -> String {
+        let dependencies = dependencies
+            .iter()
+            .map(|dependency| format!(r#""{dependency}""#))
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            r#"{{"schema_version":1,"id":"example-skill","version":"{ver}","name":"example","description":"Declarative","author":"test","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"{tool}","tool_version":"1.0.0"}}],"dependencies":[]}}"#,
+            r#"{{"schema_version":1,"id":"{id}","version":"{ver}","name":"{id}","description":"Declarative","author":"test","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"{tool}","tool_version":"1.0.0"}}],"dependencies":[{dependencies}]}}"#,
             SkillPackage::compute_content_hash(f)
         )
     }
@@ -586,6 +622,38 @@ mod tests {
         );
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
+    #[test]
+    fn dependencies_must_be_active_before_skill_activation() {
+        let s = SkillService::new(dispatcher(
+            Arc::new(Count(Arc::new(AtomicUsize::new(0)))),
+            false,
+        ))
+        .with_approval_port(approval());
+        let required = files("# Required skill");
+        s.import(
+            &manifest_with_dependencies("required-skill", "1.0.0", "text-metrics", &required, &[]),
+            required.clone(),
+        ).unwrap();
+        let dependent = files("# Dependent skill");
+        s.import(
+            &manifest_with_dependencies("example-skill", "1.0.0", "text-metrics", &dependent, &["required-skill"]),
+            dependent,
+        ).unwrap();
+
+        assert_eq!(
+            s.activate(&id(), SkillVersion::new(1, 0, 0)),
+            Err(SkillServiceFailure::DependencyUnavailable)
+        );
+        s.activate(
+            &SkillId::new("required-skill").unwrap(),
+            SkillVersion::new(1, 0, 0),
+        ).unwrap();
+        assert_eq!(
+            s.activate(&id(), SkillVersion::new(1, 0, 0)),
+            Ok(())
+        );
+    }
+
     #[test]
     fn changed_capabilities_in_new_version_need_new_approval() {
         let a = approval();
