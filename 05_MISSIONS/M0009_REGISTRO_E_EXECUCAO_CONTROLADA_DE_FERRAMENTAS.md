@@ -2,7 +2,7 @@
 
 **Fase:** P03  
 **Ordem:** 08  
-**Estado inicial:** `BLOCKED`  
+**Estado atual:** `IN_PROGRESS` — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 permanece aberta/Draft e sem merge; `main` não foi alterada.  
 **Dependências:** M0003, M0008  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -98,6 +98,17 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | M0009-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
 
 ## 11. Relatório de execução
+
+### Abertura da missão — 2026-12-22
+
+- Repo: `lmacrifilho-prog/Capri`.
+- Branch: `mission/M0009-controlled-tool-execution`.
+- Base: `33010bb3da264a47e8fe7f4fe561cd3f95c86992` (HEAD da PR #7; CI #50460977467 com 2/2 jobs SUCCESS).
+- Dependências: M0003 e M0008 verificadas como DONE por evidência; M0008 7/7 AC PASS.
+- Governança: PR #7 não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge/publicação autorizado nesta etapa.
+- Inspeção inicial: arquitetura modular de quatro crates; Domain e Application sem dependências de UI/rede; Infrastructure contém adapters concretos. Ainda não há módulos de tools no domínio/aplicação.
+- Plano inicial: definir contratos puros de manifesto/schema/risco/permission no Domain; implementar registry, policy, approval e dispatcher na Application; adapters e audit persistente somente após os contratos e limites estarem definidos. Manter deny-by-default e sem execução de shell arbitrário.
+- Estado de código/testes: implementação M0009 ainda não iniciada; todos os sete ACs permanecem `NOT_VERIFIED`.
 
 ## Relatório de execução (preencher ao concluir)
 
