@@ -6,6 +6,7 @@
 
 pub mod conversations;
 pub mod providers;
+pub mod tools;
 pub use providers::*;
 
 /// Identidade imutável do produto.
