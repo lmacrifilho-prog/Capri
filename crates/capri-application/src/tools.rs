@@ -127,11 +127,16 @@ impl ToolRegistry {
 
     /// Registration is deterministic and never silently replaces an entry.
     pub fn register(&mut self, manifest: ToolManifest) -> Result<(), ToolRegistryFailure> {
-        if self.entries.contains_key(manifest.id()) {
-            return Err(ToolRegistryFailure::DuplicateTool);
+        let id = manifest.id().clone();
+        match self.entries.entry(id) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(manifest);
+                Ok(())
+            }
+            std::collections::btree_map::Entry::Occupied(_) => {
+                Err(ToolRegistryFailure::DuplicateTool)
+            }
         }
-        self.entries.insert(manifest.id().clone(), manifest);
-        Ok(())
     }
 
     pub fn get(&self, id: &ToolId) -> Option<&ToolManifest> {
@@ -239,7 +244,6 @@ impl ToolApprovalId {
 pub struct ToolApprovalRequest {
     pub manifest: ToolManifest,
     pub invocation: ToolInvocation,
-    pub principal: ToolPrincipal,
 }
 
 impl fmt::Debug for ToolApprovalRequest {
@@ -248,7 +252,6 @@ impl fmt::Debug for ToolApprovalRequest {
             .field("tool_id", &self.invocation.tool_id.as_str())
             .field("version", &self.invocation.version)
             .field("risk", &self.manifest.risk())
-            .field("principal", &self.principal)
             .field("target", &"[redacted]")
             .field("input", &"[redacted]")
             .finish()
@@ -389,8 +392,9 @@ impl ToolApprovalService {
         registry: &ToolRegistry,
         policy: &ToolPolicyEngine,
         invocation: &ToolInvocation,
-        principal: ToolPrincipal,
     ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        // The requester is always the model; the human acts only as approver.
+        let principal = ToolPrincipal::Model;
         let manifest = registry
             .get(invocation.tool_id())
             .ok_or(ToolApprovalFailure::Missing)?;
@@ -412,7 +416,6 @@ impl ToolApprovalService {
         let request = ToolApprovalRequest {
             manifest: manifest.clone(),
             invocation: invocation.clone(),
-            principal,
         };
         match self.port.request_approval(&request)? {
             ToolApprovalDecision::Denied => Err(ToolApprovalFailure::Denied),
@@ -578,10 +581,11 @@ impl ToolDispatcher {
     pub fn dispatch(
         &self,
         invocation: ToolInvocation,
-        principal: ToolPrincipal,
         approval_id: Option<&ToolApprovalId>,
         cancellation: &ToolCancellation,
     ) -> Result<ToolValue, ToolDispatchFailure> {
+        // This entry point accepts model-originated requests only.
+        let principal = ToolPrincipal::Model;
         let manifest = self
             .registry
             .get(invocation.tool_id())
@@ -988,7 +992,6 @@ mod tests {
         assert!(matches!(
             dispatcher.dispatch(
                 invalid,
-                ToolPrincipal::Model,
                 None,
                 &ToolCancellation::new()
             ),
@@ -1040,7 +1043,7 @@ mod tests {
             .unwrap();
         let policy = ToolPolicyEngine::new();
         policy
-            .grant(ToolPrincipal::Human, ToolPermission::WriteWorkspace)
+            .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
             .unwrap();
         let service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let approved_invocation = invocation(ToolValue::String("approved-content".to_owned()));
@@ -1049,16 +1052,15 @@ mod tests {
                 &registry,
                 &policy,
                 &approved_invocation,
-                ToolPrincipal::Human,
             )
             .unwrap();
         assert!(
             ledger
-                .consume(&approval, &approved_invocation, ToolPrincipal::Human)
+                .consume(&approval, &approved_invocation, ToolPrincipal::Model)
                 .is_ok()
         );
         assert_eq!(
-            ledger.consume(&approval, &approved_invocation, ToolPrincipal::Human),
+            ledger.consume(&approval, &approved_invocation, ToolPrincipal::Model),
             Err(ToolApprovalFailure::Missing)
         );
     }
@@ -1094,7 +1096,6 @@ mod tests {
         let result = dispatcher
             .dispatch(
                 invocation(ToolValue::String("sensitive-marker".to_owned())),
-                ToolPrincipal::Model,
                 None,
                 &ToolCancellation::new(),
             )
@@ -1138,7 +1139,6 @@ mod tests {
         assert_eq!(
             dispatcher.dispatch(
                 invocation(ToolValue::String("read".to_owned())),
-                ToolPrincipal::Model,
                 None,
                 &cancellation,
             ),
@@ -1182,7 +1182,6 @@ mod tests {
         assert_eq!(
             dispatcher.dispatch(
                 invocation(ToolValue::String("read".to_owned())),
-                ToolPrincipal::Model,
                 None,
                 &ToolCancellation::new(),
             ),
@@ -1218,7 +1217,6 @@ mod tests {
         assert_eq!(
             dispatcher.dispatch(
                 unknown,
-                ToolPrincipal::Model,
                 None,
                 &ToolCancellation::new(),
             ),
@@ -1266,7 +1264,7 @@ mod tests {
             .unwrap();
         let policy = ToolPolicyEngine::new();
         policy
-            .grant(ToolPrincipal::Human, ToolPermission::WriteWorkspace)
+            .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
             .unwrap();
         let ledger = ToolApprovalLedger::new();
         let approval_service =
@@ -1277,11 +1275,10 @@ mod tests {
                 &registry,
                 &policy,
                 &operation,
-                ToolPrincipal::Human,
             )
             .unwrap();
         policy
-            .revoke(ToolPrincipal::Human, ToolPermission::WriteWorkspace)
+            .revoke(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
             .unwrap();
 
         let executor = Arc::new(StaticExecutor {
@@ -1298,7 +1295,6 @@ mod tests {
         assert_eq!(
             dispatcher.dispatch(
                 operation,
-                ToolPrincipal::Human,
                 Some(&approval_id),
                 &ToolCancellation::new(),
             ),
@@ -1340,7 +1336,6 @@ mod tests {
         assert_eq!(
             dispatcher.dispatch(
                 invocation(ToolValue::String("read".to_owned())),
-                ToolPrincipal::Model,
                 None,
                 &ToolCancellation::new(),
             ),
