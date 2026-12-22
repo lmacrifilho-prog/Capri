@@ -36,9 +36,13 @@ R1 e R2/R3/R4 não devem ser interpretados como garantias sobre o computador do 
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
 |---|---|---|---|---|---|
 | M0009-R1 | Schema incompleto ou permissivo permite entrada ambígua | Média | Alto | Schema subset explícito, limites de profundidade/tamanho e rejeição fail-closed; testes negativos | OPEN |
-| M0009-R2 | Aprovação reutilizada em outra operação/alvo/parâmetros | Média | Crítico | Approval vinculada a invocation digest, tool/version, alvo, parâmetros e expiração; consumo único no backend | OPEN |
+| M0009-R2 | Aprovação reutilizada em outra operação/alvo/parâmetros | Média | Crítico | Approval vinculada por igualdade estrutural à invocação exata (tool/version/alvo/parâmetros), com expiração e consumo único no backend | OPEN |
 | M0009-R3 | UI contornada por chamada direta ao backend | Média | Crítico | Policy Engine autoritativo no dispatcher; não confiar em estado/botões da UI | OPEN |
 | M0009-R4 | Timeout/cancelamento reportado como parada confirmada apesar de efeito incerto | Média | Alto | Estados explícitos Cancelled/TimedOut/OutcomeUnknown; token propagado e sem retry automático para efeitos incertos | OPEN |
 | M0009-R5 | Audit armazena payload privado ou segredo | Média | Crítico | Audit metadata sanitizada, limites de campos e testes de segredo/payload; conteúdo integral omitido | OPEN |
 
 M0009 iniciada na branch `mission/M0009-controlled-tool-execution`, base `33010bb3da264a47e8fe7f4fe561cd3f95c86992`. Os riscos acima são hipóteses iniciais e permanecem OPEN até implementação/testes.
+
+- M0009-R6 | Ausência de adaptador de aprovação humana na interface | Média | Crítico | `ToolApprovalPort` está definido, mas não há broker/modal desktop operacional; manter ações Sensitive/Destructive bloqueadas sem port humano real | OPEN
+- M0009-R7 | Runtime parcial pode não ser composto no bootstrap de produção | Média | Alto | `ApplicationRuntime` aceita dispatcher e existe factory de demonstração, mas composição real com SQLite audit, policy grants e desktop ainda não foi validada | OPEN
+- M0009-R8 | Validação CI interrompida por pushes sucessivos | Alta | Alto | PR #8 Draft criada sobre M0008; concluir uma execução não cancelada, incluindo smoke GUI Windows 11, antes de promover ACs | OPEN
