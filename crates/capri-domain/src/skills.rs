@@ -400,7 +400,7 @@ fn compute_content_hash(files: &BTreeMap<String, String>) -> String {
     format!("sha256:{hex}")
 }
 fn validate_files(files: &BTreeMap<String, String>) -> Result<(), SkillFailure> {
-    if files.is_empty() || files.len() > MAX_FILES {
+    if files.len() > MAX_FILES {
         return Err(SkillFailure::TooManyFiles);
     }
     if !files.contains_key("SKILL.md") {
