@@ -37,5 +37,5 @@
 - Base: `33010bb3da264a47e8fe7f4fe561cd3f95c86992`; CI #50460977467 com 2/2 jobs SUCCESS.
 - Dependências M0003/M0008 verificadas por evidência. M0008: 7/7 AC PASS.
 - PR #7 permanece Draft e sem merge; `main` permanece inalterada. Working tree local continua `NOT_VERIFIED`.
-- Inspeção de arquitetura: modular monolith de quatro crates; ausência de implementação de tools no Domain/Application. Plano de execução será iniciado pelo contrato de domínio e serviço de aplicação, com policy deny-by-default e validação no backend.
-- AC-M0009-01..07: `NOT_VERIFIED` (implementação ainda não começou).
+- Inspeção de arquitetura: modular monolith de quatro crates. Criado `capri_domain::tools` com ToolId, ToolVersion, ToolRisk, ToolPermission, ToolOrigin, ToolValue, ToolSchema e ToolManifest; testes adicionados. Runtime de execução ainda ausente.
+- CI #51138211275 está em andamento para o commit `8936ab9976008bd66026f6604b1b9b990d948d0c`; CI anterior dos commits intermediários foi cancelada por commits subsequentes. AC-M0009-01..07: `NOT_VERIFIED`.
