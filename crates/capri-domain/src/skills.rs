@@ -1,4 +1,5 @@
 //! Contratos versionados para Skills. Conteúdo é dado declarativo não confiável.
+//! A validação nunca converte instruções importadas em comandos executáveis.
 #![forbid(unsafe_code)]
 use crate::tools::{ToolId, ToolVersion};
 use sha2::{Digest, Sha256};
