@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use capri_application::tools::{
-    ToolCancellation, ToolExecutionFailure, ToolExecutor, ToolInvocation,
+    ToolApprovalLedger, ToolAuditSink, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
+    ToolExecutionFailure, ToolExecutor, ToolInvocation, ToolPolicyEngine, ToolRegistry,
 };
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue,
@@ -57,6 +58,25 @@ pub fn text_metrics_manifest() -> Result<ToolManifest, ToolValueError> {
         1_024,
         true,
     )
+}
+
+/// Builds a dispatcher containing only the bounded, read-only text metrics tool.
+/// The caller must explicitly grant the required capability in the supplied policy.
+pub fn text_metrics_dispatcher(
+    policy: ToolPolicyEngine,
+    audit: std::sync::Arc<dyn ToolAuditSink>,
+) -> Result<ToolDispatcher, ToolDispatchFailure> {
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(text_metrics_manifest().map_err(|_| ToolDispatchFailure::UnknownTool)?)
+        .map_err(|_| ToolDispatchFailure::UnknownTool)?;
+    Ok(ToolDispatcher::new(
+        registry,
+        policy,
+        ToolApprovalLedger::new(),
+        std::sync::Arc::new(TextMetricsExecutor),
+        audit,
+    ))
 }
 
 #[derive(Debug, Default)]
