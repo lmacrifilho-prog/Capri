@@ -18,10 +18,7 @@ pub const TEXT_METRICS_TOOL_ID: &str = "text-metrics";
 
 pub fn text_metrics_manifest() -> Result<ToolManifest, ToolValueError> {
     let mut input_properties = BTreeMap::new();
-    input_properties.insert(
-        "text".to_owned(),
-        ToolSchema::String { max_length: 8_192 },
-    );
+    input_properties.insert("text".to_owned(), ToolSchema::String { max_length: 8_192 });
 
     let mut output_properties = BTreeMap::new();
     for name in ["byte_count", "character_count", "word_count"] {
@@ -92,8 +89,8 @@ impl ToolExecutor for TextMetricsExecutor {
         let byte_count = i64::try_from(text.len()).map_err(|_| ToolExecutionFailure::Failed)?;
         let character_count =
             i64::try_from(text.chars().count()).map_err(|_| ToolExecutionFailure::Failed)?;
-        let word_count =
-            i64::try_from(text.split_whitespace().count()).map_err(|_| ToolExecutionFailure::Failed)?;
+        let word_count = i64::try_from(text.split_whitespace().count())
+            .map_err(|_| ToolExecutionFailure::Failed)?;
 
         Ok(ToolValue::Object(BTreeMap::from([
             ("byte_count".to_owned(), ToolValue::Integer(byte_count)),
@@ -109,11 +106,11 @@ impl ToolExecutor for TextMetricsExecutor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
     use capri_application::tools::{
         ToolApprovalLedger, ToolAuditSink, ToolDispatcher, ToolPolicyEngine, ToolPrincipal,
         ToolRegistry,
     };
-    use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
     use rusqlite::Connection;
     use std::sync::Arc;
 
@@ -130,9 +127,8 @@ mod tests {
             .grant(ToolPrincipal::Model, ToolPermission::ReadConversation)
             .unwrap();
 
-        let audit = Arc::new(
-            SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap(),
-        );
+        let audit =
+            Arc::new(SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap());
         let audit_port: Arc<dyn ToolAuditSink> = audit;
         let dispatcher = ToolDispatcher::new(
             registry,
