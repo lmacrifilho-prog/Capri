@@ -487,7 +487,7 @@ pub enum ToolAuditOutcome {
     OutputTooLarge,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ToolAuditEvent {
     pub timestamp_unix_ms: i64,
     pub tool_id: String,
@@ -646,7 +646,7 @@ impl ToolDispatcher {
 
         let active_workers = Arc::clone(&self.active_workers);
         active_workers
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
                 (active < MAX_ACTIVE_TOOL_WORKERS).then_some(active + 1)
             })
             .map_err(|_| ToolDispatchFailure::ConcurrencyLimitReached)?;
