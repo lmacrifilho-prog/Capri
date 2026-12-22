@@ -4497,7 +4497,8 @@ mod tests {
     fn skills_activation_review_exposes_capabilities_before_confirmation(cx: &mut TestAppContext) {
         let (view, cx) =
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
-        view.update_in(cx, |view, _window, cx| {
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, cx| {
             view.active_route = AppRoute::Skills;
             view.pending_skill_activation_review = Some(PendingSkillActivationReview {
                 id: "document-summary".to_owned(),
@@ -4524,6 +4525,7 @@ mod tests {
                 },
             });
             cx.notify();
+            window.refresh();
         });
         cx.run_until_parked();
         let tree = cx
