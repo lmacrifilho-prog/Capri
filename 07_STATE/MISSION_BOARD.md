@@ -1,8 +1,8 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-19  
+**Atualizado:** 2026-12-22  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution`.  
-**PR #7:** Draft, aberta e não mesclada.
+**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -53,5 +53,7 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Branch exclusiva criada a partir do HEAD da M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
 - CI #50460977467: 2/2 jobs SUCCESS (Windows 11 GUI e Windows x64 MSVC).
 - PR #7 continua Draft e não mesclada; nenhuma alteração em `main`.
-- Criado módulo de domínio `capri_domain::tools` com identificador, versão, risco, permissões, origem, schema recursivo, manifesto e testes unitários. Registry/policy/approval/dispatcher ainda não implementados.
-- CI #51138211275 falhou em `cargo fmt --check` no commit `8936ab9976008bd66026f6604b1b9b990d948d0c`; correção aplicada em `2ede38bc9c016a952279f06338df6995eca39f46`, aguardando nova validação. AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS.
+- Implementados contratos Domain; registry, policy deny-by-default, approval ledger single-use, dispatcher, timeout/cancelamento e limite de quatro workers em Application; auditoria SQLite; ferramenta read-only `text-metrics`; ponto de composição no `ApplicationRuntime`.
+- CI #542 falhou por dois erros de compilação, corrigidos em `11440f045789ad9f23a90cee67331fb6a5bd74a5`. CI #544 passou fmt e iniciou Clippy, mas foi cancelada por push posterior. Runs #545/#546 também canceladas. Nenhuma CI completa e não cancelada confirmada para o HEAD atual.
+- PR #8 criada Draft, empilhada sobre `mission/M0008-conversation-context-history`, para validar a missão sem alterar `main`.
+- Adaptador de aprovação humana na UI, bootstrap real do executor/audit e smoke GUI Windows 11 ainda pendentes. AC-M0009-01..07 permanecem `NOT_VERIFIED`; 0/7 PASS.
