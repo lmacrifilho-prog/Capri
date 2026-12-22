@@ -6,7 +6,7 @@
 #![forbid(unsafe_code)]
 
 use capri_application::tools::{
-    ToolApprovalLedger, ToolAuditSink, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
+    ToolApprovalLedger, ToolAuditSink, ToolCancellation, ToolDispatcher,
     ToolExecutionFailure, ToolExecutor, ToolInvocation, ToolPolicyEngine, ToolRegistry,
     ToolRegistryFailure,
 };
