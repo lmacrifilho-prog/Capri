@@ -1222,7 +1222,9 @@ mod tests {
                 None,
                 &ToolCancellation::new(),
             ),
-            Err(ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Denied))
+            Err(ToolDispatchFailure::ApprovalInvalid(
+                ToolApprovalFailure::Denied
+            ))
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
