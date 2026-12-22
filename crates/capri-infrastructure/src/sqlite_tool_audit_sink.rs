@@ -14,8 +14,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str =
-    "a3c8f48d5a7e4f0dd2cb01b96d1c4f6a7a3e0cb0a17a08be7c1d0de2f8b1a9c4";
+const SCHEMA_V1_CHECKSUM: &str = "ab56125e76876c82b8da4c97b0db9834361dab38eb026d25fe0e26b25d874079";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
@@ -271,7 +270,9 @@ mod tests {
         sink.record(event()).unwrap();
         let connection = sink.connection.lock().unwrap();
         let count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(count, 1);
         let columns: Vec<String> = {
