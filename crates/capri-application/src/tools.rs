@@ -10,7 +10,7 @@ use capri_domain::tools::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_SCHEMA_DEPTH: usize = 16;
 const MAX_APPROVAL_TTL: Duration = Duration::from_secs(300);
+const MAX_ACTIVE_TOOL_WORKERS: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ToolPrincipal {
@@ -536,6 +537,7 @@ pub enum ToolDispatchFailure {
     ApprovalInvalid(ToolApprovalFailure),
     Cancelled,
     ExecutorUnavailable,
+    ConcurrencyLimitReached,
     ExecutionFailed,
     TimedOutOutcomeUnknown,
     InvalidOutput(ToolSchemaFailure),
@@ -544,12 +546,21 @@ pub enum ToolDispatchFailure {
     AuditFailedAfterExecution,
 }
 
+struct ActiveWorkerGuard(Arc<AtomicUsize>);
+
+impl Drop for ActiveWorkerGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 pub struct ToolDispatcher {
     registry: Arc<ToolRegistry>,
     policy: ToolPolicyEngine,
     approvals: ToolApprovalLedger,
     executor: Arc<dyn ToolExecutor>,
     audit: Arc<dyn ToolAuditSink>,
+    active_workers: Arc<AtomicUsize>,
 }
 
 impl fmt::Debug for ToolDispatcher {
@@ -572,6 +583,7 @@ impl ToolDispatcher {
             approvals,
             executor,
             audit,
+            active_workers: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -632,6 +644,14 @@ impl ToolDispatcher {
         )
         .map_err(|_| ToolDispatchFailure::AuditUnavailable)?;
 
+        let active_workers = Arc::clone(&self.active_workers);
+        active_workers
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+                (active < MAX_ACTIVE_TOOL_WORKERS).then_some(active + 1)
+            })
+            .map_err(|_| ToolDispatchFailure::ConcurrencyLimitReached)?;
+        let worker_guard = ActiveWorkerGuard(active_workers);
+
         let (sender, receiver) = mpsc::sync_channel(1);
         let executor = Arc::clone(&self.executor);
         let worker_manifest = manifest.clone();
@@ -640,6 +660,7 @@ impl ToolDispatcher {
         let worker = thread::Builder::new()
             .name("capri-tool-executor".to_owned())
             .spawn(move || {
+                let _worker_guard = worker_guard;
                 let result =
                     executor.execute(&worker_manifest, &worker_invocation, &worker_cancellation);
                 let _ = sender.send(result);
