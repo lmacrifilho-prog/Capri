@@ -1,41 +1,55 @@
-# M0009 — Pipeline de aplicação e infraestrutura
+# M0009 — Pipeline de aplicação, auditoria e validação
 
 **Data:** 2026-12-22  
-**Branch:** `mission/M0009-controlled-tool-execution`  
-**PR:** #8 — Draft, empilhada sobre `mission/M0008-conversation-context-history`; não mesclada.  
-**Estado:** evidência de implementação parcial; não promove ACs.
+**Branch:** mission/M0009-controlled-tool-execution  
+**Commit de código:** 618f277dc733672e04b84eea8ec855709c0bc732  
+**HEAD documental anterior:** 8c04517d7c7d9daf86cf51183b67515ce453a724  
+**PR:** #8 — Draft, empilhada sobre mission/M0008-conversation-context-history; não mesclada.  
+**Estado:** IN_PROGRESS; 0/7 AC PASS até CI completa e inspeção da captura Windows 11.
 
-## Implementação observada
+## Implementação verificada no código
 
-- `crates/capri-domain/src/tools.rs`: identificadores e versões tipados, risco, permissões, origem, valores, schemas e manifesto com limites.
-- `crates/capri-application/src/tools.rs`: registry determinístico; policy sem grants implícitos; serviço de solicitação de aprovação; ledger de aprovação com expiração e consumo único; dispatcher com validação de input/output, revalidação de policy, timeout, cancelamento e limite de quatro workers.
-- Aprovação é vinculada por igualdade estrutural à invocação exata (tool ID, versão, alvo e parâmetros), e não por digest. Tentativa divergente consome a aprovação, evitando replay.
-- Principal da chamada de tool é fixado como `Model` no dispatcher; o chamador/UI não escolhe o principal. A decisão humana é um port separado (`ToolApprovalPort`), não um sinal emitido pelo modelo.
-- `crates/capri-application/src/lib.rs`: `ApplicationRuntime::with_tool_dispatcher` injeta o dispatcher e `dispatch_tool` falha fechado se ele não estiver configurado.
-- `crates/capri-infrastructure/src/sqlite_tool_audit_sink.rs`: auditoria SQLite versionada com metadados e sem colunas para input, output, alvo, conteúdo ou segredo.
-- `crates/capri-infrastructure/src/builtin_tool_executor.rs`: ferramenta `text-metrics`, limitada e read-only; factory cria dispatcher, mas a permissão `ReadConversation` precisa ser concedida explicitamente pelo chamador.
-- Testes cobrem schema inválido, tool desconhecida, negação por padrão, aprovação única, parâmetros divergentes, revogação de permissão, output inválido/excessivo, timeout e ausência de dispatcher no runtime.
+- Domain: IDs/versões, risco, permissões, origem, valores, schema recursivo e manifesto com limites explícitos.
+- Application: registry determinístico; policy deny-by-default; approval service/ledger com expiração e uso único; dispatcher com schema/byte limits, revalidação backend, timeout/cancelamento e teto de quatro workers.
+- Aprovação: vincula principal, tool/version, alvo e parâmetros por igualdade estrutural; mismatch consome o grant. O requester é sempre Model; decisão humana é independente.
+- Runtime: ApplicationRuntime::with_tool_dispatcher e dispatch_tool só alcançam backend composto; dispatcher ausente retorna fail-closed.
+- Infrastructure: executor read-only text-metrics; audit SQLite versionado e metadata-only; arquivo real criado, escrito, fechado e reaberto no teste.
+- Windows bootstrap: open_default_tool_audit_sink e factory dispatcher compostos sob %LOCALAPPDATA%/Capri, com auditoria de ACL. Erros mantêm runtime sem dispatcher. Nenhuma permissão é concedida automaticamente.
 
-## CI observada
+## Testes de referência por AC
 
-- Run #51141657561 / CI #542 falhou na compilação do Windows x64:
-  - implementação manual de `Debug` em `ToolAuditEvent` conflitou com derive;
-  - `AtomicUsize::fetch_update` está obsoleto na toolchain 1.100.1.
-- Correções aplicadas no commit `11440f045789ad9f23a90cee67331fb6a5bd74a5`.
-- Run #51142862506 / CI #544: `cargo fmt --all -- --check` passou; execução chegou a Clippy, mas foi cancelada por commits subsequentes antes do resultado de Clippy/testes/build.
-- Runs #51142922241 (#545) e #51142940964 (#546) foram canceladas por pushes posteriores durante a preparação/validação.
-- Não há ainda execução completa concluída para o HEAD da PR #8 (`733a4f252cb101701ed15acc5d6b03e6a1dc14f1`). Não declarar fmt/Clippy/testes/build PASS no HEAD atual.
-- O job de GUI Windows 11 ainda não forneceu evidência de execução para M0009.
+- AC-01: unknown_or_invalid_input_is_rejected_before_execution; unknown_tool_is_rejected_before_execution.
+- AC-02: policy_is_deny_by_default_and_requires_explicit_permissions; bootstrap com ToolPolicyEngine::new().
+- AC-03: sensitive_approval_is_bound_to_exact_invocation_and_is_single_use; sensitive_dispatch_requires_and_uses_the_configured_human_approval_port; negação e ausência de port fail-closed.
+- AC-04: dispatcher_revalidates_policy_and_audits_without_payloads; backend_policy_revocation_blocks_an_already_approved_operation.
+- AC-05: timeout_reports_unknown_outcome_and_signals_cancellation; executor_observes_cooperative_cancellation; limites do manifesto e quatro workers.
+- AC-06: excessive_output_is_blocked_and_recorded; invalid_output_schema_is_blocked_and_audited.
+- AC-07: audit_sink_persists_metadata_only_and_reopens_schema; safe_builtin_executes_through_policy_dispatcher_and_sqlite_audit.
 
-## Limitações e próximos passos
+## CI / Windows 11
 
-1. Obter uma execução CI não cancelada para o HEAD atual e corrigir os diagnósticos reais de Clippy/compilação/testes.
-2. Implementar o adaptador de aprovação humana conectado ao fluxo de UI; o port existe, mas não há modal/broker desktop operacional.
-3. Compor o factory `text_metrics_dispatcher` no bootstrap de infraestrutura/desktop com auditoria persistente e grants explícitos, e exercitar a chamada através do `ApplicationRuntime`.
-4. Validar a trilha SQLite em arquivo real, reopen e falhas de persistência; os testes atuais cobrem principalmente SQLite in-memory.
-5. Executar CI PR com smoke GUI no Windows 11 e revisar capturas/artefatos.
-6. Criar evidência individual e só promover AC após satisfazer integralmente o critério.
+- CI #558/#559 falhou em formato; #562 revelou import order não corrigido no bootstrap. Correções finais de código ficaram em 618f277.
+- CI #564: https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392 — última consulta IN_PROGRESS em Windows x64 e Windows 11. Runner x64 já havia passado setup/checkout/toolchain; validação workspace ativa. Runner Windows 11 já havia passado setup/checkout/Rust/MSVC; teste/build ativo.
+- Nenhum artefato Windows 11 disponível na última consulta. Captura não inspecionada.
+- Sete fichas individuais AC-M0009-01.md a AC-M0009-07.md existem; todas mantidas NOT_VERIFIED.
+
+## Limitações e gates
+
+- Interface visual GPUI para aprovação ainda não conectada. Port e testes backend existem; desktop não concede grants e não registra tools sensíveis. Manter assim até broker/modal apresentar ação, alvo, consequência e escopo e exigir ação humana explícita.
+- Teto de quatro workers é aplicado atomicamente; não há teste de estresse concorrente dedicado nesta revisão.
+- CI e smoke gráfico Windows 11 ainda precisam concluir; inspecionar captura efetiva, não apenas existência do artefato.
+- PR #7 e #8 continuam Draft; main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
 
 ## Estado dos ACs
 
-AC-M0009-01..07 permanecem `NOT_VERIFIED`. Implementação parcial não é evidência suficiente de aceitação. `main` permanece inalterada; PR #7 e PR #8 não foram mescladas.
+| AC | Estado |
+|---|---|
+| AC-M0009-01 | NOT_VERIFIED |
+| AC-M0009-02 | NOT_VERIFIED |
+| AC-M0009-03 | NOT_VERIFIED |
+| AC-M0009-04 | NOT_VERIFIED |
+| AC-M0009-05 | NOT_VERIFIED |
+| AC-M0009-06 | NOT_VERIFIED |
+| AC-M0009-07 | NOT_VERIFIED |
+
+PASS: 0/7; FAIL: 0; NOT_VERIFIED: 7. Não declarar M0009 DONE enquanto CI e inspeção gráfica estiverem pendentes e gates críticos não estiverem resolvidos/documentados.

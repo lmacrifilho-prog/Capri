@@ -99,40 +99,51 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-### Progresso parcial — 2026-12-22
+### Estado atualizado — 2026-12-22
 
-- Repo: `lmacrifilho-prog/Capri`.
-- Branch: `mission/M0009-controlled-tool-execution`.
-- PR #8: Draft, empilhada sobre `mission/M0008-conversation-context-history`; PR #7 continua Draft; nenhuma mesclada.
-- HEAD registrado nesta evidência: `733a4f252cb101701ed15acc5d6b03e6a1dc14f1`; commits posteriores de documentação podem avançar o HEAD sem alterar o código descrito.
-- `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Implementados contratos Domain, registry, policy deny-by-default, approval ledger de uso único, dispatcher, timeout/cancelamento/limite de workers, audit SQLite, ferramenta read-only `text-metrics` e ponto de composição `ApplicationRuntime::dispatch_tool`.
-- Factory de infraestrutura para `text-metrics` criado; grant de `ReadConversation` permanece explícito. Adaptador de aprovação humana conectado à UI e bootstrap real desktop ainda pendentes.
-- Evidência técnica: `07_STATE/EVIDENCE/M0009/PROGRESS-APPLICATION-PIPELINE-2026-12-22.md`.
-- CI #542 falhou por dois erros de compilação (derive Debug conflitante e API atômica obsoleta); correções aplicadas em `11440f045789ad9f23a90cee67331fb6a5bd74a5`.
-- CI #544 passou `cargo fmt --check`, iniciou Clippy e foi cancelada por push posterior antes de concluir. Runs #545 e #546 também canceladas por pushes posteriores. Ainda não existe validação completa não cancelada para o HEAD atual; GUI Windows 11 ainda sem evidência.
-- Validações locais não executadas nesta sessão. Não afirmar fmt/Clippy/test/build PASS no HEAD atual.
-- Critérios aprovados: 0/7.
-- Critérios reprovados: 0.
-- Critérios não verificados: 7.
-- Estado proposto: `IN_PROGRESS`.
+- Repo: lmacrifilho-prog/Capri.
+- Branch: mission/M0009-controlled-tool-execution.
+- PR #8: Draft, aberta, base mission/M0008-conversation-context-history; não mesclada. PR #7 também segue Draft.
+- Main: 4940282a88f95b113654cf379df26d96cdd484f2, sem alteração.
+- Último commit de código: 618f277dc733672e04b84eea8ec855709c0bc732. Commits posteriores nesta branch criaram apenas fichas/documentação; sem alteração de código.
+- Pipeline implementado: contratos Domain; registry, policy deny-by-default, approval service/ledger e dispatcher em Application; executor read-only text-metrics; audit SQLite e storage persistente protegido; composição no bootstrap Windows.
+- O bootstrap não concede permissões automaticamente. Falha no storage/factory deixa o dispatcher indisponível (fail-closed).
+- ToolApprovalPort e testes de decisão/negação existem. Broker/modal GPUI não está conectado. Como o desktop não registra grants nem habilita tools sensíveis, nenhuma ação sensível executa por padrão. Interface visual é gate obrigatório antes de habilitar a primeira tool sensível.
+- Teste SQLite cria banco em arquivo, grava, fecha e reabre, conferindo persistência e colunas permitidas.
+- Fichas individuais AC-M0009-01.md a AC-M0009-07.md criadas; todas permanecem NOT_VERIFIED enquanto a validação de integração não terminar.
 
-### Lacunas antes de encerrar
+### CI e smoke gráfico
 
-1. Obter CI completa e não cancelada no HEAD da PR #8; corrigir erros reais de Clippy, compilação e testes.
-2. Implementar adaptador/broker de aprovação humana e fluxo de confirmação na UI; `ToolApprovalPort` é apenas o contrato nesta etapa.
-3. Compor o factory de tool e sink SQLite no bootstrap real de Infrastructure/Desktop; testar invocação por `ApplicationRuntime`.
-4. Validar persistência SQLite em arquivo, reopen e falhas; executar smoke GUI Windows 11 e revisar artefatos.
-5. Criar evidência individual para cada AC. Não promover critérios com base apenas na existência de código/testes.
+- CI #558/#559 falharam em cargo fmt --check; diagnósticos foram corrigidos:
+  - 36c16efa21dbb52fea3b274a03aef4d07bed9780: formatação da assertion de aprovação.
+  - 3f94d39e35f79c9e28f871f93ce50c9677c8c2ec: formatação do mapeamento de erro de storage.
+  - 618f277dc733672e04b84eea8ec855709c0bc732: ordenação de imports no bootstrap desktop.
+- CI #562 no commit 3f94d39e ainda falhou pelo import order em apps/capri-desktop/src/main.rs; correção final está em 618f277.
+- CI #564: https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392 — última consulta retornou IN_PROGRESS, HEAD de código 618f277. Os ambientes Windows x64 e Windows 11 ARM64 foram preparados; validação do workspace e build/test Windows 11 estavam em execução. Captura pendente e nenhum artefato disponível na última consulta.
+- CI #563 (push) estava pendente. Não usar resultados de runs em commits anteriores para declarar o HEAD aprovado.
+- Testes/capturas Windows 11 ainda precisam concluir e o PNG precisa ser inspecionado; upload sozinho não conta como inspeção.
+- Não declarar fmt, Clippy, testes, build ou GUI smoke como PASS até concluir #564 e revisar o artefato.
 
-## 12. Encerramento
+### Resultado dos critérios
 
-Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
+| Critério | Estado | Evidência |
+|---|---|---|
+| AC-M0009-01 | NOT_VERIFIED | AC-M0009-01.md; testes de tool desconhecida/schema inválido |
+| AC-M0009-02 | NOT_VERIFIED | AC-M0009-02.md; policy sem grants implícitos |
+| AC-M0009-03 | NOT_VERIFIED | AC-M0009-03.md; approval exata/única, port humano e fail-closed |
+| AC-M0009-04 | NOT_VERIFIED | AC-M0009-04.md; revalidação backend e revogação pós-approval |
+| AC-M0009-05 | NOT_VERIFIED | AC-M0009-05.md; timeout/cancelamento/limites |
+| AC-M0009-06 | NOT_VERIFIED | AC-M0009-06.md; output inválido/excessivo bloqueado |
+| AC-M0009-07 | NOT_VERIFIED | AC-M0009-07.md; audit metadata-only e persistência SQLite |
 
-## 13. Prompt de execução
+- PASS: 0/7. FAIL: 0. NOT_VERIFIED: 7.
+- Estado da missão: IN_PROGRESS.
+- Não mesclar PR #7 ou #8 nem alterar main sem autorização explícita.
 
-> ## Prompt autocontido para executar M0009
+### Próximas ações para fechar
 
-Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
-
-Confirme repo/branch/commit/working tree e que dependências (M0003, M0008) estão `DONE` com evidências. Execute exclusivamente **M0009 — Registro e execução controlada de ferramentas**. Objetivo: Implementar contratos e pipeline de execução de tools com validação e policy autoritativa. Resultado esperado: Registry, schemas, dispatcher, autorização, aprovação, timeout, cancelamento e audit. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+1. Concluir CI #564 no commit de código 618f277; se falhar, corrigir o primeiro diagnóstico real sem avançar estado dos ACs.
+2. Se os dois jobs passarem, baixar e inspecionar o artefato Windows 11; confirmar janela Capri válida e fechamento limpo.
+3. Conferir testes/resultados da CI contra cada ficha AC-01..07 e atualizar apenas critérios sustentados por evidência.
+4. Manter o gate de UI: não conceder grants nem registrar tool sensível até existir broker/modal GPUI com resumo de ação/alvo/efeito e decisão explícita.
+5. Atualizar estado/board/riscos/backlog e PR #8. Conclusão da missão não autoriza merge; PRs continuam Draft até revisão/decisão humana.

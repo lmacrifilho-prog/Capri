@@ -1,31 +1,52 @@
-# PROMPT DE CONTINUIDADE — CAPRI
+# PROMPT DE CONTINUIDADE — CAPRI / FECHAMENTO M0009
 
 Repo: https://github.com/lmacrifilho-prog/Capri  
-Branch: `mission/M0008-conversation-context-history`  
-PR #7: Draft, aberta e NÃO mesclada.  
-Main/base: `4940282a88f95b113654cf379df26d96cdd484f2`  
-Commit funcional validado: `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`  
-Working tree local: `NOT_VERIFIED`.
+Branch: mission/M0009-controlled-tool-execution  
+PR #8: Draft, aberta, base mission/M0008-conversation-context-history, sem merge.  
+PR #7: Draft, aberta, sem merge.  
+Main: 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.  
+Último commit de código: 618f277dc733672e04b84eea8ec855709c0bc732.  
+Confirme HEAD real via GitHub antes de agir.
 
-## Estado
+## Missão ativa
 
-M0006 DONE 6/6; M0007 DONE 6/6; M0008 DONE na branch 7/7 AC PASS. Não reabrir M0008 sem motivo concreto. R2/R3/R4 estão MITIGATED com limitações explícitas; evidências em `07_STATE/EVIDENCE/M0008/RISK-M0008-R2-R3-R4.md`. M0009 NÃO INICIADA; não começar sem instrução/autorização explícita do usuário.
+Fechar M0009 — Registro e execução controlada de ferramentas, sem começar M0010 e sem mesclar PRs.
 
-## Evidência final M0008
+## Implementação existente
 
-CI #50397034238: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238 — 2/2 SUCCESS no commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
-- Windows x64 job `155489637026`: 150 testes de workspace, fmt, Clippy, build release e smoke separado com Ollama oficial + qwen2.5:0.5b; geração real passou.
-- Windows 11 Enterprise ARM64/app x64 job `155489637597`: 150 testes de workspace, build, smoke de janela, resize/DPI/focus, fechamento limpo e captura.
-- Artefato GUI de 7 arquivos: https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938.
-- Relatórios `CI-RUN-50397034238-2026-12-18.md`, `AC-M0008-01.md`, `AC-M0008-04.md`, `AC-M0008-07.md` e `RISK-M0008-R2-R3-R4.md`.
+- Domain contracts/manifests/schemas.
+- Application registry, policy deny-by-default, approval service/ledger single-use e dispatcher com revalidação backend.
+- Timeout/cancelamento/limites e executor read-only text-metrics.
+- SQLite audit metadata-only, persistência em arquivo/reopen e bootstrap Windows com diretório protegido.
+- Bootstrap não concede grants; falhas storage/factory mantêm dispatcher indisponível.
+- Port de aprovação e testes backend existem. Modal/broker GPUI ainda não foi integrado; nenhuma tool sensível pode ser habilitada antes disso.
 
-## Riscos residuais
+## Primeira ação obrigatória: CI #564
 
-- R2: runner real passou; a instalação pessoal do usuário não foi verificada.
-- R3: orçamento conservador UTF-8, não tokenizer exato por modelo.
-- R4: GPUI automatizado passou; UAT manual e envio completo com perfil pessoal não feitos.
-- Sem disk-full/power-loss real, métrica quantitativa de latência, Windows 10 22H2 ou smoke gráfico Windows x64 nativo. ACL não equivale a criptografia; secure_delete não garante apagamento forense absoluto.
+Consultar https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392.  
+HEAD de código esperado: 618f277dc733672e04b84eea8ec855709c0bc732.
 
-## Governança
+Verificar os dois jobs:
+1. Windows x64 MSVC / Rust 1.100.1.
+2. Windows 11 Enterprise desktop / native GUI smoke.
 
-Revisar o diff e a PR #7. Não fazer merge, fechar PR, alterar main, publicar release ou iniciar M0009 sem autorização humana. Não afirmar working tree local limpa. Não implementar escopo futuro (anexos, sync, browser, tools, telemetria de conteúdo) sem aprovação.
+Se algum falhar, obter log, corrigir o diagnóstico real na branch da missão e validar novamente. Não marcar PASS por inferência. Se ambos passarem, baixar e inspecionar o artefato Windows 11; confirmar janela Capri válida e fechamento limpo.
+
+## ACs e fichas individuais
+
+Fichas em 07_STATE/EVIDENCE/M0009/:
+- AC-M0009-01.md — schema/tool desconhecida.
+- AC-M0009-02.md — deny-by-default.
+- AC-M0009-03.md — approval válido, exato e single-use.
+- AC-M0009-04.md — backend revalida/revogação.
+- AC-M0009-05.md — timeout/cancelamento/limites.
+- AC-M0009-06.md — output schema/bytes.
+- AC-M0009-07.md — audit metadata-only e persistência.
+
+Atualizar cada ficha para PASS apenas com teste específico + CI correspondente. Manter NOT_VERIFIED se faltar evidência. Registrar que não há teste dedicado de estresse para limite de quatro workers.
+
+## Gates e governança
+
+- Broker/modal visual de aprovação ainda pendente. A política atual mantém permissões vazias; não registrar ou habilitar tool Sensitive/Destructive até existir UI de aprovação que mostre ação, alvo, consequência e escopo e exija decisão explícita.
+- Atualizar mission report, PROJECT_STATE, MISSION_BOARD, RISK_REGISTER, BACKLOG e este prompt.
+- Manter PR #8 Draft e main inalterada. Não fazer merge, fechar PR, release ou iniciar M0010 sem autorização específica.

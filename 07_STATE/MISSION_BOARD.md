@@ -48,12 +48,14 @@ Fichas: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` a `AC-M0008-07.md`. Renomeaçã
 M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima. Working tree local não observada. Não iniciar M0009 sem autorização/instrução explícita.
 
 
-## M0009 — abertura em 2026-12-22
+## M0009 — atualização 2026-12-22
 
-- Branch exclusiva criada a partir do HEAD da M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
-- CI #50460977467: 2/2 jobs SUCCESS (Windows 11 GUI e Windows x64 MSVC).
-- PR #7 continua Draft e não mesclada; nenhuma alteração em `main`.
-- Implementados contratos Domain; registry, policy deny-by-default, approval ledger single-use, dispatcher, timeout/cancelamento e limite de quatro workers em Application; auditoria SQLite; ferramenta read-only `text-metrics`; ponto de composição no `ApplicationRuntime`.
-- CI #542 falhou por dois erros de compilação, corrigidos em `11440f045789ad9f23a90cee67331fb6a5bd74a5`. CI #544 passou fmt e iniciou Clippy, mas foi cancelada por push posterior. Runs #545/#546 também canceladas. Nenhuma CI completa e não cancelada confirmada para o HEAD atual.
-- PR #8 criada Draft, empilhada sobre `mission/M0008-conversation-context-history`, para validar a missão sem alterar `main`.
-- Adaptador de aprovação humana na UI, bootstrap real do executor/audit e smoke GUI Windows 11 ainda pendentes. AC-M0009-01..07 permanecem `NOT_VERIFIED`; 0/7 PASS.
+- Estado: IN_PROGRESS. Implementação substancial; verificação de aceitação 0/7 PASS até a CI final.
+- Branch: mission/M0009-controlled-tool-execution; último commit de código 618f277dc733672e04b84eea8ec855709c0bc732. Commits subsequentes são apenas evidências/documentação.
+- CI #564: https://github.com/lmacrifilho-prog/Capri/actions/runs/51147020392 — HEAD de código 618f277; última consulta IN_PROGRESS. Windows x64 e Windows 11 ainda em validação/build; captura pendente.
+- Corrigidos os problemas de Rustfmt encontrados nas runs #558/#559/#562. Ainda não existe confirmação de CI 2/2 SUCCESS.
+- Implementados contratos, registry, policy deny-by-default, approval ledger single-use, ToolApprovalPort, dispatcher, timeout/cancelamento/limites, executor read-only, audit SQLite persistente e composição no bootstrap Windows.
+- Testes de audit cobrem arquivo SQLite, reopen e metadados permitidos; testes do runtime verificam despacho apenas quando dispatcher composto.
+- Aprovação visual GPUI não está integrada. O bootstrap não concede permissões; tools sensíveis permanecem indisponíveis até existir broker/modal e grants explícitos.
+- Fichas AC-M0009-01.md a AC-M0009-07.md criadas; todas NOT_VERIFIED até concluir CI e revisar artefato.
+- PR #8 Draft sobre a branch M0008; PR #7 Draft. Nenhuma mesclada. Main continua 4940282a88f95b113654cf379df26d96cdd484f2.
