@@ -265,33 +265,70 @@ mod tests {
 
     #[test]
     fn audit_sink_persists_metadata_only_and_reopens_schema() {
-        let connection = Connection::open_in_memory().unwrap();
-        let sink = SqliteToolAuditSink::new(connection).unwrap();
-        sink.record(event()).unwrap();
-        let connection = sink.connection.lock().unwrap();
-        let count: i64 = connection
-            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(count, 1);
-        let columns: Vec<String> = {
-            let mut statement = connection
-                .prepare("PRAGMA table_info(tool_audit_events)")
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-tool-audit-{}-{timestamp}.sqlite3",
+            std::process::id()
+        ));
+
+        {
+            let sink = SqliteToolAuditSink::open(&path).unwrap();
+            sink.record(event()).unwrap();
+        }
+
+        {
+            let sink = SqliteToolAuditSink::open(&path).unwrap();
+            let connection = sink.connection.lock().unwrap();
+            let count: i64 = connection
+                .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| {
+                    row.get(0)
+                })
                 .unwrap();
-            statement
-                .query_map([], |row| row.get::<_, String>(1))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect()
-        };
-        assert!(!columns.iter().any(|column| {
-            ["input", "output", "target", "secret", "payload", "content"]
-                .iter()
-                .any(|forbidden| column.contains(forbidden))
-        }));
-        assert!(columns.contains(&"tool_id".to_owned()));
-        assert!(columns.contains(&"outcome".to_owned()));
+            assert_eq!(count, 1);
+
+            let mut columns: Vec<String> = {
+                let mut statement = connection
+                    .prepare("PRAGMA table_info(tool_audit_events)")
+                    .unwrap();
+                statement
+                    .query_map([], |row| row.get::<_, String>(1))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect()
+            };
+            columns.sort();
+            assert_eq!(
+                columns,
+                vec![
+                    "elapsed_ms",
+                    "event_id",
+                    "input_bytes",
+                    "output_bytes",
+                    "outcome",
+                    "principal",
+                    "risk",
+                    "timestamp_unix_ms",
+                    "tool_id",
+                    "tool_version_major",
+                    "tool_version_minor",
+                    "tool_version_patch",
+                ]
+            );
+
+            let persisted: (String, i64, i64) = connection
+                .query_row(
+                    "SELECT tool_id, input_bytes, output_bytes FROM tool_audit_events",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .unwrap();
+            assert_eq!(persisted, ("read-workspace".to_owned(), 128, 64));
+        }
+
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
