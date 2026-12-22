@@ -148,12 +148,23 @@ impl ToolRegistry {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ToolInvocation {
     tool_id: ToolId,
     version: ToolVersion,
     target: Option<String>,
     input: ToolValue,
+}
+
+impl fmt::Debug for ToolInvocation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolInvocation")
+            .field("tool_id", &self.tool_id.as_str())
+            .field("version", &self.version)
+            .field("target", &"[redacted]")
+            .field("input", &"[redacted]")
+            .finish()
+    }
 }
 
 impl ToolInvocation {
@@ -198,10 +209,20 @@ pub enum ToolInvocationFailure {
     InvalidTarget,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ToolApprovalId(String);
 
+impl fmt::Debug for ToolApprovalId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ToolApprovalId([redacted])")
+    }
+}
+
 impl ToolApprovalId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     pub fn new(value: impl Into<String>) -> Result<Self, ToolApprovalFailure> {
         let value = value.into();
         if !(16..=64).contains(&value.len())
@@ -378,6 +399,10 @@ impl ToolApprovalService {
             .get(invocation.tool_id())
             .ok_or(ToolApprovalFailure::Missing)?;
         if manifest.version() != invocation.version || manifest.risk() < ToolRisk::Sensitive {
+            return Err(ToolApprovalFailure::Denied);
+        }
+        let input_bytes = json_size(&invocation.input).ok_or(ToolApprovalFailure::Denied)?;
+        if input_bytes > manifest.max_input_bytes() {
             return Err(ToolApprovalFailure::Denied);
         }
         manifest
@@ -616,7 +641,7 @@ impl ToolDispatcher {
         let worker_manifest = manifest.clone();
         let worker_invocation = invocation.clone();
         let worker_cancellation = cancellation.clone();
-        thread::Builder::new()
+        let worker = thread::Builder::new()
             .name("capri-tool-executor".to_owned())
             .spawn(move || {
                 let result = executor.execute(
@@ -625,8 +650,18 @@ impl ToolDispatcher {
                     &worker_cancellation,
                 );
                 let _ = sender.send(result);
-            })
-            .map_err(|_| ToolDispatchFailure::ExecutorUnavailable)?;
+            });
+        if worker.is_err() {
+            self.finish_event(
+                &manifest,
+                principal,
+                ToolAuditOutcome::Failed,
+                input_bytes,
+                0,
+                started,
+            )?;
+            return Err(ToolDispatchFailure::ExecutorUnavailable);
+        }
 
         let output = match receiver.recv_timeout(Duration::from_millis(manifest.timeout_ms() as u64)) {
             Ok(Ok(output)) => output,
@@ -666,7 +701,17 @@ impl ToolDispatcher {
             }
         };
 
-        let output_bytes = json_size(&output).ok_or(ToolDispatchFailure::OutputTooLarge)?;
+        let Some(output_bytes) = json_size(&output) else {
+            self.finish_event(
+                &manifest,
+                principal,
+                ToolAuditOutcome::OutputTooLarge,
+                input_bytes,
+                0,
+                started,
+            )?;
+            return Err(ToolDispatchFailure::OutputTooLarge);
+        };
         if output_bytes > manifest.max_output_bytes() {
             self.finish_event(
                 &manifest,
@@ -1166,7 +1211,7 @@ mod tests {
 
     #[test]
     fn json_size_counts_escaped_strings_and_utf8_bytes() {
-        assert_eq!(json_string_size("a\né"), Some(5));
+        assert_eq!(json_string_size("a\né"), Some(7));
         assert_eq!(json_size(&ToolValue::Boolean(false)), Some(5));
     }
 }
