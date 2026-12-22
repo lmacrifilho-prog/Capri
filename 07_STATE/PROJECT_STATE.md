@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-22 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0010-skill-system`.  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -67,3 +67,15 @@
 - Limitação/gate: broker/modal GPUI não conectado. Bootstrap não concede grants, e tools sensíveis ficam desabilitadas. B-008/M0009-R6 deve ser resolvido antes da primeira tool Sensitive/Destructive.
 - PR #8 Draft sobre M0008; PR #7 Draft. Nenhuma mesclada. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - Working tree local do usuário: `NOT_VERIFIED`.
+
+
+## M0010 — abertura e implementação inicial (2026-12-22)
+
+- Estado: **IN_PROGRESS**. Dependência M0009 verificada DONE, 7/7 AC PASS, CI #567 2/2 SUCCESS.
+- Branch: `mission/M0010-skill-system`; HEAD de código: `85f7eb0eb849f5699d51748d3def81e7b59817c3`.
+- PR #9: Draft, aberta e não mesclada, base `mission/M0009-controlled-tool-execution`. Main continua em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Implementação inicial: parser de Skill versionado com hash SHA-256 e allowlist; importação inativa de Markdown; serviço de catálogo; capabilities exatas no registry; revisão de risco/permissões; aprovação fail-closed; dependências devem estar ativas; invocação pelo ToolDispatcher; revogação com cancelamento cooperativo; página Skills no desktop.
+- CI push #51162032475 e PR #51162043108 estão IN_PROGRESS no HEAD acima. Tentativa anterior #51160640269 falhou em um teste de validação do pacote sem SKILL.md; correção aplicada em `85f7eb0`. Ver relatório e fichas individuais em `07_STATE/EVIDENCE/M0010/`.
+- ACs: 0/7 PASS oficialmente registrados; 7 NOT_VERIFIED até validação final. AC-03 ainda tem lacuna do adapter GPUI de aprovação e file picker.
+- Limitações: catálogo somente em memória; importação file picker e UI de aprovação não conectadas; dependências precisam estar previamente ativas; scripts não executam. B-008 mantém a trava para tools Sensitive/Destructive.
+- PRs #7 e #8 permanecem Draft e não mescladas; PR #9 também Draft. Nenhum merge ou concessão de grants executado.

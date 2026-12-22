@@ -3,7 +3,8 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Dependências:** M0009  
+**Estado atual:** `IN_PROGRESS` — implementação presente; validação final e fluxo visual de aprovação pendentes.  
+**Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
 ## 1. Objetivo
@@ -98,22 +99,27 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+**Estado em 2026-12-22:** `IN_PROGRESS` — a implementação inicial existe na branch, mas os critérios ainda não foram promovidos a PASS. A CI final está em andamento no momento do handoff.
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
-- Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Repo: `lmacrifilho-prog/Capri`
+- Branch: `mission/M0010-skill-system`
+- HEAD de código: `85f7eb0eb849f5699d51748d3def81e7b59817c3`
+- PR #9: [Draft, aberta e não mesclada](https://github.com/lmacrifilho-prog/Capri/pull/9), base `mission/M0009-controlled-tool-execution`.
+- Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma PR foi mesclada.
+- Implementado: manifesto estrito e versionado, digest SHA-256, importação inativa, allowlist de Markdown, catálogo em memória, revisão de capabilities/permissões/risco, port de aprovação fail-closed, invocação restrita a ToolDispatcher, exigência de dependências ativas e revogação com cancelamento cooperativo.
+- Desktop: rota Skills com catálogo/metadados/permissões/estado e aviso de bloqueio; não existe seleção de arquivo nem adapter GPUI de aprovação conectado.
+- Testes adicionados: 3 no Domain e 8 no Application para manifesto, injection, hash, paths/scripts, origem/schema, capability exata, política central, nova aprovação por versão, dependências, aprovação negada e revogação/cancelamento.
+- CI anterior #51160640269 falhou por um caso de teste do pacote vazio sem `SKILL.md`; a ordem de validação foi corrigida no commit `85f7eb0`.
+- CI push #51162032475 e PR #51162043108: status observado `IN_PROGRESS` no momento deste registro; os dois jobs do PR são Windows x64 e Windows 11 GUI. Não há ainda resultado final nem artefato GUI.
+- Resultados parciais da tentativa anterior (HEAD `39ffdee`): Clippy e compilação avançaram; 75 testes Application, 25 GPUI e 2 binários passaram; 29/30 testes Domain passaram antes da correção mencionada.
+- Arquivos principais: `crates/capri-domain/src/skills.rs`, `crates/capri-application/src/skills.rs`, `crates/capri-application/src/lib.rs`, `crates/capri-application/src/tools.rs`, `apps/capri-desktop/src/lib.rs`, `Cargo.lock`.
+- Critérios: 0/7 PASS oficialmente registrados; 7 NOT_VERIFIED até CI final e revisão de evidências. AC-03 tem limitação adicional: falta conectar o fluxo humano de ativação à UI.
+- Riscos residuais: catálogo não persiste entre reinicializações; importação pelo file picker não conectada; SkillApprovalPort sem adapter GPUI; dependências exigem estar previamente ativas e não são resolvidas/instaladas automaticamente. B-008 continua ativo para operações Sensitive/Destructive.
+- Decisões/CRs: nenhuma baseline ou política foi relaxada; nenhuma permissão/grant foi concedida.
+
+**Próximo passo:** consultar os jobs atuais, baixar e inspecionar o artefato GUI somente se o job terminar com sucesso; corrigir qualquer falha e repetir CI no HEAD final. Depois revisar AC individualmente, conectar o fluxo visual de aprovação ou manter AC-03 NOT_VERIFIED, atualizar registros e handoff. Não mesclar PR #9 nem iniciar M0011.
 
 ## 12. Encerramento
-
 Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
 
 ## 13. Prompt de execução

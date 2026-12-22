@@ -50,3 +50,14 @@ R1 e R2/R3/R4 não devem ser interpretados como garantias sobre o computador do 
 CI #567 (https://github.com/lmacrifilho-prog/Capri/actions/runs/51148576612) no commit `3fb53d902140a59190c96f5c94623e25872fff2a` terminou SUCCESS 2/2. Foram aprovados Rustfmt, Clippy, 180 testes do workspace por job, release build, smoke real Ollama, janela nativa e Windows 11 GUI. O artefato #17586491309 foi inspecionado. O runner negou foreground activation; a captura utilizou PrintWindow no HWND verificado.
 
 M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder grants nem habilitar ferramenta sensível até conectar broker/modal de aprovação GPUI. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; PR #7 e #8 seguem Draft, sem merge.
+
+
+## M0010 — riscos identificados na implementação inicial
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência | Estado |
+|---|---|---|---|---|---|
+| M0010-R1 | Conteúdo de Skill não confiável conter prompt injection, traversal ou script | Alta | Crítico | Manifest allowlist, hash, origem local, validação de paths/Markdown, importação inativa e testes negativos. CI final pendente | MITIGATING |
+| M0010-R2 | Ativação sem revisão real das permissions | Média | Crítico | SkillApprovalPort falha fechado; review contém tool/version/risk/permissions. Adapter GPUI não conectado, AC-03 NOT_VERIFIED | OPEN — ACTIVATION DISABLED |
+| M0010-R3 | Catálogo em memória perde estado após restart | Média | Médio | Nenhuma persistência ainda; documentar e não afirmar durabilidade; B-009 | OPEN |
+| M0010-R4 | Dependência declarada ausente ou revogada durante aprovação | Média | Alto | Exigir dependências ativas antes e revalidar depois da aprovação; teste dedicado; CI final pendente | MITIGATING |
+| M0010-R5 | Skill tentar exceder capability ou contornar policy/secret store | Média | Crítico | Manifesto não aceita campos extras; invocação usa capability exata e ToolDispatcher; scripts bloqueados | MITIGATING |

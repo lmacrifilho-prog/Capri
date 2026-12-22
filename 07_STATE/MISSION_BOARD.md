@@ -1,8 +1,8 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-22  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution`.  
-**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada.
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution`. **Branch M0010:** `mission/M0010-skill-system`.  
+**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** Draft, empilhada sobre M0009 e não mesclada.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -15,6 +15,7 @@
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
+| **M0010** | **P03** | **IN_PROGRESS** | **Implementação inicial; 0/7 AC verificados** | M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -71,3 +72,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Fichas individuais AC-M0009-01..07: PASS.
 - B-008 permanece GATED: broker/modal GPUI humano precisa existir antes de conceder grants ou ativar tool Sensitive/Destructive.
 - PR #8 segue Draft sobre M0008, PR #7 segue Draft; main inalterada.
+
+
+## M0010 — acompanhamento inicial
+
+- Branch `mission/M0010-skill-system`, HEAD `85f7eb0eb849f5699d51748d3def81e7b59817c3`; PR #9 Draft, base M0009, sem merge.
+- CI push #51162032475 e PR #51162043108 em andamento no último registro.
+- 7 fichas AC criadas como NOT_VERIFIED; AC-03 exige integração explícita do fluxo de aprovação à UI antes de promoção.
+- Catálogo in-memory, file picker e adapter GPUI de aprovação são limitações abertas.
+- B-008 continua gated; nenhuma tool Sensitive/Destructive ou grant ativado.
