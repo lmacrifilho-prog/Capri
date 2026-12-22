@@ -7,6 +7,7 @@
 pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
+pub mod tools;
 
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
