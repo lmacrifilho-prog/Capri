@@ -1,3 +1,4 @@
+// Temporary marker for the pinned formatter runner.
 //! Catálogo e ciclo de vida seguro de Skills.
 #![forbid(unsafe_code)]
 use crate::tools::{ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation};
