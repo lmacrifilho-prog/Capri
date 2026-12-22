@@ -223,10 +223,6 @@ impl fmt::Debug for ToolApprovalId {
 }
 
 impl ToolApprovalId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
     pub fn new(value: impl Into<String>) -> Result<Self, ToolApprovalFailure> {
         let value = value.into();
         if !(16..=64).contains(&value.len())
@@ -1048,11 +1044,7 @@ mod tests {
         let service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let approved_invocation = invocation(ToolValue::String("approved-content".to_owned()));
         let approval = service
-            .request(
-                &registry,
-                &policy,
-                &approved_invocation,
-            )
+            .request(&registry, &policy, &approved_invocation)
             .unwrap();
         assert!(
             ledger
@@ -1267,15 +1259,10 @@ mod tests {
             .grant(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
             .unwrap();
         let ledger = ToolApprovalLedger::new();
-        let approval_service =
-            ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
+        let approval_service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let operation = invocation(ToolValue::String("change".to_owned()));
         let approval_id = approval_service
-            .request(
-                &registry,
-                &policy,
-                &operation,
-            )
+            .request(&registry, &policy, &operation)
             .unwrap();
         policy
             .revoke(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
