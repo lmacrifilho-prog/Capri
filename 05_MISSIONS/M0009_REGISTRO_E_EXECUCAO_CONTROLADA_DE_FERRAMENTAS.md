@@ -2,7 +2,7 @@
 
 **Fase:** P03  
 **Ordem:** 08  
-**Estado atual:** `IN_PROGRESS` — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 permanece aberta/Draft e sem merge; `main` não foi alterada.  
+**Estado atual:** `IN_PROGRESS` — iniciada em 2026-12-22 na branch `mission/M0009-controlled-tool-execution`, baseada no HEAD validado da M0008 (`33010bb3da264a47e8fe7f4fe561cd3f95c86992`). PR #7 (M0008) e PR #8 (M0009, empilhada sobre M0008) permanecem abertas/Draft e sem merge; `main` não foi alterada.  
 **Dependências:** M0003, M0008  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -99,30 +99,31 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-### Abertura da missão — 2026-12-22
+### Progresso parcial — 2026-12-22
 
 - Repo: `lmacrifilho-prog/Capri`.
 - Branch: `mission/M0009-controlled-tool-execution`.
-- Base: `33010bb3da264a47e8fe7f4fe561cd3f95c86992` (HEAD da PR #7; CI #50460977467 com 2/2 jobs SUCCESS).
-- Dependências: M0003 e M0008 verificadas como DONE por evidência; M0008 7/7 AC PASS.
-- Governança: PR #7 não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge/publicação autorizado nesta etapa.
-- Inspeção inicial: arquitetura modular de quatro crates; Domain e Application sem dependências de UI/rede; Infrastructure contém adapters concretos. Ainda não há módulos de tools no domínio/aplicação.
-- Plano inicial: definir contratos puros de manifesto/schema/risco/permission no Domain; implementar registry, policy, approval e dispatcher na Application; adapters e audit persistente somente após os contratos e limites estarem definidos. Manter deny-by-default e sem execução de shell arbitrário.
-- Estado de código/testes: contratos iniciais de domínio implementados em `crates/capri-domain/src/tools.rs`, com testes unitários adicionados; runtime/dispatcher ainda não implementados. Todos os sete ACs permanecem `NOT_VERIFIED` até CI e evidência completa.
+- PR #8: Draft, empilhada sobre `mission/M0008-conversation-context-history`; PR #7 continua Draft; nenhuma mesclada.
+- HEAD registrado nesta evidência: `733a4f252cb101701ed15acc5d6b03e6a1dc14f1`; commits posteriores de documentação podem avançar o HEAD sem alterar o código descrito.
+- `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Implementados contratos Domain, registry, policy deny-by-default, approval ledger de uso único, dispatcher, timeout/cancelamento/limite de workers, audit SQLite, ferramenta read-only `text-metrics` e ponto de composição `ApplicationRuntime::dispatch_tool`.
+- Factory de infraestrutura para `text-metrics` criado; grant de `ReadConversation` permanece explícito. Adaptador de aprovação humana conectado à UI e bootstrap real desktop ainda pendentes.
+- Evidência técnica: `07_STATE/EVIDENCE/M0009/PROGRESS-APPLICATION-PIPELINE-2026-12-22.md`.
+- CI #542 falhou por dois erros de compilação (derive Debug conflitante e API atômica obsoleta); correções aplicadas em `11440f045789ad9f23a90cee67331fb6a5bd74a5`.
+- CI #544 passou `cargo fmt --check`, iniciou Clippy e foi cancelada por push posterior antes de concluir. Runs #545 e #546 também canceladas por pushes posteriores. Ainda não existe validação completa não cancelada para o HEAD atual; GUI Windows 11 ainda sem evidência.
+- Validações locais não executadas nesta sessão. Não afirmar fmt/Clippy/test/build PASS no HEAD atual.
+- Critérios aprovados: 0/7.
+- Critérios reprovados: 0.
+- Critérios não verificados: 7.
+- Estado proposto: `IN_PROGRESS`.
 
-## Relatório de execução (preencher ao concluir)
+### Lacunas antes de encerrar
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
-- Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+1. Obter CI completa e não cancelada no HEAD da PR #8; corrigir erros reais de Clippy, compilação e testes.
+2. Implementar adaptador/broker de aprovação humana e fluxo de confirmação na UI; `ToolApprovalPort` é apenas o contrato nesta etapa.
+3. Compor o factory de tool e sink SQLite no bootstrap real de Infrastructure/Desktop; testar invocação por `ApplicationRuntime`.
+4. Validar persistência SQLite em arquivo, reopen e falhas; executar smoke GUI Windows 11 e revisar artefatos.
+5. Criar evidência individual para cada AC. Não promover critérios com base apenas na existência de código/testes.
 
 ## 12. Encerramento
 
