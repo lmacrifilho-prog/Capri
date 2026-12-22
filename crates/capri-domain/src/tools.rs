@@ -50,12 +50,22 @@ pub struct ToolVersion {
 
 impl ToolVersion {
     pub const fn new(major: u16, minor: u16, patch: u16) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
-    pub const fn major(self) -> u16 { self.major }
-    pub const fn minor(self) -> u16 { self.minor }
-    pub const fn patch(self) -> u16 { self.patch }
+    pub const fn major(self) -> u16 {
+        self.major
+    }
+    pub const fn minor(self) -> u16 {
+        self.minor
+    }
+    pub const fn patch(self) -> u16 {
+        self.patch
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,9 +108,17 @@ pub enum ToolValue {
 pub enum ToolSchema {
     Null,
     Boolean,
-    Integer { minimum: Option<i64>, maximum: Option<i64> },
-    String { max_length: usize },
-    Array { items: Box<ToolSchema>, max_items: usize },
+    Integer {
+        minimum: Option<i64>,
+        maximum: Option<i64>,
+    },
+    String {
+        max_length: usize,
+    },
+    Array {
+        items: Box<ToolSchema>,
+        max_items: usize,
+    },
     Object {
         properties: BTreeMap<String, ToolSchema>,
         required: BTreeSet<String>,
@@ -146,7 +164,11 @@ impl ToolSchema {
                 }
             }
             (Self::String { max_length }, ToolValue::String(text)) => {
-                if text.len() > *max_length { Err(ToolSchemaFailure::StringTooLong) } else { Ok(()) }
+                if text.len() > *max_length {
+                    Err(ToolSchemaFailure::StringTooLong)
+                } else {
+                    Ok(())
+                }
             }
             (Self::Array { items, max_items }, ToolValue::Array(values)) => {
                 if values.len() > *max_items {
@@ -424,7 +446,10 @@ mod tests {
             BTreeSet::new(),
             object_schema(),
             ToolSchema::Boolean,
-            5_000, 16_384, 16_384, true,
+            5_000,
+            16_384,
+            16_384,
+            true,
         );
         assert!(result.is_err());
     }
