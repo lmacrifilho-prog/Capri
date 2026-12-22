@@ -121,9 +121,9 @@ struct SkillCatalog {
 impl SkillCatalog {
     fn dependencies_are_active(&self, manifest: &SkillManifest) -> bool {
         manifest.dependencies().iter().all(|dependency| {
-            self.entries.iter().any(|((id, _), record)| {
-                id == dependency && record.status == SkillStatus::Active
-            })
+            self.entries
+                .iter()
+                .any(|((id, _), record)| id == dependency && record.status == SkillStatus::Active)
         })
     }
 }
@@ -634,12 +634,20 @@ mod tests {
         s.import(
             &manifest_with_dependencies("required-skill", "1.0.0", "text-metrics", &required, &[]),
             required.clone(),
-        ).unwrap();
+        )
+        .unwrap();
         let dependent = files("# Dependent skill");
         s.import(
-            &manifest_with_dependencies("example-skill", "1.0.0", "text-metrics", &dependent, &["required-skill"]),
+            &manifest_with_dependencies(
+                "example-skill",
+                "1.0.0",
+                "text-metrics",
+                &dependent,
+                &["required-skill"],
+            ),
             dependent,
-        ).unwrap();
+        )
+        .unwrap();
 
         assert_eq!(
             s.activate(&id(), SkillVersion::new(1, 0, 0)),
@@ -648,11 +656,9 @@ mod tests {
         s.activate(
             &SkillId::new("required-skill").unwrap(),
             SkillVersion::new(1, 0, 0),
-        ).unwrap();
-        assert_eq!(
-            s.activate(&id(), SkillVersion::new(1, 0, 0)),
-            Ok(())
-        );
+        )
+        .unwrap();
+        assert_eq!(s.activate(&id(), SkillVersion::new(1, 0, 0)), Ok(()));
     }
 
     #[test]
