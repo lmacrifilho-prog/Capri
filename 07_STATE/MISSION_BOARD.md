@@ -1,7 +1,7 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-19  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution`.  
 **PR #7:** Draft, aberta e não mesclada.
 
 | ID | Fase | Estado | Progresso | Dependência |
@@ -14,7 +14,7 @@
 | M0006 | P02 | DONE | 100% (6/6 PASS) | M0005 |
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
-| M0009 | P02 | NOT_STARTED | 0% | M0008 — aguarda autorização do usuário |
+| **M0009** | **P03** | **IN_PROGRESS** | **0%** | M0003, M0008 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -46,3 +46,12 @@ Fichas: `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` a `AC-M0008-07.md`. Renomeaçã
 - M0008-R6 ACCEPTED WITH RESIDUAL RISK — DEC-017.
 
 M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima. Working tree local não observada. Não iniciar M0009 sem autorização/instrução explícita.
+
+
+## M0009 — abertura em 2026-12-22
+
+- Branch exclusiva criada a partir do HEAD da M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
+- CI #50460977467: 2/2 jobs SUCCESS (Windows 11 GUI e Windows x64 MSVC).
+- PR #7 continua Draft e não mesclada; nenhuma alteração em `main`.
+- Inspeção inicial confirma quatro crates e ausência de módulo de ferramentas no Domain/Application. Plano inicial: contratos de domínio → registry/policy/approval/dispatcher na Application → adapters/audit após definição dos contratos.
+- AC-M0009-01..07 permanecem NOT_VERIFIED; 0/7 PASS no início.
