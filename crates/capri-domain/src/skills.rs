@@ -497,6 +497,16 @@ mod tests {
                     "\"dependencies\":[]",
                     "\"dependencies\":[],\"policy\":{\"grant\":\"all\"}"
                 ),
+                f.clone()
+            ),
+            Err(SkillFailure::InvalidManifest)
+        );
+        assert_eq!(
+            SkillPackage::parse(
+                &m.replace(
+                    "\"dependencies\":[]",
+                    "\"dependencies\":[],\"secrets\":[\"credential\"]"
+                ),
                 f
             ),
             Err(SkillFailure::InvalidManifest)
