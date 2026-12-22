@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+// Temporary formatter trigger for M0010; removed after rustfmt completes.
+
 use capri_application::ApplicationRuntime;
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
