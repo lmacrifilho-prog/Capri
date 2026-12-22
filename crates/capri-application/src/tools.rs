@@ -654,6 +654,26 @@ impl ToolDispatcher {
         }
 
         let started = Instant::now();
+        let active_workers = Arc::clone(&self.active_workers);
+        if active_workers
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
+                (active < MAX_ACTIVE_TOOL_WORKERS).then_some(active + 1)
+            })
+            .is_err()
+        {
+            self.record_event(
+                &manifest,
+                principal,
+                ToolAuditOutcome::Rejected,
+                input_bytes,
+                0,
+                0,
+            )
+            .map_err(|_| ToolDispatchFailure::AuditUnavailable)?;
+            return Err(ToolDispatchFailure::ConcurrencyLimitReached);
+        }
+        let worker_guard = ActiveWorkerGuard(active_workers);
+
         self.record_event(
             &manifest,
             principal,
@@ -663,14 +683,6 @@ impl ToolDispatcher {
             0,
         )
         .map_err(|_| ToolDispatchFailure::AuditUnavailable)?;
-
-        let active_workers = Arc::clone(&self.active_workers);
-        active_workers
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
-                (active < MAX_ACTIVE_TOOL_WORKERS).then_some(active + 1)
-            })
-            .map_err(|_| ToolDispatchFailure::ConcurrencyLimitReached)?;
-        let worker_guard = ActiveWorkerGuard(active_workers);
 
         let (sender, receiver) = mpsc::sync_channel(1);
         let executor = Arc::clone(&self.executor);
@@ -882,6 +894,8 @@ mod tests {
     use capri_domain::tools::{ToolOrigin, ToolSchema};
     use std::collections::BTreeSet;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::sync::{Arc, Condvar, Mutex};
 
     fn manifest(
         risk: ToolRisk,
@@ -962,6 +976,30 @@ mod tests {
             } else {
                 Ok(ToolValue::Boolean(true))
             }
+        }
+    }
+
+    struct GateExecutor {
+        started: mpsc::Sender<()>,
+        gate: Arc<(Mutex<bool>, Condvar)>,
+    }
+
+    impl ToolExecutor for GateExecutor {
+        fn execute(
+            &self,
+            _manifest: &ToolManifest,
+            _invocation: &ToolInvocation,
+            _cancellation: &ToolCancellation,
+        ) -> Result<ToolValue, ToolExecutionFailure> {
+            self.started
+                .send(())
+                .expect("the test must keep the start receiver alive");
+            let (released, condition) = &*self.gate;
+            let mut released = released.lock().unwrap();
+            while !*released {
+                released = condition.wait(released).unwrap();
+            }
+            Ok(ToolValue::Boolean(true))
         }
     }
 
@@ -1312,6 +1350,99 @@ mod tests {
         assert_eq!(
             audit.events.lock().unwrap().last().unwrap().outcome,
             ToolAuditOutcome::TimedOutOutcomeUnknown
+        );
+    }
+
+    #[test]
+    fn dispatcher_enforces_four_active_workers_and_audits_rejection() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                ToolSchema::String { max_length: 64 },
+                ToolSchema::Boolean,
+                10_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::ReadWorkspace)
+            .unwrap();
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let audit = Arc::new(RecordingAudit::default());
+        let dispatcher = Arc::new(ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            Arc::new(GateExecutor {
+                started: started_tx,
+                gate: Arc::clone(&gate),
+            }),
+            audit.clone(),
+        ));
+
+        let mut workers = Vec::with_capacity(MAX_ACTIVE_TOOL_WORKERS);
+        for _ in 0..MAX_ACTIVE_TOOL_WORKERS {
+            let dispatcher = Arc::clone(&dispatcher);
+            workers.push(thread::spawn(move || {
+                dispatcher.dispatch(
+                    invocation(ToolValue::String("read".to_owned())),
+                    None,
+                    &ToolCancellation::new(),
+                )
+            }));
+        }
+
+        for _ in 0..MAX_ACTIVE_TOOL_WORKERS {
+            started_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("all four worker slots should become active");
+        }
+
+        assert_eq!(
+            dispatcher.dispatch(
+                invocation(ToolValue::String("read".to_owned())),
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::ConcurrencyLimitReached)
+        );
+
+        {
+            let (released, condition) = &*gate;
+            *released.lock().unwrap() = true;
+            condition.notify_all();
+        }
+
+        for worker in workers {
+            assert_eq!(worker.join().unwrap(), Ok(ToolValue::Boolean(true)));
+        }
+
+        let events = audit.events.lock().unwrap();
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.outcome == ToolAuditOutcome::Started)
+                .count(),
+            MAX_ACTIVE_TOOL_WORKERS
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.outcome == ToolAuditOutcome::Rejected)
+                .count(),
+            1
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.outcome == ToolAuditOutcome::Succeeded)
+                .count(),
+            MAX_ACTIVE_TOOL_WORKERS
         );
     }
 
