@@ -1,6 +1,6 @@
 # Registro de riscos vivo — Capri
 
-**Atualizado:** 2026-12-19 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-22 (America/Sao_Paulo)  
 **Evidência M0008:** CI #50397034238 — 2/2 jobs SUCCESS, commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
 
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
@@ -29,3 +29,16 @@
 CI #50397034238 (https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238) passou nos dois jobs Windows no commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`. R2 foi exercitado por instalação do Ollama oficial e inferência real com `qwen2.5:0.5b`. R3 tem orçamento/truncamento conservador implementado e testado. R4 tem teste automatizado GPUI de digitação/atalho; validação manual física e envio bem-sucedido em uma instalação pessoal continuam como UAT pré-release.
 
 R1 e R2/R3/R4 não devem ser interpretados como garantias sobre o computador do usuário. Working tree local continua NOT_VERIFIED. M0008 está DONE na branch, 7/7 AC PASS. PR #7 permanece Draft e não mesclada; `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. M0009 não iniciada.
+
+
+## M0009 — riscos iniciais
+
+| ID | Risco | Prob. | Impacto | Mitigação | Estado |
+|---|---|---|---|---|---|
+| M0009-R1 | Schema incompleto ou permissivo permite entrada ambígua | Média | Alto | Schema subset explícito, limites de profundidade/tamanho e rejeição fail-closed; testes negativos | OPEN |
+| M0009-R2 | Aprovação reutilizada em outra operação/alvo/parâmetros | Média | Crítico | Approval vinculada a invocation digest, tool/version, alvo, parâmetros e expiração; consumo único no backend | OPEN |
+| M0009-R3 | UI contornada por chamada direta ao backend | Média | Crítico | Policy Engine autoritativo no dispatcher; não confiar em estado/botões da UI | OPEN |
+| M0009-R4 | Timeout/cancelamento reportado como parada confirmada apesar de efeito incerto | Média | Alto | Estados explícitos Cancelled/TimedOut/OutcomeUnknown; token propagado e sem retry automático para efeitos incertos | OPEN |
+| M0009-R5 | Audit armazena payload privado ou segredo | Média | Crítico | Audit metadata sanitizada, limites de campos e testes de segredo/payload; conteúdo integral omitido | OPEN |
+
+M0009 iniciada na branch `mission/M0009-controlled-tool-execution`, base `33010bb3da264a47e8fe7f4fe561cd3f95c86992`. Os riscos acima são hipóteses iniciais e permanecem OPEN até implementação/testes.
