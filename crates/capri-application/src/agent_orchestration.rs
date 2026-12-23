@@ -687,9 +687,10 @@ impl TaskScheduler {
             .collect();
         for (id, state) in states {
             match state {
-                TaskState::Running | TaskState::Cancelling => {
-                    // Once a post-checkpoint Running event exists, the checkpoint's
-                    // side-effect metadata is stale. Never auto-retry that operation.
+                TaskState::Running => {
+                    // A post-checkpoint activity makes the checkpoint's effect metadata
+                    // stale. A still-running task after a crash is unknown unless the
+                    // durable checkpoint proves it had not started or had completed.
                     let decision = if tail_activity.contains(&id) {
                         ResumeDecision::RequireHumanConfirmation
                     } else {
@@ -710,17 +711,20 @@ impl TaskScheduler {
                     scheduler.record_transition(&id, Some(state), recovered_state);
                     scheduler.states.insert(id, recovered_state);
                 }
+                TaskState::Cancelling => {
+                    // Cancellation was requested while a worker was live. A process
+                    // restart cannot prove whether the operation completed.
+                    scheduler.record_transition(
+                        &id,
+                        Some(state),
+                        TaskState::OutcomeUnknown,
+                    );
+                    scheduler.states.insert(id, TaskState::OutcomeUnknown);
+                }
                 TaskState::WaitingApproval => {
-                    if tail_activity.contains(&id) {
-                        scheduler.record_transition(
-                            &id,
-                            Some(state),
-                            TaskState::OutcomeUnknown,
-                        );
-                        scheduler.states.insert(id, TaskState::OutcomeUnknown);
-                    } else {
-                        scheduler.recovered_approvals.insert(id);
-                    }
+                    // Approval has to be requested again after restart. No old worker
+                    // is alive, so this task does not consume an active concurrency slot.
+                    scheduler.recovered_approvals.insert(id);
                 }
                 TaskState::Ready => {
                     // Re-evaluate readiness against the restored parent/dependency states.
