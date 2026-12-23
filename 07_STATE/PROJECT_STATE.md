@@ -200,3 +200,15 @@
 - 7 ACs: **0 PASS, 7 NOT_VERIFIED**. Sem promoção até Windows x64 + Windows 11 2/2 SUCCESS, inspeção de logs/artefatos e revisão de gaps.
 - Gaps conhecidos: restore/resume completo do scheduler após restart; UI de progresso; conexão do broker de aprovação humana; ligação a executor de agente real. Nenhum grant Sensitive/Destructive; B-008 GATED.
 - Main `4940282a88f95b113654cf379df26d96cdd484f2` permanece inalterada. Working tree local não observada; alterações realizadas remotamente na branch de missão.
+## M0011 — recuperação, fingerprints e validação pendente (2026-12-23)
+
+- Restore após reinício implementado em `TaskScheduler::restore` e `OrchestrationSession::restore`, reconciliando checkpoint + audit tail.
+- Checkpoint vincula run ID, sequência, high-water mark do audit, timestamp original, tokens acumulados, snapshots e fingerprints SHA-256 do grafo e do budget.
+- Restore valida identidade da execução, IDs do grafo, fingerprint do grafo, fingerprint do budget, sequência contínua, transições, tentativas e consumo de tokens. Qualquer divergência invalida a recuperação.
+- Tarefas que estavam Running/Cancelling e têm side effect incerto são `OutcomeUnknown`; retry exige `confirm_outcome_unknown_retry`. `Completed` é restaurado como Succeeded; `NotStarted` pode voltar à fila; `WaitingApproval` requer decisão humana renovada.
+- Sem checkpoint, o restore exige journal completo com inicialização explícita de todas as tarefas e preserva o timestamp original para o deadline.
+- Ciclos de dependência que exigiriam um descendente antes do pai (`ParentDependencyCycle`) são rejeitados para evitar deadlock do scheduler.
+- Testes adicionais: restore de side effects, audit tail, graph drift, budget expansion, inicialização incompleta, approval pendente e fluxo SQLite com múltiplas reaberturas.
+- Estado de aceitação: AC-M0011-01..07 continuam `NOT_VERIFIED` até CI 2/2 no HEAD final e inspeção dos resultados. Não declarar PASS por código ou testes escritos.
+- Gaps restantes: interface GPUI de progresso ainda não recebe uma sessão/runtime de agente; broker visual de aprovação humana ainda não conectado; executor/runtime real de agente ainda não ligado. B-008 permanece GATED.
+- A branch M0011 e PR #13 continuam em Draft, base M0009. `main` permanece inalterada.
