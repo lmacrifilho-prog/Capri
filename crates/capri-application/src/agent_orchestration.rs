@@ -5,18 +5,21 @@
 
 #![forbid(unsafe_code)]
 
+use crate::tools::{
+    ToolCancellation as DispatcherCancellation, ToolDispatchFailure, ToolDispatcher,
+    ToolInvocation, ToolPolicyFailure,
+};
 use capri_domain::tasks::{
     ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskGraph, TaskGraphFailure, TaskId,
     TaskState, resume_decision,
 };
 use capri_domain::tools::{ToolPermission, ToolValue};
-use crate::tools::{ToolCancellation as DispatcherCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation, ToolPolicyFailure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::sync::Weak;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +93,12 @@ impl TaskCancellation {
         let children = state
             .children
             .lock()
-            .map(|children| children.iter().filter_map(Weak::upgrade).collect::<Vec<_>>())
+            .map(|children| {
+                children
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default();
         for child in children {
             Self::cancel_state(&child);
