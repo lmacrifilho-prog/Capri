@@ -719,7 +719,7 @@ mod tests {
 
     #[cfg(windows)]
     fn create_test_junction(link: &Path, target: &Path) -> std::process::Output {
-        Command::new("powershell")
+        std::process::Command::new("powershell")
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -736,8 +736,6 @@ mod tests {
     #[test]
     fn reader_rejects_windows_reparse_points() {
         use std::os::windows::fs::symlink_file;
-        use std::process::Command;
-
         let root = unique_directory();
         write_valid_package(&root);
         let outside_file = root.with_extension("outside-file");
