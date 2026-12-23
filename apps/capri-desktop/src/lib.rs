@@ -4794,6 +4794,15 @@ mod tests {
         let deny_button = cx
             .debug_bounds("skills-activation-deny")
             .expect("review panel should expose a deny action");
+        let viewport = cx.update(|window, _| window.bounds());
+        assert!(deny_button.size.width > px(0.0));
+        assert!(deny_button.size.height > px(0.0));
+        assert!(
+            deny_button.origin.y >= viewport.origin.y
+                && deny_button.origin.y + deny_button.size.height
+                    <= viewport.origin.y + viewport.size.height,
+            "deny action must be inside the visible viewport before simulating a click"
+        );
         cx.simulate_click(deny_button.center(), gpui::Modifiers::default());
         cx.run_until_parked();
 
