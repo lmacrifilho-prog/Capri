@@ -962,6 +962,7 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
 mod tests {
     use super::*;
     use capri_domain::tasks::TaskDefinition;
+    use std::sync::atomic::AtomicUsize;
 
     fn id(value: &str) -> TaskId {
         TaskId::new(value).unwrap()
