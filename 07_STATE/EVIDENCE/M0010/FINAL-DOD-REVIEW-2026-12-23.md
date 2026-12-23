@@ -3,54 +3,59 @@
 **Data:** 2026-12-23 (America/Sao_Paulo)  
 **Repo:** https://github.com/lmacrifilho-prog/Capri  
 **Branch:** mission/M0010-skill-system  
-**Código submetido à revalidação:** e133c7bf1853bab805dcabf31c56480f75b2e7e2  
+**HEAD de código:** e133c7bf1853bab805dcabf31c56480f75b2e7e2  
+**HEAD documental validado pela CI:** 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972  
 **PR:** #9, aberta/Draft/não mesclada.  
-**Resultado:** **IN_REVIEW — validação integrada pendente; não marcar DONE.**
+**Resultado:** **GATES TÉCNICOS PASS — missão global IN_REVIEW por ação administrativa autorizada ainda não aplicada e revisão formal do PR.**
 
-## Checklist
+## Checklist final
 
-| Área | Resultado | Evidência / limitação |
+| Área | Resultado | Evidência |
 |---|---|---|
-| Requisitos e arquitetura | PASS histórico | Camadas Domain/Application/Infrastructure/GPUI e Policy Engine central; ACs 01–07 têm evidências anteriores. |
-| Importação e persistência B-009 | PASS histórico | PR #713 2/2 no commit a5834c3; importação diretório real → reader → SQLite → reopen → ImportedInactive; executor zero. |
-| Interação e revisão visual | PASS histórico | PR #716 2/2 para clique/viewport; PR #730 2/2 e artefato #17692207633 inspecionado (1044×788, painel e botões completos). |
-| Hardening M0010-R7/B-010 | IMPLEMENTADO; CI PENDENTE | Handles relativos, no-follow, validação do handle e leitura pelo mesmo handle; regressões Unix/Windows e limite de enumeração. |
-| CI do código atual | PENDENTE | PR #752 no SHA 4f0ab falhou apenas no fixture de criação da junction Windows; PR #759 no SHA e133c7b é a revalidação. |
-| Formatação, lint, build e lockfile | REVALIDAÇÃO PENDENTE | Clippy drop_non_drop corrigido; PR #759 ainda precisa concluir fmt/Clippy/testes/build nos dois ambientes. |
-| Diff/PR/revisões formais | PARCIAL | Revisão de patches efetuada; PR #9 segue Draft; não há review formal nem thread inline registrada nesta revisão. |
-| Dependências/licenças | PASS COM LIMITAÇÃO | fs_at e rustix são dependências por plataforma; PR #759 valida --locked. cargo audit/SBOM não executados. |
-| Riscos conhecidos | BLOQUEADO ATÉ CI | B-010 aguarda PR #759 2/2 e inspeção do artefato; R-011/B-011 depende de decisão humana sobre visibilidade. |
+| Requisitos e arquitetura | PASS | AC-M0010-01..07 aprovados; Domain/Application/Infrastructure/GPUI separados; Policy Engine central. |
+| Importação e persistência B-009 | PASS | Diretório real → reader → Domain/Application → SQLite → reopen → ImportedInactive; executor 0. Teste integrado 1/1 em cada target. |
+| Interação e revisão visual R2 | PASS | CI PR #760 2/2; artefato #17701510294 inspecionado. PNG 1044×788 mostra painel de revisão e Aprovar/Negar completos. |
+| Hardening B-010 / R7 | PASS | Abertura relativa a handles, no-follow, validação do handle aberto, leitura pelo mesmo handle, limites de enumeração. Testes Unix/Windows e reparse points passaram. |
+| Formatação, lint, testes, build | PASS | Rust 1.100.1, fmt, Clippy -D warnings, workspace tests --all-targets --locked e Release build --locked passaram em Windows x64 e Windows 11. |
+| Validação Windows 11/GUI | PASS | Capturas, resize/DPI, Tab/Enter, captura da revisão e encerramento limpo. Fixture continua ImportedInactive. |
+| Diff/PR/revisão formal | PARCIAL | PR #9 permanece Draft; revisão formal de aprovação ainda não registrada. |
+| Dependências/licenças | PASS COM LIMITAÇÃO | Dependências por plataforma compiladas/testadas com Cargo.lock. cargo audit e SBOM não foram executados; não são declarados PASS. |
+| Privacidade do repositório | AUTORIZADO — AÇÃO PENDENTE | Usuário autorizou alterar para privado conforme DEC-004. API ainda retorna public. Conector atual não fornece operação administrativa de alteração de visibilidade. |
 
-## M0010-R7 / B-010 — TOCTOU e reparse points
+## CI PR #760 — resultado integrado
 
-O leitor percorre a árvore por handles de diretório, abre entradas relativamente ao handle com no-follow (NOFOLLOW no Unix e follow(false) via fs_at no Windows), valida o tipo/atributos do handle aberto e lê do mesmo handle.
+- Run: [51419749656](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419749656), evento pull_request, **2/2 SUCCESS**.
+- HEAD: 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972; mesmo código e133c7b submetido à validação, commits posteriores nesta sequência atualizaram documentação.
+- Em cada target: Application 78/78; Desktop/GPUI 28/28; Startup 2/2; Domain 30/30; Infrastructure 67/67; skill_catalog_import 1/1.
+- Rustfmt, Clippy com -D warnings, suite completa e Release build passaram nos dois targets.
+- No Windows 11 passaram explicitamente `reader_bounds_directory_enumeration_before_collecting_all_entries` e `reader_rejects_windows_reparse_points`.
+- Evidência completa: [CI-RUN-51419749656-2026-12-23.md](CI-RUN-51419749656-2026-12-23.md).
 
-Regressões cobrem:
-- conteúdo do handle aberto permanece o original após troca do nome;
-- corrida de substituição por symlink apontando para fora da raiz (Unix);
-- symlink de arquivo/diretório e FIFO não bloqueante (Unix);
-- symlink de arquivo, junction interna e junction na raiz (Windows).
+## M0010-R7 / B-010 — PASS
 
-Hardening adicional limita a própria enumeração: read_names recebe o máximo restante e interrompe antes de acumular entradas além de MAX_IMPORT_ENTRIES. O teste reader_bounds_directory_enumeration_before_collecting_all_entries passou no Windows 11 durante a CI #752.
+O leitor percorre diretórios por handles, abre entradas relativamente ao handle sem seguir symlink/reparse point, valida o tipo/atributos do handle efetivamente aberto e lê do mesmo handle. As regressões cobrem troca de nome após abertura, corrida de symlink fora da raiz em Unix, symlinks/FIFO em Unix e symlink/junctions em Windows.
 
-### Resultado da CI #752
+A enumeração aplica `MAX_IMPORT_ENTRIES` antes de acumular entradas em memória. A falha anterior #752 era apenas o quoting do fixture `cmd /C mklink`; o fixture PowerShell corrigido passou integralmente em #760. Nenhum teste foi removido, ignorado ou enfraquecido.
 
-No run PR #752 / 51418597310, o Windows 11 executou os testes Application (78), Desktop/GPUI (28), startup (2), Domain (30) e 66 testes de Infrastructure com sucesso. A regressão de enumeração limitada passou. A única falha foi reader_rejects_windows_reparse_points ao criar o fixture de junction via cmd /C mklink; o erro foi de sintaxe do comando. A captura foi pulada; nenhum artefato visual foi produzido. O job x64 foi cancelado antes de concluir, portanto o run não é PASS.
+**Decisão: M0010-R7 MITIGATED — B-010 RESOLVED / PASS.**
 
-O fixture foi corrigido no commit e133c7bf1853bab805dcabf31c56480f75b2e7e2: criação via PowerShell New-Item -ItemType Junction com caminhos transmitidos por variáveis de ambiente e diagnóstico de stdout/stderr.
+## M0010-R2 — gate visual PASS
 
-**Estado:** mitigação de código implementada; **CI PR #759 / run 51419525858 pendente**. Não promover B-010 para PASS final até 2/2 SUCCESS, análise dos logs e inspeção do artefato Windows 11.
+Artefato Windows 11 [#17701510294](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419749656/artifacts/17701510294), PNG `capri-skills-review-windows11-arm64.png`, 1044×788, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`.
 
-## Divergência de privacidade do repositório
+A imagem foi baixada e inspecionada. O painel “Revisão humana obrigatória”, identidade/origem/licença/hash, capability `text-metrics v1.0.0`, risco `ReadOnly`, permissão `ReadConversation` e os dois botões aparecem integralmente. Fixture `ImportedInactive`, sem clique, grant ou execução. Foreground activation não foi concedida; captura via PrintWindow no HWND Capri verificado.
 
-A API GitHub retornou private=false, visibility=public para Capri, enquanto DEC-004/playbook registram repositório privado. Nenhuma alteração de visibilidade foi feita. **R-011/B-011 continua decisão humana pendente**.
+## B-011 / R-011 — autorização recebida, execução administrativa pendente
 
-## Governança
+O usuário confirmou e autorizou que Capri seja privado, conforme DEC-004. No último GET da API a propriedade continua `private=false` / `visibility=public`. A conexão GitHub disponível oferece operações de leitura do repositório, arquivos e PRs, mas não uma operação administrativa para atualizar visibilidade. Portanto a autorização está registrada, mas **a alteração não foi executada**. Aplicar em Settings → General → Danger Zone → Change repository visibility e só então confirmar via API `private=true`.
 
-- Main observada: 4940282a88f95b113654cf379df26d96cdd484f2; sem alterações.
-- CI PR #759: [run 51419525858](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419525858), Windows x64 + Windows 11.
-- CI push #758: [run 51419507624](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419507624), x64-only; não substitui PR.
-- PR #9 Draft/aberta/sem merge; B-008 GATED; M0011 não iniciada.
-- cargo audit/SBOM e review formal não foram executados/concluídos nesta revisão.
+## Governança e decisão
 
-**Decisão:** manter M0010 **IN_REVIEW** até PR #759 2/2, inspeção da captura e reconciliação final dos critérios. B-011 exige decisão explícita sobre a visibilidade do repositório.
+- Main observada: `4940282a88f95b113654cf379df26d96cdd484f2`; inalterada.
+- PR #9 aberta, Draft, sem merge; base `mission/M0009-controlled-tool-execution`.
+- B-008 continua GATED; nenhum grant Sensitive/Destructive nem tool sensível foi habilitado.
+- Cancelamento de executor continua cooperativo; risco residual aceito.
+- cargo audit/SBOM não executados.
+- Working tree local do usuário: NOT_VERIFIED.
+
+**Decisão:** os gates técnicos de M0010 estão PASS, inclusive B-010. Manter a missão em **IN_REVIEW** até a ação de privacidade autorizada ser aplicada e verificada, e até a revisão formal/decisão de prontidão do PR #9. Não mesclar, não alterar main e não iniciar M0011 nesta etapa.
