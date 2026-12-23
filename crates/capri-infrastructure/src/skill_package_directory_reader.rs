@@ -283,7 +283,10 @@ fn validate_entry_name(name: &OsStr) -> Result<String, SkillPackageDirectoryFail
 }
 
 #[cfg(unix)]
-fn read_names(directory: &File) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
+fn read_names(
+    directory: &File,
+    maximum_entries: usize,
+) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
     let mut stream =
         Dir::read_from(directory).map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
     let mut names = Vec::new();
@@ -293,13 +296,22 @@ fn read_names(directory: &File) -> Result<Vec<OsString>, SkillPackageDirectoryFa
         if name == OsStr::new(".") || name == OsStr::new("..") {
             continue;
         }
+        if names.len() >= maximum_entries {
+            return Err(SkillPackageDirectoryFailure::PackageTooLarge);
+        }
+        if names.len() >= maximum_entries {
+            return Err(SkillPackageDirectoryFailure::PackageTooLarge);
+        }
         names.push(name.to_os_string());
     }
     Ok(names)
 }
 
 #[cfg(windows)]
-fn read_names(directory: &mut File) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
+fn read_names(
+    directory: &mut File,
+    maximum_entries: usize,
+) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
     let mut stream =
         fs_at::read_dir(directory).map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
     let mut names = Vec::new();
@@ -315,7 +327,10 @@ fn read_names(directory: &mut File) -> Result<Vec<OsString>, SkillPackageDirecto
 }
 
 #[cfg(not(any(unix, windows)))]
-fn read_names(_directory: &File) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
+fn read_names(
+    _directory: &File,
+    _maximum_entries: usize,
+) -> Result<Vec<OsString>, SkillPackageDirectoryFailure> {
     Err(SkillPackageDirectoryFailure::IoUnavailable)
 }
 
@@ -365,11 +380,20 @@ impl SkillPackageDirectoryReader for FileSystemSkillPackageDirectoryReader {
 
         while let Some(mut directory) = pending_directories.pop() {
             #[cfg(unix)]
-            let names = read_names(&directory.handle)?;
+            let names = read_names(
+                &directory.handle,
+                MAX_IMPORT_ENTRIES.saturating_sub(visited_entries),
+            )?;
             #[cfg(windows)]
-            let names = read_names(&mut directory.handle)?;
+            let names = read_names(
+                &mut directory.handle,
+                MAX_IMPORT_ENTRIES.saturating_sub(visited_entries),
+            )?;
             #[cfg(not(any(unix, windows)))]
-            let names = read_names(&directory.handle)?;
+            let names = read_names(
+                &directory.handle,
+                MAX_IMPORT_ENTRIES.saturating_sub(visited_entries),
+            )?;
 
             for entry_name in names {
                 visited_entries += 1;
@@ -518,6 +542,23 @@ mod tests {
         assert_eq!(
             FileSystemSkillPackageDirectoryReader.read_directory(&root),
             Err(SkillPackageDirectoryFailure::UnsupportedEntry)
+        );
+        fs::remove_dir_all(&root).expect("test package directory should be removed");
+    }
+
+    #[test]
+    fn reader_bounds_directory_enumeration_before_collecting_all_entries() {
+        let root = unique_directory();
+        write_valid_package(&root);
+        for index in 0..(MAX_IMPORT_ENTRIES + 1) {
+            fs::create_dir(root.join(format!("extra-{index:03}")))
+                .expect("extra directory fixture should be created");
+        }
+
+        assert_eq!(
+            FileSystemSkillPackageDirectoryReader.read_directory(&root),
+            Err(SkillPackageDirectoryFailure::PackageTooLarge),
+            "the reader must stop enumeration before retaining an unbounded entry list"
         );
         fs::remove_dir_all(&root).expect("test package directory should be removed");
     }
