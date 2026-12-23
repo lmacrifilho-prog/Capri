@@ -129,3 +129,16 @@
 - DoD não satisfeito: M0010-R7 TOCTOU no leitor de diretórios permanece OPEN; B-010 criado para mitigação/testes.
 - GitHub API observada retornou repositório público (`private=false`/`visibility=public`), divergindo de DEC-004. R-011/B-011 aguardam confirmação humana; não alterei visibilidade.
 - B-008 permanece GATED; nenhum grant Sensitive/Destructive. Main inalterada; working tree local NOT_VERIFIED; M0011 não iniciada.
+
+
+## M0010 — snapshot final dos gates técnicos (2026-12-23)
+
+- CI PR #760 / run 51419749656 concluiu **2/2 SUCCESS** no HEAD documental 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972, incluindo o código de hardening e133c7b.
+- Windows x64 e Windows 11 passaram Rustfmt, Clippy -D warnings, testes workspace --all-targets --locked e Release build --locked.
+- Suites em cada target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 67, skill_catalog_import 1.
+- AC-M0010-01..07 revalidados PASS. B-009 PASS; B-010/M0010-R7 PASS (handle-relative/no-follow/validação do handle/limite de enumeração); M0010-R2 PASS com inspeção da captura #17701510294.
+- Captura Skills 1044×788, SHA-256 e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418. Fixture ImportedInactive, sem grants ou execução.
+- Evidência detalhada: 07_STATE/EVIDENCE/M0010/CI-RUN-51419749656-2026-12-23.md.
+- B-011: usuário autorizou tornar o repo privado segundo DEC-004. API ainda retorna public; conexão GitHub não expõe mutation de visibilidade. Estado AUTHORIZED — ACTION PENDING, não concluir antes de verificar private=true.
+- PR #9 segue aberta/Draft/sem merge; revisão formal pendente. Main 4940282a88f95b113654cf379df26d96cdd484f2 inalterada; B-008 GATED; M0011 não iniciada. cargo audit/SBOM não executados.
+- M0010: gates técnicos PASS; status global IN_REVIEW até privacidade aplicada/verificada e review formal do PR.
