@@ -524,6 +524,7 @@ pub struct ApplicationRuntime {
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
     skill_service: Option<SkillService>,
+    orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -559,6 +560,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.tool_dispatcher.is_some(),
             )
             .field("skill_service_configured", &self.skill_service.is_some())
+            .field("orchestration_session_configured", &self.orchestration_session.is_some())
             .finish()
     }
 }
@@ -576,6 +578,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -593,6 +596,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -608,6 +612,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -634,6 +639,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -665,6 +671,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: Some(chat_generation),
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -691,6 +698,7 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
         }
     }
 
@@ -744,6 +752,22 @@ impl ApplicationRuntime {
 
     pub fn skill_service(&self) -> Option<&SkillService> {
         self.skill_service.as_ref()
+    }
+
+    /// Attaches a live orchestration session for read-only desktop progress projection.
+    pub fn with_orchestration_session(
+        mut self,
+        session: agent_orchestration::OrchestrationSession,
+    ) -> Self {
+        self.orchestration_session =
+            Some(agent_orchestration::OrchestrationSessionHandle::new(session));
+        self
+    }
+
+    pub fn orchestration_session(
+        &self,
+    ) -> Option<&agent_orchestration::OrchestrationSessionHandle> {
+        self.orchestration_session.as_ref()
     }
 
     /// Dispatches a model-originated tool invocation through backend policy.
@@ -958,6 +982,7 @@ mod tests {
             ProviderProfileStorageStatus::NotConfigured
         );
         assert!(runtime.provider_profile_repository().is_none());
+        assert!(runtime.orchestration_session().is_none());
     }
 
     #[test]

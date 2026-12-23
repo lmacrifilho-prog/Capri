@@ -1540,6 +1540,79 @@ impl OrchestrationSession {
     }
 }
 
+
+/// A presentation-safe task row. Objectives and model/tool payloads are never exposed here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrchestrationTaskStatus {
+    pub task_id: TaskId,
+    pub state: TaskState,
+}
+
+/// Read-only projection consumed by desktop presentation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrchestrationSessionSnapshot {
+    pub run_id: String,
+    pub progress: TaskProgressSnapshot,
+    pub task_states: Vec<OrchestrationTaskStatus>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrchestrationSessionHandleFailure {
+    Busy,
+    Unavailable,
+}
+
+/// Cloneable bridge between the application runtime and the presentation layer.
+/// Snapshot reads are non-blocking and never perform storage or provider I/O.
+#[derive(Clone)]
+pub struct OrchestrationSessionHandle {
+    session: Arc<Mutex<OrchestrationSession>>,
+}
+
+impl fmt::Debug for OrchestrationSessionHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("OrchestrationSessionHandle([session state protected])")
+    }
+}
+
+impl OrchestrationSessionHandle {
+    pub fn new(session: OrchestrationSession) -> Self {
+        Self {
+            session: Arc::new(Mutex::new(session)),
+        }
+    }
+
+    pub fn snapshot(
+        &self,
+    ) -> Result<OrchestrationSessionSnapshot, OrchestrationSessionHandleFailure> {
+        let session = match self.session.try_lock() {
+            Ok(session) => session,
+            Err(std::sync::TryLockError::WouldBlock) => {
+                return Err(OrchestrationSessionHandleFailure::Busy);
+            }
+            Err(std::sync::TryLockError::Poisoned(_)) => {
+                return Err(OrchestrationSessionHandleFailure::Unavailable);
+            }
+        };
+
+        let task_states = session
+            .scheduler
+            .states
+            .iter()
+            .map(|(task_id, state)| OrchestrationTaskStatus {
+                task_id: task_id.clone(),
+                state: *state,
+            })
+            .collect();
+
+        Ok(OrchestrationSessionSnapshot {
+            run_id: session.run_id.clone(),
+            progress: session.progress(),
+            task_states,
+        })
+    }
+}
+
 pub trait AgentToolGateway: Send + Sync {
     /// Every invocation is routed through ToolDispatcher. Scope validation is
     /// an additional delegation boundary, never a substitute for backend policy.
