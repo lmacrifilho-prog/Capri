@@ -207,6 +207,27 @@ pub enum RunOutcome {
     OutcomeUnknown,
 }
 
+/// Presentation-safe progress summary. It contains counts and state only.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TaskProgressSnapshot {
+    pub total: usize,
+    pub queued: usize,
+    pub ready: usize,
+    pub running: usize,
+    pub waiting_approval: usize,
+    pub cancelling: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub cancelled: usize,
+    pub timed_out: usize,
+    pub blocked: usize,
+    pub outcome_unknown: usize,
+    pub active_tasks: u8,
+    pub total_attempts: u16,
+    pub last_event_sequence: u64,
+    pub outcome: RunOutcome,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskBudgetKind {
     Concurrency,
@@ -683,6 +704,34 @@ impl TaskScheduler {
         RunOutcome::Failed
     }
 
+    /// Returns aggregate progress without task objectives or payload content.
+    pub fn progress(&self) -> TaskProgressSnapshot {
+        let mut snapshot = TaskProgressSnapshot {
+            total: self.states.len(),
+            active_tasks: self.active_tasks,
+            total_attempts: self.total_attempts,
+            last_event_sequence: self.next_event_sequence.saturating_sub(1),
+            outcome: self.outcome(),
+            ..TaskProgressSnapshot::default()
+        };
+        for state in self.states.values() {
+            match state {
+                TaskState::Queued => snapshot.queued += 1,
+                TaskState::Ready => snapshot.ready += 1,
+                TaskState::Running => snapshot.running += 1,
+                TaskState::WaitingApproval => snapshot.waiting_approval += 1,
+                TaskState::Cancelling => snapshot.cancelling += 1,
+                TaskState::Succeeded => snapshot.succeeded += 1,
+                TaskState::Failed => snapshot.failed += 1,
+                TaskState::Cancelled => snapshot.cancelled += 1,
+                TaskState::TimedOut => snapshot.timed_out += 1,
+                TaskState::Blocked => snapshot.blocked += 1,
+                TaskState::OutcomeUnknown => snapshot.outcome_unknown += 1,
+            }
+        }
+        snapshot
+    }
+
     pub fn checkpoint(
         &self,
         run_id: impl Into<String>,
@@ -946,6 +995,10 @@ impl OrchestrationSession {
 
     pub fn scheduler(&self) -> &TaskScheduler {
         &self.scheduler
+    }
+
+    pub fn progress(&self) -> TaskProgressSnapshot {
+        self.scheduler.progress()
     }
 }
 
@@ -1364,6 +1417,27 @@ mod tests {
     }
 
     #[test]
+    fn progress_snapshot_counts_states_and_exposes_no_task_payloads() {
+        let graph = TaskGraph::new(vec![
+            definition("task-a", None, &[]),
+            definition("task-b", None, &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        let progress = scheduler.progress();
+        assert_eq!(progress.total, 2);
+        assert_eq!(progress.running, 1);
+        assert_eq!(progress.ready, 1);
+        assert_eq!(progress.active_tasks, 1);
+        assert_eq!(progress.total_attempts, 1);
+        assert_eq!(progress.outcome, RunOutcome::InProgress);
+        let rendered = format!("{progress:?}");
+        assert!(!rendered.contains("Execute task"));
+    }
+
+    #[test]
     fn runtime_deadline_cancels_active_work_and_times_out_queued_work() {
         let graph = TaskGraph::new(vec![
             definition("task-active", None, &[]),
@@ -1371,11 +1445,11 @@ mod tests {
         ])
         .unwrap();
         let mut scheduler =
-            TaskScheduler::new(graph, TaskBudget::new(0, 1, 4, 1, 16_384, 32_768).unwrap())
+            TaskScheduler::new(graph, TaskBudget::new(0, 1, 4, 250, 16_384, 32_768).unwrap())
                 .unwrap();
         scheduler.refresh_ready();
         let cancellation = scheduler.start_task(&id("task-active")).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(scheduler.expire_runtime());
         assert!(cancellation.is_requested());
         assert_eq!(
