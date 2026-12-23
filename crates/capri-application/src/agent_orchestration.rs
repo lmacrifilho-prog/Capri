@@ -740,6 +740,171 @@ impl TaskScheduler {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrchestrationSessionFailure {
+    InvalidRunId,
+    RunAlreadyExists,
+    Scheduler(OrchestrationFailure),
+    Audit(TaskAuditFailure),
+    Checkpoint(CheckpointFailure),
+}
+
+impl From<OrchestrationFailure> for OrchestrationSessionFailure {
+    fn from(value: OrchestrationFailure) -> Self {
+        Self::Scheduler(value)
+    }
+}
+
+impl From<TaskAuditFailure> for OrchestrationSessionFailure {
+    fn from(value: TaskAuditFailure) -> Self {
+        Self::Audit(value)
+    }
+}
+
+impl From<CheckpointFailure> for OrchestrationSessionFailure {
+    fn from(value: CheckpointFailure) -> Self {
+        Self::Checkpoint(value)
+    }
+}
+
+/// Coordinates one bounded run with durable audit and checkpoint ports.
+/// State transitions are flushed before a task start token is exposed to a worker.
+pub struct OrchestrationSession {
+    run_id: String,
+    scheduler: TaskScheduler,
+    audit_sink: Arc<dyn TaskAuditSink>,
+    checkpoint_store: Arc<dyn TaskCheckpointStore>,
+    last_audit_sequence: u64,
+    checkpoint_sequence: u64,
+}
+
+impl fmt::Debug for OrchestrationSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OrchestrationSession")
+            .field("run_id", &self.run_id)
+            .field("scheduler", &self.scheduler)
+            .field("last_audit_sequence", &self.last_audit_sequence)
+            .field("checkpoint_sequence", &self.checkpoint_sequence)
+            .finish()
+    }
+}
+
+impl OrchestrationSession {
+    pub fn new(
+        run_id: impl Into<String>,
+        graph: TaskGraph,
+        budget: TaskBudget,
+        audit_sink: Arc<dyn TaskAuditSink>,
+        checkpoint_store: Arc<dyn TaskCheckpointStore>,
+    ) -> Result<Self, OrchestrationSessionFailure> {
+        let run_id = run_id.into();
+        if run_id.is_empty()
+            || run_id.len() > 96
+            || !run_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        {
+            return Err(OrchestrationSessionFailure::InvalidRunId);
+        }
+        if checkpoint_store.load_latest(&run_id)?.is_some() {
+            return Err(OrchestrationSessionFailure::RunAlreadyExists);
+        }
+
+        let scheduler = TaskScheduler::new(graph, budget)?;
+        let mut session = Self {
+            run_id,
+            scheduler,
+            audit_sink,
+            checkpoint_store,
+            last_audit_sequence: 0,
+            checkpoint_sequence: 0,
+        };
+        session.flush_events()?;
+        Ok(session)
+    }
+
+    fn flush_events(&mut self) -> Result<(), OrchestrationSessionFailure> {
+        self.last_audit_sequence = self.scheduler.persist_events_after(
+            &self.run_id,
+            self.last_audit_sequence,
+            self.audit_sink.as_ref(),
+        )?;
+        Ok(())
+    }
+
+    pub fn refresh_ready(&mut self) -> Result<Vec<TaskId>, OrchestrationSessionFailure> {
+        let ready = self.scheduler.refresh_ready();
+        self.flush_events()?;
+        Ok(ready)
+    }
+
+    /// A worker receives the cancellation token only after the Running event
+    /// is durably recorded. If audit persistence fails, the task is cancelled
+    /// before control returns to the caller.
+    pub fn start_task(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<TaskCancellation, OrchestrationSessionFailure> {
+        let cancellation = self.scheduler.start_task(id)?;
+        if let Err(error) = self.flush_events() {
+            let _ = self.scheduler.cancel_tree(id);
+            let _ = self.scheduler.finish_task(id, TaskState::Cancelled);
+            return Err(error);
+        }
+        Ok(cancellation)
+    }
+
+    pub fn wait_for_approval(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.wait_for_approval(id)?;
+        self.flush_events()
+    }
+
+    pub fn finish_task(
+        &mut self,
+        id: &TaskId,
+        terminal_state: TaskState,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.finish_task(id, terminal_state)?;
+        self.flush_events()
+    }
+
+    pub fn cancel_tree(
+        &mut self,
+        root: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.cancel_tree(root)?;
+        self.flush_events()
+    }
+
+    /// Flushes the audit journal first, then stores the sanitized checkpoint.
+    /// A failed checkpoint write never discards the already persisted audit log.
+    pub fn save_checkpoint(
+        &mut self,
+        effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
+    ) -> Result<u64, OrchestrationSessionFailure> {
+        self.flush_events()?;
+        let sequence = self
+            .checkpoint_sequence
+            .checked_add(1)
+            .ok_or(CheckpointFailure::CorruptData)?;
+        let checkpoint = self.scheduler.checkpoint(&self.run_id, sequence, effects)?;
+        self.checkpoint_store.save_checkpoint(&checkpoint)?;
+        self.checkpoint_sequence = sequence;
+        Ok(sequence)
+    }
+
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
+    pub fn scheduler(&self) -> &TaskScheduler {
+        &self.scheduler
+    }
+}
+
 pub trait AgentToolGateway: Send + Sync {
     /// Every invocation is routed through ToolDispatcher. Scope validation is
     /// an additional delegation boundary, never a substitute for backend policy.
