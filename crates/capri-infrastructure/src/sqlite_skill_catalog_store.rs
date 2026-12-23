@@ -50,7 +50,6 @@ DROP TABLE skill_packages;
 ALTER TABLE skill_packages_v2 RENAME TO skill_packages;
 ";
 
-
 const SCHEMA_V3_CHECKSUM: &str = "6245ef0140015cb1e586006aa91f8060a2fed37692968937c71ea2ae945523ea";
 
 const MIGRATION_V3_SQL: &str = "
