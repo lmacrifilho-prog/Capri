@@ -111,3 +111,10 @@
 - PR #12 / CI #722 terminou 2/2 SUCCESS no HEAD 02ae8d3; push #721 também terminou SUCCESS.
 - Artefato #17661303594 inspecionado: captura Skills mostra a fixture inativa, capability, risco e permissão, mas o painel de revisão e os botões Aprovar/Negar estão fora da área capturada. Gate visual reprovado nesta tentativa.
 - Solicitação de correção registrada na PR #12; M0010-R2 continua IN_REVIEW. B-009 permanece RESOLVED/PASS. M0010 não está DONE.
+## M0010 — gate visual da revisão concluído (2026-12-23)
+
+- PR #12 HEAD `cb7ef1735f07674adc99c7ede5d036feb6f71a2f`; [CI #730](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030) terminou **2/2 SUCCESS**, Windows x64 + Windows 11 Enterprise GUI.
+- Artefato [#17692207633](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030/artifacts/17692207633) inspecionado: captura Skills 1044×788 mostra integralmente o painel de revisão, metadados e botões Aprovar ativação/Negar.
+- M0010-R2: **MITIGATED — VISUAL GATE PASS**. Evidência em `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md`.
+- Fixture manteve `ImportedInactive`; nenhum clique de decisão, grant ou execução ocorreu. B-008 permanece GATED.
+- M0010 permanece IN_REVIEW até DoD final; PR #9 e #12 Draft, sem merge. M0011 não iniciada.
