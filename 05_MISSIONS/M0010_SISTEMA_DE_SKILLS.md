@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — 7/7 critérios PASS na CI #629; fechamento aguarda revisão dos riscos residuais e da evidência visual específica da tela de revisão.  
+**Estado atual:** `IN_REVIEW` — 7/7 AC foram aprovados em CI anterior; B-009 foi implementado na branch e os testes GPUI de aprovação/negação por clique foram adicionados. Revalidação Windows #693/#694 pendente; captura gráfica dedicada da tela de revisão ainda não produzida.  
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -95,8 +95,8 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
 | M0010-R1 | Conteúdo de Skill não confiável (injection, traversal, scripts) | Alto/Crítico | Manifesto estrito, allowlist, hash e testes negativos AC-01/02/07 na CI #629 | MITIGATED |
-| M0010-R2 | Revisão visual de permissões sem screenshot dedicado/click end-to-end | Médio | GPUI a11y tree e teste do port aprovados; captura específica da tela de revisão continua pendente | CONTROLLED — RESIDUAL |
-| M0010-R3 | Catálogo em memória e ausência de file picker | Médio | Registrar em B-009; fora dos ACs obrigatórios atuais | OPEN — B-009 |
+| M0010-R2 | Revisão visual de permissões sem captura dedicada | Médio | Testes GPUI agora simulam cliques em Revisar, Aprovar e Negar e verificam estado final; CI #693/#694 pendente; screenshot dedicada ainda pendente | IN_REVIEW — EVIDÊNCIA PENDENTE |
+| M0010-R3 | Persistência/importação do catálogo pode falhar na integração Windows | Médio | SQLite, teste de reopen, conflito de versão, seletor GPUI e leitor limitado de diretório implementados; CI #693/#694 pendente | IN_REVIEW — B-009 |
 | M0010-R4 | Dependência declarada ausente/revogada | Médio | Exigir dependências ativas e revalidar após aprovação; teste dedicado aprovado | MITIGATED — PRÉ-REQUISITO MANUAL |
 | M0010-R5 | Skill tentar alterar policy/secrets ou invocar capability não declarada | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
 | M0010-R6 | Executor não cooperar com pedido de cancelamento | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |
@@ -120,7 +120,18 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - AC-03 foi promovido a PASS porque o requisito é exibir permissões antes da ativação e a árvore GPUI verifica conteúdo e ações da revisão. Fica registrado que o teste injeta o estado de revisão e não simula clique real ponta a ponta, e o artifact GUI não captura essa tela específica.
 - Decisões/CRs: nenhuma baseline ou política foi relaxada; nenhuma permissão/grant foi concedida.
 
-**Próximo passo:** manter M0010 em `IN_REVIEW` até revisão final dos resíduos, especialmente captura/teste interativo dedicado da tela de revisão de Skill. Não mesclar PR #9 nem iniciar M0011.
+**Próximo passo:** confirmar CI #693/#694, validar B-009 integrado e obter captura dedicada da tela de revisão. Não mesclar PR #9 nem iniciar M0011.
+
+## Atualização operacional em 2026-12-23
+
+- PR #9 permanece Draft, aberta e sem merge; branch `mission/M0010-skill-system`.
+- Corrigido o erro de lifetime do teste GPUI e aplicada a formatação exigida por `cargo fmt --check` no commit `2f88a3052c345c06a616133cbd2d0a4de775d2bd`.
+- A CI #690 encontrou o erro de lifetime; a #692 confirmou a correção de compilação, mas falhou por uma única divergência de rustfmt. O commit `2f88a305` corrigiu essa formatação.
+- CI #693 (push) e #694 (pull_request), no commit `2f88a305`, foram disparadas para revalidar Windows x64 e Windows 11 GUI; resultado ainda pendente nesta atualização.
+- B-009: SQLite persistente e seletor GPUI ligados ao leitor limitado de diretório. Testes incluem persistência após reopen e rejeição de versão duplicada; não promover o backlog a PASS até a CI e validação integrada.
+- Foram adicionados os testes GPUI `skills_activation_review_and_approval_are_reachable_through_real_ui_clicks` e `skills_activation_review_can_be_denied_through_real_ui_clicks`, que simulam cliques e verificam os estados `Active` e `ImportedInactive`. A evidência CI desses testes ainda depende da conclusão #693/#694.
+- Texto obsoleto do estado vazio da tela Skills foi corrigido para indicar o uso do seletor local.
+- Captura gráfica dedicada da tela de revisão/ativação ainda pendente. B-008 continua GATED; nenhum grant foi concedido.
 
 ## 12. Encerramento
 Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
