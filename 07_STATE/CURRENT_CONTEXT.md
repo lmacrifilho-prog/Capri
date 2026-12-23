@@ -5,14 +5,14 @@ Atualizado em 2026-12-22 (America/Sao_Paulo). Repo: https://github.com/lmacrifil
 ## Estado observado
 - Main: `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).
 - Branch ativa: `mission/M0010-skill-system`.
-- HEAD de código validado: `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`.
+- HEAD da branch revalidado: `0fe29228cb22c8afeea56e39edc94126bc5d520c`; CI #639 2/2 SUCCESS.
 - PR #9: Draft, aberta, não mesclada; base `mission/M0009-controlled-tool-execution`.
 - PR #7 e #8: Draft, abertas e não mescladas. Working tree local do usuário: NOT_VERIFIED.
 
 ## Missões
 - M0008 DONE, 7/7 AC PASS; CI #50397034238.
 - M0009 DONE, 7/7 AC PASS; CI #567, 2/2 SUCCESS. B-008 continua gated.
-- M0010 IN_REVIEW, 7/7 AC PASS; CI #629 2/2 SUCCESS no HEAD acima. Não iniciar M0011.
+- M0010 IN_REVIEW, 7/7 AC PASS; CI #629 e revalidação CI #639 2/2 SUCCESS. Não iniciar M0011.
 
 ## M0010 — implementação validada
 - Domain: manifesto v1 estrito, origem local, SHA-256, allowlist Markdown, limites, path traversal/scripts rejeitados.
@@ -20,10 +20,10 @@ Atualizado em 2026-12-22 (America/Sao_Paulo). Repo: https://github.com/lmacrifil
 - Desktop: rota Skills, catálogo, review de ativação, capability/risco/permissões, ações Aprovar/Negar e Revogar.
 - ACs PASS: 01 import/list não executa conteúdo; 02 manifesto inválido/origem/campos/capabilities fail-closed; 03 permissões visíveis na revisão antes de ativar; 04 policy/secrets não podem ser alterados; 05 mudança de capabilities requer nova aprovação; 06 revogação bloqueia novas chamadas e sinaliza cancelamento; 07 injection/traversal/scripts cobertos.
 - Testes-chave: `importing_injection_never_executes_content`, `schema_origin_and_unknown_policy_fields_fail_closed`, `unknown_tool_capability_is_rejected`, `preactivation_review_contains_risk_and_exact_permissions`, `ui_skill_approval_is_exact_one_time_and_fails_closed`, `skills_activation_review_exposes_capabilities_before_confirmation`, `calls_require_activation_exact_capability_and_tool_policy`, `changed_capabilities_in_new_version_need_new_approval`, `revoke_denies_new_calls_and_cancels_active_cooperative_call`, `hash_path_scripts_and_missing_document_are_rejected`.
-- [CI #629](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550) — Windows x64/Windows 11 GUI 2/2 SUCCESS; [artefato #17616425367](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367).
+- [CI #639](https://github.com/lmacrifilho-prog/Capri/actions/runs/51313789402) — HEAD `0fe29228cb22c8afeea56e39edc94126bc5d520c`, Windows x64/Windows 11 GUI 2/2 SUCCESS; [artefato #17655048264](https://github.com/lmacrifilho-prog/Capri/actions/runs/51313789402/artifacts/17655048264), 7 arquivos, SHA-256 `a4d5cd4281aca2aa18708cc392433fa78a8c4dd9b8dc830baf04935ef271b18f`.
 
 ## Limitações e decisões
-- Artifact GUI tem capturas do shell, navegação, foco/seleção e resize, mas não uma captura da tela de revisão de Skills; o estado de review é testado pela árvore de acessibilidade GPUI. Captura do runner usa PrintWindow porque foreground activation não foi concedida.
+- Artefato GUI #639 inspecionado: capturas mostram visão geral, painel operacional, foco/seleção, Provedores e resize; não há captura da tela de revisão de Skills. O estado de review é testado pela árvore de acessibilidade GPUI, sem clique ponta a ponta. Captura do runner usa PrintWindow porque foreground activation não foi concedida.
 - Catálogo não persiste; file picker não conectado (B-009).
 - Dependências precisam estar previamente ativas; não há resolução/instalação automática.
 - Cancelamento é cooperativo, não kill forçado.
