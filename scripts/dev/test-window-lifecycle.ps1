@@ -7,7 +7,8 @@ param(
     [int]$StartupTimeoutSeconds = 45,
     [ValidateRange(5, 60)]
     [int]$ShutdownTimeoutSeconds = 20,
-    [string]$ScreenshotPath = ""
+    [string]$ScreenshotPath = "",
+    [switch]$SkillReview
 )
 
 $ErrorActionPreference = "Stop"
@@ -215,6 +216,9 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
+    if ($SkillReview) {
+        $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
+    }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
     $windowHandle = [IntPtr]::Zero
@@ -255,6 +259,15 @@ try {
         $bounds = [CapriWindowProbe]::GetBounds($windowHandle)
         $width = $bounds[2] - $bounds[0]
         $height = $bounds[3] - $bounds[1]
+        if ($SkillReview) {
+            # Keep the complete approval review and both actions in the dedicated capture.
+            [CapriWindowProbe]::ResizeWindow($windowHandle, 1600, 1000)
+            Start-Sleep -Milliseconds 900
+            $reviewBounds = [CapriWindowProbe]::GetBounds($windowHandle)
+            $width = $reviewBounds[2] - $reviewBounds[0]
+            $height = $reviewBounds[3] - $reviewBounds[1]
+            Write-Host ("Skill review capture viewport: {0}x{1}" -f $width, $height)
+        }
         if ($width -lt 200 -or $height -lt 120) {
             throw ("Capri window bounds are too small for visual evidence: {0}x{1}." -f $width, $height)
         }

@@ -700,6 +700,24 @@ impl CapriRootView {
             focused_route: Some(AppRoute::Overview),
         };
 
+        #[cfg(feature = "ci-skill-review-smoke")]
+        let mut view = view;
+        #[cfg(feature = "ci-skill-review-smoke")]
+        if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
+            view.active_route = AppRoute::Skills;
+            if let Some(service) = view.runtime.skill_service() {
+                if let Ok(entry) = service.inspect_version("ci-review-smoke", "1.0.0") {
+                    if entry.status == SkillStatus::ImportedInactive {
+                        view.pending_skill_activation_review = Some(PendingSkillActivationReview {
+                            id: "ci-review-smoke".to_owned(),
+                            version: "1.0.0".to_owned(),
+                            review: entry.review,
+                        });
+                    }
+                }
+            }
+        }
+
         if let Some(repository) = repository {
             let load_task = cx
                 .background_executor()
@@ -4584,7 +4602,15 @@ pub fn run(runtime: ApplicationRuntime) {
             bind_shell_keys(cx);
 
             let runtime = runtime.clone();
-            let initial_bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
+            #[cfg(feature = "ci-skill-review-smoke")]
+            let initial_size = if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
+                size(px(1600.0), px(1000.0))
+            } else {
+                size(px(1200.0), px(800.0))
+            };
+            #[cfg(not(feature = "ci-skill-review-smoke"))]
+            let initial_size = size(px(1200.0), px(800.0));
+            let initial_bounds = Bounds::centered(None, initial_size, cx);
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(initial_bounds)),
                 window_min_size: Some(size(
