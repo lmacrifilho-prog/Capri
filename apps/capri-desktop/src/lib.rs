@@ -3664,11 +3664,41 @@ impl CapriRootView {
             } else {
                 review.dependencies.join(", ")
             };
+            let capabilities_accessibility = review
+                .capabilities
+                .iter()
+                .map(|capability| {
+                    let permissions = capability
+                        .permissions
+                        .iter()
+                        .map(|permission| format!("{permission:?}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!(
+                        "Ferramenta: {} v{}. Nível de risco: {:?}. Permissões requeridas: {}.",
+                        capability.tool_id, capability.tool_version, capability.risk, permissions
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let review_accessibility_label = format!(
+                "REVISÃO HUMANA OBRIGATÓRIA. Skill: {} v{}. ID: {}. Origem: {}. Autor: {}. Licença: {}. Descrição: {}. Dependências exigidas: {}. SHA-256: {}. {}",
+                review.name,
+                review.version,
+                review.skill_id,
+                review.origin,
+                review.author,
+                review.license,
+                review.description,
+                dependencies,
+                review.content_hash,
+                capabilities_accessibility
+            );
             let mut review_panel = div()
                 .id("skills-activation-review")
                 .role(Role::Group)
                 .accessibility_id("capri.skills.activation-review")
-                .aria_label("Revisão obrigatória de origem, integridade, capacidades, riscos e permissões antes da ativação.")
+                .aria_label(SharedString::from(review_accessibility_label))
                 .flex().flex_col().gap_3().p_4().rounded_lg()
                 .border_1().border_color(rgb(design_tokens::WARNING))
                 .bg(rgb(design_tokens::OVERVIEW_SURFACE))
@@ -3704,6 +3734,10 @@ impl CapriRootView {
                         .accessibility_id(SharedString::from(format!(
                             "capri.skills.review.{}",
                             capability.tool_id
+                        )))
+                        .aria_label(SharedString::from(format!(
+                            "Ferramenta: {} v{}. Nível de risco: {:?}. Permissões requeridas: {}.",
+                            capability.tool_id, capability.tool_version, capability.risk, permissions
                         )))
                         .flex()
                         .flex_col()
@@ -4534,7 +4568,6 @@ mod tests {
             })
             .expect("GPUI should expose the Skills activation review");
 
-        println!("Skills activation review accessibility tree: {tree}");
         assert!(tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
         assert!(tree.contains("text-metrics v1.0.0"));
         assert!(tree.contains("Nível de risco: ReadOnly"));
