@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — gates técnicos completos: AC-M0010-01..07 7/7 PASS, B-009..B-012 PASS, M0010-R2 visual PASS. CI PR #51429298118 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`. DEC-019 aceita a visibilidade pública. Resta somente a decisão/revisão formal da PR #9; ela continua Draft e sem merge.
+**Estado atual:** `DONE` — 7/7 critérios PASS; B-009, B-010, B-012 e M0010-R2 PASS; B-011 N/A_APPROVED pela DEC-019. PR #9 mesclada em 2026-12-23 na branch `mission/M0009-controlled-tool-execution`; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`. CI final do HEAD documental `4e5e5cf8bb3a5f7f126f15fef89b23872d177870`: 2/2 SUCCESS.
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -279,3 +279,13 @@ A API GitHub retornou `private=false`, `visibility=public` para Capri, enquanto 
 - PR #9 segue Draft, aberta e sem merge, ainda sem revisão formal independente. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Não converter para Ready, não mesclar e não iniciar M0011 sem decisão formal.
 
 **Estado vigente:** `IN_REVIEW` apenas aguardando revisão/decisão formal da PR #9; todos os gates técnicos e critérios de aceitação estão PASS.
+
+
+## Encerramento formal — 2026-12-23
+
+- Aprovação de merge recebida do responsável.
+- PR #9 (M0010) mesclada com método merge no destino `mission/M0009-controlled-tool-execution`.
+- Merge commit: `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
+- PR #9 fechada como merged; a branch `main` não foi alterada.
+- Resultado: M0010 `DONE`, 100%, AC-M0010-01..07 = 7/7 PASS; B-009/B-010/B-012/M0010-R2 PASS; B-011 N/A_APPROVED.
+- Risco residual: cancelamento dos executores permanece cooperativo; B-008 continua GATED; `cargo audit` e SBOM seguem para M0017.
