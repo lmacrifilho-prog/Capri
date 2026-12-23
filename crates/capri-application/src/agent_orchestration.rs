@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrchestrationFailure {
@@ -37,6 +37,8 @@ pub enum OrchestrationFailure {
     MissingEffectMetadata,
     ModelTokenBudgetExceeded,
     InvalidTokenReservation,
+    InvalidRecoveryData,
+    NoRecoveryData,
     Cancelled,
 }
 
@@ -258,6 +260,8 @@ pub struct TaskCheckpoint {
     run_id: String,
     sequence: u64,
     model_tokens_used: u32,
+    audit_sequence: u64,
+    run_started_at_unix_ms: i64,
     snapshots: Vec<TaskSnapshot>,
 }
 
@@ -276,6 +280,29 @@ impl TaskCheckpoint {
         model_tokens_used: u32,
         snapshots: Vec<TaskSnapshot>,
     ) -> Result<Self, OrchestrationFailure> {
+        let run_started_at_unix_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        Self::new_with_progress(
+            run_id,
+            sequence,
+            model_tokens_used,
+            0,
+            run_started_at_unix_ms,
+            snapshots,
+        )
+    }
+
+    pub fn new_with_progress(
+        run_id: impl Into<String>,
+        sequence: u64,
+        model_tokens_used: u32,
+        audit_sequence: u64,
+        run_started_at_unix_ms: i64,
+        snapshots: Vec<TaskSnapshot>,
+    ) -> Result<Self, OrchestrationFailure> {
         let run_id = run_id.into();
         if run_id.is_empty()
             || run_id.len() > 96
@@ -286,6 +313,7 @@ impl TaskCheckpoint {
             || snapshots.is_empty()
             || snapshots.len() > 128
             || model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
+            || run_started_at_unix_ms <= 0
             || snapshots
                 .iter()
                 .any(|snapshot| snapshot.attempts > capri_domain::tasks::HARD_MAX_ITERATIONS)
@@ -303,6 +331,8 @@ impl TaskCheckpoint {
             run_id,
             sequence,
             model_tokens_used,
+            audit_sequence,
+            run_started_at_unix_ms,
             snapshots,
         })
     }
@@ -315,6 +345,12 @@ impl TaskCheckpoint {
     }
     pub const fn model_tokens_used(&self) -> u32 {
         self.model_tokens_used
+    }
+    pub const fn audit_sequence(&self) -> u64 {
+        self.audit_sequence
+    }
+    pub const fn run_started_at_unix_ms(&self) -> i64 {
+        self.run_started_at_unix_ms
     }
     pub fn snapshots(&self) -> &[TaskSnapshot] {
         &self.snapshots
@@ -366,6 +402,7 @@ pub struct TaskStateTransitionEvent {
     pub from_state: Option<TaskState>,
     pub to_state: TaskState,
     pub attempts: u16,
+    pub model_tokens_used: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -382,6 +419,16 @@ pub trait TaskAuditSink: Send + Sync {
         run_id: &str,
         events: &[TaskStateTransitionEvent],
     ) -> Result<(), TaskAuditFailure>;
+
+    /// Returns the ordered audit tail after an acknowledged checkpoint sequence.
+    fn load_events_after(
+        &self,
+        run_id: &str,
+        sequence: u64,
+    ) -> Result<Vec<TaskStateTransitionEvent>, TaskAuditFailure>;
+
+    /// Returns the latest durable sequence for a run, or zero when absent.
+    fn latest_sequence(&self, run_id: &str) -> Result<u64, TaskAuditFailure>;
 }
 
 pub struct TaskScheduler {
@@ -394,9 +441,10 @@ pub struct TaskScheduler {
     active_tasks: u8,
     total_attempts: u16,
     model_tokens_used: u32,
-    started_at: Instant,
+    started_at_unix_ms: i64,
     event_log: Vec<TaskStateTransitionEvent>,
     next_event_sequence: u64,
+    recovered_approvals: BTreeSet<TaskId>,
 }
 
 impl fmt::Debug for TaskScheduler {
@@ -441,9 +489,14 @@ impl TaskScheduler {
             active_tasks: 0,
             total_attempts: 0,
             model_tokens_used: 0,
-            started_at: Instant::now(),
+            started_at_unix_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .min(i64::MAX as u128) as i64,
             event_log: Vec::new(),
             next_event_sequence: 1,
+            recovered_approvals: BTreeSet::new(),
         };
         let initial_states: Vec<_> = scheduler
             .states
@@ -500,7 +553,7 @@ impl TaskScheduler {
     }
 
     pub fn start_task(&mut self, id: &TaskId) -> Result<TaskCancellation, OrchestrationFailure> {
-        if self.started_at.elapsed().as_millis() > u128::from(self.budget.max_runtime_ms()) {
+        if self.is_runtime_expired() {
             return Err(OrchestrationFailure::RuntimeBudgetExceeded);
         }
         if self.total_attempts >= self.budget.max_iterations() {
@@ -559,6 +612,7 @@ impl TaskScheduler {
             return Err(OrchestrationFailure::ModelTokenBudgetExceeded);
         }
         self.model_tokens_used = updated;
+        self.record_transition(id, Some(TaskState::Running), TaskState::Running);
         Ok(updated)
     }
 
@@ -569,7 +623,43 @@ impl TaskScheduler {
     /// Records an explicit approval supplied by the human approval boundary.
     /// The scheduler does not create or infer an approval decision itself.
     pub fn approve_task(&mut self, id: &TaskId) -> Result<(), OrchestrationFailure> {
+        if self.recovered_approvals.remove(id) {
+            let current = self
+                .states
+                .get(id)
+                .copied()
+                .ok_or(OrchestrationFailure::UnknownTask)?;
+            if current != TaskState::WaitingApproval {
+                return Err(OrchestrationFailure::InvalidTransition);
+            }
+            // The old worker no longer exists. A fresh human approval moves
+            // the task back through dependency readiness, not directly to Running.
+            self.record_transition(id, Some(current), TaskState::Queued);
+            self.states.insert(id.clone(), TaskState::Queued);
+            self.refresh_ready();
+            return Ok(());
+        }
         self.transition(id, TaskState::Running)
+    }
+
+    /// Explicit human confirmation to retry a task whose previous side effect
+    /// had an unknown outcome. This is the only path out of OutcomeUnknown.
+    pub fn confirm_outcome_unknown_retry(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationFailure> {
+        let current = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
+        if current != TaskState::OutcomeUnknown {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        self.record_transition(id, Some(current), TaskState::Queued);
+        self.states.insert(id.clone(), TaskState::Queued);
+        self.refresh_ready();
+        Ok(())
     }
 
     /// A denied approval blocks the task and releases its active worker slot.
@@ -584,7 +674,9 @@ impl TaskScheduler {
         }
         self.record_transition(id, Some(current), TaskState::Blocked);
         self.states.insert(id.clone(), TaskState::Blocked);
-        self.active_tasks = self.active_tasks.saturating_sub(1);
+        if !self.recovered_approvals.remove(id) {
+            self.active_tasks = self.active_tasks.saturating_sub(1);
+        }
         Ok(())
     }
 
@@ -658,8 +750,10 @@ impl TaskScheduler {
                 }
                 TaskState::WaitingApproval => {
                     self.record_transition(&id, Some(state), TaskState::Cancelled);
-                    self.states.insert(id, TaskState::Cancelled);
-                    self.active_tasks = self.active_tasks.saturating_sub(1);
+                    self.states.insert(id.clone(), TaskState::Cancelled);
+                    if !self.recovered_approvals.remove(&id) {
+                        self.active_tasks = self.active_tasks.saturating_sub(1);
+                    }
                 }
                 TaskState::Running => {
                     self.record_transition(&id, Some(state), TaskState::Cancelling);
@@ -695,7 +789,12 @@ impl TaskScheduler {
         self.total_attempts
     }
     pub fn is_runtime_expired(&self) -> bool {
-        self.started_at.elapsed().as_millis() > u128::from(self.budget.max_runtime_ms())
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        now.saturating_sub(self.started_at_unix_ms) > self.budget.max_runtime_ms() as i64
     }
 
     /// Applies a global deadline. Active tasks are signalled and stay active
@@ -726,8 +825,10 @@ impl TaskScheduler {
                         token.cancel();
                     }
                     self.record_transition(&id, Some(state), TaskState::TimedOut);
-                    self.states.insert(id, TaskState::TimedOut);
-                    self.active_tasks = self.active_tasks.saturating_sub(1);
+                    self.states.insert(id.clone(), TaskState::TimedOut);
+                    if !self.recovered_approvals.remove(&id) {
+                        self.active_tasks = self.active_tasks.saturating_sub(1);
+                    }
                 }
                 _ => {}
             }
@@ -804,6 +905,7 @@ impl TaskScheduler {
         &self,
         run_id: impl Into<String>,
         sequence: u64,
+        audit_sequence: u64,
         effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
     ) -> Result<TaskCheckpoint, OrchestrationFailure> {
         let snapshots = self
@@ -823,7 +925,14 @@ impl TaskScheduler {
                 })
             })
             .collect::<Result<Vec<_>, OrchestrationFailure>>()?;
-        TaskCheckpoint::new_with_model_tokens(run_id, sequence, self.model_tokens_used, snapshots)
+        TaskCheckpoint::new_with_progress(
+            run_id,
+            sequence,
+            self.model_tokens_used,
+            audit_sequence,
+            self.started_at_unix_ms,
+            snapshots,
+        )
     }
 
     fn record_transition(
@@ -845,6 +954,7 @@ impl TaskScheduler {
             from_state,
             to_state,
             attempts,
+            model_tokens_used: self.model_tokens_used,
         });
         self.next_event_sequence = self.next_event_sequence.saturating_add(1);
     }
@@ -883,6 +993,7 @@ impl TaskScheduler {
 pub enum OrchestrationSessionFailure {
     InvalidRunId,
     RunAlreadyExists,
+    NoRecoveryData,
     Scheduler(OrchestrationFailure),
     Audit(TaskAuditFailure),
     Checkpoint(CheckpointFailure),
@@ -945,7 +1056,9 @@ impl OrchestrationSession {
         {
             return Err(OrchestrationSessionFailure::InvalidRunId);
         }
-        if checkpoint_store.load_latest(&run_id)?.is_some() {
+        if checkpoint_store.load_latest(&run_id)?.is_some()
+            || audit_sink.latest_sequence(&run_id)? > 0
+        {
             return Err(OrchestrationSessionFailure::RunAlreadyExists);
         }
 
@@ -957,6 +1070,55 @@ impl OrchestrationSession {
             checkpoint_store,
             last_audit_sequence: 0,
             checkpoint_sequence: 0,
+        };
+        session.flush_events()?;
+        Ok(session)
+    }
+
+    /// Reopens a run from its latest checkpoint and all audit events committed
+    /// after that checkpoint. Running workers are never assumed to have stopped:
+    /// unfinished work is reconciled to OutcomeUnknown unless it is provably safe.
+    pub fn restore(
+        run_id: impl Into<String>,
+        graph: TaskGraph,
+        budget: TaskBudget,
+        audit_sink: Arc<dyn TaskAuditSink>,
+        checkpoint_store: Arc<dyn TaskCheckpointStore>,
+    ) -> Result<Self, OrchestrationSessionFailure> {
+        let run_id = run_id.into();
+        if run_id.is_empty()
+            || run_id.len() > 96
+            || !run_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        {
+            return Err(OrchestrationSessionFailure::InvalidRunId);
+        }
+        let checkpoint = checkpoint_store.load_latest(&run_id)?;
+        let checkpoint_sequence = checkpoint.as_ref().map_or(0, TaskCheckpoint::sequence);
+        let audit_start = checkpoint.as_ref().map_or(0, TaskCheckpoint::audit_sequence);
+        let latest_audit_sequence = audit_sink.latest_sequence(&run_id)?;
+        if checkpoint.is_none() && latest_audit_sequence == 0 {
+            return Err(OrchestrationSessionFailure::NoRecoveryData);
+        }
+        if audit_start > latest_audit_sequence {
+            return Err(OrchestrationSessionFailure::Audit(TaskAuditFailure::CorruptData));
+        }
+        let audit_events = audit_sink.load_events_after(&run_id, audit_start)?;
+        let scheduler = TaskScheduler::restore(
+            graph,
+            budget,
+            checkpoint.as_ref(),
+            &audit_events,
+            latest_audit_sequence,
+        )?;
+        let mut session = Self {
+            run_id,
+            scheduler,
+            audit_sink,
+            checkpoint_store,
+            last_audit_sequence: latest_audit_sequence,
+            checkpoint_sequence,
         };
         session.flush_events()?;
         Ok(session)
@@ -1023,6 +1185,14 @@ impl OrchestrationSession {
         self.flush_events()
     }
 
+    pub fn confirm_outcome_unknown_retry(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.confirm_outcome_unknown_retry(id)?;
+        self.flush_events()
+    }
+
     pub fn expire_runtime(&mut self) -> Result<bool, OrchestrationSessionFailure> {
         let expired = self.scheduler.expire_runtime();
         if expired {
@@ -1061,7 +1231,12 @@ impl OrchestrationSession {
             .checkpoint_sequence
             .checked_add(1)
             .ok_or(CheckpointFailure::CorruptData)?;
-        let checkpoint = self.scheduler.checkpoint(&self.run_id, sequence, effects)?;
+        let checkpoint = self.scheduler.checkpoint(
+            &self.run_id,
+            sequence,
+            self.last_audit_sequence,
+            effects,
+        )?;
         self.checkpoint_store.save_checkpoint(&checkpoint)?;
         self.checkpoint_sequence = sequence;
         Ok(sequence)
@@ -1450,6 +1625,30 @@ mod tests {
             stored.extend_from_slice(events);
             Ok(())
         }
+
+        fn load_events_after(
+            &self,
+            _run_id: &str,
+            sequence: u64,
+        ) -> Result<Vec<TaskStateTransitionEvent>, TaskAuditFailure> {
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| TaskAuditFailure::Unavailable)?
+                .iter()
+                .filter(|event| event.sequence > sequence)
+                .cloned()
+                .collect())
+        }
+
+        fn latest_sequence(&self, _run_id: &str) -> Result<u64, TaskAuditFailure> {
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| TaskAuditFailure::Unavailable)?
+                .last()
+                .map_or(0, |event| event.sequence))
+        }
     }
 
     #[derive(Default)]
@@ -1724,7 +1923,7 @@ mod tests {
             id("task-a"),
             (SideEffectState::OutcomeUnknown, RetrySafety::NonIdempotent),
         )]);
-        let checkpoint = scheduler.checkpoint("run-0001", 1, &effects).unwrap();
+        let checkpoint = scheduler.checkpoint("run-0001", 1, 0, &effects).unwrap();
         let decisions = checkpoint.recovery_decisions(&BTreeSet::new());
         assert_eq!(
             decisions.get(&id("task-a")),
