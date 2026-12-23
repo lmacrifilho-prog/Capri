@@ -5,7 +5,7 @@ Atualizado em 2026-12-22 (America/Sao_Paulo). Repo: https://github.com/lmacrifil
 ## Estado observado
 - Main: `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).
 - Branch ativa: `mission/M0010-skill-system`.
-- HEAD da branch revalidado: `0fe29228cb22c8afeea56e39edc94126bc5d520c`; CI #639 2/2 SUCCESS.
+- Último HEAD funcional validado pela CI: `0fe29228cb22c8afeea56e39edc94126bc5d520c`; CI #639 2/2 SUCCESS. Três commits documentais posteriores atualizaram missão, contexto e AC-03; não alteraram código. Esses commits ainda não têm nova execução de CI.
 - PR #9: Draft, aberta, não mesclada; base `mission/M0009-controlled-tool-execution`.
 - PR #7 e #8: Draft, abertas e não mescladas. Working tree local do usuário: NOT_VERIFIED.
 
