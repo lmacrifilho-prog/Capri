@@ -173,7 +173,7 @@ O responsável autorizou explicitamente que Capri seja privado, conforme DEC-004
 
 | ID | Risco | Prob. | Impacto | Evidência atual | Estado |
 |---|---|---|---|---|---|
-| M0010-R8 / B-012 | SkillId válido no domínio (até 96 caracteres) excedia o limite de 64 caracteres do catálogo SQLite, fazendo importação validada falhar na persistência | Média | Médio | Migração versionada v2 amplia a coluna/validação para 96; preserva a v1 e os registros existentes; teste de migração legado + ID de 96 caracteres no commit `62c20d0`; CI PR #51425758599 pendente | MITIGAÇÃO IMPLEMENTADA — CI PENDENTE |
+| M0010-R8 / B-012 | O catálogo SQLite não cobria os limites reais do Domain: SkillId até 96 vs SQLite 64, e conteúdo permitido de até 256 KiB podia crescer para ~480 KiB após escape JSON, ultrapassando o antigo limite de files_json de 256 KiB | Média | Médio | Migração versionada v2 amplia `skill_id` para 96 e `files_json` para 1 MiB; preserva a v1 e registros; testes de migração legado, ID máximo e round-trip após escape JSON nos commits `62c20d0`/`68a0dd5`/`bf5ace2`; CI PR #51426948248 pendente | MITIGAÇÃO IMPLEMENTADA — CI PENDENTE |
 
 ## R-011 — encerramento por decisão de produto (2026-12-23)
 
