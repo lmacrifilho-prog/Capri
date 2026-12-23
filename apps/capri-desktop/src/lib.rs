@@ -28,9 +28,9 @@ use gpui::{
     UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
 };
 use std::collections::BTreeMap;
+use std::fs;
 use std::ops::Range;
 use std::path::{Component, Path};
-use std::fs;
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -595,7 +595,8 @@ fn read_skill_package_directory(
             if visited_entries > SKILL_IMPORT_MAX_ENTRIES {
                 return Err("A pasta excede o limite de entradas permitido.".to_owned());
             }
-            let entry = entry.map_err(|_| "Não foi possível ler uma entrada da Skill.".to_owned())?;
+            let entry =
+                entry.map_err(|_| "Não foi possível ler uma entrada da Skill.".to_owned())?;
             let path = entry.path();
             let file_type = entry
                 .file_type()
@@ -654,7 +655,9 @@ fn read_skill_package_directory(
                 ));
             }
             if files.len() >= SKILL_IMPORT_MAX_FILES || file_bytes > SKILL_IMPORT_MAX_FILE_BYTES {
-                return Err("O pacote excede o limite de arquivos ou tamanho individual.".to_owned());
+                return Err(
+                    "O pacote excede o limite de arquivos ou tamanho individual.".to_owned(),
+                );
             }
             total_bytes = total_bytes.saturating_add(file_bytes);
             if total_bytes > SKILL_IMPORT_MAX_TOTAL_BYTES {
@@ -3596,8 +3599,9 @@ impl CapriRootView {
 
     fn choose_skill_directory(&mut self, cx: &mut Context<Self>) {
         let Some(service) = self.runtime.skill_service().cloned() else {
-            self.skill_activation_notice =
-                Some("Runtime persistente de Skills indisponível; importação bloqueada.".to_owned());
+            self.skill_activation_notice = Some(
+                "Runtime persistente de Skills indisponível; importação bloqueada.".to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -3808,7 +3812,9 @@ impl CapriRootView {
                             .focusable()
                             .tab_stop(true)
                             .accessibility_id("capri.skills.import-directory")
-                            .aria_label("Selecionar uma pasta local para importar uma Skill inativa.")
+                            .aria_label(
+                                "Selecionar uma pasta local para importar uma Skill inativa.",
+                            )
                             .on_click(cx.listener(|view, _event, _window, cx| {
                                 view.choose_skill_directory(cx);
                             }))
@@ -4916,7 +4922,9 @@ mod tests {
         });
         assert_eq!(status, SkillStatus::ImportedInactive);
         assert!(
-            view.read_with(cx, |view, _cx| view.pending_skill_activation_review.is_none()),
+            view.read_with(cx, |view, _cx| view
+                .pending_skill_activation_review
+                .is_none()),
             "denial should close the review without activating the Skill"
         );
         assert!(
