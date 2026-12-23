@@ -602,7 +602,9 @@ mod tests {
 
     #[test]
     fn sqlite_orchestration_restore_reconciles_audit_tail_and_never_retries_unknown_effects() {
-        use capri_application::agent_orchestration::OrchestrationSession;
+        use capri_application::agent_orchestration::{
+            OrchestrationSession, TaskAuditSink, TaskCheckpointStore,
+        };
         use capri_domain::tasks::{
             RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph,
         };
