@@ -51,7 +51,8 @@ ALTER TABLE skill_packages_v2 RENAME TO skill_packages;
 ";
 
 fn migration_sql_checksum(sql: &str) -> String {
-    format!("{:x}", Sha256::digest(sql.as_bytes()))
+    let digest = Sha256::digest(sql.as_bytes());
+    format!("{digest:x}")
 }
 
 #[derive(Debug)]
