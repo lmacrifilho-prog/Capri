@@ -11,9 +11,13 @@ Atualizado em 2026-12-23 (America/Sao_Paulo). Repositório: https://github.com/l
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
 - PR #9 fechada/merged. CI PR do HEAD documental M0010 #51433059000: 2/2 SUCCESS (Windows x64 e Windows 11 GUI).
 - CI M0011: primeiro push #51442832476 falhou apenas em Rustfmt; correções de formatação aplicadas em commits posteriores. Execuções de revalidação foram disparadas; não declarar PASS até o run mais recente do HEAD atual concluir.
-- Implementação inicial M0011: Domain `tasks.rs`; Application `agent_orchestration.rs`; scheduler com DAG/dependencies, gates de parent/dependencies, budgets, concurrency, iteration cap, deadline, cancelamento em cascata, partial outcome e checkpoint sanitizado.
-- M0011 ACs: 0/7 PASS; 7 NOT_VERIFIED. Testes iniciais escritos para AC-01/02/03/04/05/07, mas pendentes de CI. AC-06 precisa de adapter SQLite e teste de recuperação persistente.
-- Próxima execução: verificar HEAD/CI PR #13, corrigir erros de fmt/Clippy/compilação/testes; então implementar adapter SQLite atomic checkpoint e delegated tool gateway que chama somente o ToolDispatcher/Policy Engine.
+- Implementação M0011 abrangente: Domain `tasks.rs`; Application `agent_orchestration.rs` com TaskScheduler, OrchestrationSession, audit journal, approval lifecycle e DispatcherBackedAgentToolGateway; Infrastructure `sqlite_task_checkpoint_store.rs` e `sqlite_task_audit_sink.rs`.
+- Implementado: DAG/dependencies, budgets rígidos, permissions subset, gateway pelo ToolDispatcher, cancelamento hierárquico, deadline, partial outcome, decisão segura de retomada, checkpoint sanitizado e audit trail append-only/cronológico.
+- OrchestrationSession persiste o evento `Running` antes de entregar o token ao worker e grava checkpoint após flush do audit. Append audit e save checkpoint exatos são idempotentes para repetição após commit ambíguo.
+- Testes escritos: grafos/ciclos, budgets, permissões, concorrência, deadline, approval decision, cancelamento, partial outcome, resume decisions, checkpoint, audit batch/reopen, session end-to-end nos dois adapters SQLite.
+- M0011 ACs: 0/7 PASS; 7 NOT_VERIFIED. Fichas individuais em `07_STATE/EVIDENCE/M0011/AC-M0011-01.md` até `AC-M0011-07.md`.
+- CI: #51445193952 falhou somente em Rustfmt no HEAD `e2ecdf047c265d18d97deda73eae4d250646f04d`; correções aplicadas. PR CI #51445473294 no HEAD `24aefe3437016d62fa49d0b12c142277f0b43a9e` pendente na última consulta. Não declarar PASS até 2/2 SUCCESS, logs e artefato inspecionados.
+- Próximas lacunas: restore/resume completo do scheduler após restart; UI de progresso; conexão com broker de aprovação humana e executor de agente real.
 - B-008 continua GATED: nenhum grant Sensitive/Destructive; nenhuma tool sensível ativa.
 - Working tree local NOT_VERIFIED; alterações desta sessão foram feitas pela integração GitHub na branch remota.
 
@@ -73,3 +77,12 @@ Atualizado em 2026-12-23 (America/Sao_Paulo). Repositório: https://github.com/l
 - Preserve trabalho concorrente: confirme HEAD e arquivos antes de editar. Nunca sobrescreva commits de outros agentes.
 - O primeiro incremento ainda não está aprovado: a CI inicial falhou em Rustfmt. Não promova ACs antes de CI 2/2 e inspeção de evidência.
 - Arquivos criados/alterados: `crates/capri-domain/src/tasks.rs`, `crates/capri-application/src/agent_orchestration.rs`, `crates/capri-domain/src/lib.rs`, `crates/capri-application/src/lib.rs`, missão M0011, board, project state e este contexto.
+
+## Handoff mais recente — 2026-12-23
+
+- HEAD inicial do último ciclo de formatação: `24aefe3437016d62fa49d0b12c142277f0b43a9e`; a branch avançou depois por atualização da missão/board/project state. Antes de qualquer escrita, consultar branch head e blobs para preservar agentes paralelos.
+- PR #13 permanece Draft, aberta e base M0009; não fazer merge sem solicitação específica posterior.
+- Main continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI do HEAD `e2ecdf047c265d18d97deda73eae4d250646f04d` falhou exclusivamente em Rustfmt; diffs aplicados em `agent_orchestration.rs`, `sqlite_task_audit_sink.rs` e `sqlite_task_checkpoint_store.rs`. CI PR #51445473294 foi disparada no HEAD `24aefe3437016d62fa49d9d12c142277f0b43a9e` (verificar SHA no GitHub; resultado não confirmado).
+- Não promover ACs: 7/7 NOT_VERIFIED. Evidências individuais em `07_STATE/EVIDENCE/M0011/` descrevem implementação, testes e gates pendentes.
+- Gaps: scheduler restore a partir de checkpoint + audit após restart; visual progress; human approval broker UI; agent runtime/executor real. B-008 GATED, sem permissões Sensitive/Destructive.
