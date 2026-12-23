@@ -175,3 +175,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - **Gaps residuais:** restore completo de sessão após restart (reconstruir scheduler a partir do checkpoint + audit), UI de progresso, conexão do broker de aprovação humana e integração com um executor de agente real ainda não estão concluídos. Não habilitar execução sensível.
 - **Governança:** PR #13 continua Draft, base `mission/M0009-controlled-tool-execution`; `main` intacta; B-008 GATED; sem grants Sensitive/Destructive.
 - **Budget de tokens adicionado:** `TaskBudget::with_model_token_budget` define teto configurável por execução (default 8.192; hard cap 65.536); `TaskScheduler::reserve_model_tokens` reserva consumo cumulativo apenas para tarefa Running; `TaskProgressSnapshot` mostra consumo/teto; `SqliteTaskCheckpointStore` persiste o total e o teste end-to-end verifica reopen.
+
+## Recuperação após reinício — incremento implementado (2026-12-23)
+
+- Checkpoints agora carregam: `run_id`, sequência de checkpoint, high-water mark do audit (`audit_sequence`), instante inicial da execução, consumo cumulativo de tokens, fingerprint SHA-256 do grafo e fingerprint SHA-256 do budget, além do snapshot sanitizado por tarefa.
+- `TaskGraph::fingerprint` vincula identidade, objetivo, pai, dependências e permissões; `TaskBudget::fingerprint` vincula profundidade, concorrência, iterações, tokens, runtime e limites em bytes. Restore recusa qualquer divergência.
+- `TaskScheduler::restore` valida correspondência exata de IDs, fingerprint, transições, sequência contínua, tentativas, monotonicidade e teto de tokens. Quando não há checkpoint, exige evento de inicialização para todas as tarefas e recupera o timestamp original a partir do primeiro evento.
+- Workers que estavam `Running`/`Cancelling` não são assumidos como encerrados. Estado incerto não idempotente vira `OutcomeUnknown`; o único caminho de retry passa por `confirm_outcome_unknown_retry` (decisão humana explícita). Side effect `NotStarted` pode ser recolocado na fila; `Completed` é restaurado como `Succeeded`.
+- Tarefas `WaitingApproval` retornam para um estado de aprovação recuperada e exigem nova decisão humana, sem ocupar slot de worker. Tarefas ainda não iniciadas voltam a `Ready` quando dependências/hierarquia permitem.
+- Eventos de auditoria incluem consumo cumulativo de tokens para recuperar gastos ocorridos após o último checkpoint. `SqliteTaskAuditSink` fornece `load_events_after` e `latest_sequence`; checkpoint e audit compartilham a persistência SQLite local.
+- O teste de restore SQLite simula queda após `Running` + reserva de tokens; reabre audit/checkpoint, confirma `OutcomeUnknown`, exige confirmação humana, salva um novo checkpoint e reabre novamente para validar fingerprint, tokens e sequência.
+- O grafo também rejeita ciclos hierarquia-dependência (pai depende de uma cadeia que contém descendente), evitando deadlock de readiness.
+- Estado de aceitação permanece `NOT_VERIFIED` até CI 2/2 no HEAD final e inspeção dos logs/artefatos. Não declarar restore como PASS apenas por testes escritos.
