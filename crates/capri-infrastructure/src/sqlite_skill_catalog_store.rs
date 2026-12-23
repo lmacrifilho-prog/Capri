@@ -332,8 +332,7 @@ mod tests {
 
     #[test]
     fn legacy_v1_catalog_migrates_without_data_loss_and_accepts_domain_maximum_id() {
-        let connection =
-            Connection::open_in_memory().expect("in-memory SQLite should open");
+        let connection = Connection::open_in_memory().expect("in-memory SQLite should open");
         connection
             .execute_batch(MIGRATIONS_TABLE_SQL)
             .expect("migration table should be created");
