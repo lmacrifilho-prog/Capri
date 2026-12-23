@@ -332,7 +332,6 @@ fn read_text_file(
     limited
         .read_to_end(&mut bytes)
         .map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
-    drop(limited);
 
     if bytes.len() > maximum_bytes {
         return Err(SkillPackageDirectoryFailure::PackageTooLarge);
