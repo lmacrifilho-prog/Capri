@@ -16,7 +16,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str = "64399104f600d90d5d2b73727247a7668d56088ad3cdd5cb24240d190cde204c";
+const SCHEMA_V1_CHECKSUM: &str = "CHECKSUM_PENDING";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_task_checkpoint_migrations (
@@ -33,6 +33,7 @@ CREATE TABLE task_run_checkpoints (
     model_tokens_used INTEGER NOT NULL CHECK (model_tokens_used BETWEEN 0 AND 65536),
     audit_sequence INTEGER NOT NULL CHECK (audit_sequence >= 0),
     run_started_at_unix_ms INTEGER NOT NULL CHECK (run_started_at_unix_ms > 0),
+    graph_fingerprint TEXT NOT NULL CHECK (length(graph_fingerprint) = 64),
     PRIMARY KEY (run_id, sequence)
 ) WITHOUT ROWID;
 CREATE TABLE task_checkpoint_entries (
@@ -208,12 +209,12 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             if sequence != previous_sequence {
                 return Err(CheckpointFailure::StaleSequence);
             }
-            let stored_metadata: Option<(i64, i64, i64, i64)> = transaction
+            let stored_metadata: Option<(i64, i64, i64, i64, String)> = transaction
                 .query_row(
-                    "SELECT snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms
+                    "SELECT snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint
                      FROM task_run_checkpoints WHERE run_id=?1 AND sequence=?2",
                     params![checkpoint.run_id(), sequence],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
                 )
                 .optional()
                 .map_err(|_| CheckpointFailure::Unavailable)?;
@@ -224,6 +225,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                     i64::try_from(checkpoint.audit_sequence())
                         .map_err(|_| CheckpointFailure::CorruptData)?,
                     checkpoint.run_started_at_unix_ms(),
+                    checkpoint.graph_fingerprint().to_owned(),
                 ))
             {
                 return Err(CheckpointFailure::StaleSequence);
@@ -258,8 +260,8 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .execute(
                 "INSERT INTO task_run_checkpoints(
                     run_id, sequence, snapshot_count, model_tokens_used,
-                    audit_sequence, run_started_at_unix_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    audit_sequence, run_started_at_unix_ms, graph_fingerprint
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     checkpoint.run_id(),
                     sequence,
@@ -268,6 +270,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                     i64::try_from(checkpoint.audit_sequence())
                         .map_err(|_| CheckpointFailure::CorruptData)?,
                     checkpoint.run_started_at_unix_ms(),
+                    checkpoint.graph_fingerprint(),
                 ],
             )
             .map_err(|_| CheckpointFailure::Unavailable)?;
@@ -312,9 +315,9 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .connection
             .lock()
             .map_err(|_| CheckpointFailure::Unavailable)?;
-        let metadata: Option<(i64, i64, i64, i64, i64)> = connection
+        let metadata: Option<(i64, i64, i64, i64, i64, String)> = connection
             .query_row(
-                "SELECT sequence, snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms
+                "SELECT sequence, snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint
                  FROM task_run_checkpoints WHERE run_id=?1
                  ORDER BY sequence DESC LIMIT 1",
                 [run_id],
@@ -323,7 +326,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .optional()
             .map_err(|_| CheckpointFailure::Unavailable)?;
 
-        let Some((sequence, expected_count, model_tokens_used, audit_sequence, run_started_at)) = metadata else {
+        let Some((sequence, expected_count, model_tokens_used, audit_sequence, run_started_at, graph_fingerprint)) = metadata else {
             return Ok(None);
         };
         let mut statement = connection
@@ -370,12 +373,13 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             u32::try_from(model_tokens_used).map_err(|_| CheckpointFailure::CorruptData)?;
         let audit_sequence =
             u64::try_from(audit_sequence).map_err(|_| CheckpointFailure::CorruptData)?;
-        TaskCheckpoint::new_with_progress(
+        TaskCheckpoint::new_with_graph_progress(
             run_id.to_owned(),
             sequence,
             model_tokens_used,
             audit_sequence,
             run_started_at,
+            graph_fingerprint,
             snapshots,
         )
         .map(Some)
