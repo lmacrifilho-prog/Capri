@@ -16,7 +16,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str = "64ccf22f89a30e53c7bab7b3e6dea05c45dd437d78fb032dd5f755b6610489b3";
+const SCHEMA_V1_CHECKSUM: &str = "CHECKSUM_PENDING";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_task_audit_migrations (
@@ -40,6 +40,7 @@ CREATE TABLE task_state_audit_events (
         'succeeded', 'failed', 'cancelled', 'timed_out', 'blocked', 'outcome_unknown'
     )),
     attempts INTEGER NOT NULL CHECK (attempts BETWEEN 0 AND 100),
+    model_tokens_used INTEGER NOT NULL CHECK (model_tokens_used BETWEEN 0 AND 65536),
     PRIMARY KEY (run_id, sequence)
 ) WITHOUT ROWID;
 CREATE INDEX task_state_audit_events_by_task
@@ -179,7 +180,7 @@ impl SqliteTaskAuditSink {
             .map_err(|_| TaskAuditFailure::Unavailable)?;
         let mut statement = connection
             .prepare(
-                "SELECT sequence, timestamp_unix_ms, task_id, from_state, to_state, attempts
+                "SELECT sequence, timestamp_unix_ms, task_id, from_state, to_state, attempts, model_tokens_used
                  FROM task_state_audit_events
                  WHERE run_id=?1 ORDER BY sequence",
             )
@@ -193,13 +194,14 @@ impl SqliteTaskAuditSink {
                     row.get::<_, Option<String>>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
                 ))
             })
             .map_err(|_| TaskAuditFailure::Unavailable)?;
 
         let mut events = Vec::new();
         for row in rows {
-            let (sequence, timestamp, task_id, from_state, to_state, attempts) =
+            let (sequence, timestamp, task_id, from_state, to_state, attempts, model_tokens_used) =
                 row.map_err(|_| TaskAuditFailure::CorruptData)?;
             events.push(TaskStateTransitionEvent {
                 sequence: u64::try_from(sequence).map_err(|_| TaskAuditFailure::CorruptData)?,
@@ -208,6 +210,8 @@ impl SqliteTaskAuditSink {
                 from_state: from_state.as_deref().map(parse_state).transpose()?,
                 to_state: parse_state(&to_state)?,
                 attempts: u16::try_from(attempts).map_err(|_| TaskAuditFailure::CorruptData)?,
+                model_tokens_used: u32::try_from(model_tokens_used)
+                    .map_err(|_| TaskAuditFailure::CorruptData)?,
             });
         }
 
@@ -239,21 +243,27 @@ impl TaskAuditSink for SqliteTaskAuditSink {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| TaskAuditFailure::Unavailable)?;
-        let previous: i64 = transaction
+        let previous: (i64, i64) = transaction
             .query_row(
-                "SELECT COALESCE(MAX(sequence), 0)
+                "SELECT COALESCE(MAX(sequence), 0), COALESCE(MAX(model_tokens_used), 0)
                  FROM task_state_audit_events WHERE run_id=?1",
                 [run_id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(|_| TaskAuditFailure::Unavailable)?;
-        let mut expected = u64::try_from(previous)
+        let mut expected = u64::try_from(previous.0)
             .map_err(|_| TaskAuditFailure::CorruptData)?
             .checked_add(1)
             .ok_or(TaskAuditFailure::CorruptData)?;
+        let mut last_model_tokens_used =
+            u32::try_from(previous.1).map_err(|_| TaskAuditFailure::CorruptData)?;
 
         for event in events {
-            if event.timestamp_unix_ms <= 0 || event.attempts > 100 {
+            if event.timestamp_unix_ms <= 0
+                || event.attempts > 100
+                || event.model_tokens_used < last_model_tokens_used
+                || event.model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
+            {
                 return Err(TaskAuditFailure::CorruptData);
             }
             let sequence =
@@ -261,9 +271,9 @@ impl TaskAuditSink for SqliteTaskAuditSink {
             if event.sequence < expected {
                 // A client may retry after a commit succeeded but its response
                 // was lost. Treat an exact duplicate as an idempotent success.
-                let stored: Option<(i64, String, Option<String>, String, i64)> = transaction
+                let stored: Option<(i64, String, Option<String>, String, i64, i64)> = transaction
                     .query_row(
-                        "SELECT timestamp_unix_ms, task_id, from_state, to_state, attempts
+                        "SELECT timestamp_unix_ms, task_id, from_state, to_state, attempts, model_tokens_used
                          FROM task_state_audit_events WHERE run_id=?1 AND sequence=?2",
                         params![run_id, sequence],
                         |row| {
@@ -273,6 +283,7 @@ impl TaskAuditSink for SqliteTaskAuditSink {
                                 row.get(2)?,
                                 row.get(3)?,
                                 row.get(4)?,
+                                row.get(5)?,
                             ))
                         },
                     )
@@ -284,6 +295,7 @@ impl TaskAuditSink for SqliteTaskAuditSink {
                     event.from_state.map(state_text).map(str::to_owned),
                     state_text(event.to_state).to_owned(),
                     i64::from(event.attempts),
+                    i64::from(event.model_tokens_used),
                 );
                 if stored.as_ref() != Some(&expected_row) {
                     return Err(TaskAuditFailure::StaleSequence);
@@ -297,8 +309,8 @@ impl TaskAuditSink for SqliteTaskAuditSink {
                 .execute(
                     "INSERT INTO task_state_audit_events(
                         run_id, sequence, timestamp_unix_ms, task_id,
-                        from_state, to_state, attempts
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        from_state, to_state, attempts, model_tokens_used
+                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                     params![
                         run_id,
                         sequence,
@@ -307,9 +319,11 @@ impl TaskAuditSink for SqliteTaskAuditSink {
                         event.from_state.map(state_text),
                         state_text(event.to_state),
                         i64::from(event.attempts),
+                        i64::from(event.model_tokens_used),
                     ],
                 )
                 .map_err(|_| TaskAuditFailure::Unavailable)?;
+            last_model_tokens_used = event.model_tokens_used;
             expected = expected
                 .checked_add(1)
                 .ok_or(TaskAuditFailure::CorruptData)?;
@@ -318,6 +332,25 @@ impl TaskAuditSink for SqliteTaskAuditSink {
         transaction
             .commit()
             .map_err(|_| TaskAuditFailure::Unavailable)
+    }
+
+    fn load_events_after(
+        &self,
+        run_id: &str,
+        sequence: u64,
+    ) -> Result<Vec<TaskStateTransitionEvent>, TaskAuditFailure> {
+        Ok(self
+            .load_events(run_id)?
+            .into_iter()
+            .filter(|event| event.sequence > sequence)
+            .collect())
+    }
+
+    fn latest_sequence(&self, run_id: &str) -> Result<u64, TaskAuditFailure> {
+        Ok(self
+            .load_events(run_id)?
+            .last()
+            .map_or(0, |event| event.sequence))
     }
 }
 
@@ -371,6 +404,7 @@ mod tests {
             from_state,
             to_state,
             attempts: if sequence > 2 { 1 } else { 0 },
+            model_tokens_used: if sequence > 2 { 64 } else { 0 },
         }
     }
 
