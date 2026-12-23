@@ -3699,23 +3699,62 @@ impl CapriRootView {
                 .role(Role::Group)
                 .accessibility_id("capri.skills.activation-review")
                 .aria_label(SharedString::from(review_accessibility_label))
-                .flex().flex_col().gap_3().p_4().rounded_lg()
-                .border_1().border_color(rgb(design_tokens::WARNING))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_4()
+                .rounded_lg()
+                .border_1()
+                .border_color(rgb(design_tokens::WARNING))
                 .bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                .child(div().text_size(px(10.)).text_color(rgb(design_tokens::WARNING))
-                    .child("REVISÃO HUMANA OBRIGATÓRIA"))
-                .child(div().text_size(px(17.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
-                    .child(format!("Ativar {} v{}?", review.name, review.version)))
-                .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(format!("ID: {} · Origem: {}", review.skill_id, review.origin)))
-                .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(format!("Autor: {} · Licença: {}", review.author, review.license)))
-                .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(format!("Descrição: {}", review.description)))
-                .child(div().text_size(px(11.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(format!("Dependências exigidas: {}", dependencies)))
-                .child(div().text_size(px(10.)).text_color(rgb(design_tokens::MUTED))
-                    .child(format!("SHA-256: {}", review.content_hash)));
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("REVISÃO HUMANA OBRIGATÓRIA"),
+                )
+                .child(
+                    div()
+                        .text_size(px(17.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child(format!("Ativar {} v{}?", review.name, review.version)),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "ID: {} · Origem: {}",
+                            review.skill_id, review.origin
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "Autor: {} · Licença: {}",
+                            review.author, review.license
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Descrição: {}", review.description)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Dependências exigidas: {}", dependencies)),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::MUTED))
+                        .child(format!("SHA-256: {}", review.content_hash)),
+                );
 
             for capability in &review.capabilities {
                 let permissions = capability
@@ -3737,7 +3776,10 @@ impl CapriRootView {
                         )))
                         .aria_label(SharedString::from(format!(
                             "Ferramenta: {} v{}. Nível de risco: {:?}. Permissões requeridas: {}.",
-                            capability.tool_id, capability.tool_version, capability.risk, permissions
+                            capability.tool_id,
+                            capability.tool_version,
+                            capability.risk,
+                            permissions
                         )))
                         .flex()
                         .flex_col()
