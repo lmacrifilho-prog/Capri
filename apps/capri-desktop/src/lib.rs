@@ -4532,7 +4532,7 @@ mod tests {
         let (view, cx) =
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
         cx.simulate_accessibility_activation();
-        view.update_in(cx, |view, window, cx| {
+        view.update_in(cx, |view, window, _cx| {
             view.active_route = AppRoute::Skills;
             view.pending_skill_activation_review = Some(PendingSkillActivationReview {
                 id: "document-summary".to_owned(),
