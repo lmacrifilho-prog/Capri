@@ -23,6 +23,12 @@ where
 
 #[cfg(windows)]
 fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
+    let skill_store =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_skill_catalog_store()
+        {
+            Ok(store) => Arc::new(store),
+            Err(_) => return runtime,
+        };
     let audit_sink =
         match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
         {
@@ -32,11 +38,15 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
     let audit_port: Arc<dyn ToolAuditSink> = Arc::new(audit_sink);
 
     // No grants are created here: the dispatcher is composed, but policy remains deny-by-default.
+    // The persistent catalog restores packages as inactive and fails closed on corrupt storage.
     match capri_infrastructure::builtin_tool_executor::text_metrics_dispatcher(
         ToolPolicyEngine::new(),
         audit_port,
     ) {
-        Ok(dispatcher) => runtime.with_tool_dispatcher(dispatcher),
+        Ok(dispatcher) => runtime
+            .clone()
+            .with_tool_dispatcher_and_skill_catalog_store(dispatcher, skill_store)
+            .unwrap_or(runtime),
         Err(_) => runtime,
     }
 }
