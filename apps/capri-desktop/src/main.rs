@@ -3,14 +3,14 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-#[cfg(feature = "ci-skill-review-smoke")]
-use capri_domain::skills::SkillPackage;
-#[cfg(feature = "ci-skill-review-smoke")]
-use std::collections::BTreeMap;
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(windows)]
 use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
+#[cfg(feature = "ci-skill-review-smoke")]
+use capri_domain::skills::SkillPackage;
+#[cfg(feature = "ci-skill-review-smoke")]
+use std::collections::BTreeMap;
 #[cfg(windows)]
 use std::sync::Arc;
 
@@ -113,7 +113,7 @@ fn seed_ci_skill_review(runtime: &ApplicationRuntime) -> Result<(), String> {
     }
     let files = BTreeMap::from([(
         "SKILL.md".to_owned(),
-        "# CI Skills review fixture\\nDeclarative test content; never executed.".to_owned(),
+        "# CI Skills review fixture\nDeclarative test content; never executed.".to_owned(),
     )]);
     let content_hash = SkillPackage::compute_content_hash(&files);
     let manifest = format!(

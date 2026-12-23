@@ -218,6 +218,8 @@ try {
 
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
+    } else {
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
