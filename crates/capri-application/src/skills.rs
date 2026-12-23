@@ -5,6 +5,7 @@ use capri_domain::skills::{SkillFailure, SkillId, SkillManifest, SkillPackage, S
 pub use capri_domain::tools::{ToolPermission, ToolRisk};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -87,6 +88,35 @@ pub trait SkillCatalogStore: Send + Sync {
     fn store_package(&self, package: &SkillPackageRecord) -> Result<(), SkillCatalogStoreFailure>;
 }
 
+/// Parsed files from a user-selected package directory. All fields are untrusted
+/// input until Domain validates the manifest, paths, content hash, and limits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillPackageDirectoryContents {
+    pub manifest_json: String,
+    pub files: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillPackageDirectoryFailure {
+    IoUnavailable,
+    InvalidRoot,
+    PathEscapesRoot,
+    UnsupportedEntry,
+    PackageTooLarge,
+    InvalidUtf8,
+    MissingManifest,
+    MissingSkillDocument,
+}
+
+/// Application boundary for selecting package bytes from a user-chosen directory.
+/// Implementations belong to Infrastructure; presentation code never reads files.
+pub trait SkillPackageDirectoryReader: Send + Sync {
+    fn read_directory(
+        &self,
+        selected_root: &Path,
+    ) -> Result<SkillPackageDirectoryContents, SkillPackageDirectoryFailure>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillServiceFailure {
     InvalidPackage(SkillFailure),
@@ -106,6 +136,8 @@ pub enum SkillServiceFailure {
     CatalogUnavailable,
     CatalogStoreUnavailable,
     CatalogStoreCorrupt,
+    DirectoryReaderUnavailable,
+    DirectoryImport(SkillPackageDirectoryFailure),
     ToolRejected(ToolDispatchFailure),
 }
 impl fmt::Display for SkillServiceFailure {
@@ -138,6 +170,10 @@ impl fmt::Display for SkillServiceFailure {
             Self::CatalogStoreCorrupt => {
                 f.write_str("armazenamento persistente de Skills contém dados inválidos")
             }
+            Self::DirectoryReaderUnavailable => {
+                f.write_str("leitor de pacotes de Skills indisponível; importação bloqueada")
+            }
+            Self::DirectoryImport(error) => write!(f, "diretório de Skill recusado: {error:?}"),
             Self::ToolRejected(e) => write!(f, "dispatcher rejeitou a ferramenta: {e:?}"),
         }
     }
@@ -171,6 +207,7 @@ pub struct SkillService {
     dispatcher: Arc<ToolDispatcher>,
     approval: Option<Arc<dyn SkillApprovalPort>>,
     catalog_store: Option<Arc<dyn SkillCatalogStore>>,
+    package_directory_reader: Option<Arc<dyn SkillPackageDirectoryReader>>,
     next_id: Arc<AtomicU64>,
 }
 impl fmt::Debug for SkillService {
@@ -178,6 +215,7 @@ impl fmt::Debug for SkillService {
         f.debug_struct("SkillService")
             .field("approval_configured", &self.approval.is_some())
             .field("catalog_store_configured", &self.catalog_store.is_some())
+            .field("package_directory_reader_configured", &self.package_directory_reader.is_some())
             .finish()
     }
 }
@@ -188,6 +226,7 @@ impl SkillService {
             dispatcher,
             approval: None,
             catalog_store: None,
+            package_directory_reader: None,
             next_id: Arc::new(AtomicU64::new(1)),
         }
     }
@@ -197,6 +236,30 @@ impl SkillService {
     }
     pub fn approval_available(&self) -> bool {
         self.approval.is_some()
+    }
+
+    pub fn with_package_directory_reader(
+        mut self,
+        reader: Arc<dyn SkillPackageDirectoryReader>,
+    ) -> Self {
+        self.package_directory_reader = Some(reader);
+        self
+    }
+
+    /// Loads selected directory bytes through Infrastructure and then delegates
+    /// all trust decisions to the same Domain/Application import pipeline.
+    pub fn import_from_directory(
+        &self,
+        selected_root: &Path,
+    ) -> Result<SkillCatalogEntry, SkillServiceFailure> {
+        let reader = self
+            .package_directory_reader
+            .as_ref()
+            .ok_or(SkillServiceFailure::DirectoryReaderUnavailable)?;
+        let contents = reader
+            .read_directory(selected_root)
+            .map_err(SkillServiceFailure::DirectoryImport)?;
+        self.import(&contents.manifest_json, contents.files)
     }
 
     /// Restores inert packages from persistent storage. No activation decision,
