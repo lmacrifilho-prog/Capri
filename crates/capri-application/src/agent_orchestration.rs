@@ -1362,6 +1362,14 @@ impl OrchestrationSession {
             return Err(OrchestrationSessionFailure::InvalidRunId);
         }
         let checkpoint = checkpoint_store.load_latest(&run_id)?;
+        if checkpoint
+            .as_ref()
+            .is_some_and(|checkpoint| checkpoint.run_id() != run_id)
+        {
+            return Err(OrchestrationSessionFailure::Scheduler(
+                OrchestrationFailure::InvalidRecoveryData,
+            ));
+        }
         let checkpoint_sequence = checkpoint.as_ref().map_or(0, TaskCheckpoint::sequence);
         let audit_start = checkpoint.as_ref().map_or(0, TaskCheckpoint::audit_sequence);
         let latest_audit_sequence = audit_sink.latest_sequence(&run_id)?;
