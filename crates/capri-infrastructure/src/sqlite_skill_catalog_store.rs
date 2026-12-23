@@ -1,12 +1,12 @@
 //! SQLite persistence for inert, validated-on-load Skill packages.
- //!
- //! Activation state and human approvals are intentionally not stored. Every
- //! package is restored as ImportedInactive by the Application service.
+//!
+// Activation state and human approvals are intentionally not stored. Every
+// package is restored as ImportedInactive by the Application service.
 
 use capri_application::skills::{
     SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
