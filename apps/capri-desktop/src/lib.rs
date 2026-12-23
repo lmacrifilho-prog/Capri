@@ -3662,113 +3662,6 @@ impl CapriRootView {
             .gap_4()
             .w_full();
 
-        if let Some(service) = self.runtime.skill_service() {
-            let approval = if service.approval_available() {
-                "Aprovação humana conectada. Cada versão exige revisão explícita e aprovação de uso único."
-            } else {
-                "Ativação bloqueada: aprovação humana não está conectada."
-            };
-            panel = panel.child(
-                div()
-                    .id("skills-security-policy")
-                    .role(Role::Group)
-                    .accessibility_id("capri.skills.security-policy")
-                    .aria_label("Importar, listar e inspecionar não executa conteúdo. Scripts são bloqueados.")
-                    .flex().flex_col().gap_2().p_4().rounded_lg()
-                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                    .child(div().text_size(px(10.)).text_color(rgb(design_tokens::WARNING))
-                        .child("IMPORTAÇÃO INATIVA · DENY BY DEFAULT"))
-                    .child(div().text_size(px(13.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
-                        .child("Somente Markdown declarativo é aceito. Nenhum script é executado ao importar, listar ou inspecionar uma Skill."))
-                    .child(div().text_size(px(12.)).text_color(rgb(design_tokens::OVERVIEW_TEXT)).child(approval)),
-            );
-
-            panel = panel.child(
-                div()
-                    .id("skills-import-toolbar")
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child("Importação local de pacotes declarativos"),
-                    )
-                    .child(
-                        div()
-                            .id("skills-import-directory")
-                            .debug_selector(|| "skills-import-directory".to_owned())
-                            .role(Role::Button)
-                            .focusable()
-                            .tab_stop(true)
-                            .accessibility_id("capri.skills.import-directory")
-                            .aria_label(
-                                "Selecionar uma pasta local para importar uma Skill inativa.",
-                            )
-                            .on_click(cx.listener(|view, _event, _window, cx| {
-                                view.choose_skill_directory(cx);
-                            }))
-                            .px_3()
-                            .py_2()
-                            .rounded_md()
-                            .bg(rgb(design_tokens::ACCENT))
-                            .text_color(rgb(design_tokens::CANVAS))
-                            .child("Importar Skill"),
-                    ),
-            );
-
-            match service.list() {
-                Ok(entries) if entries.is_empty() => {
-                    panel = panel.child(
-                        div().id("skills-empty-state").role(Role::Group)
-                            .accessibility_id("capri.skills.empty")
-                            .aria_label("Nenhuma Skill importada.")
-                            .p_5().rounded_lg().bg(rgb(design_tokens::SURFACE))
-                            .child(div().text_size(px(16.)).text_color(rgb(design_tokens::CARD_TITLE))
-                                .child("Nenhuma Skill no catálogo"))
-                            .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                                .child("Nenhuma Skill importada. Use Importar Skill para selecionar uma pasta local com manifest.json e SKILL.md. A importação permanece inativa até uma aprovação explícita.")),
-                    );
-                }
-                Ok(entries) => {
-                    for entry in entries {
-                        panel = panel.child(Self::render_skill_entry(&entry, cx));
-                    }
-                }
-                Err(_) => {
-                    panel = panel.child(
-                        div()
-                            .id("skills-catalog-error")
-                            .role(Role::Group)
-                            .accessibility_id("capri.skills.error")
-                            .aria_label("Catálogo de Skills indisponível.")
-                            .p_4()
-                            .rounded_lg()
-                            .bg(rgb(design_tokens::ERROR_SURFACE))
-                            .child("Não foi possível consultar o catálogo de Skills."),
-                    );
-                }
-            }
-        } else {
-            panel = panel.child(
-                div()
-                    .id("skills-runtime-unavailable")
-                    .role(Role::Group)
-                    .accessibility_id("capri.skills.unavailable")
-                    .aria_label(
-                        "Runtime de ferramentas não configurado; Skills permanecem indisponíveis.",
-                    )
-                    .p_4()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::STATUS_SURFACE))
-                    .child(
-                        "Runtime de ferramentas não configurado. Nenhuma Skill pode ser ativada.",
-                    ),
-            );
-        }
-
         if let Some(pending) = self.pending_skill_activation_review.as_ref() {
             let review = &pending.review;
             let dependencies = if review.dependencies.is_empty() {
@@ -3958,6 +3851,115 @@ impl CapriRootView {
                 );
             panel = panel.child(review_panel);
         }
+
+
+        if let Some(service) = self.runtime.skill_service() {
+            let approval = if service.approval_available() {
+                "Aprovação humana conectada. Cada versão exige revisão explícita e aprovação de uso único."
+            } else {
+                "Ativação bloqueada: aprovação humana não está conectada."
+            };
+            panel = panel.child(
+                div()
+                    .id("skills-security-policy")
+                    .role(Role::Group)
+                    .accessibility_id("capri.skills.security-policy")
+                    .aria_label("Importar, listar e inspecionar não executa conteúdo. Scripts são bloqueados.")
+                    .flex().flex_col().gap_2().p_4().rounded_lg()
+                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                    .child(div().text_size(px(10.)).text_color(rgb(design_tokens::WARNING))
+                        .child("IMPORTAÇÃO INATIVA · DENY BY DEFAULT"))
+                    .child(div().text_size(px(13.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Somente Markdown declarativo é aceito. Nenhum script é executado ao importar, listar ou inspecionar uma Skill."))
+                    .child(div().text_size(px(12.)).text_color(rgb(design_tokens::OVERVIEW_TEXT)).child(approval)),
+            );
+
+            panel = panel.child(
+                div()
+                    .id("skills-import-toolbar")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Importação local de pacotes declarativos"),
+                    )
+                    .child(
+                        div()
+                            .id("skills-import-directory")
+                            .debug_selector(|| "skills-import-directory".to_owned())
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id("capri.skills.import-directory")
+                            .aria_label(
+                                "Selecionar uma pasta local para importar uma Skill inativa.",
+                            )
+                            .on_click(cx.listener(|view, _event, _window, cx| {
+                                view.choose_skill_directory(cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::ACCENT))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child("Importar Skill"),
+                    ),
+            );
+
+            match service.list() {
+                Ok(entries) if entries.is_empty() => {
+                    panel = panel.child(
+                        div().id("skills-empty-state").role(Role::Group)
+                            .accessibility_id("capri.skills.empty")
+                            .aria_label("Nenhuma Skill importada.")
+                            .p_5().rounded_lg().bg(rgb(design_tokens::SURFACE))
+                            .child(div().text_size(px(16.)).text_color(rgb(design_tokens::CARD_TITLE))
+                                .child("Nenhuma Skill no catálogo"))
+                            .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child("Nenhuma Skill importada. Use Importar Skill para selecionar uma pasta local com manifest.json e SKILL.md. A importação permanece inativa até uma aprovação explícita.")),
+                    );
+                }
+                Ok(entries) => {
+                    for entry in entries {
+                        panel = panel.child(Self::render_skill_entry(&entry, cx));
+                    }
+                }
+                Err(_) => {
+                    panel = panel.child(
+                        div()
+                            .id("skills-catalog-error")
+                            .role(Role::Group)
+                            .accessibility_id("capri.skills.error")
+                            .aria_label("Catálogo de Skills indisponível.")
+                            .p_4()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::ERROR_SURFACE))
+                            .child("Não foi possível consultar o catálogo de Skills."),
+                    );
+                }
+            }
+        } else {
+            panel = panel.child(
+                div()
+                    .id("skills-runtime-unavailable")
+                    .role(Role::Group)
+                    .accessibility_id("capri.skills.unavailable")
+                    .aria_label(
+                        "Runtime de ferramentas não configurado; Skills permanecem indisponíveis.",
+                    )
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::STATUS_SURFACE))
+                    .child(
+                        "Runtime de ferramentas não configurado. Nenhuma Skill pode ser ativada.",
+                    ),
+            );
+        }
+
 
         if let Some(notice) = self.skill_activation_notice.as_ref() {
             panel = panel.child(
