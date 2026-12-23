@@ -134,7 +134,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $exe = Join-Path $PWD "target\\x86_64-pc-windows-msvc\\release\\capri.exe"
+          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
           $shot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -ArgumentList @("--ci-skills-review")
 
@@ -144,7 +144,7 @@ jobs:
         with:
           name: capri-windows11-desktop-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}\\capri-window-windows11-arm64*
-            ${{ runner.temp }}\\capri-skills-review-windows11*
+            ${{ runner.temp }}\capri-window-windows11-arm64*
+            ${{ runner.temp }}\capri-skills-review-windows11*
           if-no-files-found: warn
           retention-days: 7
