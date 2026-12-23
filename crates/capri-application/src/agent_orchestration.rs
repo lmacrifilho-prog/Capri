@@ -492,6 +492,30 @@ impl TaskScheduler {
         self.transition(id, TaskState::WaitingApproval)
     }
 
+    /// Records an explicit approval supplied by the human approval boundary.
+    /// The scheduler does not create or infer an approval decision itself.
+    pub fn approve_task(&mut self, id: &TaskId) -> Result<(), OrchestrationFailure> {
+        self.transition(id, TaskState::Running)
+    }
+
+    /// A denied approval blocks the task and releases its active worker slot.
+    pub fn deny_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationFailure> {
+        let current = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
+        if current != TaskState::WaitingApproval
+            || !current.can_transition_to(TaskState::Blocked)
+        {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        self.record_transition(id, Some(current), TaskState::Blocked);
+        self.states.insert(id.clone(), TaskState::Blocked);
+        self.active_tasks = self.active_tasks.saturating_sub(1);
+        Ok(())
+    }
+
     pub fn finish_task(
         &mut self,
         id: &TaskId,
@@ -860,6 +884,42 @@ impl OrchestrationSession {
     ) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.wait_for_approval(id)?;
         self.flush_events()
+    }
+
+    pub fn approve_task(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.approve_task(id)?;
+        if let Err(error) = self.flush_events() {
+            let _ = self.scheduler.cancel_tree(id);
+            let _ = self.scheduler.finish_task(id, TaskState::Cancelled);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub fn deny_approval(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.deny_approval(id)?;
+        self.flush_events()
+    }
+
+    pub fn expire_runtime(
+        &mut self,
+    ) -> Result<bool, OrchestrationSessionFailure> {
+        let expired = self.scheduler.expire_runtime();
+        if expired {
+            self.flush_events()?;
+        }
+        Ok(expired)
+    }
+
+    pub fn flush_audit_events(&mut self) -> Result<u64, OrchestrationSessionFailure> {
+        self.flush_events()?;
+        Ok(self.last_audit_sequence)
     }
 
     pub fn finish_task(
@@ -1287,6 +1347,63 @@ mod tests {
         );
         assert!(audit_events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
         assert_eq!(audit_events.last().unwrap().to_state, TaskState::Succeeded);
+    }
+
+    #[test]
+    fn approval_decision_resumes_or_blocks_a_waiting_task() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        scheduler.wait_for_approval(&id("task-a")).unwrap();
+        assert_eq!(
+            scheduler.task_state(&id("task-a")),
+            Some(TaskState::WaitingApproval)
+        );
+        scheduler.approve_task(&id("task-a")).unwrap();
+        assert_eq!(
+            scheduler.task_state(&id("task-a")),
+            Some(TaskState::Running)
+        );
+        scheduler.wait_for_approval(&id("task-a")).unwrap();
+        scheduler.deny_approval(&id("task-a")).unwrap();
+        assert_eq!(
+            scheduler.task_state(&id("task-a")),
+            Some(TaskState::Blocked)
+        );
+        assert_eq!(scheduler.active_tasks(), 0);
+    }
+
+    #[test]
+    fn runtime_deadline_cancels_active_work_and_times_out_queued_work() {
+        let graph = TaskGraph::new(vec![
+            definition("task-active", None, &[]),
+            definition("task-queued", None, &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(
+            graph,
+            TaskBudget::new(0, 1, 4, 1, 16_384, 32_768).unwrap(),
+        )
+        .unwrap();
+        scheduler.refresh_ready();
+        let cancellation = scheduler.start_task(&id("task-active")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        assert!(scheduler.expire_runtime());
+        assert!(cancellation.is_requested());
+        assert_eq!(
+            scheduler.task_state(&id("task-active")),
+            Some(TaskState::Cancelling)
+        );
+        assert_eq!(
+            scheduler.task_state(&id("task-queued")),
+            Some(TaskState::TimedOut)
+        );
+        assert_eq!(scheduler.active_tasks(), 1);
+        scheduler
+            .finish_task(&id("task-active"), TaskState::Cancelled)
+            .unwrap();
+        assert_eq!(scheduler.active_tasks(), 0);
     }
 
     #[test]
