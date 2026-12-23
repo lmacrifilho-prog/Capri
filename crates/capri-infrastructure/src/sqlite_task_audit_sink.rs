@@ -518,6 +518,10 @@ mod tests {
 
             session.refresh_ready().unwrap();
             session.start_task(&TaskId::new("task-a").unwrap()).unwrap();
+            assert_eq!(
+                session.reserve_model_tokens(&TaskId::new("task-a").unwrap(), 512),
+                Ok(512)
+            );
             session
                 .finish_task(&TaskId::new("task-a").unwrap(), TaskState::Succeeded)
                 .unwrap();
@@ -544,6 +548,7 @@ mod tests {
                     .all(|pair| pair[1].sequence == pair[0].sequence + 1)
             );
             assert_eq!(checkpoint.sequence(), 1);
+            assert_eq!(checkpoint.model_tokens_used(), 512);
             assert_eq!(
                 checkpoint
                     .recovery_decisions(&BTreeSet::new())
