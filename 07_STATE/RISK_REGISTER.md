@@ -68,8 +68,8 @@ M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder gra
 | ID | Risco | Prob. | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|---|
 | M0010-R1 | Conteúdo de Skill não confiável conter injection, traversal ou script | Alta | Crítico | Manifesto estrito, allowlist Markdown, hash e testes negativos AC-01/02/07; CI #629 2/2 | MITIGATED |
-| M0010-R2 | Revisão de permissões sem screenshot/click end-to-end | Média | Alto | GPUI a11y tree e teste do port de aprovação única passaram; captura dedicada da tela de review ainda pendente | CONTROLLED — RESIDUAL |
-| M0010-R3 | Catálogo em memória e ausência de file picker | Média | Médio | Limitação documentada em B-009; fora dos ACs obrigatórios atuais | OPEN — B-009 |
+| M0010-R2 | Revisão de permissões sem evidência gráfica dedicada | Média | Alto | Testes GPUI adicionados com cliques simulados reais em Revisar, Aprovar e Negar; CI de revalidação #693/#694 em execução; screenshot dedicada ainda pendente | IN_REVIEW — EVIDÊNCIA PENDENTE |
+| M0010-R3 | Persistência/importação do catálogo pode falhar na integração Windows | Média | Médio | SQLite com teste de reopen e conflito; file picker GPUI ligado ao leitor limitado de diretório e catálogo persistente; CI #693/#694 em execução | IN_REVIEW — B-009 |
 | M0010-R4 | Dependência declarada ausente/revogada | Média | Alto | Exigir dependências ativas e revalidar após aprovação; teste dedicado passou | MITIGATED — PRÉ-REQUISITO MANUAL |
 | M0010-R5 | Tentativa de alterar policy/secrets ou invocar capability não declarada | Média | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
 | M0010-R6 | Executor não cooperar com pedido de cancelamento | Média | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |
