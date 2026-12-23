@@ -4673,6 +4673,10 @@ mod tests {
     ) {
         let runtime = capri_application::test_support::runtime_with_reviewable_skill();
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        // The Skills workspace places review actions below several catalog sections.
+        // Make the test viewport tall enough that simulated clicks target visible controls.
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
         cx.simulate_accessibility_activation();
 
         view.update_in(cx, |view, window, _cx| {
@@ -4698,7 +4702,10 @@ mod tests {
             })
             .expect("GPUI should expose the Skills catalog");
         assert!(initial_tree.contains("Document Summary"));
-        assert!(initial_tree.contains("Importar Skill"));
+        assert!(
+            cx.debug_bounds("skills-import-directory").is_some(),
+            "the visible import control should be rendered and clickable"
+        );
         assert!(!initial_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
 
         let review_button = cx
@@ -4757,6 +4764,10 @@ mod tests {
     fn skills_activation_review_can_be_denied_through_real_ui_clicks(cx: &mut TestAppContext) {
         let runtime = capri_application::test_support::runtime_with_reviewable_skill();
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        // The Skills workspace places review actions below several catalog sections.
+        // Make the test viewport tall enough that simulated clicks target visible controls.
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
         cx.simulate_accessibility_activation();
 
         view.update_in(cx, |view, window, _cx| {
