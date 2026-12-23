@@ -15,7 +15,7 @@
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
-| **M0010** | **P03** | **IN_PROGRESS** | **Implementação inicial; 0/7 AC verificados** | M0009 — DONE por evidência |
+| **M0010** | **P03** | **IN_REVIEW** | **100% (7/7 AC PASS)** | M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -74,10 +74,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - PR #8 segue Draft sobre M0008, PR #7 segue Draft; main inalterada.
 
 
-## M0010 — acompanhamento inicial
+## M0010 — validação após CI #629 (2026-12-22)
 
-- Branch `mission/M0010-skill-system`, HEAD `85f7eb0eb849f5699d51748d3def81e7b59817c3`; PR #9 Draft, base M0009, sem merge.
-- CI push #51162032475 e PR #51162043108 em andamento no último registro.
-- 7 fichas AC criadas como NOT_VERIFIED; AC-03 exige integração explícita do fluxo de aprovação à UI antes de promoção.
-- Catálogo in-memory, file picker e adapter GPUI de aprovação são limitações abertas.
-- B-008 continua gated; nenhuma tool Sensitive/Destructive ou grant ativado.
+- **IN_REVIEW — 7/7 AC PASS** no HEAD de código `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`.
+- [CI PR #629](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550): Windows x64 e Windows 11 Enterprise GUI, 2/2 SUCCESS; [artefato GUI #17616425367](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367).
+- Testes-chave aprovados: importação inativa sem execução; schema/origem/campos desconhecidos fail-closed; revisão GPUI com risk/permissions e ações Aprovar/Negar; mudança de capabilities com nova aprovação; revogação/cancelamento cooperativo; injection/path traversal/scripts.
+- Fichas: `07_STATE/EVIDENCE/M0010/AC-M0010-01.md` a `AC-M0010-07.md`, todas PASS; relatório consolidado `CI-RUN-51219487550-2026-12-22.md`.
+- Ressalvas: o artefato GUI mostra o shell e navegação, não a tela de review de Skills; essa UI foi verificada pela árvore de acessibilidade GPUI, não por clique end-to-end. Catálogo em memória/file picker ausente (B-009); dependências pré-ativas; cancelamento cooperativo.
+- B-008 segue GATED; nenhuma tool Sensitive/Destructive nem grant foi habilitado. PR #9 permanece Draft e não mesclada. Main inalterada.
+- Próxima etapa: revisão final da missão e captura/teste interativo específico da tela de revisão antes do fechamento formal. Não iniciar M0011.

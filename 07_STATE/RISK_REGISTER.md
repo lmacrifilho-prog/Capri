@@ -61,3 +61,15 @@ M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder gra
 | M0010-R3 | Catálogo em memória perde estado após restart | Média | Médio | Nenhuma persistência ainda; documentar e não afirmar durabilidade; B-009 | OPEN |
 | M0010-R4 | Dependência declarada ausente ou revogada durante aprovação | Média | Alto | Exigir dependências ativas antes e revalidar depois da aprovação; teste dedicado; CI final pendente | MITIGATING |
 | M0010-R5 | Skill tentar exceder capability ou contornar policy/secret store | Média | Crítico | Manifesto não aceita campos extras; invocação usa capability exata e ToolDispatcher; scripts bloqueados | MITIGATING |
+
+
+## M0010 — atualização de risco após CI #629 (2026-12-22)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência | Estado |
+|---|---|---|---|---|---|
+| M0010-R1 | Conteúdo de Skill não confiável conter injection, traversal ou script | Alta | Crítico | Manifesto estrito, allowlist Markdown, hash e testes negativos AC-01/02/07; CI #629 2/2 | MITIGATED |
+| M0010-R2 | Revisão de permissões sem screenshot/click end-to-end | Média | Alto | GPUI a11y tree e teste do port de aprovação única passaram; captura dedicada da tela de review ainda pendente | CONTROLLED — RESIDUAL |
+| M0010-R3 | Catálogo em memória e ausência de file picker | Média | Médio | Limitação documentada em B-009; fora dos ACs obrigatórios atuais | OPEN — B-009 |
+| M0010-R4 | Dependência declarada ausente/revogada | Média | Alto | Exigir dependências ativas e revalidar após aprovação; teste dedicado passou | MITIGATED — PRÉ-REQUISITO MANUAL |
+| M0010-R5 | Tentativa de alterar policy/secrets ou invocar capability não declarada | Média | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
+| M0010-R6 | Executor não cooperar com pedido de cancelamento | Média | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |

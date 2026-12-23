@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — implementação presente; validação final e fluxo visual de aprovação pendentes.  
+**Estado atual:** `IN_REVIEW` — 7/7 critérios PASS na CI #629; fechamento aguarda revisão dos riscos residuais e da evidência visual específica da tela de revisão.  
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -60,27 +60,27 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0010-01:** Importar/listar Skill não executa conteúdo.
+- [x] **AC-M0010-01:** Importar/listar Skill não executa conteúdo.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-02:** Manifest inválido/incompatível/origem desconhecida é tratado como não confiável.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-02:** Manifest inválido/incompatível/origem desconhecida é tratado como não confiável.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-03:** Permissões são exibidas antes de ativar.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-03:** Permissões são exibidas antes de ativar.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-04:** Skills não podem alterar políticas ou secrets.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-04:** Skills não podem alterar políticas ou secrets.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-05:** Atualização que altera capabilities exige nova aprovação.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-05:** Atualização que altera capabilities exige nova aprovação.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-06:** Revogação impede novas invocações e encerra/limita execução ativa.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-06:** Revogação impede novas invocações e encerra/limita execução ativa.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0010-07:** Testes negativos cobrem injection/path traversal/script execution.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
+- [x] **AC-M0010-07:** Testes negativos cobrem injection/path traversal/script execution.
   - Evidência: `07_STATE/EVIDENCE/M0010/AC-M0010-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - **Estado validado: PASS** — ver ficha individual e CI #629.
 
 ## 9. Plano de validação
 
@@ -94,30 +94,33 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0010-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
-| M0010-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
+| M0010-R1 | Conteúdo de Skill não confiável (injection, traversal, scripts) | Alto/Crítico | Manifesto estrito, allowlist, hash e testes negativos AC-01/02/07 na CI #629 | MITIGATED |
+| M0010-R2 | Revisão visual de permissões sem screenshot dedicado/click end-to-end | Médio | GPUI a11y tree e teste do port aprovados; captura específica da tela de revisão continua pendente | CONTROLLED — RESIDUAL |
+| M0010-R3 | Catálogo em memória e ausência de file picker | Médio | Registrar em B-009; fora dos ACs obrigatórios atuais | OPEN — B-009 |
+| M0010-R4 | Dependência declarada ausente/revogada | Médio | Exigir dependências ativas e revalidar após aprovação; teste dedicado aprovado | MITIGATED — PRÉ-REQUISITO MANUAL |
+| M0010-R5 | Skill tentar alterar policy/secrets ou invocar capability não declarada | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
+| M0010-R6 | Executor não cooperar com pedido de cancelamento | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |
 
 ## 11. Relatório de execução
 
-**Estado em 2026-12-22:** `IN_PROGRESS` — a implementação inicial existe na branch, mas os critérios ainda não foram promovidos a PASS. A CI final está em andamento no momento do handoff.
+**Atualização em 2026-12-22 (America/Sao_Paulo):** `IN_REVIEW` — 7/7 critérios promovidos a PASS após validação de testes e CI final.
 
 - Repo: `lmacrifilho-prog/Capri`
 - Branch: `mission/M0010-skill-system`
-- HEAD de código: `85f7eb0eb849f5699d51748d3def81e7b59817c3`
+- HEAD de código validado: `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`; este commit sincroniza documentação/evidências.
 - PR #9: [Draft, aberta e não mesclada](https://github.com/lmacrifilho-prog/Capri/pull/9), base `mission/M0009-controlled-tool-execution`.
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma PR foi mesclada.
-- Implementado: manifesto estrito e versionado, digest SHA-256, importação inativa, allowlist de Markdown, catálogo em memória, revisão de capabilities/permissões/risco, port de aprovação fail-closed, invocação restrita a ToolDispatcher, exigência de dependências ativas e revogação com cancelamento cooperativo.
-- Desktop: rota Skills com catálogo/metadados/permissões/estado e aviso de bloqueio; não existe seleção de arquivo nem adapter GPUI de aprovação conectado.
-- Testes adicionados: 3 no Domain e 8 no Application para manifesto, injection, hash, paths/scripts, origem/schema, capability exata, política central, nova aprovação por versão, dependências, aprovação negada e revogação/cancelamento.
-- CI anterior #51160640269 falhou por um caso de teste do pacote vazio sem `SKILL.md`; a ordem de validação foi corrigida no commit `85f7eb0`.
-- CI push #51162032475 e PR #51162043108: status observado `IN_PROGRESS` no momento deste registro; os dois jobs do PR são Windows x64 e Windows 11 GUI. Não há ainda resultado final nem artefato GUI.
-- Resultados parciais da tentativa anterior (HEAD `39ffdee`): Clippy e compilação avançaram; 75 testes Application, 25 GPUI e 2 binários passaram; 29/30 testes Domain passaram antes da correção mencionada.
-- Arquivos principais: `crates/capri-domain/src/skills.rs`, `crates/capri-application/src/skills.rs`, `crates/capri-application/src/lib.rs`, `crates/capri-application/src/tools.rs`, `apps/capri-desktop/src/lib.rs`, `Cargo.lock`.
-- Critérios: 0/7 PASS oficialmente registrados; 7 NOT_VERIFIED até CI final e revisão de evidências. AC-03 tem limitação adicional: falta conectar o fluxo humano de ativação à UI.
-- Riscos residuais: catálogo não persiste entre reinicializações; importação pelo file picker não conectada; SkillApprovalPort sem adapter GPUI; dependências exigem estar previamente ativas e não são resolvidas/instaladas automaticamente. B-008 continua ativo para operações Sensitive/Destructive.
+- CI PR #629: [2/2 SUCCESS](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550). Windows x64 job `158205696543` e Windows 11 Enterprise GUI job `158205696291`, ambos SUCCESS no HEAD `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`. CI push #628 (run ID `51219478682`) também SUCCESS.
+- Windows x64: Rust 1.100.1; Rustfmt, Clippy (`-D warnings`), testes do workspace e build release aprovados; smoke nativo encontrou HWND visível e encerrou processo com exit code 0. Grupos aprovados no log: Application 75; desktop/GPUI 27; binário desktop 2; Domain 30; Infrastructure 59; smoke de toolchain 1.
+- Windows 11: build release, ciclo de janela, captura, resize, foco/seleção via Tab/Enter e encerramento limpo passaram. A sessão não concedeu foreground activation; captura feita com PrintWindow no HWND Capri verificado.
+- Artefato GUI: [#17616425367](https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367); 7 arquivos PNG/TXT, digest SHA-256 `2010d239ecf3ff570ec6bdeed31764512bbcd12c9b118910dccd98f3d653df56`. A captura principal foi inspecionada: shell Capri renderizado e rota Skills visível na navegação. O artefato não captura a tela de revisão/ativação; esta parte é coberta pelo teste de árvore de acessibilidade GPUI.
+- Teste GPUI `skills_activation_review_exposes_capabilities_before_confirmation` passou, verificando capability, risco, permissões e botões Aprovar/Negar. Testes Application verificaram revisão prévia e aprovação de uso único.
+- Fichas AC-M0010-01..07: **todas PASS**, atualizadas com testes, resultado e link da CI.
+- Limitações: catálogo não persiste; file picker/importação visual não conectado (B-009); dependências precisam estar previamente ativas; cancelamento é cooperativo. B-008 permanece GATED para ferramentas Sensitive/Destructive; nenhum grant foi concedido.
+- AC-03 foi promovido a PASS porque o requisito é exibir permissões antes da ativação e a árvore GPUI verifica conteúdo e ações da revisão. Fica registrado que o teste injeta o estado de revisão e não simula clique real ponta a ponta, e o artifact GUI não captura essa tela específica.
 - Decisões/CRs: nenhuma baseline ou política foi relaxada; nenhuma permissão/grant foi concedida.
 
-**Próximo passo:** consultar os jobs atuais, baixar e inspecionar o artefato GUI somente se o job terminar com sucesso; corrigir qualquer falha e repetir CI no HEAD final. Depois revisar AC individualmente, conectar o fluxo visual de aprovação ou manter AC-03 NOT_VERIFIED, atualizar registros e handoff. Não mesclar PR #9 nem iniciar M0011.
+**Próximo passo:** manter M0010 em `IN_REVIEW` até revisão final dos resíduos, especialmente captura/teste interativo dedicado da tela de revisão de Skill. Não mesclar PR #9 nem iniciar M0011.
 
 ## 12. Encerramento
 Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
