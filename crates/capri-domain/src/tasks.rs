@@ -650,7 +650,12 @@ mod tests {
                 BTreeSet::from([ToolPermission::ReadWorkspace]),
             )
             .unwrap(),
-            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+            definition(
+                "task-b",
+                Some("task-a"),
+                &[],
+                &[ToolPermission::ReadWorkspace],
+            ),
         ])
         .unwrap();
         let changed_parent = TaskGraph::new(vec![
@@ -668,7 +673,12 @@ mod tests {
                     ToolPermission::WriteWorkspace,
                 ],
             ),
-            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+            definition(
+                "task-b",
+                Some("task-a"),
+                &[],
+                &[ToolPermission::ReadWorkspace],
+            ),
         ])
         .unwrap();
 
