@@ -145,3 +145,12 @@ R-011: GitHub API retornou `private=false`, `visibility=public` em 2026-12-23, e
 A validação integrada está em andamento na CI PR #752 / run 51418597310, no código 4f0ab5062309caa0a994d63fcf09ed481bc1ff18: Windows x64 e Windows 11 Enterprise. Não promover para MITIGATED/PASS final até 2/2 SUCCESS e revisão dos logs/artefato.
 
 R-011/B-011 permanece OPEN — decisão humana: a API informa repositório público, em divergência com DEC-004/playbook. Nenhuma mudança de visibilidade foi feita.
+
+
+## M0010 — resultado de CI #752 e correção do fixture Windows (2026-12-23)
+
+- Run PR #752 / 51418597310, código 4f0ab5062309caa0a994d63fcf09ed481bc1ff18: Windows 11 executou o workspace; os testes Application (78), GPUI/Desktop (28), startup (2), Domain (30) passaram; Infrastructure teve 66 PASS e 1 falha. O teste novo reader_bounds_directory_enumeration_before_collecting_all_entries passou.
+- A falha foi localizada em reader_rejects_windows_reparse_points: o fixture falhou ao criar a junction via cmd /C mklink, com erro de sintaxe. O teste não foi ignorado e a asserção do leitor não foi enfraquecida.
+- Correção no commit e133c7bf1853bab805dcabf31c56480f75b2e7e2: criação de junction via PowerShell New-Item -ItemType Junction, com os caminhos transmitidos por variáveis de ambiente; mensagens de falha exibem stdout e stderr. O helper qualifica std::process::Command para evitar import inutilizado.
+- Nova validação PR #759 / run 51419525858 aberta no commit e133c7b; aguarda os dois jobs Windows. Push #758 é x64-only e não substitui o evento PR.
+- Estado M0010-R7/B-010: mitigação de código implementada; PASS final ainda bloqueado até PR #759 2/2 SUCCESS, logs e artefato inspecionados.
