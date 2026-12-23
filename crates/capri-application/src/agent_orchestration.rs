@@ -243,7 +243,10 @@ pub struct TaskProgressSnapshot {
 pub enum TaskBudgetKind {
     Concurrency,
     Iterations,
+    ModelTokens,
     Runtime,
+    ContextBytes,
+    OutputBytes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1161,6 +1164,22 @@ mod tests {
             .finish_task(&id("task-root"), TaskState::Succeeded)
             .unwrap();
         assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+    }
+
+    #[test]
+    fn model_token_reservation_requires_a_running_task_and_nonzero_amount() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        assert_eq!(
+            scheduler.reserve_model_tokens(&id("task-a"), 1),
+            Err(OrchestrationFailure::InvalidTransition)
+        );
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        assert_eq!(
+            scheduler.reserve_model_tokens(&id("task-a"), 0),
+            Err(OrchestrationFailure::InvalidTokenReservation)
+        );
     }
 
     #[test]
