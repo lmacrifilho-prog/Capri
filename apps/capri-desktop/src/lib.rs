@@ -4550,7 +4550,8 @@ mod tests {
             _manifest: &capri_domain::tools::ToolManifest,
             _invocation: &capri_application::tools::ToolInvocation,
             _cancellation: &capri_application::tools::ToolCancellation,
-        ) -> Result<capri_domain::tools::ToolValue, capri_application::tools::ToolExecutionFailure> {
+        ) -> Result<capri_domain::tools::ToolValue, capri_application::tools::ToolExecutionFailure>
+        {
             Ok(capri_domain::tools::ToolValue::Boolean(true))
         }
     }
@@ -4727,7 +4728,9 @@ mod tests {
         });
         assert_eq!(status_after_approval, SkillStatus::Active);
         assert!(
-            view.read_with(cx, |view, _cx| view.pending_skill_activation_review.is_none()),
+            view.read_with(cx, |view, _cx| view
+                .pending_skill_activation_review
+                .is_none()),
             "approval should consume and close the pending review"
         );
     }
