@@ -1206,10 +1206,7 @@ impl TaskScheduler {
             self.model_tokens_used,
             audit_sequence,
             self.started_at_unix_ms,
-            TaskCheckpointFingerprints::new(
-                self.graph.fingerprint(),
-                self.budget.fingerprint(),
-            ),
+            TaskCheckpointFingerprints::new(self.graph.fingerprint(), self.budget.fingerprint()),
             snapshots,
         )
     }
@@ -2240,10 +2237,7 @@ mod tests {
             128,
             2,
             1,
-            TaskCheckpointFingerprints::new(
-                graph.fingerprint(),
-                budget().fingerprint(),
-            ),
+            TaskCheckpointFingerprints::new(graph.fingerprint(), budget().fingerprint()),
             vec![
                 TaskSnapshot {
                     task_id: id("task-completed"),
@@ -2285,10 +2279,7 @@ mod tests {
             0,
             1,
             1,
-            TaskCheckpointFingerprints::new(
-                graph.fingerprint(),
-                budget().fingerprint(),
-            ),
+            TaskCheckpointFingerprints::new(graph.fingerprint(), budget().fingerprint()),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Ready,
@@ -2401,10 +2392,7 @@ mod tests {
             0,
             1,
             1,
-            TaskCheckpointFingerprints::new(
-                graph.fingerprint(),
-                budget().fingerprint(),
-            ),
+            TaskCheckpointFingerprints::new(graph.fingerprint(), budget().fingerprint()),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Queued,
@@ -2448,10 +2436,7 @@ mod tests {
             0,
             1,
             1,
-            TaskCheckpointFingerprints::new(
-                graph.fingerprint(),
-                budget().fingerprint(),
-            ),
+            TaskCheckpointFingerprints::new(graph.fingerprint(), budget().fingerprint()),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::WaitingApproval,
