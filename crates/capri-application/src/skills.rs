@@ -285,9 +285,7 @@ impl SkillService {
                     SkillCatalogStoreFailure::CorruptData => {
                         SkillServiceFailure::CatalogStoreCorrupt
                     }
-                    SkillCatalogStoreFailure::Conflict => {
-                        SkillServiceFailure::DuplicateVersion
-                    }
+                    SkillCatalogStoreFailure::Conflict => SkillServiceFailure::DuplicateVersion,
                 })?;
         }
         catalog.entries.insert(
@@ -738,7 +736,10 @@ mod tests {
         add(&active, "1.0.0", "text-metrics");
         active.activate(&id(), SkillVersion::new(1, 0, 0)).unwrap();
         assert_eq!(
-            active.inspect(&id(), SkillVersion::new(1, 0, 0)).unwrap().status,
+            active
+                .inspect(&id(), SkillVersion::new(1, 0, 0))
+                .unwrap()
+                .status,
             SkillStatus::Active
         );
 
