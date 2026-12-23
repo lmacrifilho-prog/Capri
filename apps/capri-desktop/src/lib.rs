@@ -28,10 +28,7 @@ use gpui::{
     TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
     size,
 };
-use std::collections::BTreeMap;
-use std::fs;
 use std::ops::Range;
-use std::path::{Component, Path};
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -562,122 +559,6 @@ impl SkillApprovalPort for UiSkillApprovalPort {
         }
         Ok(SkillApprovalDecision::Approved)
     }
-}
-
-const SKILL_IMPORT_MAX_ENTRIES: usize = 128;
-const SKILL_IMPORT_MAX_FILES: usize = 32;
-const SKILL_IMPORT_MAX_FILE_BYTES: usize = 64 * 1024;
-const SKILL_IMPORT_MAX_MANIFEST_BYTES: usize = 16 * 1024;
-const SKILL_IMPORT_MAX_TOTAL_BYTES: usize = 256 * 1024;
-
-/// Reads a user-selected Skill directory without following symlinks or accepting
-/// executable/non-Markdown payloads. The Domain parser remains authoritative.
-fn read_skill_package_directory(
-    selected_root: &Path,
-) -> Result<(String, BTreeMap<String, String>), String> {
-    let root_metadata = fs::symlink_metadata(selected_root)
-        .map_err(|_| "Não foi possível acessar a pasta selecionada.".to_owned())?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
-        return Err("Selecione uma pasta comum, não um link ou arquivo.".to_owned());
-    }
-    let root = fs::canonicalize(selected_root)
-        .map_err(|_| "Não foi possível resolver a pasta selecionada.".to_owned())?;
-    let mut pending_directories = vec![root.clone()];
-    let mut manifest_json = None;
-    let mut files = BTreeMap::new();
-    let mut total_bytes = 0usize;
-    let mut visited_entries = 0usize;
-
-    while let Some(directory) = pending_directories.pop() {
-        for entry in fs::read_dir(&directory)
-            .map_err(|_| "Não foi possível listar a pasta da Skill.".to_owned())?
-        {
-            visited_entries += 1;
-            if visited_entries > SKILL_IMPORT_MAX_ENTRIES {
-                return Err("A pasta excede o limite de entradas permitido.".to_owned());
-            }
-            let entry =
-                entry.map_err(|_| "Não foi possível ler uma entrada da Skill.".to_owned())?;
-            let path = entry.path();
-            let file_type = entry
-                .file_type()
-                .map_err(|_| "Não foi possível inspecionar uma entrada da Skill.".to_owned())?;
-            if file_type.is_symlink() {
-                return Err("Links simbólicos e junctions não são aceitos no pacote.".to_owned());
-            }
-            let canonical = fs::canonicalize(&path)
-                .map_err(|_| "Uma entrada da Skill não pôde ser resolvida.".to_owned())?;
-            if !canonical.starts_with(&root) {
-                return Err("Uma entrada aponta para fora da pasta selecionada.".to_owned());
-            }
-            if file_type.is_dir() {
-                pending_directories.push(canonical);
-                continue;
-            }
-            if !file_type.is_file() {
-                return Err("A pasta contém um tipo de entrada não permitido.".to_owned());
-            }
-
-            let relative = path
-                .strip_prefix(&root)
-                .map_err(|_| "Caminho relativo inválido no pacote.".to_owned())?;
-            let mut parts = Vec::new();
-            for component in relative.components() {
-                match component {
-                    Component::Normal(part) => parts.push(part.to_string_lossy().to_string()),
-                    _ => return Err("Caminho inválido no pacote.".to_owned()),
-                }
-            }
-            let relative_name = parts.join("/");
-            let metadata = fs::metadata(&path)
-                .map_err(|_| "Não foi possível ler os metadados de um arquivo.".to_owned())?;
-            let file_bytes = usize::try_from(metadata.len())
-                .map_err(|_| "Tamanho de arquivo inválido.".to_owned())?;
-
-            if relative_name == "manifest.json" {
-                if path.parent() != Some(root.as_path())
-                    || file_bytes == 0
-                    || file_bytes > SKILL_IMPORT_MAX_MANIFEST_BYTES
-                    || manifest_json.is_some()
-                {
-                    return Err("manifest.json ausente, duplicado ou acima do limite.".to_owned());
-                }
-                total_bytes = total_bytes.saturating_add(file_bytes);
-                manifest_json = Some(
-                    fs::read_to_string(&path)
-                        .map_err(|_| "manifest.json deve ser texto UTF-8 válido.".to_owned())?,
-                );
-                continue;
-            }
-
-            if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
-                return Err(format!(
-                    "Arquivo não permitido: {relative_name}. Somente Markdown e manifest.json são aceitos."
-                ));
-            }
-            if files.len() >= SKILL_IMPORT_MAX_FILES || file_bytes > SKILL_IMPORT_MAX_FILE_BYTES {
-                return Err(
-                    "O pacote excede o limite de arquivos ou tamanho individual.".to_owned(),
-                );
-            }
-            total_bytes = total_bytes.saturating_add(file_bytes);
-            if total_bytes > SKILL_IMPORT_MAX_TOTAL_BYTES {
-                return Err("O pacote excede o tamanho total permitido.".to_owned());
-            }
-            let content = fs::read_to_string(&path)
-                .map_err(|_| format!("{relative_name} deve ser texto UTF-8 válido."))?;
-            if files.insert(relative_name, content).is_some() {
-                return Err("O pacote contém caminhos duplicados.".to_owned());
-            }
-        }
-    }
-
-    let manifest_json =
-        manifest_json.ok_or_else(|| "A pasta precisa conter manifest.json na raiz.".to_owned())?;
-    if !files.contains_key("SKILL.md") {
-        return Err("A pasta precisa conter SKILL.md na raiz.".to_owned());
-    }
-    Ok((manifest_json, files))
 }
 
 struct PendingSkillActivationReview {
@@ -3623,24 +3504,16 @@ impl CapriRootView {
             let outcome = match receiver.await {
                 Ok(Ok(Some(paths))) if paths.len() == 1 => {
                     let path = paths[0].clone();
-                    let load_task = cx
-                        .background_executor()
-                        .spawn(async move { read_skill_package_directory(&path) });
-                    match load_task.await {
-                        Ok((manifest_json, files)) => {
-                            let import_task = cx.background_executor().spawn(async move {
-                                service
-                                    .import(&manifest_json, files)
-                                    .map(|entry| entry.review.name)
-                                    .map_err(|error| error.to_string())
-                            });
-                            match import_task.await {
-                                Ok(name) => Ok(format!(
-                                    "Skill {name} importada como inativa. Revise suas permissões antes de qualquer ativação."
-                                )),
-                                Err(error) => Err(format!("Importação recusada: {error}")),
-                            }
-                        }
+                    let import_task = cx.background_executor().spawn(async move {
+                        service
+                            .import_from_directory(&path)
+                            .map(|entry| entry.review.name)
+                            .map_err(|error| error.to_string())
+                    });
+                    match import_task.await {
+                        Ok(name) => Ok(format!(
+                            "Skill {name} importada como inativa. Revise suas permissões antes de qualquer ativação."
+                        )),
                         Err(error) => Err(format!("Importação recusada: {error}")),
                     }
                 }
@@ -4932,38 +4805,6 @@ mod tests {
             view.read_with(cx, |view, _cx| view.skill_activation_notice.as_deref())
                 .is_some_and(|notice| notice.contains("Ativação negada"))
         );
-    }
-
-    #[test]
-    fn skill_directory_loader_accepts_only_bounded_markdown_packages() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock should be after Unix epoch")
-            .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("capri-skill-import-{}-{nonce}", std::process::id()));
-        std::fs::create_dir_all(root.join("references")).expect("test package should be created");
-        std::fs::write(root.join("manifest.json"), r#"{"schema_version":1}"#)
-            .expect("manifest fixture should be written");
-        std::fs::write(root.join("SKILL.md"), "# Declarative skill")
-            .expect("Skill document should be written");
-        std::fs::write(root.join("references/REFERENCE.md"), "# Reference")
-            .expect("nested Markdown should be written");
-
-        let (manifest, files) =
-            read_skill_package_directory(&root).expect("bounded Markdown package should load");
-        assert_eq!(manifest, r#"{"schema_version":1}"#);
-        assert_eq!(files.len(), 2);
-        assert!(files.contains_key("SKILL.md"));
-        assert!(files.contains_key("references/REFERENCE.md"));
-
-        std::fs::write(root.join("run.py"), "print('not allowed')")
-            .expect("negative fixture should be written");
-        assert!(
-            read_skill_package_directory(&root).is_err(),
-            "executable files must be rejected before Domain import"
-        );
-        std::fs::remove_dir_all(&root).expect("test package should be removed");
     }
 
     #[test]
