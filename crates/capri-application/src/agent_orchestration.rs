@@ -207,6 +207,12 @@ pub enum RunOutcome {
     OutcomeUnknown,
 }
 
+impl Default for RunOutcome {
+    fn default() -> Self {
+        Self::InProgress
+    }
+}
+
 /// Presentation-safe progress summary. It contains counts and state only.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TaskProgressSnapshot {
