@@ -1465,10 +1465,7 @@ mod tests {
             audit.0.lock().unwrap().last().unwrap().to_state,
             TaskState::Running
         );
-        assert_eq!(
-            session.reserve_model_tokens(&id("task-a"), 123),
-            Ok(123)
-        );
+        assert_eq!(session.reserve_model_tokens(&id("task-a"), 123), Ok(123));
         assert_eq!(session.progress().model_tokens_used, 123);
 
         session
