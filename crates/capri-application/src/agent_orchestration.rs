@@ -9,11 +9,14 @@ use capri_domain::tasks::{
     ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskGraph, TaskGraphFailure, TaskId,
     TaskState, resume_decision,
 };
-use capri_domain::tools::ToolPermission;
+use capri_domain::tools::{ToolPermission, ToolValue};
+use crate::tools::{ToolCancellation as DispatcherCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation, ToolPolicyFailure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::sync::Weak;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,8 +45,9 @@ pub struct TaskCancellation {
 }
 
 struct CancellationState {
-    requested: AtomicBool,
+    requested: Arc<AtomicBool>,
     parent: Option<Arc<CancellationState>>,
+    children: Mutex<Vec<Weak<CancellationState>>>,
 }
 
 impl fmt::Debug for TaskCancellation {
@@ -56,23 +60,48 @@ impl TaskCancellation {
     pub fn new() -> Self {
         Self {
             state: Arc::new(CancellationState {
-                requested: AtomicBool::new(false),
+                requested: Arc::new(AtomicBool::new(false)),
                 parent: None,
+                children: Mutex::new(Vec::new()),
             }),
         }
     }
 
     pub fn child(&self) -> Self {
-        Self {
-            state: Arc::new(CancellationState {
-                requested: AtomicBool::new(false),
-                parent: Some(Arc::clone(&self.state)),
-            }),
+        let child = Arc::new(CancellationState {
+            requested: Arc::new(AtomicBool::new(false)),
+            parent: Some(Arc::clone(&self.state)),
+            children: Mutex::new(Vec::new()),
+        });
+        if let Ok(mut children) = self.state.children.lock() {
+            children.push(Arc::downgrade(&child));
+        }
+        if self.is_requested() {
+            Self::cancel_state(&child);
+        }
+        Self { state: child }
+    }
+
+    fn cancel_state(state: &Arc<CancellationState>) {
+        if state.requested.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let children = state
+            .children
+            .lock()
+            .map(|children| children.iter().filter_map(Weak::upgrade).collect::<Vec<_>>())
+            .unwrap_or_default();
+        for child in children {
+            Self::cancel_state(&child);
         }
     }
 
     pub fn cancel(&self) {
-        self.state.requested.store(true, Ordering::SeqCst);
+        Self::cancel_state(&self.state);
+    }
+
+    pub(crate) fn shared_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.state.requested)
     }
 
     /// A child observes cancellation from itself or any ancestor.
@@ -595,6 +624,56 @@ impl TaskScheduler {
 
     pub fn run_cancellation(&self) -> TaskCancellation {
         self.run_cancellation.clone()
+    }
+}
+
+pub trait AgentToolGateway: Send + Sync {
+    /// Every invocation is routed through ToolDispatcher. Scope validation is
+    /// an additional delegation boundary, never a substitute for backend policy.
+    fn invoke(
+        &self,
+        scope: &DelegationScope,
+        invocation: ToolInvocation,
+        cancellation: &TaskCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure>;
+}
+
+pub struct DispatcherBackedAgentToolGateway {
+    dispatcher: Arc<ToolDispatcher>,
+}
+
+impl fmt::Debug for DispatcherBackedAgentToolGateway {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DispatcherBackedAgentToolGateway([policy enforced])")
+    }
+}
+
+impl DispatcherBackedAgentToolGateway {
+    pub fn new(dispatcher: Arc<ToolDispatcher>) -> Self {
+        Self { dispatcher }
+    }
+}
+
+impl AgentToolGateway for DispatcherBackedAgentToolGateway {
+    fn invoke(
+        &self,
+        scope: &DelegationScope,
+        invocation: ToolInvocation,
+        cancellation: &TaskCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure> {
+        if let Some(manifest) = self.dispatcher.manifest(invocation.tool_id()) {
+            for permission in manifest.permissions() {
+                if !scope.permissions().contains(permission) {
+                    return Err(ToolDispatchFailure::PermissionDenied(
+                        ToolPolicyFailure::PermissionNotGranted(*permission),
+                    ));
+                }
+            }
+        }
+        let dispatcher_cancellation =
+            DispatcherCancellation::from_shared_flag(cancellation.shared_flag());
+        self.dispatcher
+            .dispatch(invocation, None, &dispatcher_cancellation)
     }
 }
 
