@@ -292,14 +292,18 @@ impl TaskGraph {
             );
             hash_graph_field(&mut hasher, definition.objective().as_bytes());
 
-            let dependency_count = (definition.dependencies().len() as u64).to_be_bytes();
+            let dependency_count = u64::try_from(definition.dependencies().len())
+                .unwrap_or(u64::MAX)
+                .to_be_bytes();
             hasher.update(dependency_count);
             for dependency in definition.dependencies() {
                 hash_graph_field(&mut hasher, dependency.as_str().as_bytes());
             }
 
             let permission_count =
-                (definition.declared_permissions().len() as u64).to_be_bytes();
+                u64::try_from(definition.declared_permissions().len())
+                    .unwrap_or(u64::MAX)
+                    .to_be_bytes();
             hasher.update(permission_count);
             for permission in definition.declared_permissions() {
                 hash_graph_field(&mut hasher, format!("{permission:?}").as_bytes());
@@ -599,10 +603,16 @@ mod tests {
             definition("task-b", None, &[], &[ToolPermission::ReadWorkspace]),
         ])
         .unwrap();
+        let changed_permission = TaskGraph::new(vec![
+            definition("task-a", None, &[], &[ToolPermission::WriteWorkspace]),
+            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+        ])
+        .unwrap();
 
         assert_eq!(baseline.fingerprint().len(), 64);
         assert_ne!(baseline.fingerprint(), changed_objective.fingerprint());
         assert_ne!(baseline.fingerprint(), changed_parent.fingerprint());
+        assert_ne!(baseline.fingerprint(), changed_permission.fingerprint());
         assert_eq!(baseline.fingerprint(), baseline.fingerprint());
     }
 
