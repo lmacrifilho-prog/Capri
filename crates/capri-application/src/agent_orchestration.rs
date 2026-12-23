@@ -331,16 +331,23 @@ impl TaskScheduler {
                 continue;
             }
             let task = self.graph.task(&id).expect("ordered task must exist");
+            let parent_state = task
+                .parent_id()
+                .and_then(|parent| self.states.get(parent))
+                .copied();
+            let parent_failed = parent_state
+                .is_some_and(|state| state.is_terminal() && state != TaskState::Running);
+            let parent_ready = task.parent_id().is_none() || parent_state == Some(TaskState::Running);
             let dependencies: Vec<_> = task
                 .dependencies()
                 .iter()
                 .filter_map(|dependency| self.states.get(dependency).copied())
                 .collect();
-            if dependencies.iter().any(|state| {
-                state.is_terminal() && *state != TaskState::Succeeded
-            }) {
+            if parent_failed
+                || dependencies.iter().any(|state| state.is_terminal() && *state != TaskState::Succeeded)
+            {
                 self.states.insert(id, TaskState::Blocked);
-            } else if dependencies.iter().all(|state| *state == TaskState::Succeeded) {
+            } else if parent_ready && dependencies.iter().all(|state| *state == TaskState::Succeeded) {
                 self.states.insert(id.clone(), TaskState::Ready);
                 ready.push(id);
             }
@@ -471,6 +478,33 @@ impl TaskScheduler {
     }
     pub fn is_runtime_expired(&self) -> bool {
         self.started_at.elapsed().as_millis() > u128::from(self.budget.max_runtime_ms())
+    }
+
+    /// Applies a global deadline. Active tasks are signalled and stay active
+    /// until workers acknowledge a terminal result; unstarted work is timed out.
+    pub fn expire_runtime(&mut self) -> bool {
+        if !self.is_runtime_expired() {
+            return false;
+        }
+        self.run_cancellation.cancel();
+        for (id, state) in self.states.clone() {
+            match state {
+                TaskState::Running => {
+                    if let Some(token) = self.cancellations.get(&id) {
+                        token.cancel();
+                    }
+                    self.states.insert(id, TaskState::Cancelling);
+                }
+                TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
+                    if let Some(token) = self.cancellations.get(&id) {
+                        token.cancel();
+                    }
+                    self.states.insert(id, TaskState::TimedOut);
+                }
+                _ => {}
+            }
+        }
+        true
     }
 
     pub fn outcome(&self) -> RunOutcome {
@@ -608,9 +642,9 @@ mod tests {
         ])
         .unwrap();
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
-        scheduler.refresh_ready();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-parent")]);
         scheduler.start_task(&id("task-parent")).unwrap();
-        scheduler.states.insert(id("task-child"), TaskState::Ready);
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
         scheduler.cancel_tree(&id("task-parent")).unwrap();
         assert_eq!(scheduler.task_state(&id("task-parent")), Some(TaskState::Cancelling));
         assert_eq!(scheduler.task_state(&id("task-child")), Some(TaskState::Cancelled));
