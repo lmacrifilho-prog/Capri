@@ -24,10 +24,13 @@ use capri_application::skills::{
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
-    Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
+    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
     UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
 };
+use std::collections::BTreeMap;
 use std::ops::Range;
+use std::path::{Component, Path};
+use std::fs;
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -558,6 +561,119 @@ impl SkillApprovalPort for UiSkillApprovalPort {
         }
         Ok(SkillApprovalDecision::Approved)
     }
+}
+
+const SKILL_IMPORT_MAX_ENTRIES: usize = 128;
+const SKILL_IMPORT_MAX_FILES: usize = 32;
+const SKILL_IMPORT_MAX_FILE_BYTES: usize = 64 * 1024;
+const SKILL_IMPORT_MAX_MANIFEST_BYTES: usize = 16 * 1024;
+const SKILL_IMPORT_MAX_TOTAL_BYTES: usize = 256 * 1024;
+
+/// Reads a user-selected Skill directory without following symlinks or accepting
+/// executable/non-Markdown payloads. The Domain parser remains authoritative.
+fn read_skill_package_directory(
+    selected_root: &Path,
+) -> Result<(String, BTreeMap<String, String>), String> {
+    let root_metadata = fs::symlink_metadata(selected_root)
+        .map_err(|_| "Não foi possível acessar a pasta selecionada.".to_owned())?;
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err("Selecione uma pasta comum, não um link ou arquivo.".to_owned());
+    }
+    let root = fs::canonicalize(selected_root)
+        .map_err(|_| "Não foi possível resolver a pasta selecionada.".to_owned())?;
+    let mut pending_directories = vec![root.clone()];
+    let mut manifest_json = None;
+    let mut files = BTreeMap::new();
+    let mut total_bytes = 0usize;
+    let mut visited_entries = 0usize;
+
+    while let Some(directory) = pending_directories.pop() {
+        for entry in fs::read_dir(&directory)
+            .map_err(|_| "Não foi possível listar a pasta da Skill.".to_owned())?
+        {
+            visited_entries += 1;
+            if visited_entries > SKILL_IMPORT_MAX_ENTRIES {
+                return Err("A pasta excede o limite de entradas permitido.".to_owned());
+            }
+            let entry = entry.map_err(|_| "Não foi possível ler uma entrada da Skill.".to_owned())?;
+            let path = entry.path();
+            let file_type = entry
+                .file_type()
+                .map_err(|_| "Não foi possível inspecionar uma entrada da Skill.".to_owned())?;
+            if file_type.is_symlink() {
+                return Err("Links simbólicos e junctions não são aceitos no pacote.".to_owned());
+            }
+            let canonical = fs::canonicalize(&path)
+                .map_err(|_| "Uma entrada da Skill não pôde ser resolvida.".to_owned())?;
+            if !canonical.starts_with(&root) {
+                return Err("Uma entrada aponta para fora da pasta selecionada.".to_owned());
+            }
+            if file_type.is_dir() {
+                pending_directories.push(canonical);
+                continue;
+            }
+            if !file_type.is_file() {
+                return Err("A pasta contém um tipo de entrada não permitido.".to_owned());
+            }
+
+            let relative = path
+                .strip_prefix(&root)
+                .map_err(|_| "Caminho relativo inválido no pacote.".to_owned())?;
+            let mut parts = Vec::new();
+            for component in relative.components() {
+                match component {
+                    Component::Normal(part) => parts.push(part.to_string_lossy().to_string()),
+                    _ => return Err("Caminho inválido no pacote.".to_owned()),
+                }
+            }
+            let relative_name = parts.join("/");
+            let metadata = fs::metadata(&path)
+                .map_err(|_| "Não foi possível ler os metadados de um arquivo.".to_owned())?;
+            let file_bytes = usize::try_from(metadata.len())
+                .map_err(|_| "Tamanho de arquivo inválido.".to_owned())?;
+
+            if relative_name == "manifest.json" {
+                if path.parent() != Some(root.as_path())
+                    || file_bytes == 0
+                    || file_bytes > SKILL_IMPORT_MAX_MANIFEST_BYTES
+                    || manifest_json.is_some()
+                {
+                    return Err("manifest.json ausente, duplicado ou acima do limite.".to_owned());
+                }
+                total_bytes = total_bytes.saturating_add(file_bytes);
+                manifest_json = Some(
+                    fs::read_to_string(&path)
+                        .map_err(|_| "manifest.json deve ser texto UTF-8 válido.".to_owned())?,
+                );
+                continue;
+            }
+
+            if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
+                return Err(format!(
+                    "Arquivo não permitido: {relative_name}. Somente Markdown e manifest.json são aceitos."
+                ));
+            }
+            if files.len() >= SKILL_IMPORT_MAX_FILES || file_bytes > SKILL_IMPORT_MAX_FILE_BYTES {
+                return Err("O pacote excede o limite de arquivos ou tamanho individual.".to_owned());
+            }
+            total_bytes = total_bytes.saturating_add(file_bytes);
+            if total_bytes > SKILL_IMPORT_MAX_TOTAL_BYTES {
+                return Err("O pacote excede o tamanho total permitido.".to_owned());
+            }
+            let content = fs::read_to_string(&path)
+                .map_err(|_| format!("{relative_name} deve ser texto UTF-8 válido."))?;
+            if files.insert(relative_name, content).is_some() {
+                return Err("O pacote contém caminhos duplicados.".to_owned());
+            }
+        }
+    }
+
+    let manifest_json =
+        manifest_json.ok_or_else(|| "A pasta precisa conter manifest.json na raiz.".to_owned())?;
+    if !files.contains_key("SKILL.md") {
+        return Err("A pasta precisa conter SKILL.md na raiz.".to_owned());
+    }
+    Ok((manifest_json, files))
 }
 
 struct PendingSkillActivationReview {
@@ -3478,6 +3594,70 @@ impl CapriRootView {
             )
     }
 
+    fn choose_skill_directory(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.skill_service().cloned() else {
+            self.skill_activation_notice =
+                Some("Runtime persistente de Skills indisponível; importação bloqueada.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.skill_activation_notice = Some(
+            "Selecione uma pasta contendo manifest.json e SKILL.md. O conteúdo será importado inativo."
+                .to_owned(),
+        );
+        cx.notify();
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(SharedString::from("Selecionar pasta da Skill")),
+        });
+
+        cx.spawn(async move |this, cx| {
+            let outcome = match receiver.await {
+                Ok(Ok(Some(paths))) if paths.len() == 1 => {
+                    let path = paths[0].clone();
+                    let load_task = cx
+                        .background_executor()
+                        .spawn(async move { read_skill_package_directory(&path) });
+                    match load_task.await {
+                        Ok((manifest_json, files)) => {
+                            let import_task = cx.background_executor().spawn(async move {
+                                service
+                                    .import(&manifest_json, files)
+                                    .map(|entry| entry.review.name)
+                                    .map_err(|error| error.to_string())
+                            });
+                            match import_task.await {
+                                Ok(name) => Ok(format!(
+                                    "Skill {name} importada como inativa. Revise suas permissões antes de qualquer ativação."
+                                )),
+                                Err(error) => Err(format!("Importação recusada: {error}")),
+                            }
+                        }
+                        Err(error) => Err(format!("Importação recusada: {error}")),
+                    }
+                }
+                Ok(Ok(Some(_))) => {
+                    Err("Selecione exatamente uma pasta por importação.".to_owned())
+                }
+                Ok(Ok(None)) => Ok("Importação cancelada.".to_owned()),
+                Ok(Err(_)) | Err(_) => {
+                    Err("O seletor de pastas não conseguiu concluir a operação.".to_owned())
+                }
+            };
+
+            let _ = this.update(cx, |view, cx| {
+                view.skill_activation_notice = Some(match outcome {
+                    Ok(message) | Err(message) => message,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn show_skill_activation_review(
         &mut self,
         skill_id: String,
@@ -3605,6 +3785,40 @@ impl CapriRootView {
                     .child(div().text_size(px(13.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
                         .child("Somente Markdown declarativo é aceito. Nenhum script é executado ao importar, listar ou inspecionar uma Skill."))
                     .child(div().text_size(px(12.)).text_color(rgb(design_tokens::OVERVIEW_TEXT)).child(approval)),
+            );
+
+            panel = panel.child(
+                div()
+                    .id("skills-import-toolbar")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Importação local de pacotes declarativos"),
+                    )
+                    .child(
+                        div()
+                            .id("skills-import-directory")
+                            .debug_selector(|| "skills-import-directory".to_owned())
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id("capri.skills.import-directory")
+                            .aria_label("Selecionar uma pasta local para importar uma Skill inativa.")
+                            .on_click(cx.listener(|view, _event, _window, cx| {
+                                view.choose_skill_directory(cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::ACCENT))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child("Importar Skill"),
+                    ),
             );
 
             match service.list() {
