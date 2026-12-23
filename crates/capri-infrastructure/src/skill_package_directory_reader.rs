@@ -55,15 +55,14 @@ impl SkillPackageDirectoryReader for FileSystemSkillPackageDirectoryReader {
         let mut visited_entries = 0usize;
 
         while let Some(directory) = pending_directories.pop() {
-            for entry in fs::read_dir(&directory)
-                .map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?
+            for entry in
+                fs::read_dir(&directory).map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?
             {
                 visited_entries += 1;
                 if visited_entries > MAX_IMPORT_ENTRIES {
                     return Err(SkillPackageDirectoryFailure::PackageTooLarge);
                 }
-                let entry =
-                    entry.map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
+                let entry = entry.map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
                 let path = entry.path();
                 let file_type = entry
                     .file_type()
@@ -90,9 +89,7 @@ impl SkillPackageDirectoryReader for FileSystemSkillPackageDirectoryReader {
                 let mut parts = Vec::new();
                 for component in relative.components() {
                     match component {
-                        Component::Normal(part) => {
-                            parts.push(part.to_string_lossy().to_string())
-                        }
+                        Component::Normal(part) => parts.push(part.to_string_lossy().to_string()),
                         _ => return Err(SkillPackageDirectoryFailure::PathEscapesRoot),
                     }
                 }
@@ -121,8 +118,7 @@ impl SkillPackageDirectoryReader for FileSystemSkillPackageDirectoryReader {
 
                 let allowed_markdown = relative_name == "SKILL.md"
                     || relative_name == "README.md"
-                    || (relative_name.starts_with("references/")
-                        && relative_name.ends_with(".md"));
+                    || (relative_name.starts_with("references/") && relative_name.ends_with(".md"));
                 if !allowed_markdown {
                     return Err(SkillPackageDirectoryFailure::UnsupportedEntry);
                 }
@@ -140,8 +136,7 @@ impl SkillPackageDirectoryReader for FileSystemSkillPackageDirectoryReader {
             }
         }
 
-        let manifest_json =
-            manifest_json.ok_or(SkillPackageDirectoryFailure::MissingManifest)?;
+        let manifest_json = manifest_json.ok_or(SkillPackageDirectoryFailure::MissingManifest)?;
         if !files.contains_key("SKILL.md") {
             return Err(SkillPackageDirectoryFailure::MissingSkillDocument);
         }
@@ -207,8 +202,11 @@ mod tests {
             .expect("test package directory should be created");
         fs::write(root.join("SKILL.md"), "# Skill")
             .expect("Skill document fixture should be written");
-        fs::write(root.join("metadata/manifest.json"), r#"{"schema_version":1}"#)
-            .expect("nested manifest fixture should be written");
+        fs::write(
+            root.join("metadata/manifest.json"),
+            r#"{"schema_version":1}"#,
+        )
+        .expect("nested manifest fixture should be written");
 
         let reader = FileSystemSkillPackageDirectoryReader;
         assert_eq!(
