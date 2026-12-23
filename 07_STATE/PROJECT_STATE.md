@@ -178,3 +178,12 @@
 - Segurança: B-008 continua GATED; nenhum grant Sensitive/Destructive; nenhuma tool sensível habilitada. Nenhum prompt, output ou segredo é persistido nos checkpoints desenhados.
 - PR #8 (M0009) segue Draft e não mesclada; PR #7 (M0008) segue Draft. A integração M0010 é na branch M0009, não em main.
 - Working tree local: NOT_VERIFIED; alterações foram feitas remotamente por commits GitHub na branch M0011.
+
+## Atualização M0011 — incremento SQLite/gateway (2026-12-23)
+
+- HEAD de trabalho antes desta atualização documental: `7377af2f56f599ee80c6152c0eca2a0777027adb`; branch `mission/M0011-agent-orchestration`; PR #13 Draft.
+- `SqliteTaskCheckpointStore` implementado e exportado no crate Infrastructure; migração V1 com checksum, gravação `BEGIN IMMEDIATE`, sequence monotônica e `load_latest` validado em testes in-memory e arquivo reaberto.
+- `DispatcherBackedAgentToolGateway` implementado na Application; valida subset de permissions e encaminha via ToolDispatcher. Cancelamento compartilhado chega ao dispatcher/executor.
+- `TaskScheduler::checkpoint` agora exige efeito/retry safety explícitos por tarefa; metadados ausentes falham fechados. `TaskCheckpoint` limita 128 snapshots e tentativas conforme hard cap.
+- Run PR #51443992591 no HEAD `7377af2f56f599ee80c6152c0eca2a0777027adb` estava em execução (Windows x64 e Windows 11 GUI) na última consulta. Falhas anteriores de CI foram apenas Rustfmt em HEADs intermediários, corrigidas; nenhuma CI 2/2 SUCCESS do HEAD validado foi registrada ainda.
+- AC-M0011-01..07 permanecem 7 NOT_VERIFIED. AC-06 ainda requer audit trail temporal de estados/correlation IDs para reconstrução; UI de progresso real ainda pendente.
