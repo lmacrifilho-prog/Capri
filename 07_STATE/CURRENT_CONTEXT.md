@@ -2,13 +2,20 @@
 
 Atualizado em 2026-12-23 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
 
-## Snapshot operacional
-- Missão ativa: M0010 — Sistema de Skills.
-- Estado dos gates técnicos: **AC-M0010-01..07 = 7/7 PASS; B-009 PASS; B-010 PASS; M0010-R2 visual PASS.**
-- Branch: mission/M0010-skill-system; HEAD confirmado: 62c20d0aa83f6b32156d4897d43e9cbbd766f29e.
-- PR #9: aberta, Draft, não mesclada; head 62c20d0aa83f6b32156d4897d43e9cbbd766f29e; base mission/M0009-controlled-tool-execution.
-- Main: 4940282a88f95b113654cf379df26d96cdd484f2; inalterada.
-- Outros agentes podem trabalhar em paralelo. Antes de novas alterações, reler a branch, conferir HEAD e usar blob SHA atual.
+## Snapshot operacional vigente
+- Missão ativa: **M0011 — Orquestração de agentes e tarefas** (`IN_PROGRESS`).
+- M0010: **DONE — 100%, 7/7 AC PASS**; PR #9 merged no destino `mission/M0009-controlled-tool-execution` em 2026-12-23; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
+- M0011 branch: `mission/M0011-agent-orchestration`; PR #13 Draft, base `mission/M0009-controlled-tool-execution`.
+- HEAD M0011: reconciliar pelo novo chat antes de qualquer escrita; commits de implementação e documentação foram enviados durante esta sessão.
+- M0009 branch atual inclui M0010 pelo merge commit acima; PR #8 permanece Draft/não mesclada. PR #7 (M0008) também permanece Draft/não mesclada.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #9 fechada/merged. CI PR do HEAD documental M0010 #51433059000: 2/2 SUCCESS (Windows x64 e Windows 11 GUI).
+- CI M0011: primeiro push #51442832476 falhou apenas em Rustfmt; correções de formatação aplicadas em commits posteriores. Execuções de revalidação foram disparadas; não declarar PASS até o run mais recente do HEAD atual concluir.
+- Implementação inicial M0011: Domain `tasks.rs`; Application `agent_orchestration.rs`; scheduler com DAG/dependencies, gates de parent/dependencies, budgets, concurrency, iteration cap, deadline, cancelamento em cascata, partial outcome e checkpoint sanitizado.
+- M0011 ACs: 0/7 PASS; 7 NOT_VERIFIED. Testes iniciais escritos para AC-01/02/03/04/05/07, mas pendentes de CI. AC-06 precisa de adapter SQLite e teste de recuperação persistente.
+- Próxima execução: verificar HEAD/CI PR #13, corrigir erros de fmt/Clippy/compilação/testes; então implementar adapter SQLite atomic checkpoint e delegated tool gateway que chama somente o ToolDispatcher/Policy Engine.
+- B-008 continua GATED: nenhum grant Sensitive/Destructive; nenhuma tool sensível ativa.
+- Working tree local NOT_VERIFIED; alterações desta sessão foram feitas pela integração GitHub na branch remota.
 
 ## Evidência técnica decisiva
 - CI PR #760 / run 51419749656: **2/2 SUCCESS** em Windows x64 MSVC e Windows 11 Enterprise (host ARM64, target x64).
@@ -58,3 +65,11 @@ Atualizado em 2026-12-23 (America/Sao_Paulo). Repositório: https://github.com/l
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; não houve merge nem alteração.
 - B-008 continua GATED; nenhum grant Sensitive/Destructive. `cargo audit`/SBOM continuam atribuídos ao gate M0017, não executados aqui.
 - PR #9 ainda não tem review formal independente. Não converter Draft para Ready, não mesclar e não iniciar M0011 sem decisão explícita.
+
+## Handoff operacional atual — M0011
+
+- M0010 foi encerrada por merge autorizado da PR #9. Não repetir o merge nem alterar main.
+- M0011 está ativa, branch `mission/M0011-agent-orchestration`, PR #13 Draft.
+- Preserve trabalho concorrente: confirme HEAD e arquivos antes de editar. Nunca sobrescreva commits de outros agentes.
+- O primeiro incremento ainda não está aprovado: a CI inicial falhou em Rustfmt. Não promova ACs antes de CI 2/2 e inspeção de evidência.
+- Arquivos criados/alterados: `crates/capri-domain/src/tasks.rs`, `crates/capri-application/src/agent_orchestration.rs`, `crates/capri-domain/src/lib.rs`, `crates/capri-application/src/lib.rs`, missão M0011, board, project state e este contexto.
