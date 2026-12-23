@@ -3711,7 +3711,7 @@ impl CapriRootView {
                             .child(div().text_size(px(16.)).text_color(rgb(design_tokens::CARD_TITLE))
                                 .child("Nenhuma Skill no catálogo"))
                             .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
-                                .child("O catálogo aceita manifesto versionado e arquivos Markdown limitados. A seleção/importação de pacote pela interface ainda não está conectada.")),
+                                .child("Nenhuma Skill importada. Use Importar Skill para selecionar uma pasta local com manifest.json e SKILL.md. A importação permanece inativa até uma aprovação explícita.")),
                     );
                 }
                 Ok(entries) => {
