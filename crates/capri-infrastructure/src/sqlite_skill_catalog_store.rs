@@ -12,6 +12,8 @@ use std::time::Duration;
 
 const SCHEMA_V1_CHECKSUM: &str = "a22c61edd8a9598c61280ca30ac75a1bdc0c4b72c1fdedcfa15232d95936b75a";
 
+const MAX_STORED_FILES_JSON_BYTES: usize = 1024 * 1024;
+
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_skill_catalog_migrations (
     version INTEGER NOT NULL PRIMARY KEY,
@@ -25,12 +27,12 @@ CREATE TABLE skill_packages (
     version TEXT NOT NULL CHECK (length(version) BETWEEN 5 AND 32),
     content_hash TEXT NOT NULL CHECK (length(content_hash) = 71),
     manifest_json TEXT NOT NULL CHECK (length(manifest_json) BETWEEN 1 AND 16384),
-    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 262144),
+    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 1048576),
     PRIMARY KEY (skill_id, version)
 ) WITHOUT ROWID;
 ";
 
-const SCHEMA_V2_CHECKSUM: &str = "06beef8990fdef45b754bde21c8f5b1904ea5a336224a656786d6c3b40885242";
+const SCHEMA_V2_CHECKSUM: &str = "ddbe680a3fbd0d3aa795b51ccfed3908736482dd8e8e175e29a638b07a2f5f72";
 
 const MIGRATION_V2_SQL: &str = "
 CREATE TABLE skill_packages_v2 (
@@ -247,7 +249,7 @@ impl SkillCatalogStore for SqliteSkillCatalogStore {
             || package.manifest_json.is_empty()
             || package.manifest_json.len() > 16 * 1024
             || files_json.is_empty()
-            || files_json.len() > 256 * 1024
+            || files_json.len() > MAX_STORED_FILES_JSON_BYTES
         {
             return Err(SkillCatalogStoreFailure::CorruptData);
         }
@@ -374,6 +376,38 @@ mod tests {
         let packages = store.load_packages().unwrap();
         assert_eq!(packages.len(), 2);
         assert!(packages.iter().any(|package| package == &long_id));
+    }
+
+    #[test]
+    fn escaped_markdown_content_round_trips_within_bounded_storage_limit() {
+        let store = SqliteSkillCatalogStore::new(
+            Connection::open_in_memory().expect("in-memory SQLite should open"),
+        )
+        .expect("store should initialize");
+
+        // These bytes are valid Markdown content for the Domain contract, but
+        // JSON serialization escapes every quote and backslash and grows >2x.
+        let escaped_content = "\"\\".repeat(30_000);
+        let package = SkillPackageRecord {
+            skill_id: "escaped-markdown".to_owned(),
+            version: "1.0.0".to_owned(),
+            content_hash: format!("sha256:{}", "b".repeat(64)),
+            manifest_json: r#"{\"schema_version\":1}"#.to_owned(),
+            files: BTreeMap::from([
+                ("SKILL.md".to_owned(), escaped_content.clone()),
+                ("README.md".to_owned(), escaped_content.clone()),
+                ("references/one.md".to_owned(), escaped_content.clone()),
+                ("references/two.md".to_owned(), escaped_content),
+            ]),
+        };
+        let raw_package_bytes: usize = package.files.values().map(String::len).sum();
+        let files_json = serde_json::to_string(&package.files).unwrap();
+        assert!(raw_package_bytes < 256 * 1024);
+        assert!(files_json.len() > 256 * 1024);
+        assert!(files_json.len() <= MAX_STORED_FILES_JSON_BYTES);
+
+        store.store_package(&package).unwrap();
+        assert_eq!(store.load_packages().unwrap(), vec![package]);
     }
 
     #[test]
