@@ -80,4 +80,4 @@
 - AC-M0010-01..07: **todas PASS**, fichas em `07_STATE/EVIDENCE/M0010/`; relatório `CI-RUN-51219487550-2026-12-22.md`.
 - AC-03: revisão GPUI expõe capability, versão, risco, permissões e botões Aprovar/Negar; teste de aprovação única passou. O teste injeta o estado de revisão e não simula clique ponta a ponta; o artifact GUI não captura essa tela.
 - Limitações: catálogo em memória e file picker ausente (B-009); dependências precisam estar previamente ativas; cancelamento de executor é cooperativo. B-008 permanece GATED para ferramentas Sensitive/Destructive. Nenhum grant foi concedido.
-- **M0010 permanece IN_REVIEW**, não DONE, até revisar os riscos residuais e obter captura/teste interativo específico da tela de revisão. Não iniciar M0011.
+- **M0010 permanece IN_REVIEW**, não DONE. B-009 (SQLite + seletor GPUI) e testes de clique Aprovar/Negar foram implementados na branch; CI #693/#694 no HEAD `2f88a305` está revalidando. Captura gráfica dedicada da tela de revisão ainda pendente. Não iniciar M0011.
