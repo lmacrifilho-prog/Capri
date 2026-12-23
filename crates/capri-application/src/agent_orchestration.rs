@@ -828,6 +828,14 @@ impl TaskScheduler {
     }
 
     pub fn start_task(&mut self, id: &TaskId) -> Result<TaskCancellation, OrchestrationFailure> {
+        let state = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
+        if !state.can_transition_to(TaskState::Running) || state != TaskState::Ready {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
         if self.is_runtime_expired() {
             return Err(OrchestrationFailure::RuntimeBudgetExceeded);
         }
@@ -836,14 +844,6 @@ impl TaskScheduler {
         }
         if self.active_tasks >= self.budget.max_concurrency() {
             return Err(OrchestrationFailure::ConcurrencyLimitReached);
-        }
-        let state = self
-            .states
-            .get(id)
-            .copied()
-            .ok_or(OrchestrationFailure::UnknownTask)?;
-        if !state.can_transition_to(TaskState::Running) || state != TaskState::Ready {
-            return Err(OrchestrationFailure::InvalidTransition);
         }
         let token = self
             .cancellations
@@ -1640,7 +1640,7 @@ mod tests {
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
         assert_eq!(
             scheduler.reserve_model_tokens(&id("task-a"), 1),
-            Err(OrchestrationFailure::InvalidTransition)
+            Err(OrchestrationFailure::InvalidTokenReservation)
         );
         scheduler.refresh_ready();
         scheduler.start_task(&id("task-a")).unwrap();
