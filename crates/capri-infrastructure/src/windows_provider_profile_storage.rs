@@ -6,8 +6,8 @@
 
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
-use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
+use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::ProviderProfileRepository;
 use capri_application::skills::SkillCatalogStore;
@@ -233,9 +233,7 @@ fn open_skill_catalog_store_in_directory(
     Ok(store)
 }
 
-fn map_skill_catalog_storage_error(
-    error: ProviderProfileStorageError,
-) -> SkillCatalogStorageError {
+fn map_skill_catalog_storage_error(error: ProviderProfileStorageError) -> SkillCatalogStorageError {
     match error {
         ProviderProfileStorageError::LocalAppDataUnavailable => {
             SkillCatalogStorageError::LocalAppDataUnavailable
