@@ -6,8 +6,8 @@
 use capri_application::skills::{SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord};
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
