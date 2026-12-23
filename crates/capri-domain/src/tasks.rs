@@ -568,11 +568,19 @@ mod tests {
             ResumeDecision::Retry
         );
         assert_eq!(
-            resume_decision(SideEffectState::OutcomeUnknown, RetrySafety::Idempotent, false),
+            resume_decision(
+                SideEffectState::OutcomeUnknown,
+                RetrySafety::Idempotent,
+                false
+            ),
             ResumeDecision::Retry
         );
         assert_eq!(
-            resume_decision(SideEffectState::Completed, RetrySafety::NonIdempotent, false),
+            resume_decision(
+                SideEffectState::Completed,
+                RetrySafety::NonIdempotent,
+                false
+            ),
             ResumeDecision::SkipCompleted
         );
     }
