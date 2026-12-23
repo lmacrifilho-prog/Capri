@@ -3,17 +3,14 @@
 // Activation state and human approvals are intentionally not stored. Every
 // package is restored as ImportedInactive by the Application service.
 
-use capri_application::skills::{
-    SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord,
-};
+use capri_application::skills::{SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str =
-    "a22c61edd8a9598c61280ca30ac75a1bdc0c4b72c1fdedcfa15232d95936b75a";
+const SCHEMA_V1_CHECKSUM: &str = "a22c61edd8a9598c61280ca30ac75a1bdc0c4b72c1fdedcfa15232d95936b75a";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_skill_catalog_migrations (
@@ -172,12 +169,9 @@ impl SkillCatalogStore for SqliteSkillCatalogStore {
         Ok(packages)
     }
 
-    fn store_package(
-        &self,
-        package: &SkillPackageRecord,
-    ) -> Result<(), SkillCatalogStoreFailure> {
-        let files_json =
-            serde_json::to_string(&package.files).map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
+    fn store_package(&self, package: &SkillPackageRecord) -> Result<(), SkillCatalogStoreFailure> {
+        let files_json = serde_json::to_string(&package.files)
+            .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
         if package.skill_id.is_empty()
             || package.skill_id.len() > 64
             || package.version.len() < 5
@@ -229,10 +223,7 @@ mod tests {
             version: "1.0.0".to_owned(),
             content_hash: format!("sha256:{}", "a".repeat(64)),
             manifest_json: r#"{"schema_version":1}"#.to_owned(),
-            files: BTreeMap::from([(
-                "SKILL.md".to_owned(),
-                "# Declarative content".to_owned(),
-            )]),
+            files: BTreeMap::from([("SKILL.md".to_owned(), "# Declarative content".to_owned())]),
         }
     }
 
@@ -253,7 +244,9 @@ mod tests {
         {
             let store = SqliteSkillCatalogStore::open(&path).expect("store should initialize");
             let package = record();
-            store.store_package(&package).expect("package should persist");
+            store
+                .store_package(&package)
+                .expect("package should persist");
             assert_eq!(store.load_packages().unwrap(), vec![package]);
         }
 
