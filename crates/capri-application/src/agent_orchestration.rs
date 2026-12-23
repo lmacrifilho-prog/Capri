@@ -1970,6 +1970,75 @@ mod tests {
     }
 
     #[test]
+    fn orchestration_session_restore_reconciles_audit_tail_and_requires_confirmation() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let effects = BTreeMap::from([(
+            id("task-a"),
+            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
+        )]);
+
+        {
+            let mut session = OrchestrationSession::new(
+                "run-restore-session",
+                graph.clone(),
+                budget(),
+                audit.clone(),
+                checkpoints.clone(),
+            )
+            .unwrap();
+            session.refresh_ready().unwrap();
+            assert_eq!(session.save_checkpoint(&effects), Ok(1));
+            session.start_task(&id("task-a")).unwrap();
+            assert_eq!(session.reserve_model_tokens(&id("task-a"), 512), Ok(512));
+            assert_eq!(session.progress().running, 1);
+        }
+
+        let mut restored = OrchestrationSession::restore(
+            "run-restore-session",
+            graph,
+            budget(),
+            audit.clone(),
+            checkpoints.clone(),
+        )
+        .unwrap();
+        assert_eq!(
+            restored.scheduler().task_state(&id("task-a")),
+            Some(TaskState::OutcomeUnknown)
+        );
+        assert_eq!(restored.progress().model_tokens_used, 512);
+        assert_eq!(restored.progress().active_tasks, 0);
+
+        restored
+            .confirm_outcome_unknown_retry(&id("task-a"))
+            .unwrap();
+        assert_eq!(
+            restored.scheduler().task_state(&id("task-a")),
+            Some(TaskState::Ready)
+        );
+        restored.start_task(&id("task-a")).unwrap();
+        assert_eq!(
+            restored.scheduler().task_state(&id("task-a")),
+            Some(TaskState::Running)
+        );
+        assert_eq!(restored.progress().active_tasks, 1);
+
+        assert_eq!(restored.save_checkpoint(&effects), Ok(2));
+        let latest = checkpoints.load_latest("run-restore-session").unwrap().unwrap();
+        assert_eq!(latest.sequence(), 2);
+        assert_eq!(latest.model_tokens_used(), 512);
+        assert_eq!(latest.audit_sequence(), audit.latest_sequence("run-restore-session").unwrap());
+        assert_eq!(latest.graph_fingerprint(), session_graph_fingerprint_for_test());
+    }
+
+    fn session_graph_fingerprint_for_test() -> String {
+        TaskGraph::new(vec![definition("task-a", None, &[])])
+            .unwrap()
+            .fingerprint()
+    }
+
+    #[test]
     fn approval_decision_resumes_or_blocks_a_waiting_task() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
