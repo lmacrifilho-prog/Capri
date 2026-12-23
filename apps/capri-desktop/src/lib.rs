@@ -4939,10 +4939,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .expect("clock should be after Unix epoch")
             .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "capri-skill-import-{}-{nonce}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("capri-skill-import-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(root.join("references")).expect("test package should be created");
         std::fs::write(root.join("manifest.json"), r#"{"schema_version":1}"#)
             .expect("manifest fixture should be written");
