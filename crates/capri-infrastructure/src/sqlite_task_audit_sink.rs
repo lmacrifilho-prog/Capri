@@ -480,6 +480,85 @@ mod tests {
     }
 
     #[test]
+    fn orchestration_session_persists_reconstructable_history_and_checkpoint() {
+        use capri_application::agent_orchestration::{
+            OrchestrationSession, TaskCheckpointStore,
+        };
+        use capri_domain::tasks::{RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph};
+        use std::collections::{BTreeMap, BTreeSet};
+        use std::sync::Arc;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-orchestration-session-{}-{unique}.sqlite3",
+            std::process::id()
+        ));
+        {
+            let audit = Arc::new(SqliteTaskAuditSink::open(&path).unwrap());
+            let checkpoints = Arc::new(
+                super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
+                    .unwrap(),
+            );
+            let graph = TaskGraph::new(vec![
+                TaskDefinition::new(
+                    TaskId::new("task-a").unwrap(),
+                    None,
+                    Vec::new(),
+                    "run a bounded operation",
+                    BTreeSet::new(),
+                )
+                .unwrap(),
+            ])
+            .unwrap();
+            let budget = TaskBudget::new(1, 1, 4, 30_000, 16_384, 32_768).unwrap();
+            let mut session = OrchestrationSession::new(
+                "run-e2e-01",
+                graph,
+                budget,
+                audit,
+                checkpoints,
+            )
+            .unwrap();
+
+            session.refresh_ready().unwrap();
+            session.start_task(&TaskId::new("task-a").unwrap()).unwrap();
+            session
+                .finish_task(&TaskId::new("task-a").unwrap(), TaskState::Succeeded)
+                .unwrap();
+            let effects = BTreeMap::from([(
+                TaskId::new("task-a").unwrap(),
+                (SideEffectState::Completed, RetrySafety::NonIdempotent),
+            )]);
+            assert_eq!(session.save_checkpoint(&effects), Ok(1));
+        }
+
+        {
+            let audit = SqliteTaskAuditSink::open(&path).unwrap();
+            let checkpoints =
+                super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
+                    .unwrap();
+            let events = audit.load_events("run-e2e-01").unwrap();
+            let checkpoint = checkpoints.load_latest("run-e2e-01").unwrap().unwrap();
+            assert_eq!(events.len(), 4);
+            assert_eq!(events.first().unwrap().to_state, TaskState::Queued);
+            assert_eq!(events.last().unwrap().to_state, TaskState::Succeeded);
+            assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+            assert_eq!(checkpoint.sequence(), 1);
+            assert_eq!(
+                checkpoint
+                    .recovery_decisions(&BTreeSet::new())
+                    .get(&TaskId::new("task-a").unwrap()),
+                Some(&capri_domain::tasks::ResumeDecision::SkipCompleted)
+            );
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn audit_rejects_sequence_gaps_without_partial_writes() {
         let store = SqliteTaskAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
         let bad = vec![
