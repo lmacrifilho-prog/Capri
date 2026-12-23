@@ -14,6 +14,7 @@ const MAX_DEPENDENCIES_PER_TASK: usize = 32;
 pub const HARD_MAX_DELEGATION_DEPTH: u8 = 4;
 pub const HARD_MAX_CONCURRENCY: u8 = 4;
 pub const HARD_MAX_ITERATIONS: u16 = 100;
+pub const HARD_MAX_MODEL_TOKENS: u32 = 65_536;
 pub const HARD_MAX_RUNTIME_MS: u64 = 10 * 60 * 1_000;
 pub const HARD_MAX_CONTEXT_BYTES: usize = 256 * 1024;
 pub const HARD_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
@@ -282,6 +283,7 @@ pub struct TaskBudget {
     max_depth: u8,
     max_concurrency: u8,
     max_iterations: u16,
+    max_model_tokens: u32,
     max_runtime_ms: u64,
     max_context_bytes: usize,
     max_output_bytes: usize,
@@ -314,6 +316,7 @@ impl TaskBudget {
             max_depth,
             max_concurrency,
             max_iterations,
+            max_model_tokens: HARD_MAX_MODEL_TOKENS,
             max_runtime_ms,
             max_context_bytes,
             max_output_bytes,
@@ -328,6 +331,18 @@ impl TaskBudget {
     }
     pub const fn max_iterations(self) -> u16 {
         self.max_iterations
+    }
+    /// Returns a copy with a stricter per-run model-token ceiling.
+    pub fn with_model_token_budget(mut self, max_model_tokens: u32) -> Result<Self, TaskValueFailure> {
+        if max_model_tokens == 0 || max_model_tokens > HARD_MAX_MODEL_TOKENS {
+            return Err(TaskValueFailure::InvalidBudget);
+        }
+        self.max_model_tokens = max_model_tokens;
+        Ok(self)
+    }
+
+    pub const fn max_model_tokens(self) -> u32 {
+        self.max_model_tokens
     }
     pub const fn max_runtime_ms(self) -> u64 {
         self.max_runtime_ms
@@ -543,6 +558,22 @@ mod tests {
             TaskBudget::new(1, 5, 100, 600_000, 262_144, 1_048_576),
             Err(TaskValueFailure::InvalidBudget)
         );
+    }
+
+    #[test]
+    fn model_token_budget_has_a_hard_upper_bound_and_can_be_reduced() {
+        let base = TaskBudget::new(1, 1, 8, 60_000, 16_384, 32_768).unwrap();
+        assert_eq!(base.max_model_tokens(), HARD_MAX_MODEL_TOKENS);
+        assert_eq!(
+            base.with_model_token_budget(0),
+            Err(TaskValueFailure::InvalidBudget)
+        );
+        assert_eq!(
+            base.with_model_token_budget(HARD_MAX_MODEL_TOKENS + 1),
+            Err(TaskValueFailure::InvalidBudget)
+        );
+        let restricted = base.with_model_token_budget(4_096).unwrap();
+        assert_eq!(restricted.max_model_tokens(), 4_096);
     }
 
     #[test]
