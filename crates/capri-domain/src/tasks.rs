@@ -122,6 +122,7 @@ pub enum TaskGraphFailure {
     DuplicateDependency,
     ParentCycle,
     DependencyCycle,
+    ParentDependencyCycle,
     PermissionEscalation,
     DelegationTooDeep,
 }
@@ -186,12 +187,55 @@ impl TaskGraph {
             }
         }
 
+        Self::validate_parent_dependency_cycles(&tasks)?;
         let topological_order = Self::topological_sort(&tasks)?;
         Ok(Self {
             tasks,
             topological_order,
             depths,
         })
+    }
+
+    /// Parent gating requires the parent to run before a child can become
+    /// ready. Reject any dependency path from a parent back to one of its
+    /// descendants, since that would deadlock readiness.
+    fn validate_parent_dependency_cycles(
+        tasks: &BTreeMap<TaskId, TaskDefinition>,
+    ) -> Result<(), TaskGraphFailure> {
+        for ancestor in tasks.keys() {
+            let descendants: BTreeSet<TaskId> = tasks
+                .values()
+                .filter_map(|candidate| {
+                    let mut parent = candidate.parent_id();
+                    while let Some(parent_id) = parent {
+                        if parent_id == ancestor {
+                            return Some(candidate.id().clone());
+                        }
+                        parent = tasks.get(parent_id).and_then(TaskDefinition::parent_id);
+                    }
+                    None
+                })
+                .collect();
+
+            let mut pending = tasks
+                .get(ancestor)
+                .ok_or(TaskGraphFailure::MissingParent)?
+                .dependencies()
+                .to_vec();
+            let mut visited = BTreeSet::new();
+            while let Some(dependency) = pending.pop() {
+                if descendants.contains(&dependency) {
+                    return Err(TaskGraphFailure::ParentDependencyCycle);
+                }
+                if !visited.insert(dependency.clone()) {
+                    continue;
+                }
+                if let Some(definition) = tasks.get(&dependency) {
+                    pending.extend(definition.dependencies().iter().cloned());
+                }
+            }
+        }
+        Ok(())
     }
 
     fn parent_depth(
@@ -629,6 +673,16 @@ mod tests {
             ]),
             Err(TaskGraphFailure::DuplicateDependency)
         );
+    }
+
+    #[test]
+    fn graph_rejects_dependency_paths_that_require_a_parent_descendant_first() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &["task-middle"], &[]),
+            definition("task-middle", None, &["task-child"], &[]),
+            definition("task-child", Some("task-parent"), &[], &[]),
+        ]);
+        assert_eq!(graph, Err(TaskGraphFailure::ParentDependencyCycle));
     }
 
     #[test]
