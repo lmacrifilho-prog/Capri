@@ -716,6 +716,19 @@ impl ApplicationRuntime {
         Ok(self)
     }
 
+    /// Attaches the Infrastructure adapter that reads inert Skill package files.
+    /// This keeps filesystem access out of GPUI presentation code.
+    pub fn with_skill_package_directory_reader(
+        mut self,
+        reader: Arc<dyn skills::SkillPackageDirectoryReader>,
+    ) -> Self {
+        self.skill_service = self
+            .skill_service
+            .take()
+            .map(|service| service.with_package_directory_reader(reader));
+        self
+    }
+
     /// Adds an explicit human approval boundary for Skill activation.
     pub fn with_skill_approval_port(
         mut self,
