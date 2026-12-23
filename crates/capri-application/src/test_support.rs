@@ -4,15 +4,14 @@
 //! Ele centraliza detalhes Domain/dispatcher para que testes de apresentação
 //! não precisem importar diretamente tipos internos de outras camadas.
 
+use crate::ApplicationRuntime;
 use crate::tools::{
-    ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolApprovalLedger, ToolCancellation,
+    ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
-use crate::ApplicationRuntime;
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
-    ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue,
-    ToolVersion,
+    ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
