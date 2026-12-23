@@ -76,8 +76,7 @@ pub struct SqliteTaskAuditSink {
 
 impl SqliteTaskAuditSink {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, TaskAuditFailure> {
-        let connection =
-            Connection::open(path).map_err(|_| TaskAuditFailure::Unavailable)?;
+        let connection = Connection::open(path).map_err(|_| TaskAuditFailure::Unavailable)?;
         Self::new(connection)
     }
 
@@ -206,10 +205,7 @@ impl SqliteTaskAuditSink {
                 sequence: u64::try_from(sequence).map_err(|_| TaskAuditFailure::CorruptData)?,
                 timestamp_unix_ms: timestamp,
                 task_id: TaskId::new(task_id).map_err(|_| TaskAuditFailure::CorruptData)?,
-                from_state: from_state
-                    .as_deref()
-                    .map(parse_state)
-                    .transpose()?,
+                from_state: from_state.as_deref().map(parse_state).transpose()?,
                 to_state: parse_state(&to_state)?,
                 attempts: u16::try_from(attempts).map_err(|_| TaskAuditFailure::CorruptData)?,
             });
@@ -446,7 +442,9 @@ mod tests {
         let budget = TaskBudget::new(1, 1, 4, 30_000, 16_384, 32_768).unwrap();
         let mut scheduler = TaskScheduler::new(graph, budget).unwrap();
         scheduler.refresh_ready();
-        scheduler.start_task(&TaskId::new("task-a").unwrap()).unwrap();
+        scheduler
+            .start_task(&TaskId::new("task-a").unwrap())
+            .unwrap();
         scheduler
             .finish_task(&TaskId::new("task-a").unwrap(), TaskState::Succeeded)
             .unwrap();
@@ -481,10 +479,10 @@ mod tests {
 
     #[test]
     fn orchestration_session_persists_reconstructable_history_and_checkpoint() {
-        use capri_application::agent_orchestration::{
-            OrchestrationSession, TaskCheckpointStore,
+        use capri_application::agent_orchestration::{OrchestrationSession, TaskCheckpointStore};
+        use capri_domain::tasks::{
+            RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph,
         };
-        use capri_domain::tasks::{RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph};
         use std::collections::{BTreeMap, BTreeSet};
         use std::sync::Arc;
         use std::time::{SystemTime, UNIX_EPOCH};
@@ -515,14 +513,8 @@ mod tests {
             ])
             .unwrap();
             let budget = TaskBudget::new(1, 1, 4, 30_000, 16_384, 32_768).unwrap();
-            let mut session = OrchestrationSession::new(
-                "run-e2e-01",
-                graph,
-                budget,
-                audit,
-                checkpoints,
-            )
-            .unwrap();
+            let mut session =
+                OrchestrationSession::new("run-e2e-01", graph, budget, audit, checkpoints).unwrap();
 
             session.refresh_ready().unwrap();
             session.start_task(&TaskId::new("task-a").unwrap()).unwrap();
@@ -546,7 +538,11 @@ mod tests {
             assert_eq!(events.len(), 4);
             assert_eq!(events.first().unwrap().to_state, TaskState::Queued);
             assert_eq!(events.last().unwrap().to_state, TaskState::Succeeded);
-            assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+            assert!(
+                events
+                    .windows(2)
+                    .all(|pair| pair[1].sequence == pair[0].sequence + 1)
+            );
             assert_eq!(checkpoint.sequence(), 1);
             assert_eq!(
                 checkpoint
