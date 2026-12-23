@@ -4935,12 +4935,12 @@ mod tests {
             "capri-skill-import-{}-{nonce}",
             std::process::id()
         ));
-        std::fs::create_dir_all(root.join("docs")).expect("test package should be created");
+        std::fs::create_dir_all(root.join("references")).expect("test package should be created");
         std::fs::write(root.join("manifest.json"), r#"{"schema_version":1}"#)
             .expect("manifest fixture should be written");
         std::fs::write(root.join("SKILL.md"), "# Declarative skill")
             .expect("Skill document should be written");
-        std::fs::write(root.join("docs/REFERENCE.md"), "# Reference")
+        std::fs::write(root.join("references/REFERENCE.md"), "# Reference")
             .expect("nested Markdown should be written");
 
         let (manifest, files) =
@@ -4948,7 +4948,7 @@ mod tests {
         assert_eq!(manifest, r#"{"schema_version":1}"#);
         assert_eq!(files.len(), 2);
         assert!(files.contains_key("SKILL.md"));
-        assert!(files.contains_key("docs/REFERENCE.md"));
+        assert!(files.contains_key("references/REFERENCE.md"));
 
         std::fs::write(root.join("run.py"), "print('not allowed')")
             .expect("negative fixture should be written");
