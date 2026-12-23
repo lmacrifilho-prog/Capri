@@ -132,8 +132,12 @@ impl fmt::Display for SkillServiceFailure {
             Self::CapabilityNotDeclared => f.write_str("capability não declarada pela Skill"),
             Self::DependencyUnavailable => f.write_str("dependências da Skill não estão ativas"),
             Self::CatalogUnavailable => f.write_str("catálogo de Skills indisponível"),
-            Self::CatalogStoreUnavailable => f.write_str("armazenamento persistente de Skills indisponível"),
-            Self::CatalogStoreCorrupt => f.write_str("armazenamento persistente de Skills contém dados inválidos"),
+            Self::CatalogStoreUnavailable => {
+                f.write_str("armazenamento persistente de Skills indisponível")
+            }
+            Self::CatalogStoreCorrupt => {
+                f.write_str("armazenamento persistente de Skills contém dados inválidos")
+            }
             Self::ToolRejected(e) => write!(f, "dispatcher rejeitou a ferramenta: {e:?}"),
         }
     }
@@ -272,13 +276,19 @@ impl SkillService {
             );
         }
         if let Some(store) = self.catalog_store.as_ref() {
-            store.store_package(&persisted).map_err(|failure| match failure {
-                SkillCatalogStoreFailure::Unavailable => {
-                    SkillServiceFailure::CatalogStoreUnavailable
-                }
-                SkillCatalogStoreFailure::CorruptData => SkillServiceFailure::CatalogStoreCorrupt,
-                SkillCatalogStoreFailure::Conflict => SkillServiceFailure::DuplicateVersion,
-            })?;
+            store
+                .store_package(&persisted)
+                .map_err(|failure| match failure {
+                    SkillCatalogStoreFailure::Unavailable => {
+                        SkillServiceFailure::CatalogStoreUnavailable
+                    }
+                    SkillCatalogStoreFailure::CorruptData => {
+                        SkillServiceFailure::CatalogStoreCorrupt
+                    }
+                    SkillCatalogStoreFailure::Conflict => {
+                        SkillServiceFailure::DuplicateVersion
+                    }
+                })?;
         }
         catalog.entries.insert(
             key,
