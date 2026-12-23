@@ -160,3 +160,12 @@ A implementação avançou além da baseline original dos sete ACs:
 **Limite visual:** a árvore de acessibilidade e os cliques GPUI fornecem evidência comportamental da revisão. O artefato gráfico padrão ainda não é uma captura dedicada da tela de revisão. Não afirmar que essa captura existe.
 
 B-008 continua GATED: nenhuma tool Sensitive/Destructive ou grant foi habilitado. PR #9 permanece Draft e não mesclada. M0010 continua IN_REVIEW; nenhuma abertura da M0011 nesta etapa.
+
+
+## 16. Resultado do gate visual inicial — 2026-12-23
+
+- PR #12 / CI #722 terminou 2/2 SUCCESS no HEAD 02ae8d3032696da9e6b2da232830367eaf2af21b. Windows x64 e Windows 11 compilaram/testaram; o runner Windows 11 também gerou e enviou a captura dedicada.
+- Push #721 terminou SUCCESS no job Windows x64 do mesmo HEAD.
+- Artefato #17661303594 foi baixado e inspecionado. A imagem 1044×788 mostra a rota Skills, fixture inativa, capability text-metrics v1.0.0, risco ReadOnly e ReadConversation, mas o painel REVISÃO HUMANA OBRIGATÓRIA fica cortado e os botões Aprovar/Negar não aparecem.
+- Portanto, CI técnica da PR #12 PASS, mas o gate de evidência visual NÃO PASSOU. Correção solicitada: painel no topo/rolagem determinística e preparação fail-closed da fixture; nova captura e inspeção são obrigatórias.
+- M0010 permanece IN_REVIEW; B-009 RESOLVED/PASS; M0010-R2 continua IN_REVIEW. Não mesclar PRs nem iniciar M0011.
