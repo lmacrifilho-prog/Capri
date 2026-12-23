@@ -100,6 +100,12 @@ fn create_application_runtime() -> ApplicationRuntime {
 }
 
 fn main() {
+    #[cfg(feature = "ci-skills-review-smoke")]
+    if std::env::args().any(|argument| argument == "--ci-skills-review") {
+        capri_desktop::run_skills_review_smoke();
+        return;
+    }
+
     let runtime = create_application_runtime();
     capri_desktop::run(runtime);
 }

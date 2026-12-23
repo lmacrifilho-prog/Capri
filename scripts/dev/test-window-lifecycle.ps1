@@ -7,7 +7,8 @@ param(
     [int]$StartupTimeoutSeconds = 45,
     [ValidateRange(5, 60)]
     [int]$ShutdownTimeoutSeconds = 20,
-    [string]$ScreenshotPath = ""
+    [string]$ScreenshotPath = "",
+    [string[]]$ArgumentList = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -215,7 +216,17 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
-    $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+    $startParameters = @{
+        FilePath = $ExecutablePath
+        PassThru = $true
+        NoNewWindow = $true
+        RedirectStandardOutput = $stdoutPath
+        RedirectStandardError = $stderrPath
+    }
+    if ($ArgumentList.Count -gt 0) {
+        $startParameters.ArgumentList = $ArgumentList
+    }
+    $process = Start-Process @startParameters
     Write-Host ("Started PID: {0}" -f $process.Id)
     $windowHandle = [IntPtr]::Zero
     $deadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)

@@ -4578,6 +4578,18 @@ fn bind_shell_keys(cx: &mut App) {
 
 /// Inicia a aplicação usando o runtime já composto pelo ponto de entrada do desktop.
 pub fn run(runtime: ApplicationRuntime) {
+    run_internal(runtime, false);
+}
+
+/// Dedicated CI-only screen fixture. It imports one benign Markdown Skill and
+/// opens its human-review panel without approving or activating the Skill.
+#[cfg(feature = "ci-skills-review-smoke")]
+pub fn run_skills_review_smoke() {
+    let runtime = capri_application::test_support::runtime_with_reviewable_skill();
+    run_internal(runtime, true);
+}
+
+fn run_internal(runtime: ApplicationRuntime, show_skills_review: bool) {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
@@ -4600,7 +4612,22 @@ pub fn run(runtime: ApplicationRuntime) {
 
             cx.open_window(window_options, move |window, cx| {
                 cx.new(|cx| {
-                    let view = CapriRootView::new(runtime, cx);
+                    let mut view = CapriRootView::new(runtime, cx);
+                    if show_skills_review {
+                        view.active_route = AppRoute::Skills;
+                        let entry = view
+                            .runtime
+                            .skill_service()
+                            .expect("CI review fixture must compose the Skill service")
+                            .inspect_version("document-summary", "1.0.0")
+                            .expect("CI review fixture must import its benign Skill");
+                        assert_eq!(entry.status, SkillStatus::ImportedInactive);
+                        view.pending_skill_activation_review = Some(PendingSkillActivationReview {
+                            id: "document-summary".to_owned(),
+                            version: "1.0.0".to_owned(),
+                            review: entry.review,
+                        });
+                    }
                     window.focus(&view.navigation_focus[0], cx);
                     view
                 })

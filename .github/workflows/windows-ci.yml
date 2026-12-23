@@ -122,11 +122,29 @@ jobs:
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
 
+      - name: Build isolated Skills review smoke app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 build --release --locked --target $target -p capri-desktop --features ci-skills-review-smoke
+          if ($LASTEXITCODE -ne 0) { throw "Build do modo de captura da revisão de Skills falhou." }
+
+      - name: Capture dedicated Skills activation review screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $PWD "target\\x86_64-pc-windows-msvc\\release\\capri.exe"
+          $shot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -ArgumentList @("--ci-skills-review")
+
       - name: Upload Windows 11 desktop screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: capri-windows11-desktop-${{ github.run_id }}
-          path: ${{ runner.temp }}\capri-window-windows11-arm64*
+          path: |
+            ${{ runner.temp }}\\capri-window-windows11-arm64*
+            ${{ runner.temp }}\\capri-skills-review-windows11*
           if-no-files-found: warn
           retention-days: 7

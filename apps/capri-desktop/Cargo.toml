@@ -11,6 +11,9 @@ path = "src/lib.rs"
 name = "capri"
 path = "src/main.rs"
 
+[features]
+ci-skills-review-smoke = ["capri-application/test-support"]
+
 [dependencies]
 capri-application = { path = "../../crates/capri-application" }
 capri-domain = { path = "../../crates/capri-domain" }
