@@ -257,10 +257,44 @@ impl TaskAuditSink for SqliteTaskAuditSink {
             .ok_or(TaskAuditFailure::CorruptData)?;
 
         for event in events {
-            if event.sequence != expected
-                || event.timestamp_unix_ms <= 0
-                || event.attempts > 100
-            {
+            if event.timestamp_unix_ms <= 0 || event.attempts > 100 {
+                return Err(TaskAuditFailure::CorruptData);
+            }
+            let sequence =
+                i64::try_from(event.sequence).map_err(|_| TaskAuditFailure::CorruptData)?;
+            if event.sequence < expected {
+                // A client may retry after a commit succeeded but its response
+                // was lost. Treat an exact duplicate as an idempotent success.
+                let stored: Option<(i64, String, Option<String>, String, i64)> = transaction
+                    .query_row(
+                        "SELECT timestamp_unix_ms, task_id, from_state, to_state, attempts
+                         FROM task_state_audit_events WHERE run_id=?1 AND sequence=?2",
+                        params![run_id, sequence],
+                        |row| {
+                            Ok((
+                                row.get(0)?,
+                                row.get(1)?,
+                                row.get(2)?,
+                                row.get(3)?,
+                                row.get(4)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|_| TaskAuditFailure::Unavailable)?;
+                let expected_row = (
+                    event.timestamp_unix_ms,
+                    event.task_id.as_str().to_owned(),
+                    event.from_state.map(state_text).map(str::to_owned),
+                    state_text(event.to_state).to_owned(),
+                    i64::from(event.attempts),
+                );
+                if stored.as_ref() != Some(&expected_row) {
+                    return Err(TaskAuditFailure::StaleSequence);
+                }
+                continue;
+            }
+            if event.sequence != expected {
                 return Err(TaskAuditFailure::StaleSequence);
             }
             transaction
@@ -271,8 +305,7 @@ impl TaskAuditSink for SqliteTaskAuditSink {
                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         run_id,
-                        i64::try_from(event.sequence)
-                            .map_err(|_| TaskAuditFailure::CorruptData)?,
+                        sequence,
                         event.timestamp_unix_ms,
                         event.task_id.as_str(),
                         event.from_state.map(state_text),
@@ -427,6 +460,23 @@ mod tests {
             store.load_events("run-scheduler-01").unwrap(),
             scheduler.event_log()
         );
+    }
+
+    #[test]
+    fn exact_replay_of_an_already_committed_batch_is_idempotent() {
+        let store = SqliteTaskAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
+        let batch = vec![
+            event(1, None, TaskState::Queued),
+            event(2, Some(TaskState::Queued), TaskState::Ready),
+        ];
+        store.append_events("run-0001", &batch).unwrap();
+        store.append_events("run-0001", &batch).unwrap();
+        assert_eq!(store.load_events("run-0001").unwrap(), batch);
+    }
+
+    #[test]
+    fn audit_migration_checksum_matches_the_versioned_schema() {
+        assert_eq!(migration_checksum(MIGRATION_V1_SQL), SCHEMA_V1_CHECKSUM);
     }
 
     #[test]
