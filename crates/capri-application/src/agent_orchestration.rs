@@ -947,6 +947,9 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
                     ));
                 }
             }
+            if manifest.max_output_bytes() > scope.budget().max_output_bytes() {
+                return Err(ToolDispatchFailure::OutputTooLarge);
+            }
         }
         let dispatcher_cancellation =
             DispatcherCancellation::from_shared_flag(cancellation.shared_flag());
@@ -1085,6 +1088,102 @@ mod tests {
             .finish_task(&id("task-b"), TaskState::Failed)
             .unwrap();
         assert_eq!(scheduler.outcome(), RunOutcome::PartiallySucceeded);
+    }
+
+    struct CountingAgentToolExecutor(AtomicUsize);
+
+    impl crate::tools::ToolExecutor for CountingAgentToolExecutor {
+        fn execute(
+            &self,
+            _manifest: &capri_domain::tools::ToolManifest,
+            _invocation: &ToolInvocation,
+            _cancellation: &DispatcherCancellation,
+        ) -> Result<ToolValue, crate::tools::ToolExecutionFailure> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(ToolValue::Boolean(true))
+        }
+    }
+
+    struct NoopToolAudit;
+
+    impl crate::tools::ToolAuditSink for NoopToolAudit {
+        fn record(
+            &self,
+            _event: crate::tools::ToolAuditEvent,
+        ) -> Result<(), crate::tools::ToolAuditFailure> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn delegated_tool_gateway_enforces_permission_and_output_budgets_before_execution() {
+        use capri_domain::tools::{
+            ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion,
+        };
+
+        let manifest = ToolManifest::new(
+            ToolId::new("delegated-read").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            "Delegated read",
+            ToolOrigin::BuiltIn,
+            ToolRisk::ReadOnly,
+            BTreeSet::from([ToolPermission::ReadWorkspace]),
+            ToolSchema::String { max_length: 16 },
+            ToolSchema::Boolean,
+            1_000,
+            128,
+            128,
+            true,
+        )
+        .unwrap();
+        let mut registry = crate::tools::ToolRegistry::new();
+        registry.register(manifest).unwrap();
+        let policy = crate::tools::ToolPolicyEngine::new();
+        policy
+            .grant(crate::tools::ToolPrincipal::Model, ToolPermission::ReadWorkspace)
+            .unwrap();
+        let executor = Arc::new(CountingAgentToolExecutor(AtomicUsize::new(0)));
+        let dispatcher = Arc::new(ToolDispatcher::new(
+            registry,
+            policy,
+            crate::tools::ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(NoopToolAudit),
+        ));
+        let gateway = DispatcherBackedAgentToolGateway::new(dispatcher);
+        let invocation = || {
+            ToolInvocation::new(
+                ToolId::new("delegated-read").unwrap(),
+                ToolVersion::new(1, 0, 0),
+                None,
+                ToolValue::String("bounded".to_owned()),
+            )
+            .unwrap()
+        };
+        let cancellation = TaskCancellation::new();
+        let small_budget = TaskBudget::new(1, 1, 4, 30_000, 16_384, 16).unwrap();
+
+        let no_permission =
+            DelegationScope::root("small context".to_owned(), BTreeSet::new(), small_budget)
+                .unwrap();
+        assert_eq!(
+            gateway.invoke(&no_permission, invocation(), &cancellation),
+            Err(ToolDispatchFailure::PermissionDenied(
+                ToolPolicyFailure::PermissionNotGranted(ToolPermission::ReadWorkspace)
+            ))
+        );
+
+        let insufficient_output_budget = DelegationScope::root(
+            "small context".to_owned(),
+            BTreeSet::from([ToolPermission::ReadWorkspace]),
+            small_budget,
+        )
+        .unwrap();
+        assert_eq!(
+            gateway.invoke(&insufficient_output_budget, invocation(), &cancellation),
+            Err(ToolDispatchFailure::OutputTooLarge)
+        );
+        assert_eq!(executor.0.load(Ordering::SeqCst), 0);
     }
 
     #[derive(Default)]
