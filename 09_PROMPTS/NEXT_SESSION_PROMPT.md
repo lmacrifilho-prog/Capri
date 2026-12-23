@@ -33,7 +33,9 @@ Working tree local do usuário: NOT_VERIFIED.
 - B-008 segue GATED; nenhuma tool Sensitive/Destructive/grant ativado.
 
 ## Próximas ações
-1. Revisar a tela de revisão/ativação em validação de interação dedicada e obter captura específica, sem conceder grants sensíveis.
-2. Confirmar CI #693/#694 e validar B-009 (importação selecionada, persistência após reinicialização e restauração inativa).
-3. Atualizar a missão para DONE somente após DoD e revisão dos riscos/evidências.
-4. Manter PR #9 Draft até aprovação humana específica para merge.
+
+1. Inspecionar a [CI #706](https://github.com/lmacrifilho-prog/Capri/actions/runs/51326520922), head de código `0f7c13755f585d65dd13f91e227ecf9104c88d38`; exigir Windows x64 e Windows 11 GUI 2/2 SUCCESS.
+2. Se falhar, baixar logs dos jobs concluídos e corrigir somente causas demonstradas; consolidar as alterações para evitar reexecuções desnecessárias.
+3. Se passar, inspecionar o artefato do Windows 11 e promover as evidências de AC-01/03/07 e B-009. Atualizar R2 conforme o comportamento dos testes GPUI e reconhecer que a captura atual não é uma screenshot dedicada da revisão.
+4. Finalizar relatório de CI, fichas AC, Board, Project State, Risk Register e Backlog; executar Definition of Done integral.
+5. Manter M0010 IN_REVIEW enquanto qualquer AC obrigatório ou item DoD estiver pendente. PR #9 permanece Draft e não mesclada; não iniciar M0011 sem encerramento e autorização.
