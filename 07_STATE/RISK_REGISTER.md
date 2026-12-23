@@ -202,3 +202,15 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | Eventos são metadados sanitizados e não carregam prompts/outputs; investigação semântica de tarefa exige dados fora deste log | Baixa | Médio | Audit guarda sequence, timestamp, TaskId, from/to state e attempts; omite conteúdo e segredos deliberadamente. | **ACCEPTED — DATA MINIMIZATION** |
 
 **Regra vigente:** nenhum AC M0011 deve ser promovido a PASS antes de CI 2/2 no HEAD final, inspeção de logs/artefatos e revisão dos riscos OPEN. B-008 permanece GATED.
+## M0011 — revisão de riscos após implementação de restore (2026-12-23)
+
+| ID | Atualização | Estado |
+|---|---|---|
+| M0011-R1 | Audit e checkpoint continuam em transações separadas; restore reconcilia todos os eventos posteriores ao `audit_sequence` do checkpoint e valida sequência contínua. Risco residual de corrupção/incompletude é mitigado por rejeição fail-closed. | **OPEN — RESIDUAL** |
+| M0011-R2 | Restore implementado com checkpoint + audit tail, fingerprint de grafo e budget, timestamp original, tokens e confirmação humana para side effect incerto. Teste end-to-end SQLite adicionado; aguarda CI 2/2 e revisão. | **MITIGATION IMPLEMENTED — VALIDATION PENDING** |
+| M0011-R3 | API de nova aprovação após restart existe; broker/UI de decisão humana segue desconectado. | **OPEN — SENSITIVE CAPABILITIES DISABLED** |
+| M0011-R4 | Cancelamento do worker continua cooperativo; worker ativo não é marcado terminal até confirmar. | **ACCEPTED WITH RESIDUAL RISK** |
+| M0011-R5 | CI do HEAD final precisa concluir Windows x64 + Windows 11 GUI e ter logs/artefatos inspecionados. | **OPEN — VALIDATION PENDING** |
+| M0011-R6 | Audit grava apenas metadados sanitizados; prompts, outputs, segredos e argumentos brutos não são persistidos. | **ACCEPTED — DATA MINIMIZATION** |
+
+**Regra:** nenhum AC M0011 é promovido a PASS até CI 2/2 no HEAD validado, inspeção de logs/artefatos e revisão dos riscos OPEN.
