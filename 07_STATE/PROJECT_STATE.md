@@ -104,3 +104,10 @@
 - PR #12: artefato #17661303594 mostra a fixture inativa e permissões, mas painel de revisão e botões Aprovar/Negar estão cortados. Gate visual não passou; correção solicitada.
 - AC-03 comportamental PASS; R2/captura visual suplementar permanece IN_REVIEW. B-008 GATED; cancelamento cooperativo.
 - PR #10/#12 Draft, PR #11 fechada como duplicata. Não iniciar M0011.
+
+
+## M0010 — resultado inicial da PR #12 (2026-12-23)
+
+- PR #12 / CI #722 terminou 2/2 SUCCESS no HEAD 02ae8d3; push #721 também terminou SUCCESS.
+- Artefato #17661303594 inspecionado: captura Skills mostra a fixture inativa, capability, risco e permissão, mas o painel de revisão e os botões Aprovar/Negar estão fora da área capturada. Gate visual reprovado nesta tentativa.
+- Solicitação de correção registrada na PR #12; M0010-R2 continua IN_REVIEW. B-009 permanece RESOLVED/PASS. M0010 não está DONE.
