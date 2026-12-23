@@ -215,11 +215,16 @@ impl SqliteTaskAuditSink {
             });
         }
 
+        let mut previous_tokens = 0_u32;
         for (index, event) in events.iter().enumerate() {
             let expected = u64::try_from(index + 1).map_err(|_| TaskAuditFailure::CorruptData)?;
-            if event.sequence != expected {
+            if event.sequence != expected
+                || event.model_tokens_used < previous_tokens
+                || event.model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
+            {
                 return Err(TaskAuditFailure::CorruptData);
             }
+            previous_tokens = event.model_tokens_used;
         }
         Ok(events)
     }
@@ -261,7 +266,6 @@ impl TaskAuditSink for SqliteTaskAuditSink {
         for event in events {
             if event.timestamp_unix_ms <= 0
                 || event.attempts > 100
-                || event.model_tokens_used < last_model_tokens_used
                 || event.model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
             {
                 return Err(TaskAuditFailure::CorruptData);
@@ -304,6 +308,9 @@ impl TaskAuditSink for SqliteTaskAuditSink {
             }
             if event.sequence != expected {
                 return Err(TaskAuditFailure::StaleSequence);
+            }
+            if event.model_tokens_used < last_model_tokens_used {
+                return Err(TaskAuditFailure::CorruptData);
             }
             transaction
                 .execute(
