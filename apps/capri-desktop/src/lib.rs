@@ -24,8 +24,9 @@ use capri_application::skills::{
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
-    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
-    UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
+    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString,
+    TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
+    size,
 };
 use std::collections::BTreeMap;
 use std::fs;
