@@ -3960,7 +3960,6 @@ impl CapriRootView {
             );
         }
 
-
         if let Some(notice) = self.skill_activation_notice.as_ref() {
             panel = panel.child(
                 div()
