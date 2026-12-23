@@ -189,3 +189,16 @@ A DEC-019 supersede a exigência de visibilidade privada da DEC-004 para o repos
 Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 
 **Estado vigente R-011/B-011:** CLOSED / N/A_APPROVED pela DEC-019. As entradas anteriores de divergência de visibilidade são históricas e foram supersedidas; não alterar visibilidade.
+
+## M0011 — riscos de orquestração (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0011-R1 | Processo pode encerrar entre flush do audit trail e gravação do checkpoint; os dois stores usam transações SQLite separadas | Média | Alto | OrchestrationSession grava audit antes de checkpoint; eventos são append-only e replay exato é idempotente. Restore/reconciliação de eventos após checkpoint ainda não implementada. | **OPEN — RESIDUAL** |
+| M0011-R2 | Scheduler ainda não é reconstruído automaticamente a partir de checkpoint após restart | Média | Alto | Checkpoint e audit possuem leitura durable; decisão de retomada é conservadora e side effects incertos não idempotentes exigem confirmação. Factory/restore completo ainda pendente. | **OPEN** |
+| M0011-R3 | Métodos de aprovação existem, mas broker/UI de decisão humana não está conectado | Média | Crítico | Nenhuma tool Sensitive/Destructive ativada; B-008 continua GATED; gateway permanece no ToolDispatcher/Policy Engine. | **MITIGATED BY DISABLED CAPABILITY — OPEN** |
+| M0011-R4 | Worker pode não respeitar sinal de cancelamento imediatamente | Média | Alto | Token cooperativo é propagado; Running permanece Cancelling até o worker confirmar terminal. Não alegar interrupção forçada. | **ACCEPTED WITH RESIDUAL RISK** |
+| M0011-R5 | CI atual ainda não concluiu validação 2/2 no HEAD da PR #13 | Média | Alto | CI PR #51445473294 disparada no HEAD `24aefe3437016d62fa49d0b12c142277f0b43a9e`; resultado pendente na última consulta. HEADs anteriores falharam apenas em Rustfmt e foram corrigidos. | **OPEN — VALIDATION PENDING** |
+| M0011-R6 | Eventos são metadados sanitizados e não carregam prompts/outputs; investigação semântica de tarefa exige dados fora deste log | Baixa | Médio | Audit guarda sequence, timestamp, TaskId, from/to state e attempts; omite conteúdo e segredos deliberadamente. | **ACCEPTED — DATA MINIMIZATION** |
+
+**Regra vigente:** nenhum AC M0011 deve ser promovido a PASS antes de CI 2/2 no HEAD final, inspeção de logs/artefatos e revisão dos riscos OPEN. B-008 permanece GATED.
