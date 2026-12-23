@@ -215,7 +215,10 @@ impl fmt::Debug for SkillService {
         f.debug_struct("SkillService")
             .field("approval_configured", &self.approval.is_some())
             .field("catalog_store_configured", &self.catalog_store.is_some())
-            .field("package_directory_reader_configured", &self.package_directory_reader.is_some())
+            .field(
+                "package_directory_reader_configured",
+                &self.package_directory_reader.is_some(),
+            )
             .finish()
     }
 }
