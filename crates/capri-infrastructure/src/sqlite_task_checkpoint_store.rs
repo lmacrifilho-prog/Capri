@@ -8,9 +8,7 @@
 use capri_application::agent_orchestration::{
     CheckpointFailure, TaskCheckpoint, TaskCheckpointStore, TaskSnapshot,
 };
-use capri_domain::tasks::{
-    RetrySafety, SideEffectState, TaskId, TaskState,
-};
+use capri_domain::tasks::{RetrySafety, SideEffectState, TaskId, TaskState};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -18,8 +16,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str =
-    "ee078b1584de4e0a55b94e97230c5aee469606bb43b9f1aa639eb133385d7364";
+const SCHEMA_V1_CHECKSUM: &str = "ee078b1584de4e0a55b94e97230c5aee469606bb43b9f1aa639eb133385d7364";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_task_checkpoint_migrations (
@@ -72,8 +69,7 @@ pub struct SqliteTaskCheckpointStore {
 
 impl SqliteTaskCheckpointStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, CheckpointFailure> {
-        let connection =
-            Connection::open(path).map_err(|_| CheckpointFailure::Unavailable)?;
+        let connection = Connection::open(path).map_err(|_| CheckpointFailure::Unavailable)?;
         Self::new(connection)
     }
 
@@ -211,8 +207,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .map_err(|_| CheckpointFailure::Unavailable)?;
 
         for snapshot in checkpoint.snapshots() {
-            let attempts =
-                i64::from(snapshot.attempts);
+            let attempts = i64::from(snapshot.attempts);
             if attempts > 100 {
                 return Err(CheckpointFailure::CorruptData);
             }
@@ -291,8 +286,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
         for row in rows {
             let (task_id, state, attempts, effect, retry_safety) =
                 row.map_err(|_| CheckpointFailure::CorruptData)?;
-            let task_id =
-                TaskId::new(task_id).map_err(|_| CheckpointFailure::CorruptData)?;
+            let task_id = TaskId::new(task_id).map_err(|_| CheckpointFailure::CorruptData)?;
             let attempts = u16::try_from(attempts).map_err(|_| CheckpointFailure::CorruptData)?;
             snapshots.push(TaskSnapshot {
                 task_id,
