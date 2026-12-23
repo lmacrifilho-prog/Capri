@@ -34,9 +34,9 @@ impl TaskId {
         if value.is_empty()
             || value.len() > MAX_TASK_ID_BYTES
             || !value.as_bytes()[0].is_ascii_lowercase()
-            || !value.bytes().all(|byte| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
-            })
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         {
             return Err(TaskValueFailure::InvalidId);
         }
@@ -149,7 +149,9 @@ impl TaskGraph {
 
         for definition in tasks.values() {
             if let Some(parent_id) = definition.parent_id() {
-                let parent = tasks.get(parent_id).ok_or(TaskGraphFailure::MissingParent)?;
+                let parent = tasks
+                    .get(parent_id)
+                    .ok_or(TaskGraphFailure::MissingParent)?;
                 if !definition
                     .declared_permissions()
                     .is_subset(parent.declared_permissions())
@@ -318,12 +320,24 @@ impl TaskBudget {
         })
     }
 
-    pub const fn max_depth(self) -> u8 { self.max_depth }
-    pub const fn max_concurrency(self) -> u8 { self.max_concurrency }
-    pub const fn max_iterations(self) -> u16 { self.max_iterations }
-    pub const fn max_runtime_ms(self) -> u64 { self.max_runtime_ms }
-    pub const fn max_context_bytes(self) -> usize { self.max_context_bytes }
-    pub const fn max_output_bytes(self) -> usize { self.max_output_bytes }
+    pub const fn max_depth(self) -> u8 {
+        self.max_depth
+    }
+    pub const fn max_concurrency(self) -> u8 {
+        self.max_concurrency
+    }
+    pub const fn max_iterations(self) -> u16 {
+        self.max_iterations
+    }
+    pub const fn max_runtime_ms(self) -> u64 {
+        self.max_runtime_ms
+    }
+    pub const fn max_context_bytes(self) -> usize {
+        self.max_context_bytes
+    }
+    pub const fn max_output_bytes(self) -> usize {
+        self.max_output_bytes
+    }
 
     pub fn validate_graph(self, graph: &TaskGraph) -> Result<(), TaskGraphFailure> {
         if graph.depths.values().any(|depth| *depth > self.max_depth) {
@@ -352,7 +366,12 @@ impl TaskState {
     pub const fn is_terminal(self) -> bool {
         matches!(
             self,
-            Self::Succeeded | Self::Failed | Self::Cancelled | Self::TimedOut | Self::Blocked | Self::OutcomeUnknown
+            Self::Succeeded
+                | Self::Failed
+                | Self::Cancelled
+                | Self::TimedOut
+                | Self::Blocked
+                | Self::OutcomeUnknown
         )
     }
 
@@ -362,9 +381,21 @@ impl TaskState {
             (self, next),
             (Queued, Ready | Blocked | Cancelled | TimedOut)
                 | (Ready, Running | Blocked | Cancelled | TimedOut)
-                | (Running, WaitingApproval | Cancelling | Succeeded | Failed | Cancelled | TimedOut | OutcomeUnknown)
+                | (
+                    Running,
+                    WaitingApproval
+                        | Cancelling
+                        | Succeeded
+                        | Failed
+                        | Cancelled
+                        | TimedOut
+                        | OutcomeUnknown
+                )
                 | (WaitingApproval, Running | Blocked | Cancelled | TimedOut)
-                | (Cancelling, Succeeded | Cancelled | Failed | OutcomeUnknown | TimedOut)
+                | (
+                    Cancelling,
+                    Succeeded | Cancelled | Failed | OutcomeUnknown | TimedOut
+                )
         )
     }
 }
@@ -472,7 +503,12 @@ mod tests {
     fn child_cannot_escalate_parent_permissions() {
         let graph = TaskGraph::new(vec![
             definition("task-parent", None, &[], &[ToolPermission::ReadWorkspace]),
-            definition("task-child", Some("task-parent"), &[], &[ToolPermission::WriteWorkspace]),
+            definition(
+                "task-child",
+                Some("task-parent"),
+                &[],
+                &[ToolPermission::WriteWorkspace],
+            ),
         ]);
         assert_eq!(graph, Err(TaskGraphFailure::PermissionEscalation));
     }
@@ -520,7 +556,11 @@ mod tests {
     #[test]
     fn uncertain_non_idempotent_effect_requires_confirmation_before_resume() {
         assert_eq!(
-            resume_decision(SideEffectState::OutcomeUnknown, RetrySafety::NonIdempotent, false),
+            resume_decision(
+                SideEffectState::OutcomeUnknown,
+                RetrySafety::NonIdempotent,
+                false
+            ),
             ResumeDecision::RequireHumanConfirmation
         );
         assert_eq!(
