@@ -256,6 +256,24 @@ pub struct TaskSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskCheckpointFingerprints {
+    graph: String,
+    budget: String,
+}
+
+impl TaskCheckpointFingerprints {
+    pub fn new(
+        graph_fingerprint: impl Into<String>,
+        budget_fingerprint: impl Into<String>,
+    ) -> Self {
+        Self {
+            graph: graph_fingerprint.into(),
+            budget: budget_fingerprint.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskCheckpoint {
     run_id: String,
     sequence: u64,
@@ -331,8 +349,7 @@ impl TaskCheckpoint {
             model_tokens_used,
             audit_sequence,
             run_started_at_unix_ms,
-            graph_fingerprint,
-            String::new(),
+            TaskCheckpointFingerprints::new(graph_fingerprint, String::new()),
             snapshots,
         )
     }
@@ -343,13 +360,12 @@ impl TaskCheckpoint {
         model_tokens_used: u32,
         audit_sequence: u64,
         run_started_at_unix_ms: i64,
-        graph_fingerprint: impl Into<String>,
-        budget_fingerprint: impl Into<String>,
+        fingerprints: TaskCheckpointFingerprints,
         snapshots: Vec<TaskSnapshot>,
     ) -> Result<Self, OrchestrationFailure> {
         let run_id = run_id.into();
-        let graph_fingerprint = graph_fingerprint.into();
-        let budget_fingerprint = budget_fingerprint.into();
+        let graph_fingerprint = fingerprints.graph;
+        let budget_fingerprint = fingerprints.budget;
         let is_valid_fingerprint = |fingerprint: &str| {
             fingerprint.is_empty()
                 || (fingerprint.len() == 64
@@ -1190,8 +1206,10 @@ impl TaskScheduler {
             self.model_tokens_used,
             audit_sequence,
             self.started_at_unix_ms,
-            self.graph.fingerprint(),
-            self.budget.fingerprint(),
+            TaskCheckpointFingerprints::new(
+                self.graph.fingerprint(),
+                self.budget.fingerprint(),
+            ),
             snapshots,
         )
     }
@@ -2178,8 +2196,7 @@ mod tests {
             512,
             1,
             1,
-            fingerprint,
-            budget().fingerprint(),
+            TaskCheckpointFingerprints::new(fingerprint, budget().fingerprint()),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Running,
@@ -2223,8 +2240,10 @@ mod tests {
             128,
             2,
             1,
-            graph.fingerprint(),
-            budget().fingerprint(),
+            TaskCheckpointFingerprints::new(
+                graph.fingerprint(),
+                budget().fingerprint(),
+            ),
             vec![
                 TaskSnapshot {
                     task_id: id("task-completed"),
@@ -2266,8 +2285,10 @@ mod tests {
             0,
             1,
             1,
-            graph.fingerprint(),
-            budget().fingerprint(),
+            TaskCheckpointFingerprints::new(
+                graph.fingerprint(),
+                budget().fingerprint(),
+            ),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Ready,
