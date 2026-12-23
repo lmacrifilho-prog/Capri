@@ -4524,7 +4524,6 @@ mod tests {
                     script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
                 },
             });
-            cx.notify();
             window.refresh();
         });
         cx.run_until_parked();
