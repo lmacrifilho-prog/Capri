@@ -187,3 +187,16 @@
 - `TaskScheduler::checkpoint` agora exige efeito/retry safety explícitos por tarefa; metadados ausentes falham fechados. `TaskCheckpoint` limita 128 snapshots e tentativas conforme hard cap.
 - Run PR #51443992591 no HEAD `7377af2f56f599ee80c6152c0eca2a0777027adb` estava em execução (Windows x64 e Windows 11 GUI) na última consulta. Falhas anteriores de CI foram apenas Rustfmt em HEADs intermediários, corrigidas; nenhuma CI 2/2 SUCCESS do HEAD validado foi registrada ainda.
 - AC-M0011-01..07 permanecem 7 NOT_VERIFIED. AC-06 ainda requer audit trail temporal de estados/correlation IDs para reconstrução; UI de progresso real ainda pendente.
+
+## M0011 — atualização completa de Domain/Application/Infrastructure (2026-12-23)
+
+- Branch ativa: `mission/M0011-agent-orchestration`; PR #13 Draft; base M0009 em `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
+- Domain: grafo DAG, validação de ciclos/referências, hierarquia de delegação, permissions subset, hard budgets, state machine e regras de resume.
+- Application: TaskScheduler, cancelamento hierárquico, deadline, partial outcome, approval lifecycle explícito, OrchestrationSession, TaskAuditSink, diário temporal sanitizado e DispatcherBackedAgentToolGateway com enforcement via ToolDispatcher.
+- Infrastructure: SQLite checkpoint store e SQLite append-only task audit sink; ambos com migration checksum e transações; audit append e checkpoint save exatos são idempotentes após commit ambíguo.
+- OrchestrationSession persiste evento inicial, flush de `Running` antes de entregar token ao worker e checkpoint após persistência dos eventos. Teste end-to-end confirma reopen de ambos os adapters no mesmo arquivo SQLite.
+- Evidence docs: `07_STATE/EVIDENCE/M0011/AC-M0011-01.md` até `AC-M0011-07.md`; todos permanecem NOT_VERIFIED.
+- CI push #51445193952 falhou exclusivamente em Rustfmt no HEAD `e2ecdf047c265d18d97deda73eae4d250646f04d`. Os diffs foram corrigidos em commits posteriores. PR CI #51445473294 foi disparada para HEAD `24aefe3437016d62fa49d0b12c142277f0b43a9e`; resultado ainda pendente na última consulta.
+- 7 ACs: **0 PASS, 7 NOT_VERIFIED**. Sem promoção até Windows x64 + Windows 11 2/2 SUCCESS, inspeção de logs/artefatos e revisão de gaps.
+- Gaps conhecidos: restore/resume completo do scheduler após restart; UI de progresso; conexão do broker de aprovação humana; ligação a executor de agente real. Nenhum grant Sensitive/Destructive; B-008 GATED.
+- Main `4940282a88f95b113654cf379df26d96cdd484f2` permanece inalterada. Working tree local não observada; alterações realizadas remotamente na branch de missão.
