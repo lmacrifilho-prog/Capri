@@ -483,8 +483,7 @@ mod tests {
 
     #[test]
     fn legacy_v2_catalog_migrates_to_v3_without_data_loss() {
-        let connection =
-            Connection::open_in_memory().expect("in-memory SQLite should open");
+        let connection = Connection::open_in_memory().expect("in-memory SQLite should open");
         connection
             .execute_batch(MIGRATIONS_TABLE_SQL)
             .expect("migration table should be created");
