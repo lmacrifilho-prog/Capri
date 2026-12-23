@@ -1,0 +1,692 @@
+//! Application services for bounded agent/task orchestration.
+//!
+//! Agent output is untrusted. This module schedules tasks and narrows delegated
+//! scope; tool effects must still go through the existing ToolDispatcher/Policy Engine.
+
+#![forbid(unsafe_code)]
+
+use capri_domain::tasks::{
+    resume_decision, ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskGraph,
+    TaskGraphFailure, TaskId, TaskState,
+};
+use capri_domain::tools::ToolPermission;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrchestrationFailure {
+    Graph(TaskGraphFailure),
+    ContextTooLarge,
+    PermissionEscalation,
+    BudgetEscalation,
+    UnknownTask,
+    InvalidTransition,
+    ConcurrencyLimitReached,
+    IterationBudgetExceeded,
+    RuntimeBudgetExceeded,
+    InvalidCheckpoint,
+}
+
+impl From<TaskGraphFailure> for OrchestrationFailure {
+    fn from(value: TaskGraphFailure) -> Self {
+        Self::Graph(value)
+    }
+}
+
+#[derive(Clone)]
+pub struct TaskCancellation {
+    state: Arc<CancellationState>,
+}
+
+struct CancellationState {
+    requested: AtomicBool,
+    parent: Option<Arc<CancellationState>>,
+}
+
+impl fmt::Debug for TaskCancellation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TaskCancellation([state hidden])")
+    }
+}
+
+impl TaskCancellation {
+    pub fn new() -> Self {
+        Self {
+            state: Arc::new(CancellationState {
+                requested: AtomicBool::new(false),
+                parent: None,
+            }),
+        }
+    }
+
+    pub fn child(&self) -> Self {
+        Self {
+            state: Arc::new(CancellationState {
+                requested: AtomicBool::new(false),
+                parent: Some(Arc::clone(&self.state)),
+            }),
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.state.requested.store(true, Ordering::SeqCst);
+    }
+
+    /// A child observes cancellation from itself or any ancestor.
+    pub fn is_requested(&self) -> bool {
+        let mut current = Some(Arc::clone(&self.state));
+        while let Some(state) = current {
+            if state.requested.load(Ordering::SeqCst) {
+                return true;
+            }
+            current = state.parent.as_ref().map(Arc::clone);
+        }
+        false
+    }
+}
+
+impl Default for TaskCancellation {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Minimal delegated scope. It intentionally contains no credentials, raw
+/// provider clients, file handles, or direct effect dispatcher access.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DelegationScope {
+    context: String,
+    permissions: BTreeSet<ToolPermission>,
+    budget: TaskBudget,
+}
+
+impl DelegationScope {
+    pub fn root(
+        context: String,
+        permissions: BTreeSet<ToolPermission>,
+        budget: TaskBudget,
+    ) -> Result<Self, OrchestrationFailure> {
+        if context.len() > budget.max_context_bytes() {
+            return Err(OrchestrationFailure::ContextTooLarge);
+        }
+        Ok(Self {
+            context,
+            permissions,
+            budget,
+        })
+    }
+
+    pub fn delegate(
+        &self,
+        context: String,
+        requested_permissions: BTreeSet<ToolPermission>,
+        child_budget: TaskBudget,
+    ) -> Result<Self, OrchestrationFailure> {
+        if !requested_permissions.is_subset(&self.permissions) {
+            return Err(OrchestrationFailure::PermissionEscalation);
+        }
+        if child_budget.max_depth() >= self.budget.max_depth()
+            || child_budget.max_concurrency() > self.budget.max_concurrency()
+            || child_budget.max_iterations() > self.budget.max_iterations()
+            || child_budget.max_runtime_ms() > self.budget.max_runtime_ms()
+            || child_budget.max_context_bytes() > self.budget.max_context_bytes()
+            || child_budget.max_output_bytes() > self.budget.max_output_bytes()
+        {
+            return Err(OrchestrationFailure::BudgetEscalation);
+        }
+        if context.len() > child_budget.max_context_bytes() {
+            return Err(OrchestrationFailure::ContextTooLarge);
+        }
+        Ok(Self {
+            context,
+            permissions: requested_permissions,
+            budget: child_budget,
+        })
+    }
+
+    pub fn context(&self) -> &str {
+        &self.context
+    }
+    pub fn permissions(&self) -> &BTreeSet<ToolPermission> {
+        &self.permissions
+    }
+    pub const fn budget(&self) -> TaskBudget {
+        self.budget
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunOutcome {
+    InProgress,
+    Succeeded,
+    PartiallySucceeded,
+    Failed,
+    Cancelled,
+    OutcomeUnknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskBudgetKind {
+    Concurrency,
+    Iterations,
+    Runtime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskSnapshot {
+    pub task_id: TaskId,
+    pub state: TaskState,
+    pub attempts: u16,
+    pub side_effect_state: SideEffectState,
+    pub retry_safety: RetrySafety,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskCheckpoint {
+    run_id: String,
+    sequence: u64,
+    snapshots: Vec<TaskSnapshot>,
+}
+
+impl TaskCheckpoint {
+    pub fn new(
+        run_id: impl Into<String>,
+        sequence: u64,
+        snapshots: Vec<TaskSnapshot>,
+    ) -> Result<Self, OrchestrationFailure> {
+        let run_id = run_id.into();
+        if run_id.is_empty()
+            || run_id.len() > 96
+            || !run_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+            || sequence == 0
+            || snapshots.is_empty()
+        {
+            return Err(OrchestrationFailure::InvalidCheckpoint);
+        }
+        let mut ids = BTreeSet::new();
+        if snapshots.iter().any(|snapshot| !ids.insert(snapshot.task_id.clone())) {
+            return Err(OrchestrationFailure::InvalidCheckpoint);
+        }
+        Ok(Self {
+            run_id,
+            sequence,
+            snapshots,
+        })
+    }
+
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+    pub const fn sequence(&self) -> u64 {
+        self.sequence
+    }
+    pub fn snapshots(&self) -> &[TaskSnapshot] {
+        &self.snapshots
+    }
+
+    pub fn recovery_decisions(
+        &self,
+        confirmations: &BTreeSet<TaskId>,
+    ) -> BTreeMap<TaskId, ResumeDecision> {
+        self.snapshots
+            .iter()
+            .map(|snapshot| {
+                (
+                    snapshot.task_id.clone(),
+                    resume_decision(
+                        snapshot.side_effect_state,
+                        snapshot.retry_safety,
+                        confirmations.contains(&snapshot.task_id),
+                    ),
+                )
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointFailure {
+    Unavailable,
+    CorruptData,
+    StaleSequence,
+}
+
+/// Implementations must persist each checkpoint atomically and reject a
+/// sequence that is not newer than the previously stored sequence for a run.
+/// Only state and sanitized metadata belong here; never store prompts, outputs,
+/// secrets, credentials, or raw tool arguments.
+pub trait TaskCheckpointStore: Send + Sync {
+    fn save_checkpoint(&self, checkpoint: &TaskCheckpoint) -> Result<(), CheckpointFailure>;
+    fn load_latest(&self, run_id: &str) -> Result<Option<TaskCheckpoint>, CheckpointFailure>;
+}
+
+pub struct TaskScheduler {
+    graph: TaskGraph,
+    budget: TaskBudget,
+    states: BTreeMap<TaskId, TaskState>,
+    attempts: BTreeMap<TaskId, u16>,
+    cancellations: BTreeMap<TaskId, TaskCancellation>,
+    run_cancellation: TaskCancellation,
+    active_tasks: u8,
+    total_attempts: u16,
+    started_at: Instant,
+}
+
+impl fmt::Debug for TaskScheduler {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TaskScheduler")
+            .field("task_count", &self.states.len())
+            .field("active_tasks", &self.active_tasks)
+            .field("total_attempts", &self.total_attempts)
+            .finish()
+    }
+}
+
+impl TaskScheduler {
+    pub fn new(graph: TaskGraph, budget: TaskBudget) -> Result<Self, OrchestrationFailure> {
+        budget.validate_graph(&graph)?;
+        let states = graph
+            .tasks()
+            .map(|task| (task.id().clone(), TaskState::Queued))
+            .collect();
+        let attempts = graph.tasks().map(|task| (task.id().clone(), 0)).collect();
+
+        let run_cancellation = TaskCancellation::new();
+        let mut task_tokens = BTreeMap::new();
+        let mut ordered: Vec<_> = graph.tasks().collect();
+        ordered.sort_by_key(|task| graph.depth(task.id()).unwrap_or(u8::MAX));
+        for task in ordered {
+            let parent_token = task
+                .parent_id()
+                .and_then(|parent| task_tokens.get(parent))
+                .unwrap_or(&run_cancellation);
+            task_tokens.insert(task.id().clone(), parent_token.child());
+        }
+
+        Ok(Self {
+            graph,
+            budget,
+            states,
+            attempts,
+            cancellations: task_tokens,
+            run_cancellation,
+            active_tasks: 0,
+            total_attempts: 0,
+            started_at: Instant::now(),
+        })
+    }
+
+    /// Moves only tasks whose explicit dependencies all succeeded to Ready.
+    /// Tasks whose dependency terminated unsuccessfully become Blocked.
+    pub fn refresh_ready(&mut self) -> Vec<TaskId> {
+        let order = self.graph.topological_order().to_vec();
+        let mut ready = Vec::new();
+        for id in order {
+            if self.states.get(&id) != Some(&TaskState::Queued) {
+                continue;
+            }
+            let task = self.graph.task(&id).expect("ordered task must exist");
+            let dependencies: Vec<_> = task
+                .dependencies()
+                .iter()
+                .filter_map(|dependency| self.states.get(dependency).copied())
+                .collect();
+            if dependencies.iter().any(|state| {
+                state.is_terminal() && *state != TaskState::Succeeded
+            }) {
+                self.states.insert(id, TaskState::Blocked);
+            } else if dependencies.iter().all(|state| *state == TaskState::Succeeded) {
+                self.states.insert(id.clone(), TaskState::Ready);
+                ready.push(id);
+            }
+        }
+        ready
+    }
+
+    pub fn start_task(&mut self, id: &TaskId) -> Result<TaskCancellation, OrchestrationFailure> {
+        if self.started_at.elapsed().as_millis() > u128::from(self.budget.max_runtime_ms()) {
+            return Err(OrchestrationFailure::RuntimeBudgetExceeded);
+        }
+        if self.total_attempts >= self.budget.max_iterations() {
+            return Err(OrchestrationFailure::IterationBudgetExceeded);
+        }
+        if self.active_tasks >= self.budget.max_concurrency() {
+            return Err(OrchestrationFailure::ConcurrencyLimitReached);
+        }
+        let state = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        if !state.can_transition_to(TaskState::Running) || state != TaskState::Ready {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        let next_attempt = self.attempts.get(id).copied().unwrap_or(0) + 1;
+        self.attempts.insert(id.clone(), next_attempt);
+        self.total_attempts += 1;
+        self.active_tasks += 1;
+        self.states.insert(id.clone(), TaskState::Running);
+        let token = self.cancellations.get(id).cloned().ok_or(OrchestrationFailure::UnknownTask)?;
+        if token.is_requested() {
+            self.states.insert(id.clone(), TaskState::Cancelled);
+            self.active_tasks -= 1;
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        Ok(token)
+    }
+
+    pub fn wait_for_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationFailure> {
+        self.transition(id, TaskState::WaitingApproval)
+    }
+
+    pub fn finish_task(
+        &mut self,
+        id: &TaskId,
+        terminal_state: TaskState,
+    ) -> Result<(), OrchestrationFailure> {
+        if !matches!(
+            terminal_state,
+            TaskState::Succeeded
+                | TaskState::Failed
+                | TaskState::Cancelled
+                | TaskState::TimedOut
+                | TaskState::OutcomeUnknown
+        ) {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        let current = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        if !matches!(current, TaskState::Running | TaskState::Cancelling)
+            || !current.can_transition_to(terminal_state)
+        {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        self.states.insert(id.clone(), terminal_state);
+        self.active_tasks = self.active_tasks.saturating_sub(1);
+        Ok(())
+    }
+
+    fn transition(&mut self, id: &TaskId, next: TaskState) -> Result<(), OrchestrationFailure> {
+        let current = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        if !current.can_transition_to(next) {
+            return Err(OrchestrationFailure::InvalidTransition);
+        }
+        self.states.insert(id.clone(), next);
+        Ok(())
+    }
+
+    /// Cancels a task and every descendant. Running workers receive a signal;
+    /// the scheduler does not claim they stopped until they report a terminal state.
+    pub fn cancel_tree(&mut self, root: &TaskId) -> Result<(), OrchestrationFailure> {
+        if !self.states.contains_key(root) {
+            return Err(OrchestrationFailure::UnknownTask);
+        }
+        let affected: Vec<TaskId> = self
+            .graph
+            .tasks()
+            .filter(|task| self.is_descendant_or_self(task.id(), root))
+            .map(|task| task.id().clone())
+            .collect();
+
+        for id in affected {
+            if let Some(token) = self.cancellations.get(&id) {
+                token.cancel();
+            }
+            let state = self.states.get(&id).copied().unwrap_or(TaskState::Blocked);
+            match state {
+                TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
+                    self.states.insert(id, TaskState::Cancelled);
+                }
+                TaskState::Running => {
+                    self.states.insert(id, TaskState::Cancelling);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn is_descendant_or_self(&self, candidate: &TaskId, ancestor: &TaskId) -> bool {
+        let mut current = Some(candidate);
+        while let Some(id) = current {
+            if id == ancestor {
+                return true;
+            }
+            current = self.graph.task(id).and_then(|task| task.parent_id());
+        }
+        false
+    }
+
+    pub fn task_state(&self, id: &TaskId) -> Option<TaskState> {
+        self.states.get(id).copied()
+    }
+    pub fn cancellation(&self, id: &TaskId) -> Option<TaskCancellation> {
+        self.cancellations.get(id).cloned()
+    }
+    pub const fn active_tasks(&self) -> u8 {
+        self.active_tasks
+    }
+    pub const fn total_attempts(&self) -> u16 {
+        self.total_attempts
+    }
+    pub fn is_runtime_expired(&self) -> bool {
+        self.started_at.elapsed().as_millis() > u128::from(self.budget.max_runtime_ms())
+    }
+
+    pub fn outcome(&self) -> RunOutcome {
+        if self.states.values().any(|state| *state == TaskState::OutcomeUnknown) {
+            return RunOutcome::OutcomeUnknown;
+        }
+        if self.states.values().any(|state| !state.is_terminal()) {
+            return RunOutcome::InProgress;
+        }
+        if self.states.values().all(|state| *state == TaskState::Succeeded) {
+            return RunOutcome::Succeeded;
+        }
+        if self.states.values().any(|state| *state == TaskState::Succeeded) {
+            return RunOutcome::PartiallySucceeded;
+        }
+        if self.states.values().all(|state| *state == TaskState::Cancelled) {
+            return RunOutcome::Cancelled;
+        }
+        RunOutcome::Failed
+    }
+
+    pub fn checkpoint(
+        &self,
+        run_id: impl Into<String>,
+        sequence: u64,
+        effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
+    ) -> Result<TaskCheckpoint, OrchestrationFailure> {
+        let snapshots = self
+            .states
+            .iter()
+            .map(|(task_id, state)| {
+                let (side_effect_state, retry_safety) = effects
+                    .get(task_id)
+                    .copied()
+                    .unwrap_or((SideEffectState::NotStarted, RetrySafety::NonIdempotent));
+                TaskSnapshot {
+                    task_id: task_id.clone(),
+                    state: *state,
+                    attempts: self.attempts.get(task_id).copied().unwrap_or(0),
+                    side_effect_state,
+                    retry_safety,
+                }
+            })
+            .collect();
+        TaskCheckpoint::new(run_id, sequence, snapshots)
+    }
+
+    pub fn run_cancellation(&self) -> TaskCancellation {
+        self.run_cancellation.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capri_domain::tasks::{TaskDefinition, TaskValueFailure};
+
+    fn id(value: &str) -> TaskId {
+        TaskId::new(value).unwrap()
+    }
+
+    fn budget() -> TaskBudget {
+        TaskBudget::new(3, 2, 8, 60_000, 32_768, 65_536).unwrap()
+    }
+
+    fn definition(name: &str, parent: Option<&str>, deps: &[&str]) -> TaskDefinition {
+        TaskDefinition::new(
+            id(name),
+            parent.map(id),
+            deps.iter().map(|value| id(value)).collect(),
+            format!("Do {name}"),
+            BTreeSet::from([ToolPermission::ReadWorkspace]),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn scheduler_only_releases_tasks_after_dependencies_succeed() {
+        let graph = TaskGraph::new(vec![
+            definition("task-root", None, &[]),
+            definition("task-child", None, &["task-root"]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-root")]);
+        scheduler.start_task(&id("task-root")).unwrap();
+        scheduler.finish_task(&id("task-root"), TaskState::Succeeded).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+    }
+
+    #[test]
+    fn scheduler_enforces_concurrency_and_iteration_limits() {
+        let graph = TaskGraph::new(vec![
+            definition("task-a", None, &[]),
+            definition("task-b", None, &[]),
+            definition("task-c", None, &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(
+            graph,
+            TaskBudget::new(0, 1, 2, 60_000, 32_768, 65_536).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(scheduler.refresh_ready().len(), 3);
+        scheduler.start_task(&id("task-a")).unwrap();
+        assert_eq!(
+            scheduler.start_task(&id("task-b")),
+            Err(OrchestrationFailure::ConcurrencyLimitReached)
+        );
+        scheduler.finish_task(&id("task-a"), TaskState::Succeeded).unwrap();
+        scheduler.start_task(&id("task-b")).unwrap();
+        scheduler.finish_task(&id("task-b"), TaskState::Succeeded).unwrap();
+        assert_eq!(
+            scheduler.start_task(&id("task-c")),
+            Err(OrchestrationFailure::IterationBudgetExceeded)
+        );
+    }
+
+    #[test]
+    fn parent_cancellation_is_visible_to_child_and_grandchild() {
+        let root = TaskCancellation::new();
+        let child = root.child();
+        let grandchild = child.child();
+        root.cancel();
+        assert!(root.is_requested());
+        assert!(child.is_requested());
+        assert!(grandchild.is_requested());
+    }
+
+    #[test]
+    fn cancelling_parent_signals_running_descendants_without_claiming_stopped() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-parent")).unwrap();
+        scheduler.states.insert(id("task-child"), TaskState::Ready);
+        scheduler.cancel_tree(&id("task-parent")).unwrap();
+        assert_eq!(scheduler.task_state(&id("task-parent")), Some(TaskState::Cancelling));
+        assert_eq!(scheduler.task_state(&id("task-child")), Some(TaskState::Cancelled));
+        assert_eq!(scheduler.active_tasks(), 1);
+        assert!(scheduler.cancellation(&id("task-child")).unwrap().is_requested());
+    }
+
+    #[test]
+    fn partial_failure_is_not_reported_as_success() {
+        let graph = TaskGraph::new(vec![
+            definition("task-a", None, &[]),
+            definition("task-b", None, &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        scheduler.start_task(&id("task-b")).unwrap();
+        scheduler.finish_task(&id("task-a"), TaskState::Succeeded).unwrap();
+        scheduler.finish_task(&id("task-b"), TaskState::Failed).unwrap();
+        assert_eq!(scheduler.outcome(), RunOutcome::PartiallySucceeded);
+    }
+
+    #[test]
+    fn child_delegation_cannot_expand_permissions_or_budgets() {
+        let parent = DelegationScope::root(
+            "only required context".to_owned(),
+            BTreeSet::from([ToolPermission::ReadWorkspace]),
+            budget(),
+        )
+        .unwrap();
+        let child_budget = TaskBudget::new(2, 1, 4, 30_000, 16_384, 32_768).unwrap();
+        assert!(parent
+            .delegate(
+                "trimmed context".to_owned(),
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                child_budget,
+            )
+            .is_ok());
+        assert_eq!(
+            parent.delegate(
+                "context".to_owned(),
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                child_budget,
+            ),
+            Err(OrchestrationFailure::PermissionEscalation)
+        );
+        assert_eq!(
+            parent.delegate(
+                "context".to_owned(),
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                budget(),
+            ),
+            Err(OrchestrationFailure::BudgetEscalation)
+        );
+    }
+
+    #[test]
+    fn checkpoints_keep_only_metadata_and_require_confirmation_for_uncertain_effects() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        let effects = BTreeMap::from([(
+            id("task-a"),
+            (SideEffectState::OutcomeUnknown, RetrySafety::NonIdempotent),
+        )]);
+        let checkpoint = scheduler.checkpoint("run-0001", 1, &effects).unwrap();
+        let decisions = checkpoint.recovery_decisions(&BTreeSet::new());
+        assert_eq!(
+            decisions.get(&id("task-a")),
+            Some(&ResumeDecision::RequireHumanConfirmation)
+        );
+        let confirmed = checkpoint.recovery_decisions(&BTreeSet::from([id("task-a")]));
+        assert_eq!(confirmed.get(&id("task-a")), Some(&ResumeDecision::Retry));
+        assert_eq!(
+            TaskCheckpoint::new("run-0001", 0, vec![]),
+            Err(OrchestrationFailure::InvalidCheckpoint)
+        );
+    }
+}
