@@ -580,9 +580,15 @@ mod tests {
                     .unwrap();
             let events = audit.load_events("run-e2e-01").unwrap();
             let checkpoint = checkpoints.load_latest("run-e2e-01").unwrap().unwrap();
-            assert_eq!(events.len(), 4);
-            assert_eq!(events.first().unwrap().to_state, TaskState::Queued);
-            assert_eq!(events.last().unwrap().to_state, TaskState::Succeeded);
+            assert_eq!(events.len(), 5);
+            assert_eq!(events[0].to_state, TaskState::Queued);
+            assert_eq!(events[1].to_state, TaskState::Ready);
+            assert_eq!(events[2].to_state, TaskState::Running);
+            assert_eq!(events[3].from_state, Some(TaskState::Running));
+            assert_eq!(events[3].to_state, TaskState::Running);
+            assert_eq!(events[3].model_tokens_used, 512);
+            assert_eq!(events[4].to_state, TaskState::Succeeded);
+            assert_eq!(events[4].model_tokens_used, 512);
             assert!(
                 events
                     .windows(2)
