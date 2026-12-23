@@ -6,7 +6,7 @@
 **HEAD de código:** e133c7bf1853bab805dcabf31c56480f75b2e7e2  
 **HEAD documental validado pela CI:** 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972  
 **PR:** #9, aberta/Draft/não mesclada.  
-**Resultado:** **GATES TÉCNICOS PASS — missão global IN_REVIEW por ação administrativa autorizada ainda não aplicada e revisão formal do PR.**
+**Resultado vigente:** gates técnicos AC-M0010-01..07, B-009 e B-010 PASS; B-011 N/A_APPROVED pela DEC-019; missão IN_REVIEW somente enquanto B-012 aguarda CI e o PR #9 aguarda revisão formal independente.
 
 ## Checklist final
 
@@ -20,7 +20,7 @@
 | Validação Windows 11/GUI | PASS | Capturas, resize/DPI, Tab/Enter, captura da revisão e encerramento limpo. Fixture continua ImportedInactive. |
 | Diff/PR/revisão formal | PARCIAL | PR #9 permanece Draft; revisão formal de aprovação ainda não registrada. |
 | Dependências/licenças | PASS COM LIMITAÇÃO | Dependências por plataforma compiladas/testadas com Cargo.lock. cargo audit e SBOM não foram executados; não são declarados PASS. |
-| Privacidade do repositório | AUTORIZADO — AÇÃO PENDENTE | Usuário autorizou alterar para privado conforme DEC-004. API ainda retorna public. Conector atual não fornece operação administrativa de alteração de visibilidade. |
+| Visibilidade do repositório | N/A_APPROVED — DEC-019 | Responsável aceita expressamente a visibilidade pública; a exigência privada da DEC-004 foi supersedida somente para este repositório. |
 
 ## CI PR #760 — resultado integrado
 
@@ -59,3 +59,13 @@ O usuário confirmou e autorizou que Capri seja privado, conforme DEC-004. No ú
 - Working tree local do usuário: NOT_VERIFIED.
 
 **Decisão:** os gates técnicos de M0010 estão PASS, inclusive B-010. Manter a missão em **IN_REVIEW** até a ação de privacidade autorizada ser aplicada e verificada, e até a revisão formal/decisão de prontidão do PR #9. Não mesclar, não alterar main e não iniciar M0011 nesta etapa.
+
+
+## Adendo vigente — DEC-019 e B-012 (2026-12-23)
+
+- **B-011 / R-011:** encerrados pela DEC-019. A visibilidade pública é aceita e não constitui requisito do DoD. Não há ação administrativa pendente.
+- **B-012 / M0010-R8:** revisão de código identificou incompatibilidade entre `SkillId` (até 96 caracteres) e o limite de 64 no SQLite. Corrigida com migração v2, preservando a migração v1 e seus registros. O teste `legacy_v1_catalog_migrates_without_data_loss_and_accepts_domain_maximum_id` cobre a migração a partir de um catálogo v1 com registro real e a gravação de ID de 96 caracteres.
+- Commit da correção: `62c20d0aa83f6b32156d4897d43e9cbbd766f29e`.
+- CI pull_request #51425758599 e push #51425747105 foram iniciadas para o commit. Neste adendo, o resultado ainda está pendente; B-012 não pode ser promovido a PASS antes de 2/2 SUCCESS.
+- PR #9 permanece Draft e sem merge. Não foi registrada revisão externa/independente; não criar aprovação em nome do responsável.
+- `cargo audit` e geração de SBOM permanecem previstos no gate M0017; não bloqueiam a conclusão específica da M0010 e não são declarados executados.
