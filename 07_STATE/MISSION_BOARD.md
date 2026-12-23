@@ -15,7 +15,7 @@
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
-| **M0010** | **P03** | **IN_REVIEW** | **100% (7/7 AC PASS)** | M0009 — DONE por evidência |
+| **M0010** | **P03** | **IN_REVIEW** | **100% — 7/7 AC + B-009..B-012 + R2 PASS; aguardando revisão formal da PR #9** | M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -169,3 +169,14 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - CI pull_request #51425758599 e push #51425747105 no commit de correção: pendentes neste registro. Manter M0010 IN_REVIEW até a CI PR 2/2.
 - PR #9 continua Draft/aberta/sem merge; revisão formal independente ainda pendente. `main` inalterada.
 - B-008 segue GATED. `cargo audit`/SBOM seguem no gate M0017; não declarar PASS aqui. Não iniciar M0011 nesta etapa.
+
+
+## M0010 — resultado final da CI B-012 (2026-12-23)
+
+- CI PR #51429298118: **2/2 SUCCESS** em Windows x64 MSVC e Windows 11 Enterprise desktop; push #51429280224 também SUCCESS.
+- Application 78/78; Desktop/GPUI 28/28; Startup 2/2; Domain 30/30; Infrastructure 71/71; skill_catalog_import 1/1 em cada target. Rustfmt, Clippy, workspace tests e Release build passaram.
+- B-012/M0010-R8 **RESOLVED / PASS**: V1/V2 imutáveis, V3 amplia JSON para 1 MiB, checksums runtime e regressões migration/round-trip aprovadas.
+- B-009, B-010, M0010-R2 e AC-M0010-01..07 permanecem PASS, agora revalidados no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`.
+- Artefato #17704905129 inspecionado: painel e botões completos; fixture inativa. ZIP SHA-256 `d806047f811be8ae8e87d26d69e0a88ed8d59cc08d479b932b8b4f87e7217465`; PNG SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`.
+- DEC-019 encerra B-011/R-011. PR #9 segue Draft, aberta e sem merge; review formal independente não registrada. Main inalterada; B-008 GATED; M0011 não iniciada.
+- Evidência consolidada: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
