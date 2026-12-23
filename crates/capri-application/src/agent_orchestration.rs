@@ -262,6 +262,7 @@ pub struct TaskCheckpoint {
     model_tokens_used: u32,
     audit_sequence: u64,
     run_started_at_unix_ms: i64,
+    graph_fingerprint: String,
     snapshots: Vec<TaskSnapshot>,
 }
 
@@ -303,7 +304,28 @@ impl TaskCheckpoint {
         run_started_at_unix_ms: i64,
         snapshots: Vec<TaskSnapshot>,
     ) -> Result<Self, OrchestrationFailure> {
+        Self::new_with_graph_progress(
+            run_id,
+            sequence,
+            model_tokens_used,
+            audit_sequence,
+            run_started_at_unix_ms,
+            String::new(),
+            snapshots,
+        )
+    }
+
+    pub fn new_with_graph_progress(
+        run_id: impl Into<String>,
+        sequence: u64,
+        model_tokens_used: u32,
+        audit_sequence: u64,
+        run_started_at_unix_ms: i64,
+        graph_fingerprint: impl Into<String>,
+        snapshots: Vec<TaskSnapshot>,
+    ) -> Result<Self, OrchestrationFailure> {
         let run_id = run_id.into();
+        let graph_fingerprint = graph_fingerprint.into();
         if run_id.is_empty()
             || run_id.len() > 96
             || !run_id
@@ -314,6 +336,9 @@ impl TaskCheckpoint {
             || snapshots.len() > 128
             || model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
             || run_started_at_unix_ms <= 0
+            || (!graph_fingerprint.is_empty()
+                && (graph_fingerprint.len() != 64
+                    || !graph_fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit())))
             || snapshots
                 .iter()
                 .any(|snapshot| snapshot.attempts > capri_domain::tasks::HARD_MAX_ITERATIONS)
@@ -333,6 +358,7 @@ impl TaskCheckpoint {
             model_tokens_used,
             audit_sequence,
             run_started_at_unix_ms,
+            graph_fingerprint,
             snapshots,
         })
     }
@@ -351,6 +377,9 @@ impl TaskCheckpoint {
     }
     pub const fn run_started_at_unix_ms(&self) -> i64 {
         self.run_started_at_unix_ms
+    }
+    pub fn graph_fingerprint(&self) -> &str {
+        &self.graph_fingerprint
     }
     pub fn snapshots(&self) -> &[TaskSnapshot] {
         &self.snapshots
@@ -519,6 +548,7 @@ impl TaskScheduler {
         audit_events: &[TaskStateTransitionEvent],
         latest_audit_sequence: u64,
     ) -> Result<Self, OrchestrationFailure> {
+        let graph_fingerprint = graph.fingerprint();
         let mut scheduler = Self::new(graph, budget)?;
         scheduler.event_log.clear();
 
@@ -532,6 +562,7 @@ impl TaskScheduler {
         if let Some(checkpoint) = checkpoint {
             if checkpoint.run_started_at_unix_ms() <= 0
                 || checkpoint.model_tokens_used() > budget.max_model_tokens()
+                || checkpoint.graph_fingerprint() != graph_fingerprint
             {
                 return Err(OrchestrationFailure::InvalidRecoveryData);
             }
@@ -1108,12 +1139,13 @@ impl TaskScheduler {
                 })
             })
             .collect::<Result<Vec<_>, OrchestrationFailure>>()?;
-        TaskCheckpoint::new_with_progress(
+        TaskCheckpoint::new_with_graph_progress(
             run_id,
             sequence,
             self.model_tokens_used,
             audit_sequence,
             self.started_at_unix_ms,
+            self.graph.fingerprint(),
             snapshots,
         )
     }
