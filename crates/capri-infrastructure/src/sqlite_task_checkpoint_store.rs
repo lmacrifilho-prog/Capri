@@ -224,14 +224,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                          FROM task_checkpoint_entries
                          WHERE run_id=?1 AND sequence=?2 AND task_id=?3",
                         params![checkpoint.run_id(), sequence, snapshot.task_id.as_str()],
-                        |row| {
-                            Ok((
-                                row.get(0)?,
-                                row.get(1)?,
-                                row.get(2)?,
-                                row.get(3)?,
-                            ))
-                        },
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                     )
                     .optional()
                     .map_err(|_| CheckpointFailure::Unavailable)?;
