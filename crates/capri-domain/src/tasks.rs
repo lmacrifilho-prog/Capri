@@ -648,7 +648,12 @@ mod tests {
         ])
         .unwrap();
         let changed_permission = TaskGraph::new(vec![
-            definition("task-a", None, &[], &[ToolPermission::WriteWorkspace]),
+            definition(
+                "task-a",
+                None,
+                &[],
+                &[ToolPermission::ReadWorkspace, ToolPermission::WriteWorkspace],
+            ),
             definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
         ])
         .unwrap();
