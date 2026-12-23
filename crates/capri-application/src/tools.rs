@@ -443,6 +443,10 @@ impl ToolCancellation {
         Self::default()
     }
 
+    pub(crate) fn from_shared_flag(requested: Arc<AtomicBool>) -> Self {
+        Self { requested }
+    }
+
     pub fn request(&self) -> bool {
         !self.requested.swap(true, Ordering::AcqRel)
     }
