@@ -4534,6 +4534,7 @@ mod tests {
             })
             .expect("GPUI should expose the Skills activation review");
 
+        println!("Skills activation review accessibility tree: {tree}");
         assert!(tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
         assert!(tree.contains("text-metrics v1.0.0"));
         assert!(tree.contains("Nível de risco: ReadOnly"));
