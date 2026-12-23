@@ -392,7 +392,7 @@ mod tests {
             skill_id: "escaped-markdown".to_owned(),
             version: "1.0.0".to_owned(),
             content_hash: format!("sha256:{}", "b".repeat(64)),
-            manifest_json: r#"{\"schema_version\":1}"#.to_owned(),
+            manifest_json: r#"{"schema_version":1}"#.to_owned(),
             files: BTreeMap::from([
                 ("SKILL.md".to_owned(), escaped_content.clone()),
                 ("README.md".to_owned(), escaped_content.clone()),
