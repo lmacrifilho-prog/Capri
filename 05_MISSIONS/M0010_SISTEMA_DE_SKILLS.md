@@ -216,3 +216,24 @@ A API GitHub retornou `private=false`, `visibility=public` para Capri, enquanto 
 - Working tree local do usuário: NOT_VERIFIED.
 
 **Decisão:** não marcar DONE até R7 ser mitigado ou receber aceitação formal, CI PR 2/2 SUCCESS no HEAD integrado e reconciliação final das evidências/PR.
+
+## 19. Revalidação final dos gates técnicos — CI PR #760 (2026-12-23)
+
+- Run [CI PR #760 / 51419749656](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419749656): **2/2 SUCCESS** — Windows x64 MSVC e Windows 11 Enterprise GUI (ARM64 host, target x64).
+- HEAD documental validado: 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972; código de hardening: e133c7bf1853bab805dcabf31c56480f75b2e7e2.
+- Em ambos os targets passaram Rustfmt, Clippy workspace -D warnings, testes --all-targets --locked e Release build --locked. Contagens em cada target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 67 e integração skill_catalog_import 1.
+- Os testes `reader_bounds_directory_enumeration_before_collecting_all_entries` e `reader_rejects_windows_reparse_points` passaram em Windows 11 e x64. O fixture Windows foi corrigido no commit e133c7b para criar junction com PowerShell `New-Item -ItemType Junction`; nenhuma cobertura foi removida/ignorada.
+- **AC-M0010-01..07: PASS revalidado.** Fichas individuais sincronizadas em `07_STATE/EVIDENCE/M0010/AC-M0010-01.md` a `AC-M0010-07.md`.
+- **B-009: RESOLVED / PASS.** Importação real → reader → SQLite → reopen → ImportedInactive, executor zero.
+- **B-010 / M0010-R7: RESOLVED / PASS.** Traversal por handles, no-follow, validação do handle efetivo, leitura pelo mesmo handle e limite de enumeração antes de alocar.
+- **M0010-R2: MITIGATED — VISUAL GATE PASS.** Artefato [#17701510294](https://github.com/lmacrifilho-prog/Capri/actions/runs/51419749656/artifacts/17701510294) inspecionado; PNG 1044×788 mostra o painel de revisão, capability, risco, permissão e ambos os botões completos. SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`. Fixture ImportedInactive; sem decisão, grant ou execução.
+- Evidência consolidada: `07_STATE/EVIDENCE/M0010/CI-RUN-51419749656-2026-12-23.md`.
+
+### Pendência administrativa autorizada
+
+- B-011/R-011: o usuário autorizou explicitamente tornar o repositório privado, conforme DEC-004. A API ainda retorna `private=false` / `visibility=public`. O conector GitHub disponível não expõe a operação administrativa para alterar essa configuração; a autorização foi registrada como **AUTHORIZED — ACTION PENDING**. É necessário aplicar a mudança em Settings → General → Danger Zone → Change repository visibility e verificar `private=true` via API.
+- PR #9 continua Draft, aberta e sem merge; revisão formal/decisão de prontidão ainda pendente.
+- B-008 permanece GATED, sem qualquer grant Sensitive/Destructive.
+- Main permanece inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+**Resultado:** todos os gates técnicos da M0010 estão PASS; a missão global permanece **IN_REVIEW** até a visibilidade privada ser aplicada/verificada e o PR receber revisão formal. Não fazer merge nem iniciar M0011 nesta etapa.
