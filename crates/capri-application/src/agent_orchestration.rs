@@ -509,6 +509,189 @@ impl TaskScheduler {
         Ok(scheduler)
     }
 
+    /// Rebuilds scheduler state from a checkpoint and its subsequent durable
+    /// audit tail. Running workers are never assumed to have stopped: unfinished
+    /// work is reconciled to OutcomeUnknown unless it is provably safe.
+    pub fn restore(
+        graph: TaskGraph,
+        budget: TaskBudget,
+        checkpoint: Option<&TaskCheckpoint>,
+        audit_events: &[TaskStateTransitionEvent],
+        latest_audit_sequence: u64,
+    ) -> Result<Self, OrchestrationFailure> {
+        let mut scheduler = Self::new(graph, budget)?;
+        scheduler.event_log.clear();
+
+        let checkpoint_audit_sequence =
+            checkpoint.map_or(0, TaskCheckpoint::audit_sequence);
+        if checkpoint_audit_sequence > latest_audit_sequence {
+            return Err(OrchestrationFailure::InvalidRecoveryData);
+        }
+
+        let mut checkpoint_effects = BTreeMap::new();
+        if let Some(checkpoint) = checkpoint {
+            if checkpoint.run_started_at_unix_ms() <= 0
+                || checkpoint.model_tokens_used() > budget.max_model_tokens()
+            {
+                return Err(OrchestrationFailure::InvalidRecoveryData);
+            }
+            let graph_ids: BTreeSet<_> = scheduler.states.keys().cloned().collect();
+            let snapshot_ids: BTreeSet<_> = checkpoint
+                .snapshots()
+                .iter()
+                .map(|snapshot| snapshot.task_id.clone())
+                .collect();
+            if graph_ids != snapshot_ids {
+                return Err(OrchestrationFailure::InvalidRecoveryData);
+            }
+
+            scheduler.started_at_unix_ms = checkpoint.run_started_at_unix_ms();
+            scheduler.model_tokens_used = checkpoint.model_tokens_used();
+            for snapshot in checkpoint.snapshots() {
+                scheduler
+                    .states
+                    .insert(snapshot.task_id.clone(), snapshot.state);
+                scheduler
+                    .attempts
+                    .insert(snapshot.task_id.clone(), snapshot.attempts);
+                checkpoint_effects.insert(
+                    snapshot.task_id.clone(),
+                    (snapshot.side_effect_state, snapshot.retry_safety),
+                );
+            }
+        } else if audit_events.is_empty() {
+            return Err(OrchestrationFailure::NoRecoveryData);
+        }
+
+        let mut expected_sequence = checkpoint_audit_sequence
+            .checked_add(1)
+            .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
+        let mut tail_activity = BTreeSet::new();
+        for event in audit_events {
+            if event.sequence != expected_sequence
+                || event.timestamp_unix_ms <= 0
+                || event.attempts > capri_domain::tasks::HARD_MAX_ITERATIONS
+                || event.model_tokens_used < scheduler.model_tokens_used
+                || event.model_tokens_used > budget.max_model_tokens()
+                || !scheduler.states.contains_key(&event.task_id)
+            {
+                return Err(OrchestrationFailure::InvalidRecoveryData);
+            }
+
+            let current = scheduler
+                .states
+                .get(&event.task_id)
+                .copied()
+                .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
+            match event.from_state {
+                Some(from_state) => {
+                    if current != from_state
+                        || (!from_state.can_transition_to(event.to_state)
+                            && !(from_state == TaskState::Running
+                                && event.to_state == TaskState::Running))
+                    {
+                        return Err(OrchestrationFailure::InvalidRecoveryData);
+                    }
+                }
+                None => {
+                    if current != TaskState::Queued || event.to_state != TaskState::Queued {
+                        return Err(OrchestrationFailure::InvalidRecoveryData);
+                    }
+                }
+            }
+
+            if event.attempts < scheduler.attempts.get(&event.task_id).copied().unwrap_or(0) {
+                return Err(OrchestrationFailure::InvalidRecoveryData);
+            }
+            scheduler.states.insert(event.task_id.clone(), event.to_state);
+            scheduler
+                .attempts
+                .insert(event.task_id.clone(), event.attempts);
+            scheduler.model_tokens_used = event.model_tokens_used;
+            tail_activity.insert(event.task_id.clone());
+            expected_sequence = expected_sequence
+                .checked_add(1)
+                .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
+        }
+
+        let recovered_through = expected_sequence.saturating_sub(1);
+        if recovered_through != latest_audit_sequence {
+            return Err(OrchestrationFailure::InvalidRecoveryData);
+        }
+
+        scheduler.total_attempts = scheduler
+            .attempts
+            .values()
+            .try_fold(0_u16, |total, attempts| total.checked_add(*attempts))
+            .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
+        if scheduler.total_attempts > budget.max_iterations()
+            || scheduler.model_tokens_used > budget.max_model_tokens()
+        {
+            return Err(OrchestrationFailure::InvalidRecoveryData);
+        }
+
+        scheduler.next_event_sequence = latest_audit_sequence
+            .checked_add(1)
+            .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
+        scheduler.active_tasks = 0;
+
+        let states: Vec<_> = scheduler
+            .states
+            .iter()
+            .map(|(id, state)| (id.clone(), *state))
+            .collect();
+        for (id, state) in states {
+            match state {
+                TaskState::Running | TaskState::Cancelling => {
+                    // Once a post-checkpoint Running event exists, the checkpoint's
+                    // side-effect metadata is stale. Never auto-retry that operation.
+                    let decision = if tail_activity.contains(&id) {
+                        ResumeDecision::RequireHumanConfirmation
+                    } else {
+                        let (effect, safety) = checkpoint_effects
+                            .get(&id)
+                            .copied()
+                            .unwrap_or((
+                                SideEffectState::OutcomeUnknown,
+                                RetrySafety::NonIdempotent,
+                            ));
+                        resume_decision(effect, safety, false)
+                    };
+                    let recovered_state = match decision {
+                        ResumeDecision::Retry => TaskState::Queued,
+                        ResumeDecision::SkipCompleted => TaskState::Succeeded,
+                        ResumeDecision::RequireHumanConfirmation => TaskState::OutcomeUnknown,
+                    };
+                    scheduler.record_transition(&id, Some(state), recovered_state);
+                    scheduler.states.insert(id, recovered_state);
+                }
+                TaskState::WaitingApproval => {
+                    if tail_activity.contains(&id) {
+                        scheduler.record_transition(
+                            &id,
+                            Some(state),
+                            TaskState::OutcomeUnknown,
+                        );
+                        scheduler.states.insert(id, TaskState::OutcomeUnknown);
+                    } else {
+                        scheduler.recovered_approvals.insert(id);
+                    }
+                }
+                TaskState::Ready => {
+                    // Re-evaluate readiness against the restored parent/dependency states.
+                    scheduler.record_transition(&id, Some(TaskState::Ready), TaskState::Queued);
+                    scheduler.states.insert(id, TaskState::Queued);
+                }
+                _ => {}
+            }
+        }
+
+        // No worker survives a process restart. Recalculate readiness from the
+        // reconstructed parent/dependency states, with failed parents blocked.
+        scheduler.refresh_ready();
+        Ok(scheduler)
+    }
+
     /// Moves only tasks whose explicit dependencies all succeeded to Ready.
     /// Tasks whose dependency terminated unsuccessfully become Blocked.
     pub fn refresh_ready(&mut self) -> Vec<TaskId> {
