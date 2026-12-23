@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — branch `mission/M0011-agent-orchestration`; implementação inicial de Domain/Application criada; ACs permanecem NOT_VERIFIED até CI e evidência por critério. PR #13 Draft aberta para validação.  
+**Estado atual:** `IN_PROGRESS` — entrega inicial Domain/Application/Infrastructure implementada na branch `mission/M0011-agent-orchestration`; PR #13 Draft aberta. Fichas AC-M0011-01..07 criadas; todos os ACs continuam `NOT_VERIFIED` até CI 2/2 no HEAD atual, inspeção e revisão.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -157,3 +157,20 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - Testes adicionados: checksum da migration, round-trip e rejeição de sequência obsoleta em SQLite in-memory, e persistência após fechar/reabrir arquivo SQLite.
 - Primeiro HEAD com adapter/formatação teve falhas apenas de `rustfmt`; as correções foram aplicadas. CI PR #51443992591 no HEAD `7377af2f56f599ee80c6152c0eca2a0777027adb` estava em execução na última consulta, Windows x64 + Windows 11 GUI. Nenhum AC promovido a PASS.
 - Próxima tarefa para AC-06: adicionar eventos temporais sanitizados de mudança de estado, com correlation/run id, e leitor para reconstrução. A UI de progresso real também permanece fora deste primeiro incremento.
+
+## Atualização de implementação e evidências — 2026-12-23
+
+- **Domain:** `crates/capri-domain/src/tasks.rs` implementa TaskId, TaskDefinition, TaskGraph/DAG, ordenação topológica, ciclos e referências inválidas, profundidade e escalada de permissões; TaskBudget possui limites rígidos; máquina de estados e política de retomada.
+- **Application:** `crates/capri-application/src/agent_orchestration.rs` implementa TaskScheduler, cancelamento hierárquico, deadline, resultados parciais, diário de transições, OrchestrationSession, delegação restrita e gateway de ferramentas exclusivamente pelo ToolDispatcher.
+- **Approval lifecycle:** estados WaitingApproval/Running/Blocked agora possuem API explícita para decisão humana de aprovar ou negar; negar libera o slot ativo. A aprovação não é inferida do modelo e o broker/UI ainda precisa ser conectado.
+- **Tool gateway:** verifica as permissões do manifesto contra o subconjunto delegado e aplica o budget de saída antes da execução; encaminha todas as chamadas pelo ToolDispatcher, compartilhando cancelamento com o executor.
+- **Checkpoint:** `SqliteTaskCheckpointStore` grava snapshots sanitizados em SQLite com migração/checksum, `BEGIN IMMEDIATE`, sequência crescente e replay idempotente do mesmo checkpoint após commit ambíguo. Metadados de side effect são obrigatórios; ausência falha fechado.
+- **Audit trail:** `SqliteTaskAuditSink` registra eventos append-only com sequência, timestamp, TaskId, estado anterior/novo e tentativas; batch atômico, detecção de lacuna/reordenação, replay idempotente e leitura cronológica. Não grava prompts, outputs, credenciais ou argumentos de ferramenta.
+- **OrchestrationSession:** grava a auditoria de `Running` antes de liberar o token ao worker; grava checkpoint depois do flush de eventos. Testes end-to-end usam os dois adapters SQLite no mesmo arquivo e verificam reabertura/reconstrução.
+- **Testes de aplicação adicionados:** scheduler journal, session flush-before-start, checkpoint, delegação sem escalada, output budget, aprovação/negar, deadline, cancelamento, concorrência, partial failure e retomada segura.
+- **Testes de infraestrutura adicionados:** migração/checksum, atomicidade/monotonicidade de eventos, replay idempotente, lacunas, persistência após reopen, integração completa de OrchestrationSession com audit e checkpoint SQLite.
+- **Evidência por critério:** `07_STATE/EVIDENCE/M0011/AC-M0011-01.md` a `AC-M0011-07.md`. As fichas documentam implementação/testes e os gates ainda pendentes; não são declarações de PASS.
+- **CI:** no HEAD `e2ecdf047c265d18d97deda73eae4d250646f04d`, o run #51445193952 falhou somente em `cargo fmt --all -- --check`; não chegou a Clippy/testes/build. A formatação foi corrigida. PR CI #51445473294 foi disparada no HEAD `24aefe3437016d62fa49d0b12c142277f0b43a9e`; resultado pendente na última consulta.
+- **ACs:** AC-M0011-01..07 = 7/7 `NOT_VERIFIED`; nenhum PASS é promovido antes da CI 2/2, inspeção de logs/artefato e revisão dos gaps.
+- **Gaps residuais:** restore completo de sessão após restart (reconstruir scheduler a partir do checkpoint + audit), UI de progresso, conexão do broker de aprovação humana e integração com um executor de agente real ainda não estão concluídos. Não habilitar execução sensível.
+- **Governança:** PR #13 continua Draft, base `mission/M0009-controlled-tool-execution`; `main` intacta; B-008 GATED; sem grants Sensitive/Destructive.
