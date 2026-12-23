@@ -30,6 +30,23 @@ CREATE TABLE skill_packages (
 ) WITHOUT ROWID;
 ";
 
+const SCHEMA_V2_CHECKSUM: &str = "06beef8990fdef45b754bde21c8f5b1904ea5a336224a656786d6c3b40885242";
+
+const MIGRATION_V2_SQL: &str = "
+CREATE TABLE skill_packages_v2 (
+    skill_id TEXT NOT NULL CHECK (length(skill_id) BETWEEN 1 AND 96),
+    version TEXT NOT NULL CHECK (length(version) BETWEEN 5 AND 32),
+    content_hash TEXT NOT NULL CHECK (length(content_hash) = 71),
+    manifest_json TEXT NOT NULL CHECK (length(manifest_json) BETWEEN 1 AND 16384),
+    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 262144),
+    PRIMARY KEY (skill_id, version)
+) WITHOUT ROWID;
+INSERT INTO skill_packages_v2(skill_id, version, content_hash, manifest_json, files_json)
+SELECT skill_id, version, content_hash, manifest_json, files_json FROM skill_packages;
+DROP TABLE skill_packages;
+ALTER TABLE skill_packages_v2 RENAME TO skill_packages;
+";
+
 #[derive(Debug)]
 pub struct SqliteSkillCatalogStore {
     connection: Mutex<Connection>,
@@ -96,9 +113,18 @@ impl SqliteSkillCatalogStore {
                         [SCHEMA_V1_CHECKSUM],
                     )
                     .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
+                    .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_skill_catalog_migrations(version, checksum) VALUES (2, ?1)",
+                        [SCHEMA_V2_CHECKSUM],
+                    )
+                    .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
             }
             1 => {
-                let checksum: String = transaction
+                let checksum_v1: String = transaction
                     .query_row(
                         "SELECT checksum FROM capri_skill_catalog_migrations WHERE version=1",
                         [],
@@ -115,7 +141,48 @@ impl SqliteSkillCatalogStore {
                         |row| row.get(0),
                     )
                     .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
-                if checksum != SCHEMA_V1_CHECKSUM || !table_exists {
+                if checksum_v1 != SCHEMA_V1_CHECKSUM || !table_exists {
+                    return Err(SkillCatalogStoreFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(MIGRATION_V2_SQL)
+                    .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_skill_catalog_migrations(version, checksum) VALUES (2, ?1)",
+                        [SCHEMA_V2_CHECKSUM],
+                    )
+                    .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
+            }
+            2 => {
+                let checksum_v1: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_skill_catalog_migrations WHERE version=1",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
+                let checksum_v2: String = transaction
+                    .query_row(
+                        "SELECT checksum FROM capri_skill_catalog_migrations WHERE version=2",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
+                let table_exists: bool = transaction
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM sqlite_master
+                            WHERE type='table' AND name='skill_packages'
+                        )",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
+                if checksum_v1 != SCHEMA_V1_CHECKSUM
+                    || checksum_v2 != SCHEMA_V2_CHECKSUM
+                    || !table_exists
+                {
                     return Err(SkillCatalogStoreFailure::CorruptData);
                 }
             }
@@ -173,7 +240,7 @@ impl SkillCatalogStore for SqliteSkillCatalogStore {
         let files_json = serde_json::to_string(&package.files)
             .map_err(|_| SkillCatalogStoreFailure::CorruptData)?;
         if package.skill_id.is_empty()
-            || package.skill_id.len() > 64
+            || package.skill_id.len() > 96
             || package.version.len() < 5
             || package.version.len() > 32
             || package.content_hash.len() != 71
@@ -255,6 +322,59 @@ mod tests {
             assert_eq!(reopened.load_packages().unwrap(), vec![record()]);
         }
         std::fs::remove_file(&path).expect("temporary database should be removed");
+    }
+
+    fn long_id_record() -> SkillPackageRecord {
+        let mut package = record();
+        package.skill_id = format!("s{}", "a".repeat(95));
+        package
+    }
+
+    #[test]
+    fn legacy_v1_catalog_migrates_without_data_loss_and_accepts_domain_maximum_id() {
+        let connection =
+            Connection::open_in_memory().expect("in-memory SQLite should open");
+        connection
+            .execute_batch(MIGRATIONS_TABLE_SQL)
+            .expect("migration table should be created");
+        connection
+            .execute_batch(MIGRATION_V1_SQL)
+            .expect("legacy v1 table should be created");
+        connection
+            .execute(
+                "INSERT INTO capri_skill_catalog_migrations(version, checksum) VALUES (1, ?1)",
+                [SCHEMA_V1_CHECKSUM],
+            )
+            .expect("legacy v1 checksum should be recorded");
+
+        let existing = record();
+        let existing_files = serde_json::to_string(&existing.files).unwrap();
+        connection
+            .execute(
+                "INSERT INTO skill_packages(skill_id, version, content_hash, manifest_json, files_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    existing.skill_id,
+                    existing.version,
+                    existing.content_hash,
+                    existing.manifest_json,
+                    existing_files
+                ],
+            )
+            .expect("legacy package should be stored before migration");
+
+        let store = SqliteSkillCatalogStore::new(connection)
+            .expect("version 1 catalog should migrate to version 2");
+        assert_eq!(store.load_packages().unwrap(), vec![existing]);
+
+        let long_id = long_id_record();
+        assert_eq!(long_id.skill_id.len(), 96);
+        store
+            .store_package(&long_id)
+            .expect("domain maximum skill ID should persist after migration");
+        let packages = store.load_packages().unwrap();
+        assert_eq!(packages.len(), 2);
+        assert!(packages.iter().any(|package| package == &long_id));
     }
 
     #[test]
