@@ -652,9 +652,14 @@ impl TaskScheduler {
             }
             let state = self.states.get(&id).copied().unwrap_or(TaskState::Blocked);
             match state {
-                TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
+                TaskState::Queued | TaskState::Ready => {
                     self.record_transition(&id, Some(state), TaskState::Cancelled);
                     self.states.insert(id, TaskState::Cancelled);
+                }
+                TaskState::WaitingApproval => {
+                    self.record_transition(&id, Some(state), TaskState::Cancelled);
+                    self.states.insert(id, TaskState::Cancelled);
+                    self.active_tasks = self.active_tasks.saturating_sub(1);
                 }
                 TaskState::Running => {
                     self.record_transition(&id, Some(state), TaskState::Cancelling);
@@ -709,12 +714,20 @@ impl TaskScheduler {
                     self.record_transition(&id, Some(state), TaskState::Cancelling);
                     self.states.insert(id, TaskState::Cancelling);
                 }
-                TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
+                TaskState::Queued | TaskState::Ready => {
                     if let Some(token) = self.cancellations.get(&id) {
                         token.cancel();
                     }
                     self.record_transition(&id, Some(state), TaskState::TimedOut);
                     self.states.insert(id, TaskState::TimedOut);
+                }
+                TaskState::WaitingApproval => {
+                    if let Some(token) = self.cancellations.get(&id) {
+                        token.cancel();
+                    }
+                    self.record_transition(&id, Some(state), TaskState::TimedOut);
+                    self.states.insert(id, TaskState::TimedOut);
+                    self.active_tasks = self.active_tasks.saturating_sub(1);
                 }
                 _ => {}
             }
@@ -1264,6 +1277,36 @@ mod tests {
                 .unwrap()
                 .is_requested()
         );
+    }
+
+    #[test]
+    fn cancelling_waiting_approval_releases_its_active_worker_slot() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        scheduler.wait_for_approval(&id("task-a")).unwrap();
+        assert_eq!(scheduler.active_tasks(), 1);
+        scheduler.cancel_tree(&id("task-a")).unwrap();
+        assert_eq!(scheduler.task_state(&id("task-a")), Some(TaskState::Cancelled));
+        assert_eq!(scheduler.active_tasks(), 0);
+    }
+
+    #[test]
+    fn deadline_while_waiting_for_approval_releases_its_active_worker_slot() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let mut scheduler = TaskScheduler::new(
+            graph,
+            TaskBudget::new(0, 1, 4, 250, 16_384, 32_768).unwrap(),
+        )
+        .unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        scheduler.wait_for_approval(&id("task-a")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(scheduler.expire_runtime());
+        assert_eq!(scheduler.task_state(&id("task-a")), Some(TaskState::TimedOut));
+        assert_eq!(scheduler.active_tasks(), 0);
     }
 
     #[test]
