@@ -418,4 +418,36 @@ mod tests {
         assert_eq!(store.load_latest("run-0001").unwrap(), Some(second));
         assert_eq!(store.load_latest("missing-run").unwrap(), None);
     }
+
+    #[test]
+    fn migration_checksum_matches_the_versioned_sql() {
+        assert_eq!(migration_checksum(MIGRATION_V1_SQL), SCHEMA_V1_CHECKSUM);
+    }
+
+    #[test]
+    fn checkpoint_survives_closing_and_reopening_the_sqlite_database() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-task-checkpoint-{}-{unique}.sqlite3",
+            std::process::id()
+        ));
+        let expected = checkpoint(1, TaskState::OutcomeUnknown);
+
+        {
+            let store = SqliteTaskCheckpointStore::open(&path).unwrap();
+            store.save_checkpoint(&expected).unwrap();
+        }
+
+        {
+            let reopened = SqliteTaskCheckpointStore::open(&path).unwrap();
+            assert_eq!(reopened.load_latest("run-0001").unwrap(), Some(expected));
+        }
+
+        std::fs::remove_file(path).unwrap();
+    }
 }
