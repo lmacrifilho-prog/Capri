@@ -6,14 +6,14 @@
 #![forbid(unsafe_code)]
 
 use capri_domain::tasks::{
-    resume_decision, ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskGraph,
-    TaskGraphFailure, TaskId, TaskState,
+    ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskGraph, TaskGraphFailure, TaskId,
+    TaskState, resume_decision,
 };
 use capri_domain::tools::ToolPermission;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,7 +209,10 @@ impl TaskCheckpoint {
             return Err(OrchestrationFailure::InvalidCheckpoint);
         }
         let mut ids = BTreeSet::new();
-        if snapshots.iter().any(|snapshot| !ids.insert(snapshot.task_id.clone())) {
+        if snapshots
+            .iter()
+            .any(|snapshot| !ids.insert(snapshot.task_id.clone()))
+        {
             return Err(OrchestrationFailure::InvalidCheckpoint);
         }
         Ok(Self {
@@ -344,10 +347,16 @@ impl TaskScheduler {
                 .filter_map(|dependency| self.states.get(dependency).copied())
                 .collect();
             if parent_failed
-                || dependencies.iter().any(|state| state.is_terminal() && *state != TaskState::Succeeded)
+                || dependencies
+                    .iter()
+                    .any(|state| state.is_terminal() && *state != TaskState::Succeeded)
             {
                 self.states.insert(id, TaskState::Blocked);
-            } else if parent_ready && dependencies.iter().all(|state| *state == TaskState::Succeeded) {
+            } else if parent_ready
+                && dependencies
+                    .iter()
+                    .all(|state| *state == TaskState::Succeeded)
+            {
                 self.states.insert(id.clone(), TaskState::Ready);
                 ready.push(id);
             }
@@ -365,7 +374,11 @@ impl TaskScheduler {
         if self.active_tasks >= self.budget.max_concurrency() {
             return Err(OrchestrationFailure::ConcurrencyLimitReached);
         }
-        let state = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        let state = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
         if !state.can_transition_to(TaskState::Running) || state != TaskState::Ready {
             return Err(OrchestrationFailure::InvalidTransition);
         }
@@ -374,7 +387,11 @@ impl TaskScheduler {
         self.total_attempts += 1;
         self.active_tasks += 1;
         self.states.insert(id.clone(), TaskState::Running);
-        let token = self.cancellations.get(id).cloned().ok_or(OrchestrationFailure::UnknownTask)?;
+        let token = self
+            .cancellations
+            .get(id)
+            .cloned()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
         if token.is_requested() {
             self.states.insert(id.clone(), TaskState::Cancelled);
             self.active_tasks -= 1;
@@ -402,7 +419,11 @@ impl TaskScheduler {
         ) {
             return Err(OrchestrationFailure::InvalidTransition);
         }
-        let current = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        let current = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
         if !matches!(current, TaskState::Running | TaskState::Cancelling)
             || !current.can_transition_to(terminal_state)
         {
@@ -414,7 +435,11 @@ impl TaskScheduler {
     }
 
     fn transition(&mut self, id: &TaskId, next: TaskState) -> Result<(), OrchestrationFailure> {
-        let current = self.states.get(id).copied().ok_or(OrchestrationFailure::UnknownTask)?;
+        let current = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
         if !current.can_transition_to(next) {
             return Err(OrchestrationFailure::InvalidTransition);
         }
@@ -508,19 +533,35 @@ impl TaskScheduler {
     }
 
     pub fn outcome(&self) -> RunOutcome {
-        if self.states.values().any(|state| *state == TaskState::OutcomeUnknown) {
+        if self
+            .states
+            .values()
+            .any(|state| *state == TaskState::OutcomeUnknown)
+        {
             return RunOutcome::OutcomeUnknown;
         }
         if self.states.values().any(|state| !state.is_terminal()) {
             return RunOutcome::InProgress;
         }
-        if self.states.values().all(|state| *state == TaskState::Succeeded) {
+        if self
+            .states
+            .values()
+            .all(|state| *state == TaskState::Succeeded)
+        {
             return RunOutcome::Succeeded;
         }
-        if self.states.values().any(|state| *state == TaskState::Succeeded) {
+        if self
+            .states
+            .values()
+            .any(|state| *state == TaskState::Succeeded)
+        {
             return RunOutcome::PartiallySucceeded;
         }
-        if self.states.values().all(|state| *state == TaskState::Cancelled) {
+        if self
+            .states
+            .values()
+            .all(|state| *state == TaskState::Cancelled)
+        {
             return RunOutcome::Cancelled;
         }
         RunOutcome::Failed
@@ -591,7 +632,9 @@ mod tests {
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
         assert_eq!(scheduler.refresh_ready(), vec![id("task-root")]);
         scheduler.start_task(&id("task-root")).unwrap();
-        scheduler.finish_task(&id("task-root"), TaskState::Succeeded).unwrap();
+        scheduler
+            .finish_task(&id("task-root"), TaskState::Succeeded)
+            .unwrap();
         assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
     }
 
@@ -614,9 +657,13 @@ mod tests {
             scheduler.start_task(&id("task-b")),
             Err(OrchestrationFailure::ConcurrencyLimitReached)
         );
-        scheduler.finish_task(&id("task-a"), TaskState::Succeeded).unwrap();
+        scheduler
+            .finish_task(&id("task-a"), TaskState::Succeeded)
+            .unwrap();
         scheduler.start_task(&id("task-b")).unwrap();
-        scheduler.finish_task(&id("task-b"), TaskState::Succeeded).unwrap();
+        scheduler
+            .finish_task(&id("task-b"), TaskState::Succeeded)
+            .unwrap();
         assert_eq!(
             scheduler.start_task(&id("task-c")),
             Err(OrchestrationFailure::IterationBudgetExceeded)
@@ -646,10 +693,21 @@ mod tests {
         scheduler.start_task(&id("task-parent")).unwrap();
         assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
         scheduler.cancel_tree(&id("task-parent")).unwrap();
-        assert_eq!(scheduler.task_state(&id("task-parent")), Some(TaskState::Cancelling));
-        assert_eq!(scheduler.task_state(&id("task-child")), Some(TaskState::Cancelled));
+        assert_eq!(
+            scheduler.task_state(&id("task-parent")),
+            Some(TaskState::Cancelling)
+        );
+        assert_eq!(
+            scheduler.task_state(&id("task-child")),
+            Some(TaskState::Cancelled)
+        );
         assert_eq!(scheduler.active_tasks(), 1);
-        assert!(scheduler.cancellation(&id("task-child")).unwrap().is_requested());
+        assert!(
+            scheduler
+                .cancellation(&id("task-child"))
+                .unwrap()
+                .is_requested()
+        );
     }
 
     #[test]
@@ -663,8 +721,12 @@ mod tests {
         scheduler.refresh_ready();
         scheduler.start_task(&id("task-a")).unwrap();
         scheduler.start_task(&id("task-b")).unwrap();
-        scheduler.finish_task(&id("task-a"), TaskState::Succeeded).unwrap();
-        scheduler.finish_task(&id("task-b"), TaskState::Failed).unwrap();
+        scheduler
+            .finish_task(&id("task-a"), TaskState::Succeeded)
+            .unwrap();
+        scheduler
+            .finish_task(&id("task-b"), TaskState::Failed)
+            .unwrap();
         assert_eq!(scheduler.outcome(), RunOutcome::PartiallySucceeded);
     }
 
@@ -677,13 +739,15 @@ mod tests {
         )
         .unwrap();
         let child_budget = TaskBudget::new(2, 1, 4, 30_000, 16_384, 32_768).unwrap();
-        assert!(parent
-            .delegate(
-                "trimmed context".to_owned(),
-                BTreeSet::from([ToolPermission::ReadWorkspace]),
-                child_budget,
-            )
-            .is_ok());
+        assert!(
+            parent
+                .delegate(
+                    "trimmed context".to_owned(),
+                    BTreeSet::from([ToolPermission::ReadWorkspace]),
+                    child_budget,
+                )
+                .is_ok()
+        );
         assert_eq!(
             parent.delegate(
                 "context".to_owned(),
