@@ -5,6 +5,7 @@
 
 use capri_application::skills::{SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord};
 use rusqlite::{Connection, params};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -49,6 +50,10 @@ DROP TABLE skill_packages;
 ALTER TABLE skill_packages_v2 RENAME TO skill_packages;
 ";
 
+fn migration_sql_checksum(sql: &str) -> String {
+    format!("{:x}", Sha256::digest(sql.as_bytes()))
+}
+
 #[derive(Debug)]
 pub struct SqliteSkillCatalogStore {
     connection: Mutex<Connection>,
@@ -73,6 +78,11 @@ impl SqliteSkillCatalogStore {
     }
 
     fn initialize_schema(&self) -> Result<(), SkillCatalogStoreFailure> {
+        if migration_sql_checksum(MIGRATION_V1_SQL) != SCHEMA_V1_CHECKSUM
+            || migration_sql_checksum(MIGRATION_V2_SQL) != SCHEMA_V2_CHECKSUM
+        {
+            return Err(SkillCatalogStoreFailure::CorruptData);
+        }
         let mut connection = self
             .connection
             .lock()
@@ -285,6 +295,12 @@ impl SkillCatalogStore for SqliteSkillCatalogStore {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn migration_checksums_match_their_sql_definitions() {
+        assert_eq!(migration_sql_checksum(MIGRATION_V1_SQL), SCHEMA_V1_CHECKSUM);
+        assert_eq!(migration_sql_checksum(MIGRATION_V2_SQL), SCHEMA_V2_CHECKSUM);
+    }
 
     fn record() -> SkillPackageRecord {
         SkillPackageRecord {
