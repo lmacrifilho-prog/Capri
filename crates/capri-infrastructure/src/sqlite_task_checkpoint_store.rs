@@ -227,7 +227,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                     "SELECT snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint, budget_fingerprint
                      FROM task_run_checkpoints WHERE run_id=?1 AND sequence=?2",
                     params![checkpoint.run_id(), sequence],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
                 )
                 .optional()
                 .map_err(|_| CheckpointFailure::Unavailable)?;
@@ -336,7 +336,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                  FROM task_run_checkpoints WHERE run_id=?1
                  ORDER BY sequence DESC LIMIT 1",
                 [run_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
             )
             .optional()
             .map_err(|_| CheckpointFailure::Unavailable)?;
