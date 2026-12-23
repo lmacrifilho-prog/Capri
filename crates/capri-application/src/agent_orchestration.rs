@@ -505,9 +505,7 @@ impl TaskScheduler {
             .get(id)
             .copied()
             .ok_or(OrchestrationFailure::UnknownTask)?;
-        if current != TaskState::WaitingApproval
-            || !current.can_transition_to(TaskState::Blocked)
-        {
+        if current != TaskState::WaitingApproval || !current.can_transition_to(TaskState::Blocked) {
             return Err(OrchestrationFailure::InvalidTransition);
         }
         self.record_transition(id, Some(current), TaskState::Blocked);
@@ -878,18 +876,12 @@ impl OrchestrationSession {
         Ok(cancellation)
     }
 
-    pub fn wait_for_approval(
-        &mut self,
-        id: &TaskId,
-    ) -> Result<(), OrchestrationSessionFailure> {
+    pub fn wait_for_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.wait_for_approval(id)?;
         self.flush_events()
     }
 
-    pub fn approve_task(
-        &mut self,
-        id: &TaskId,
-    ) -> Result<(), OrchestrationSessionFailure> {
+    pub fn approve_task(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.approve_task(id)?;
         if let Err(error) = self.flush_events() {
             let _ = self.scheduler.cancel_tree(id);
@@ -899,17 +891,12 @@ impl OrchestrationSession {
         Ok(())
     }
 
-    pub fn deny_approval(
-        &mut self,
-        id: &TaskId,
-    ) -> Result<(), OrchestrationSessionFailure> {
+    pub fn deny_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.deny_approval(id)?;
         self.flush_events()
     }
 
-    pub fn expire_runtime(
-        &mut self,
-    ) -> Result<bool, OrchestrationSessionFailure> {
+    pub fn expire_runtime(&mut self) -> Result<bool, OrchestrationSessionFailure> {
         let expired = self.scheduler.expire_runtime();
         if expired {
             self.flush_events()?;
@@ -931,10 +918,7 @@ impl OrchestrationSession {
         self.flush_events()
     }
 
-    pub fn cancel_tree(
-        &mut self,
-        root: &TaskId,
-    ) -> Result<(), OrchestrationSessionFailure> {
+    pub fn cancel_tree(&mut self, root: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.cancel_tree(root)?;
         self.flush_events()
     }
@@ -1201,7 +1185,10 @@ mod tests {
         registry.register(manifest).unwrap();
         let policy = crate::tools::ToolPolicyEngine::new();
         policy
-            .grant(crate::tools::ToolPrincipal::Model, ToolPermission::ReadWorkspace)
+            .grant(
+                crate::tools::ToolPrincipal::Model,
+                ToolPermission::ReadWorkspace,
+            )
             .unwrap();
         let executor = Arc::new(CountingAgentToolExecutor(AtomicUsize::new(0)));
         let dispatcher = Arc::new(ToolDispatcher::new(
@@ -1315,10 +1302,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(audit.0.lock().unwrap().len(), 1);
-        assert_eq!(
-            session.refresh_ready().unwrap(),
-            vec![id("task-a")]
-        );
+        assert_eq!(session.refresh_ready().unwrap(), vec![id("task-a")]);
         let cancellation = session.start_task(&id("task-a")).unwrap();
         assert!(!cancellation.is_requested());
         assert_eq!(
@@ -1337,15 +1321,20 @@ mod tests {
 
         let audit_events = audit.0.lock().unwrap();
         let stored_checkpoint = checkpoints.0.lock().unwrap();
+        assert_eq!(stored_checkpoint.last().unwrap().sequence(), 1);
         assert_eq!(
-            stored_checkpoint.last().unwrap().sequence(),
-            1
-        );
-        assert_eq!(
-            stored_checkpoint.last().unwrap().recovery_decisions(&BTreeSet::new()).get(&id("task-a")),
+            stored_checkpoint
+                .last()
+                .unwrap()
+                .recovery_decisions(&BTreeSet::new())
+                .get(&id("task-a")),
             Some(&ResumeDecision::SkipCompleted)
         );
-        assert!(audit_events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+        assert!(
+            audit_events
+                .windows(2)
+                .all(|pair| pair[1].sequence == pair[0].sequence + 1)
+        );
         assert_eq!(audit_events.last().unwrap().to_state, TaskState::Succeeded);
     }
 
@@ -1381,11 +1370,9 @@ mod tests {
             definition("task-queued", None, &[]),
         ])
         .unwrap();
-        let mut scheduler = TaskScheduler::new(
-            graph,
-            TaskBudget::new(0, 1, 4, 1, 16_384, 32_768).unwrap(),
-        )
-        .unwrap();
+        let mut scheduler =
+            TaskScheduler::new(graph, TaskBudget::new(0, 1, 4, 1, 16_384, 32_768).unwrap())
+                .unwrap();
         scheduler.refresh_ready();
         let cancellation = scheduler.start_task(&id("task-active")).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -1427,7 +1414,11 @@ mod tests {
 
         let events = scheduler.event_log();
         assert_eq!(events.len(), 8);
-        assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+        assert!(
+            events
+                .windows(2)
+                .all(|pair| pair[1].sequence == pair[0].sequence + 1)
+        );
         assert_eq!(events[0].from_state, None);
         assert_eq!(events[0].to_state, TaskState::Queued);
         assert_eq!(events.last().unwrap().to_state, TaskState::Succeeded);
