@@ -118,3 +118,14 @@
 - M0010-R2: **MITIGATED — VISUAL GATE PASS**. Evidência em `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md`.
 - Fixture manteve `ImportedInactive`; nenhum clique de decisão, grant ou execução ocorreu. B-008 permanece GATED.
 - M0010 permanece IN_REVIEW até DoD final; PR #9 e #12 Draft, sem merge. M0011 não iniciada.
+
+
+## M0010 — revisão final do DoD (2026-12-23)
+
+- Branch `mission/M0010-skill-system`; HEAD documentado após avaliação: `6ff0b48bfb86db26b8ea20b659375638e2bcea2c`; commit integrado de código/captura/viewport: `d35764db7df9d098eccaf7d7222caaf89e03b39f`.
+- PR #9 aberta/Draft/sem merge. PR #10/#12 seguem Draft; alterações auxiliares integradas na branch M0010.
+- Gate visual M0010-R2 PASS em CI #730 2/2, artefato #17692207633 inspecionado. B-009 PASS pela CI #713 2/2 e teste integrado no HEAD a5834c3.
+- CI #733 foi push-only e não executa job Win11; CI PR 2/2 no HEAD integrado ainda necessária.
+- DoD não satisfeito: M0010-R7 TOCTOU no leitor de diretórios permanece OPEN; B-010 criado para mitigação/testes.
+- GitHub API observada retornou repositório público (`private=false`/`visibility=public`), divergindo de DEC-004. R-011/B-011 aguardam confirmação humana; não alterei visibilidade.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive. Main inalterada; working tree local NOT_VERIFIED; M0011 não iniciada.
