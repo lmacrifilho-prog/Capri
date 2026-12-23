@@ -10,8 +10,8 @@ pub mod ollama_local_provider_adapter;
 pub mod windows_secret_store;
 
 pub mod sqlite_conversation_repository;
-pub mod sqlite_tool_audit_sink;
 pub mod sqlite_skill_catalog_store;
+pub mod sqlite_tool_audit_sink;
 
 pub mod sqlite_provider_profile_repository;
 
