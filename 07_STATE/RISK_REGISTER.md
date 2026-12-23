@@ -115,3 +115,14 @@ B-008 permanece GATED; nenhum grant Sensitive/Destructive foi habilitado. M0010 
 | M0010-R2 | Revisão humana não ficar integralmente visível na UI/captura | Média | Alto | CI #730 2/2 SUCCESS; artefato #17692207633 inspecionado. Captura 1044×788 mostra painel, metadados, capability, risco, permissão e ambos os botões completos. Evidência `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md` | MITIGATED — VISUAL GATE PASS |
 
 B-008 continua GATED: nenhum grant Sensitive/Destructive foi criado. A inspeção visual fecha somente M0010-R2; M0010 permanece IN_REVIEW até o DoD final. Nenhuma PR foi mesclada.
+
+
+## M0010 — revisão final do DoD (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0010-R7 | TOCTOU no leitor: arquivo/caminho pode ser substituído entre a validação de canonicalização/metadata e `File::open` | Média | Alto | Reader valida por path e depois abre por nome; não valida o handle efetivamente aberto nem garante no-follow de reparse points. Janela plausível, sem exploração demonstrada. | OPEN — BLOQUEIA DONE |
+
+M0010-R2: MITIGATED — VISUAL GATE PASS (CI #730, artefato #17692207633). M0010-R3/B-009: PASS (CI #713 2/2 e teste integrado no HEAD a5834c3).
+
+R-011: GitHub API retornou `private=false`, `visibility=public` em 2026-12-23, embora DEC-004/playbook indiquem repositório privado. Não alterar visibilidade sem confirmação humana.

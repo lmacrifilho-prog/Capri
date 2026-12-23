@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — 7/7 AC foram aprovados em CI anterior; B-009 foi implementado na branch e os testes GPUI de aprovação/negação por clique foram adicionados. Revalidação Windows #693/#694 pendente; captura gráfica dedicada da tela de revisão ainda não produzida.  
+**Estado atual:** `IN_REVIEW` — AC-M0010-01..07 mantêm PASS histórico; B-009 PASS; M0010-R2 visual gate PASS (CI #730, artefato #17692207633). A captura e a guarda geométrica foram integradas na branch no HEAD `d35764db7df9d098eccaf7d7222caaf89e03b39f`; CI #733 push está em execução no Windows x64 e não executa Windows 11. M0010-R7 (TOCTOU no leitor de diretórios) permanece OPEN e bloqueia DONE. O GitHub retornou o repositório como público, divergindo da decisão DEC-004 de privado; nenhuma alteração foi feita.
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -95,11 +95,12 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
 | M0010-R1 | Conteúdo de Skill não confiável (injection, traversal, scripts) | Alto/Crítico | Manifesto estrito, allowlist, hash e testes negativos AC-01/02/07 na CI #629 | MITIGATED |
-| M0010-R2 | Revisão visual de permissões sem captura dedicada | Médio | Testes GPUI agora simulam cliques em Revisar, Aprovar e Negar e verificam estado final; CI #693/#694 pendente; screenshot dedicada ainda pendente | IN_REVIEW — EVIDÊNCIA PENDENTE |
-| M0010-R3 | Persistência/importação do catálogo pode falhar na integração Windows | Médio | SQLite, teste de reopen, conflito de versão, seletor GPUI e leitor limitado de diretório implementados; CI #693/#694 pendente | IN_REVIEW — B-009 |
+| M0010-R2 | Revisão visual de permissões sem captura dedicada | Médio | CI #730 2/2 SUCCESS; artefato #17692207633 inspecionado, painel e ações integralmente visíveis | MITIGATED — VISUAL GATE PASS |
+| M0010-R3 | Persistência/importação do catálogo pode falhar na integração Windows | Médio | Teste integrado diretório real→FileSystem reader→SkillService→SQLite→reopen→ImportedInactive, executor 0; CI #713 2/2 SUCCESS no HEAD a5834c3 | MITIGATED — B-009 PASS |
 | M0010-R4 | Dependência declarada ausente/revogada | Médio | Exigir dependências ativas e revalidar após aprovação; teste dedicado aprovado | MITIGATED — PRÉ-REQUISITO MANUAL |
 | M0010-R5 | Skill tentar alterar policy/secrets ou invocar capability não declarada | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
 | M0010-R6 | Executor não cooperar com pedido de cancelamento | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |
+| M0010-R7 | TOCTOU no leitor: caminho/arquivo pode ser trocado entre validação e File::open | Média | O leitor verifica canonical path/metadata e depois abre por nome; revisão identificou janela concorrente. Não há abertura segura/validação do handle efetivamente aberto | OPEN — BLOQUEIA DONE |
 
 ## 11. Relatório de execução
 
@@ -180,3 +181,38 @@ B-008 continua GATED: nenhuma tool Sensitive/Destructive ou grant foi habilitado
 - Segurança: fixture permaneceu `ImportedInactive`; nenhum botão de decisão foi acionado; nenhum grant foi criado nem executor chamado. B-008 continua GATED.
 - Limitação observada: o runner não concedeu foreground activation; a captura foi feita por PrintWindow no HWND Capri validado.
 - M0010 permanece `IN_REVIEW` até revisão final do DoD e sincronização dos entregáveis. PR #9 e PR #12 continuam Draft e sem merge. Não iniciar M0011.
+
+
+## 18. Revisão final do Definition of Done — 2026-12-23
+
+**Resultado: M0010 permanece IN_REVIEW; DoD não satisfeito.**
+
+| Área | Resultado | Evidência / limitação |
+|---|---|---|
+| Requisitos e escopo | PASS | ACs 01–07 têm PASS histórico; objetivo e limites estão documentados. |
+| Implementação/arquitetura | PASS COM RISCO | Camadas Domain/Application/Infrastructure/GPUI separadas; M0010-R7 TOCTOU ainda não mitigado. |
+| Estado/permissões | PASS COM LIMITES | Aprovação única e vinculada à revisão; restart restaura ImportedInactive; cancelamento cooperativo; B-008 GATED. |
+| Testes | PASS HISTÓRICO; REVALIDAÇÃO INTEGRADA PENDENTE | CI #713 2/2 validou B-009; CI #716 2/2 validou guarda geométrica na PR #10; CI #730 2/2 validou captura na PR #12. Mudanças integradas em d35764d; CI #733 push ainda executa x64 e ignora Win11. Falta CI PR 2/2 no HEAD integrado. |
+| Formatação/lint/build | PASS HISTÓRICO; REVALIDAÇÃO INTEGRADA PENDENTE | Rust 1.100.1, fmt, Clippy -D warnings, workspace tests e release build passaram nas CIs anteriores; revalidar combinação integrada em CI PR. |
+| Teste visual | PASS SUPLEMENTAR | Artefato #17692207633 inspecionado; PNG 1044×788 mostra painel e botões completos. PrintWindow no HWND Capri; foreground activation não foi concedida. |
+| Diff/PR | PARCIAL | PR #9 tem 39 arquivos após integração; patches revisados, sem review formal nem thread inline. Descrição da PR precisa ser atualizada. |
+| Dependências/licenças | PASS COM LIMITAÇÃO | serde_json 1.0.157 e sha2 0.11.3 pinados/Cargo.lock, MIT OR Apache-2.0; cargo audit/SBOM não executados. |
+| Riscos conhecidos | BLOCKED | M0010-R7 TOCTOU permanece OPEN e sem mitigação/aceitação formal. |
+
+### M0010-R7 — TOCTOU no leitor de diretórios
+
+`crates/capri-infrastructure/src/skill_package_directory_reader.rs` verifica tipo/canonicalização/metadata e depois abre o caminho por nome com `File::open(path)`. Um processo que controle a pasta selecionada poderia, em princípio, trocar o arquivo entre validação e abertura. A exploração não foi demonstrada, mas a janela concorrente é plausível e não está mitigada. Exigir abertura sem seguir symlinks/reparse points e validação de tipo/identidade/localização do objeto efetivamente aberto pelo handle, além de regressões para substituição concorrente, symlink/reparse point e escape da raiz.
+
+### Divergência de privacidade
+
+A API GitHub retornou `private=false`, `visibility=public` para Capri, enquanto DEC-004/playbook registram repositório privado. Nenhuma alteração de visibilidade foi feita; confirmar intenção com o responsável.
+
+### Governança
+
+- Main observada: `4940282a88f95b113654cf379df26d96cdd484f2`, sem alterações nesta sessão.
+- Branch M0010 HEAD: `d35764db7df9d098eccaf7d7222caaf89e03b39f`.
+- CI #733 / run `51409638483`: push em execução no Windows x64; job Windows 11 ignorado por evento push.
+- PR #9 Draft/aberta/sem merge; PR #10/#12 Draft; B-008 GATED; M0011 não iniciada.
+- Working tree local do usuário: NOT_VERIFIED.
+
+**Decisão:** não marcar DONE até R7 ser mitigado ou receber aceitação formal, CI PR 2/2 SUCCESS no HEAD integrado e reconciliação final das evidências/PR.
