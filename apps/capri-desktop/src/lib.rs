@@ -4524,7 +4524,7 @@ mod provider_lifecycle_integration_tests;
 mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
-    use std::collections::{BTreeMap, BTreeSet, HashSet};
+    use std::collections::HashSet;
 
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
@@ -4540,82 +4540,6 @@ mod tests {
             dependencies: Vec::new(),
             script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
         }
-    }
-
-    struct SkillsReviewTestExecutor;
-
-    impl capri_application::tools::ToolExecutor for SkillsReviewTestExecutor {
-        fn execute(
-            &self,
-            _manifest: &capri_domain::tools::ToolManifest,
-            _invocation: &capri_application::tools::ToolInvocation,
-            _cancellation: &capri_application::tools::ToolCancellation,
-        ) -> Result<capri_domain::tools::ToolValue, capri_application::tools::ToolExecutionFailure>
-        {
-            Ok(capri_domain::tools::ToolValue::Boolean(true))
-        }
-    }
-
-    struct SkillsReviewTestAudit;
-
-    impl capri_application::tools::ToolAuditSink for SkillsReviewTestAudit {
-        fn record(
-            &self,
-            _event: capri_application::tools::ToolAuditEvent,
-        ) -> Result<(), capri_application::tools::ToolAuditFailure> {
-            Ok(())
-        }
-    }
-
-    fn skills_review_test_runtime() -> ApplicationRuntime {
-        use capri_domain::tools::{
-            ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion,
-        };
-
-        let manifest = ToolManifest::new(
-            ToolId::new("text-metrics").unwrap(),
-            ToolVersion::new(1, 0, 0),
-            "Read-only Skills review test capability",
-            ToolOrigin::BuiltIn,
-            ToolRisk::ReadOnly,
-            BTreeSet::from([ToolPermission::ReadConversation]),
-            ToolSchema::Null,
-            ToolSchema::Boolean,
-            5_000,
-            128,
-            128,
-            true,
-        )
-        .unwrap();
-        let mut registry = capri_application::tools::ToolRegistry::new();
-        registry.register(manifest).unwrap();
-        let dispatcher = capri_application::tools::ToolDispatcher::new(
-            registry,
-            capri_application::tools::ToolPolicyEngine::new(),
-            capri_application::tools::ToolApprovalLedger::new(),
-            Arc::new(SkillsReviewTestExecutor),
-            Arc::new(SkillsReviewTestAudit),
-        );
-
-        // No policy grants are added: this fixture only verifies the review UI.
-        ApplicationRuntime::start().with_tool_dispatcher(dispatcher)
-    }
-
-    fn import_reviewable_test_skill(runtime: &ApplicationRuntime) {
-        let files = BTreeMap::from([(
-            "SKILL.md".to_owned(),
-            "# Document Summary\nDeclarative test instructions only.".to_owned(),
-        )]);
-        let content_hash = capri_domain::skills::SkillPackage::compute_content_hash(&files);
-        let manifest = format!(
-            r#"{{"schema_version":1,"id":"document-summary","version":"1.0.0","name":"Document Summary","description":"Summarizes selected documents.","author":"Capri test fixture","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"text-metrics","tool_version":"1.0.0"}}],"dependencies":[]}}"#,
-            content_hash
-        );
-        runtime
-            .skill_service()
-            .expect("test runtime should compose the Skill service")
-            .import(&manifest, files)
-            .expect("benign Markdown Skill should import in inactive state");
     }
 
     #[test]
@@ -4653,8 +4577,7 @@ mod tests {
     fn skills_activation_review_and_approval_are_reachable_through_real_ui_clicks(
         cx: &mut TestAppContext,
     ) {
-        let runtime = skills_review_test_runtime();
-        import_reviewable_test_skill(&runtime);
+        let runtime = capri_application::test_support::runtime_with_reviewable_skill();
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
         cx.simulate_accessibility_activation();
 

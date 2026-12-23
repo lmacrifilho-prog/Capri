@@ -10,6 +10,9 @@ pub mod provider_gateway;
 pub mod skills;
 pub mod tools;
 
+#[cfg(feature = "test-support")]
+pub mod test_support;
+
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
