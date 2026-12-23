@@ -108,3 +108,10 @@ B-008 permanece GATED; nenhum grant Sensitive/Destructive foi habilitado. M0010 
 - PR #12 / CI #722 terminou 2/2 SUCCESS e push #721 terminou SUCCESS no mesmo HEAD 02ae8d3. Build/teste e captura foram executados.
 - Inspeção humana do artefato #17661303594 reprovou a evidência visual: painel de revisão e botões Aprovar/Negar estão cortados. A CI técnica PASS não fecha M0010-R2.
 - M0010-R2 permanece IN_REVIEW — VISUAL GATE OPEN até nova captura completa. B-009 permanece MITIGATED/PASS. B-008 segue GATED.
+## M0010 — atualização após CI #730 (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0010-R2 | Revisão humana não ficar integralmente visível na UI/captura | Média | Alto | CI #730 2/2 SUCCESS; artefato #17692207633 inspecionado. Captura 1044×788 mostra painel, metadados, capability, risco, permissão e ambos os botões completos. Evidência `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md` | MITIGATED — VISUAL GATE PASS |
+
+B-008 continua GATED: nenhum grant Sensitive/Destructive foi criado. A inspeção visual fecha somente M0010-R2; M0010 permanece IN_REVIEW até o DoD final. Nenhuma PR foi mesclada.
