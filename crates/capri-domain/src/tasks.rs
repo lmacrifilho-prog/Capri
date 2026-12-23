@@ -15,6 +15,7 @@ pub const HARD_MAX_DELEGATION_DEPTH: u8 = 4;
 pub const HARD_MAX_CONCURRENCY: u8 = 4;
 pub const HARD_MAX_ITERATIONS: u16 = 100;
 pub const HARD_MAX_MODEL_TOKENS: u32 = 65_536;
+pub const DEFAULT_MODEL_TOKEN_BUDGET: u32 = 8_192;
 pub const HARD_MAX_RUNTIME_MS: u64 = 10 * 60 * 1_000;
 pub const HARD_MAX_CONTEXT_BYTES: usize = 256 * 1024;
 pub const HARD_MAX_OUTPUT_BYTES: usize = 1024 * 1024;
@@ -316,7 +317,7 @@ impl TaskBudget {
             max_depth,
             max_concurrency,
             max_iterations,
-            max_model_tokens: HARD_MAX_MODEL_TOKENS,
+            max_model_tokens: DEFAULT_MODEL_TOKEN_BUDGET,
             max_runtime_ms,
             max_context_bytes,
             max_output_bytes,
@@ -563,7 +564,7 @@ mod tests {
     #[test]
     fn model_token_budget_has_a_hard_upper_bound_and_can_be_reduced() {
         let base = TaskBudget::new(1, 1, 8, 60_000, 16_384, 32_768).unwrap();
-        assert_eq!(base.max_model_tokens(), HARD_MAX_MODEL_TOKENS);
+        assert_eq!(base.max_model_tokens(), DEFAULT_MODEL_TOKEN_BUDGET);
         assert_eq!(
             base.with_model_token_budget(0),
             Err(TaskValueFailure::InvalidBudget)
