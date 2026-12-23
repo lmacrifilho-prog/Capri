@@ -4801,8 +4801,7 @@ mod tests {
                 .is_none()),
             "denial should close the review without activating the Skill"
         );
-        let denial_notice =
-            view.read_with(cx, |view, _cx| view.skill_activation_notice.clone());
+        let denial_notice = view.read_with(cx, |view, _cx| view.skill_activation_notice.clone());
         assert!(
             denial_notice
                 .as_deref()
