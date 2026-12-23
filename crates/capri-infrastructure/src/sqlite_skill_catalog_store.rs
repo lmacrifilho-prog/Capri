@@ -27,7 +27,7 @@ CREATE TABLE skill_packages (
     version TEXT NOT NULL CHECK (length(version) BETWEEN 5 AND 32),
     content_hash TEXT NOT NULL CHECK (length(content_hash) = 71),
     manifest_json TEXT NOT NULL CHECK (length(manifest_json) BETWEEN 1 AND 16384),
-    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 1048576),
+    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 262144),
     PRIMARY KEY (skill_id, version)
 ) WITHOUT ROWID;
 ";
@@ -40,7 +40,7 @@ CREATE TABLE skill_packages_v2 (
     version TEXT NOT NULL CHECK (length(version) BETWEEN 5 AND 32),
     content_hash TEXT NOT NULL CHECK (length(content_hash) = 71),
     manifest_json TEXT NOT NULL CHECK (length(manifest_json) BETWEEN 1 AND 16384),
-    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 262144),
+    files_json TEXT NOT NULL CHECK (length(files_json) BETWEEN 1 AND 1048576),
     PRIMARY KEY (skill_id, version)
 ) WITHOUT ROWID;
 INSERT INTO skill_packages_v2(skill_id, version, content_hash, manifest_json, files_json)
