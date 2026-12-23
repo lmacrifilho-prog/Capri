@@ -4818,6 +4818,7 @@ mod tests {
             })
             .expect("GPUI should expose the Skills catalog");
         assert!(initial_tree.contains("Document Summary"));
+        assert!(initial_tree.contains("Importar Skill"));
         assert!(!initial_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
 
         let review_button = cx
@@ -4870,6 +4871,92 @@ mod tests {
                 .is_none()),
             "approval should consume and close the pending review"
         );
+    }
+
+    #[gpui::test]
+    fn skills_activation_review_can_be_denied_through_real_ui_clicks(cx: &mut TestAppContext) {
+        let runtime = capri_application::test_support::runtime_with_reviewable_skill();
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::Skills;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let review_button = cx
+            .debug_bounds("skills-review-button-document-summary")
+            .expect("inactive Skill should expose its review action");
+        cx.simulate_click(review_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let review_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("actual review panel should be rendered");
+        assert!(review_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+        assert!(review_tree.contains("Permissões requeridas: ReadConversation"));
+
+        let deny_button = cx
+            .debug_bounds("skills-activation-deny")
+            .expect("review panel should expose a deny action");
+        cx.simulate_click(deny_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let status = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("denied Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status, SkillStatus::ImportedInactive);
+        assert!(
+            view.read_with(cx, |view, _cx| view.pending_skill_activation_review.is_none()),
+            "denial should close the review without activating the Skill"
+        );
+        assert!(
+            view.read_with(cx, |view, _cx| view.skill_activation_notice.as_deref())
+                .is_some_and(|notice| notice.contains("Ativação negada"))
+        );
+    }
+
+    #[test]
+    fn skill_directory_loader_accepts_only_bounded_markdown_packages() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock should be after Unix epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "capri-skill-import-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("docs")).expect("test package should be created");
+        std::fs::write(root.join("manifest.json"), r#"{"schema_version":1}"#)
+            .expect("manifest fixture should be written");
+        std::fs::write(root.join("SKILL.md"), "# Declarative skill")
+            .expect("Skill document should be written");
+        std::fs::write(root.join("docs/REFERENCE.md"), "# Reference")
+            .expect("nested Markdown should be written");
+
+        let (manifest, files) =
+            read_skill_package_directory(&root).expect("bounded Markdown package should load");
+        assert_eq!(manifest, r#"{"schema_version":1}"#);
+        assert_eq!(files.len(), 2);
+        assert!(files.contains_key("SKILL.md"));
+        assert!(files.contains_key("docs/REFERENCE.md"));
+
+        std::fs::write(root.join("run.py"), "print('not allowed')")
+            .expect("negative fixture should be written");
+        assert!(
+            read_skill_package_directory(&root).is_err(),
+            "executable files must be rejected before Domain import"
+        );
+        std::fs::remove_dir_all(&root).expect("test package should be removed");
     }
 
     #[test]
