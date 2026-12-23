@@ -2071,10 +2071,10 @@ mod tests {
             Some(TaskState::OutcomeUnknown)
         );
         assert_eq!(restored.active_tasks(), 0);
-        assert_eq!(
+        assert!(matches!(
             restored.start_task(&id("task-a")),
             Err(OrchestrationFailure::InvalidTransition)
-        );
+        ));
 
         restored
             .confirm_outcome_unknown_retry(&id("task-a"))
@@ -2271,10 +2271,10 @@ mod tests {
             }],
         )
         .unwrap();
-        assert_eq!(
+        assert!(matches!(
             TaskScheduler::restore(changed_graph, budget(), Some(&checkpoint), &[], 1),
             Err(OrchestrationFailure::InvalidRecoveryData)
-        );
+        ));
 
         let incomplete = vec![TaskStateTransitionEvent {
             sequence: 1,
@@ -2285,16 +2285,10 @@ mod tests {
             attempts: 0,
             model_tokens_used: 0,
         }];
-        assert_eq!(
-            TaskScheduler::restore(
-                graph,
-                budget(),
-                None,
-                &incomplete,
-                2,
-            ),
+        assert!(matches!(
+            TaskScheduler::restore(graph, budget(), None, &incomplete, 2),
             Err(OrchestrationFailure::InvalidRecoveryData)
-        );
+        ));
     }
 
     #[test]
@@ -2423,7 +2417,7 @@ mod tests {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
         let scheduler = TaskScheduler::new(graph, budget()).unwrap();
         assert_eq!(
-            scheduler.checkpoint("run-0001", 1, &BTreeMap::new()),
+            scheduler.checkpoint("run-0001", 1, 0, &BTreeMap::new()),
             Err(OrchestrationFailure::MissingEffectMetadata)
         );
     }
