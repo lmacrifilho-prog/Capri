@@ -192,12 +192,64 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                 |row| row.get(0),
             )
             .map_err(|_| CheckpointFailure::Unavailable)?;
-        if sequence <= previous_sequence {
-            return Err(CheckpointFailure::StaleSequence);
-        }
-
         let snapshot_count = i64::try_from(checkpoint.snapshots().len())
             .map_err(|_| CheckpointFailure::CorruptData)?;
+        if checkpoint
+            .snapshots()
+            .iter()
+            .any(|snapshot| snapshot.attempts > 100)
+        {
+            return Err(CheckpointFailure::CorruptData);
+        }
+        if sequence <= previous_sequence {
+            if sequence != previous_sequence {
+                return Err(CheckpointFailure::StaleSequence);
+            }
+            let stored_count: Option<i64> = transaction
+                .query_row(
+                    "SELECT snapshot_count FROM task_run_checkpoints
+                     WHERE run_id=?1 AND sequence=?2",
+                    params![checkpoint.run_id(), sequence],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| CheckpointFailure::Unavailable)?;
+            if stored_count != Some(snapshot_count) {
+                return Err(CheckpointFailure::StaleSequence);
+            }
+            for snapshot in checkpoint.snapshots() {
+                let stored: Option<(String, i64, String, String)> = transaction
+                    .query_row(
+                        "SELECT state, attempts, side_effect_state, retry_safety
+                         FROM task_checkpoint_entries
+                         WHERE run_id=?1 AND sequence=?2 AND task_id=?3",
+                        params![checkpoint.run_id(), sequence, snapshot.task_id.as_str()],
+                        |row| {
+                            Ok((
+                                row.get(0)?,
+                                row.get(1)?,
+                                row.get(2)?,
+                                row.get(3)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|_| CheckpointFailure::Unavailable)?;
+                let expected = (
+                    task_state_text(snapshot.state).to_owned(),
+                    i64::from(snapshot.attempts),
+                    side_effect_text(snapshot.side_effect_state).to_owned(),
+                    retry_safety_text(snapshot.retry_safety).to_owned(),
+                );
+                if stored.as_ref() != Some(&expected) {
+                    return Err(CheckpointFailure::StaleSequence);
+                }
+            }
+            // Exact replay after an ambiguous commit is idempotent.
+            return transaction
+                .commit()
+                .map_err(|_| CheckpointFailure::Unavailable);
+        }
         transaction
             .execute(
                 "INSERT INTO task_run_checkpoints(run_id, sequence, snapshot_count)
@@ -208,9 +260,6 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
 
         for snapshot in checkpoint.snapshots() {
             let attempts = i64::from(snapshot.attempts);
-            if attempts > 100 {
-                return Err(CheckpointFailure::CorruptData);
-            }
             transaction
                 .execute(
                     "INSERT INTO task_checkpoint_entries(
@@ -411,6 +460,15 @@ mod tests {
         store.save_checkpoint(&second).unwrap();
         assert_eq!(store.load_latest("run-0001").unwrap(), Some(second));
         assert_eq!(store.load_latest("missing-run").unwrap(), None);
+    }
+
+    #[test]
+    fn exact_checkpoint_replay_after_ambiguous_commit_is_idempotent() {
+        let store = SqliteTaskCheckpointStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let saved = checkpoint(1, TaskState::Succeeded);
+        store.save_checkpoint(&saved).unwrap();
+        assert_eq!(store.save_checkpoint(&saved), Ok(()));
+        assert_eq!(store.load_latest("run-0001").unwrap(), Some(saved));
     }
 
     #[test]
