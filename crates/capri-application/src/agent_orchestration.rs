@@ -369,7 +369,8 @@ impl TaskScheduler {
                 .copied();
             let parent_failed = parent_state
                 .is_some_and(|state| state.is_terminal() && state != TaskState::Running);
-            let parent_ready = task.parent_id().is_none() || parent_state == Some(TaskState::Running);
+            let parent_ready =
+                task.parent_id().is_none() || parent_state == Some(TaskState::Running);
             let dependencies: Vec<_> = task
                 .dependencies()
                 .iter()
