@@ -4,6 +4,7 @@
 //! a hierarquia de delegação e as regras de retomada antes da camada Application.
 
 use crate::tools::ToolPermission;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -277,6 +278,47 @@ impl TaskGraph {
     pub fn depth(&self, id: &TaskId) -> Option<u8> {
         self.depths.get(id).copied()
     }
+
+    /// Stable fingerprint of the task graph contract. Any change in task
+    /// identity, objective, parent/dependency edges or declared permissions
+    /// invalidates a checkpoint created against the previous graph.
+    pub fn fingerprint(&self) -> String {
+        let mut hasher = Sha256::new();
+        for definition in self.tasks.values() {
+            hash_graph_field(&mut hasher, definition.id().as_str().as_bytes());
+            hash_graph_field(
+                &mut hasher,
+                definition.parent_id().map_or("", TaskId::as_str).as_bytes(),
+            );
+            hash_graph_field(&mut hasher, definition.objective().as_bytes());
+
+            let dependency_count = (definition.dependencies().len() as u64).to_be_bytes();
+            hasher.update(dependency_count);
+            for dependency in definition.dependencies() {
+                hash_graph_field(&mut hasher, dependency.as_str().as_bytes());
+            }
+
+            let permission_count =
+                (definition.declared_permissions().len() as u64).to_be_bytes();
+            hasher.update(permission_count);
+            for permission in definition.declared_permissions() {
+                hash_graph_field(&mut hasher, format!("{permission:?}").as_bytes());
+            }
+        }
+
+        let digest = hasher.finalize();
+        let mut rendered = String::with_capacity(digest.len() * 2);
+        for byte in digest {
+            use std::fmt::Write as _;
+            let _ = write!(&mut rendered, "{byte:02x}");
+        }
+        rendered
+    }
+}
+
+fn hash_graph_field(hasher: &mut Sha256, value: &[u8]) {
+    hasher.update((value.len() as u64).to_be_bytes());
+    hasher.update(value);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -503,6 +545,37 @@ mod tests {
             definition("task-b", None, &["task-a"], &[]),
         ]);
         assert_eq!(cycle, Err(TaskGraphFailure::DependencyCycle));
+    }
+
+    #[test]
+    fn graph_fingerprint_changes_when_objectives_edges_or_permissions_change() {
+        let baseline = TaskGraph::new(vec![
+            definition("task-a", None, &[], &[ToolPermission::ReadWorkspace]),
+            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+        ])
+        .unwrap();
+        let changed_objective = TaskGraph::new(vec![
+            TaskDefinition::new(
+                id("task-a"),
+                None,
+                Vec::new(),
+                "different objective",
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+            )
+            .unwrap(),
+            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+        ])
+        .unwrap();
+        let changed_parent = TaskGraph::new(vec![
+            definition("task-a", None, &[], &[ToolPermission::ReadWorkspace]),
+            definition("task-b", None, &[], &[ToolPermission::ReadWorkspace]),
+        ])
+        .unwrap();
+
+        assert_eq!(baseline.fingerprint().len(), 64);
+        assert_ne!(baseline.fingerprint(), changed_objective.fingerprint());
+        assert_ne!(baseline.fingerprint(), changed_parent.fingerprint());
+        assert_eq!(baseline.fingerprint(), baseline.fingerprint());
     }
 
     #[test]
