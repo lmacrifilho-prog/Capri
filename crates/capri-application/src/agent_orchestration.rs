@@ -2352,7 +2352,7 @@ mod tests {
         );
         assert_eq!(
             restored.task_state(&id("task-b")),
-            Some(TaskState::Queued)
+            Some(TaskState::Ready)
         );
         assert!(restored.is_runtime_expired());
         assert_eq!(restored.progress().model_tokens_used, 64);
