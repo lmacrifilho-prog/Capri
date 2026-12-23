@@ -126,3 +126,9 @@ B-008 continua GATED: nenhum grant Sensitive/Destructive foi criado. A inspeçã
 M0010-R2: MITIGATED — VISUAL GATE PASS (CI #730, artefato #17692207633). M0010-R3/B-009: PASS (CI #713 2/2 e teste integrado no HEAD a5834c3).
 
 R-011: GitHub API retornou `private=false`, `visibility=public` em 2026-12-23, embora DEC-004/playbook indiquem repositório privado. Não alterar visibilidade sem confirmação humana.
+
+## R-011 — divergência de visibilidade do repositório (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência | Estado |
+|---|---|---|---|---|---|
+| R-011 | Repositório Capri público em desacordo com DEC-004/playbook que registram repositório privado | Média | Alto | Consulta direta à GitHub API retornou `private=false` e `visibility=public`. Nenhuma alteração de visibilidade foi feita; confirmar a intenção com o responsável. | OPEN — DECISÃO HUMANA PENDENTE |
