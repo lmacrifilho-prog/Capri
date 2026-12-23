@@ -143,3 +143,20 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0009) estão `DONE` com evidências. Execute exclusivamente **M0010 — Sistema de Skills**. Objetivo: Criar ciclo de vida seguro para catalogar, inspecionar, aprovar e usar Skills. Resultado esperado: Skill manifest, import inativo, validação, capabilities, ativação/revogação e testes. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## 14. Revisão de implementação e validação ampliada — 2026-12-23
+
+A implementação avançou além da baseline original dos sete ACs:
+
+- B-009: seletor GPUI de diretório, leitor de filesystem restrito a manifesto/Markdown e limites explícitos, catálogo SQLite e persistência em diretório LocalAppData com ACL protegida.
+- Reinicialização restaura apenas registros declarativos como `ImportedInactive`; aprovações e grants não são persistidos.
+- Teste de integração `selected_directory_import_persists_to_sqlite_and_reopens_inactive` percorre o filesystem reader real, importação Application/Domain, SQLite, reopen e confirmação de inatividade/ausência de execução.
+- Testes GPUI `skills_activation_review_and_approval_are_reachable_through_real_ui_clicks` e `skills_activation_review_can_be_denied_through_real_ui_clicks` exercitam botões com cliques simulados, verificam a árvore de acessibilidade e os estados após Aprovar/Negar.
+- Testes Windows cobrem reopen do catálogo e ACL privada, além da recusa de diretório com escritor não confiável.
+
+**Estado da revalidação:** o novo teste de integração foi introduzido no commit `6f772640ed3927876ddec1461e27e9c0de40c9a3`. A CI #705 falhou somente em Rustfmt; o commit `0f7c13755f585d65dd13f91e227ecf9104c88d38` aplicou as alterações de formatação. A CI #706 (PR run 51326520922) revalida os dois ambientes Windows. Até seu encerramento 2/2 SUCCESS, as fichas atuais mantêm a evidência PASS histórica, mas não declaram a nova suite aprovada.
+
+**Limite visual:** a árvore de acessibilidade e os cliques GPUI fornecem evidência comportamental da revisão. O artefato gráfico padrão ainda não é uma captura dedicada da tela de revisão. Não afirmar que essa captura existe.
+
+B-008 continua GATED: nenhuma tool Sensitive/Destructive ou grant foi habilitado. PR #9 permanece Draft e não mesclada. M0010 continua IN_REVIEW; nenhuma abertura da M0011 nesta etapa.
