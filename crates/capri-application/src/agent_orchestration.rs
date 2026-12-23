@@ -2401,8 +2401,10 @@ mod tests {
             0,
             1,
             1,
-            graph.fingerprint(),
-            budget().fingerprint(),
+            TaskCheckpointFingerprints::new(
+                graph.fingerprint(),
+                budget().fingerprint(),
+            ),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Queued,
@@ -2446,8 +2448,10 @@ mod tests {
             0,
             1,
             1,
-            graph.fingerprint(),
-            budget().fingerprint(),
+            TaskCheckpointFingerprints::new(
+                graph.fingerprint(),
+                budget().fingerprint(),
+            ),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::WaitingApproval,
