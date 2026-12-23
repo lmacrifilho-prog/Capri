@@ -11,7 +11,7 @@
 | B-007 | Troca explícita de perfil/modelo após startup | DEC-018 | Médio | RESOLVED — usuário escolhe perfil Ready para próxima mensagem; sem hot-swap durante geração |
 | B-008 | Broker/modal GPUI de aprovação antes de habilitar a primeira tool sensível | M0009-R6 / FR-009 | Must antes da primeira tool sensível | GATED — sem grants e sem tools sensíveis ativas; backend nega sem port. Implementar interface de ação/alvo/consequência/escopo antes de ativação |
 | B-009 | Persistência do catálogo de Skills e seleção/importação de pacotes pela UI | M0010 residual | Should | RESOLVED / PASS — seletor GPUI + leitor restrito + SQLite + ACL privada + restauração inativa; teste integrado diretório→SQLite→reopen→ImportedInactive (executor permanece 0); CI PR #713 2/2 SUCCESS no HEAD a5834c3 |
-| B-010 | Eliminar TOCTOU no leitor de pacotes declarativos e limitar enumeração antes de alocar | M0010-R7 | Must para segurança do importador | MITIGAÇÃO IMPLEMENTADA — abertura por handles relativos, no-follow, validação do handle, regressões Unix/Windows e limite de enumeração; CI PR #752 (run 51418597310) pendente |
+| B-010 | Eliminar TOCTOU no leitor de pacotes declarativos e limitar enumeração antes de alocar | M0010-R7 | Must para segurança do importador | MITIGAÇÃO IMPLEMENTADA — abertura por handles relativos, no-follow, validação do handle e limite de enumeração. CI #752 revelou falha apenas no fixture de junction; fixture corrigido via PowerShell no commit e133c7b. CI PR #759 pendente |
 | B-011 | Confirmar divergência entre visibilidade pública observada e DEC-004 (repositório privado) | DEC-004 / revisão M0010 | Must decision | OPEN — API retornou private=false/visibility=public; não alterar sem autorização humana |
 
 ## Regras
