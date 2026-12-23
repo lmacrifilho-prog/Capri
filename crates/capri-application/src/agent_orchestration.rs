@@ -2192,7 +2192,11 @@ mod tests {
             1,
             512,
             1,
-            1,
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .min(i64::MAX as u128) as i64,
             TaskCheckpointFingerprints::new(fingerprint, budget().fingerprint()),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
