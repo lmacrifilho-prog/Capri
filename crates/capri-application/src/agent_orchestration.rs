@@ -2154,13 +2154,14 @@ mod tests {
     fn restore_requires_human_confirmation_for_inflight_non_idempotent_effect() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
         let fingerprint = graph.fingerprint();
-        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
             "run-restore-01",
             1,
             512,
             1,
             1,
             fingerprint,
+            budget().fingerprint(),
             vec![TaskSnapshot {
                 task_id: id("task-a"),
                 state: TaskState::Running,
@@ -2204,13 +2205,14 @@ mod tests {
             definition("task-unstarted", None, &[]),
         ])
         .unwrap();
-        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
             "run-restore-02",
             1,
             128,
             2,
             1,
             graph.fingerprint(),
+            budget().fingerprint(),
             vec![
                 TaskSnapshot {
                     task_id: id("task-completed"),
@@ -2246,7 +2248,7 @@ mod tests {
     #[test]
     fn restore_treats_post_checkpoint_running_events_as_unknown_side_effects() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
-        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
             "run-restore-03",
             1,
             0,
@@ -2362,7 +2364,7 @@ mod tests {
             .unwrap(),
         ])
         .unwrap();
-        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
             "run-restore-04",
             1,
             0,
@@ -2401,7 +2403,7 @@ mod tests {
     #[test]
     fn recovered_waiting_approval_requires_a_fresh_human_decision_without_slot_leak() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
-        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
             "run-restore-05",
             1,
             0,
