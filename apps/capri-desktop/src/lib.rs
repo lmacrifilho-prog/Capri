@@ -3852,7 +3852,6 @@ impl CapriRootView {
             panel = panel.child(review_panel);
         }
 
-
         if let Some(service) = self.runtime.skill_service() {
             let approval = if service.approval_available() {
                 "Aprovação humana conectada. Cada versão exige revisão explícita e aprovação de uso único."
