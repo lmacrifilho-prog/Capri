@@ -1740,11 +1740,14 @@ impl CapriRootView {
     }
 
     fn info_card(
-        eyebrow: &'static str,
-        title: &'static str,
-        description: &'static str,
+        eyebrow: impl Into<SharedString>,
+        title: impl Into<SharedString>,
+        description: impl Into<SharedString>,
         accent: u32,
     ) -> Div {
+        let eyebrow = eyebrow.into();
+        let title = title.into();
+        let description = description.into();
         div()
             .flex_1()
             .min_w(px(240.))
@@ -4134,7 +4137,7 @@ impl CapriRootView {
         }
     }
 
-    fn agents_workspace(&self) -> Div {
+    fn agents_workspace(&self, cx: &mut Context<Self>) -> Div {
         let mut panel = div()
             .id("agents-runtime-workspace")
             .role(Role::Group)
@@ -4142,7 +4145,25 @@ impl CapriRootView {
             .flex()
             .flex_col()
             .gap_3()
-            .w_full();
+            .w_full()
+            .child(
+                div()
+                    .id("agents-refresh-status")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.refresh-status")
+                    .aria_label("Atualizar o snapshot do runtime de orquestração.")
+                    .on_click(cx.listener(|_view, _event, _window, cx| {
+                        cx.notify();
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Atualizar estado"),
+            );
 
         let Some(session) = self.runtime.orchestration_session() else {
             return panel.child(Self::info_card(
@@ -4480,7 +4501,7 @@ impl CapriRootView {
                     "Agentes",
                     "Progresso observado diretamente da sessão do orquestrador. A tela não dispara tarefas nem presume aprovações.",
                 ))
-                .child(self.agents_workspace());
+                .child(self.agents_workspace(cx));
         } else if self.active_route == AppRoute::Skills {
             page = page
                 .child(Self::page_heading(
