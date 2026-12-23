@@ -16,7 +16,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str = "CHECKSUM_PENDING";
+const SCHEMA_V1_CHECKSUM: &str = "dce3367aa7faa5924ea2d9dc247c3226ffe69e61394ea52b420356789c892a7f";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_task_checkpoint_migrations (
