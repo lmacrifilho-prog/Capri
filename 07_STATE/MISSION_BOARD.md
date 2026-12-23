@@ -1,8 +1,8 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-22  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution`. **Branch M0010:** `mission/M0010-skill-system`.  
-**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** Draft, empilhada sobre M0009 e não mesclada.
+**Atualizado:** 2026-12-23  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`.  
+**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -15,7 +15,8 @@
 | M0007 | P02 | DONE | 100% (6/6 PASS) | M0005, M0003 |
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
-| **M0010** | **P03** | **IN_REVIEW** | **100% — 7/7 AC + B-009..B-012 + R2 PASS; aguardando revisão formal da PR #9** | M0009 — DONE por evidência |
+| **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
+| **M0011** | **P03** | **IN_PROGRESS** | **Implementação inicial Domain/Application; 0/7 AC verificados; CI em revalidação** | M0009, M0010 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
@@ -180,3 +181,18 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Artefato #17704905129 inspecionado: painel e botões completos; fixture inativa. ZIP SHA-256 `d806047f811be8ae8e87d26d69e0a88ed8d59cc08d479b932b8b4f87e7217465`; PNG SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`.
 - DEC-019 encerra B-011/R-011. PR #9 segue Draft, aberta e sem merge; review formal independente não registrada. Main inalterada; B-008 GATED; M0011 não iniciada.
 - Evidência consolidada: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
+
+
+## M0010 — encerramento 2026-12-23
+
+- **DONE — 100%, 7/7 AC PASS.**
+- PR #9 mesclada na branch `mission/M0009-controlled-tool-execution`; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
+- CI final antes do merge: #51433059000, 2/2 SUCCESS (Windows x64 + Windows 11 GUI).
+- Main permanece inalterada.
+
+## M0011 — início 2026-12-23
+
+- **IN_PROGRESS** na branch `mission/M0011-agent-orchestration`.
+- PR #13 Draft, base `mission/M0009-controlled-tool-execution`.
+- Primeiro incremento Domain/Application submetido à CI; o primeiro run push #51442832476 falhou em Rustfmt, e correções foram aplicadas. Resultado da revalidação do HEAD corrigido permanece pendente.
+- AC-M0011-01..07: **0/7 PASS, 7 NOT_VERIFIED** até CI e evidências.
