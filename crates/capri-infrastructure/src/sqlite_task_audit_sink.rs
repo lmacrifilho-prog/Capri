@@ -395,6 +395,41 @@ mod tests {
     }
 
     #[test]
+    fn scheduler_event_journal_round_trips_through_durable_audit_store() {
+        use capri_application::agent_orchestration::TaskScheduler;
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph};
+
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                TaskId::new("task-a").unwrap(),
+                None,
+                Vec::new(),
+                "perform a bounded operation",
+                Default::default(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let budget = TaskBudget::new(1, 1, 4, 30_000, 16_384, 32_768).unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&TaskId::new("task-a").unwrap()).unwrap();
+        scheduler
+            .finish_task(&TaskId::new("task-a").unwrap(), TaskState::Succeeded)
+            .unwrap();
+
+        let store = SqliteTaskAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
+        let persisted = scheduler
+            .persist_events_after("run-scheduler-01", 0, &store)
+            .unwrap();
+        assert_eq!(persisted, scheduler.event_log().last().unwrap().sequence);
+        assert_eq!(
+            store.load_events("run-scheduler-01").unwrap(),
+            scheduler.event_log()
+        );
+    }
+
+    #[test]
     fn audit_rejects_sequence_gaps_without_partial_writes() {
         let store = SqliteTaskAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
         let bad = vec![
