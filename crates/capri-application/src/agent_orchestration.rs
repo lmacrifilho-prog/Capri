@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrchestrationFailure {
@@ -35,6 +35,7 @@ pub enum OrchestrationFailure {
     RuntimeBudgetExceeded,
     InvalidCheckpoint,
     MissingEffectMetadata,
+    Cancelled,
 }
 
 impl From<TaskGraphFailure> for OrchestrationFailure {
@@ -310,6 +311,34 @@ pub trait TaskCheckpointStore: Send + Sync {
     fn load_latest(&self, run_id: &str) -> Result<Option<TaskCheckpoint>, CheckpointFailure>;
 }
 
+/// Sanitized, append-only transition event. No objective, prompt, output,
+/// credential, approval token or raw tool arguments are recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskStateTransitionEvent {
+    pub sequence: u64,
+    pub timestamp_unix_ms: i64,
+    pub task_id: TaskId,
+    pub from_state: Option<TaskState>,
+    pub to_state: TaskState,
+    pub attempts: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskAuditFailure {
+    Unavailable,
+    CorruptData,
+    StaleSequence,
+}
+
+pub trait TaskAuditSink: Send + Sync {
+    /// Appends a contiguous event batch atomically for a single run.
+    fn append_events(
+        &self,
+        run_id: &str,
+        events: &[TaskStateTransitionEvent],
+    ) -> Result<(), TaskAuditFailure>;
+}
+
 pub struct TaskScheduler {
     graph: TaskGraph,
     budget: TaskBudget,
@@ -320,6 +349,8 @@ pub struct TaskScheduler {
     active_tasks: u8,
     total_attempts: u16,
     started_at: Instant,
+    event_log: Vec<TaskStateTransitionEvent>,
+    next_event_sequence: u64,
 }
 
 impl fmt::Debug for TaskScheduler {
@@ -353,7 +384,7 @@ impl TaskScheduler {
             task_tokens.insert(task.id().clone(), parent_token.child());
         }
 
-        Ok(Self {
+        let mut scheduler = Self {
             graph,
             budget,
             states,
@@ -363,7 +394,18 @@ impl TaskScheduler {
             active_tasks: 0,
             total_attempts: 0,
             started_at: Instant::now(),
-        })
+            event_log: Vec::new(),
+            next_event_sequence: 1,
+        };
+        let initial_states: Vec<_> = scheduler
+            .states
+            .iter()
+            .map(|(id, state)| (id.clone(), *state))
+            .collect();
+        for (id, state) in initial_states {
+            scheduler.record_transition(&id, None, state);
+        }
+        Ok(scheduler)
     }
 
     /// Moves only tasks whose explicit dependencies all succeeded to Ready.
@@ -394,12 +436,14 @@ impl TaskScheduler {
                     .iter()
                     .any(|state| state.is_terminal() && *state != TaskState::Succeeded)
             {
+                self.record_transition(&id, Some(TaskState::Queued), TaskState::Blocked);
                 self.states.insert(id, TaskState::Blocked);
             } else if parent_ready
                 && dependencies
                     .iter()
                     .all(|state| *state == TaskState::Succeeded)
             {
+                self.record_transition(&id, Some(TaskState::Queued), TaskState::Ready);
                 self.states.insert(id.clone(), TaskState::Ready);
                 ready.push(id);
             }
@@ -425,21 +469,22 @@ impl TaskScheduler {
         if !state.can_transition_to(TaskState::Running) || state != TaskState::Ready {
             return Err(OrchestrationFailure::InvalidTransition);
         }
-        let next_attempt = self.attempts.get(id).copied().unwrap_or(0) + 1;
-        self.attempts.insert(id.clone(), next_attempt);
-        self.total_attempts += 1;
-        self.active_tasks += 1;
-        self.states.insert(id.clone(), TaskState::Running);
         let token = self
             .cancellations
             .get(id)
             .cloned()
             .ok_or(OrchestrationFailure::UnknownTask)?;
         if token.is_requested() {
+            self.record_transition(id, Some(TaskState::Ready), TaskState::Cancelled);
             self.states.insert(id.clone(), TaskState::Cancelled);
-            self.active_tasks -= 1;
-            return Err(OrchestrationFailure::InvalidTransition);
+            return Err(OrchestrationFailure::Cancelled);
         }
+        let next_attempt = self.attempts.get(id).copied().unwrap_or(0) + 1;
+        self.attempts.insert(id.clone(), next_attempt);
+        self.total_attempts += 1;
+        self.active_tasks += 1;
+        self.record_transition(id, Some(TaskState::Ready), TaskState::Running);
+        self.states.insert(id.clone(), TaskState::Running);
         Ok(token)
     }
 
@@ -472,6 +517,7 @@ impl TaskScheduler {
         {
             return Err(OrchestrationFailure::InvalidTransition);
         }
+        self.record_transition(id, Some(current), terminal_state);
         self.states.insert(id.clone(), terminal_state);
         self.active_tasks = self.active_tasks.saturating_sub(1);
         Ok(())
@@ -486,6 +532,7 @@ impl TaskScheduler {
         if !current.can_transition_to(next) {
             return Err(OrchestrationFailure::InvalidTransition);
         }
+        self.record_transition(id, Some(current), next);
         self.states.insert(id.clone(), next);
         Ok(())
     }
@@ -510,9 +557,11 @@ impl TaskScheduler {
             let state = self.states.get(&id).copied().unwrap_or(TaskState::Blocked);
             match state {
                 TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
+                    self.record_transition(&id, Some(state), TaskState::Cancelled);
                     self.states.insert(id, TaskState::Cancelled);
                 }
                 TaskState::Running => {
+                    self.record_transition(&id, Some(state), TaskState::Cancelling);
                     self.states.insert(id, TaskState::Cancelling);
                 }
                 _ => {}
@@ -561,12 +610,14 @@ impl TaskScheduler {
                     if let Some(token) = self.cancellations.get(&id) {
                         token.cancel();
                     }
+                    self.record_transition(&id, Some(state), TaskState::Cancelling);
                     self.states.insert(id, TaskState::Cancelling);
                 }
                 TaskState::Queued | TaskState::Ready | TaskState::WaitingApproval => {
                     if let Some(token) = self.cancellations.get(&id) {
                         token.cancel();
                     }
+                    self.record_transition(&id, Some(state), TaskState::TimedOut);
                     self.states.insert(id, TaskState::TimedOut);
                 }
                 _ => {}
@@ -634,6 +685,54 @@ impl TaskScheduler {
             })
             .collect::<Result<Vec<_>, OrchestrationFailure>>()?;
         TaskCheckpoint::new(run_id, sequence, snapshots)
+    }
+
+    fn record_transition(
+        &mut self,
+        task_id: &TaskId,
+        from_state: Option<TaskState>,
+        to_state: TaskState,
+    ) {
+        let timestamp_unix_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .min(i64::MAX as u128) as i64;
+        let attempts = self.attempts.get(task_id).copied().unwrap_or(0);
+        self.event_log.push(TaskStateTransitionEvent {
+            sequence: self.next_event_sequence,
+            timestamp_unix_ms,
+            task_id: task_id.clone(),
+            from_state,
+            to_state,
+            attempts,
+        });
+        self.next_event_sequence = self.next_event_sequence.saturating_add(1);
+    }
+
+    pub fn event_log(&self) -> &[TaskStateTransitionEvent] {
+        &self.event_log
+    }
+
+    /// Persists only events after the caller's last acknowledged sequence.
+    /// A store rejects duplicate, skipped or out-of-order sequence ranges.
+    pub fn persist_events_after(
+        &self,
+        run_id: &str,
+        after_sequence: u64,
+        sink: &dyn TaskAuditSink,
+    ) -> Result<u64, TaskAuditFailure> {
+        let events: Vec<_> = self
+            .event_log
+            .iter()
+            .filter(|event| event.sequence > after_sequence)
+            .cloned()
+            .collect();
+        if events.is_empty() {
+            return Ok(after_sequence);
+        }
+        sink.append_events(run_id, &events)?;
+        Ok(events.last().map_or(after_sequence, |event| event.sequence))
     }
 
     pub fn run_cancellation(&self) -> TaskCancellation {
