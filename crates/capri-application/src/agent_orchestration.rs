@@ -793,7 +793,7 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_domain::tasks::{TaskDefinition, TaskValueFailure};
+    use capri_domain::tasks::TaskDefinition;
 
     fn id(value: &str) -> TaskId {
         TaskId::new(value).unwrap()
@@ -920,6 +920,36 @@ mod tests {
             .finish_task(&id("task-b"), TaskState::Failed)
             .unwrap();
         assert_eq!(scheduler.outcome(), RunOutcome::PartiallySucceeded);
+    }
+
+    #[test]
+    fn scheduler_records_ordered_state_transitions_without_payloads() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-parent")]);
+        scheduler.start_task(&id("task-parent")).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+        scheduler.start_task(&id("task-child")).unwrap();
+        scheduler
+            .finish_task(&id("task-child"), TaskState::Succeeded)
+            .unwrap();
+        scheduler
+            .finish_task(&id("task-parent"), TaskState::Succeeded)
+            .unwrap();
+
+        let events = scheduler.event_log();
+        assert_eq!(events.len(), 8);
+        assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+        assert_eq!(events[0].from_state, None);
+        assert_eq!(events[0].to_state, TaskState::Queued);
+        assert_eq!(events.last().unwrap().to_state, TaskState::Succeeded);
+        assert!(events.iter().all(|event| event.timestamp_unix_ms > 0));
+        let rendered = format!("{events:?}");
+        assert!(!rendered.contains("Execute task"));
     }
 
     #[test]
