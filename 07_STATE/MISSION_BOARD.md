@@ -207,3 +207,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - AC-M0011-01..07: **0/7 PASS; 7 NOT_VERIFIED**. Nenhuma promoção até CI 2/2 SUCCESS, inspeção de logs/artefatos e revisão dos gaps.
 - Gaps: integração de restore/resume completo após restart; painel de progresso; broker/UI de aprovação humana; integração com executor real de agente. B-008 permanece GATED.
 - `main` não foi alterada; PR #13 continua Draft e não mesclada.
+## M0011 — atualização de recuperação (2026-12-23)
+
+- Implementados `TaskScheduler::restore` e `OrchestrationSession::restore`: replay do audit tail após high-water mark do checkpoint.
+- Checkpoints agora armazenam run ID, sequência, audit sequence, timestamp original, tokens, fingerprints SHA-256 de grafo e budget, e metadados de side effect.
+- Restore fail-closed para grafo/budget divergente, audit gap, transição inválida, tentativa/token fora do limite ou inicialização incompleta.
+- `Running`/`Cancelling` incerto vira `OutcomeUnknown`; só retry após confirmação humana. `WaitingApproval` solicita nova decisão. Sem checkpoint exige journal completo.
+- Rejeição de ciclos pai-dependência-descendente (`ParentDependencyCycle`).
+- Fichas individuais AC-M0011-01..07 atualizadas com esta implementação e continuam NOT_VERIFIED.
+- `main` inalterada; PR #13 continua Draft. Sem grants Sensitive/Destructive; B-008 GATED.
