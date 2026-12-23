@@ -788,6 +788,65 @@ mod tests {
         .unwrap()
     }
 
+    struct FixtureDirectoryReader {
+        contents: SkillPackageDirectoryContents,
+    }
+
+    impl SkillPackageDirectoryReader for FixtureDirectoryReader {
+        fn read_directory(
+            &self,
+            _selected_root: &Path,
+        ) -> Result<SkillPackageDirectoryContents, SkillPackageDirectoryFailure> {
+            Ok(self.contents.clone())
+        }
+    }
+
+    #[test]
+    fn directory_import_is_persisted_and_restored_inactive_without_execution() {
+        let store = Arc::new(MemoryCatalogStore::default());
+        let executions = Arc::new(AtomicUsize::new(0));
+        let package_files = files("# Skill\\nImported from a selected directory.");
+        let manifest_json = manifest("1.0.0", "text-metrics", &package_files);
+        let service = SkillService::new(dispatcher(
+            Arc::new(Count(executions.clone())),
+            false,
+        ))
+        .with_catalog_store(store.clone())
+        .unwrap()
+        .with_package_directory_reader(Arc::new(FixtureDirectoryReader {
+            contents: SkillPackageDirectoryContents {
+                manifest_json,
+                files: package_files,
+            },
+        }));
+
+        let imported = service
+            .import_from_directory(std::path::Path::new("selected-package"))
+            .expect("selected package should pass the application import pipeline");
+        assert_eq!(imported.status, SkillStatus::ImportedInactive);
+        assert_eq!(store.load_packages().unwrap().len(), 1);
+        assert_eq!(executions.load(Ordering::SeqCst), 0);
+
+        let restarted = SkillService::new(dispatcher(
+            Arc::new(Count(executions.clone())),
+            false,
+        ))
+        .with_catalog_store(store)
+        .expect("persistent package should be revalidated on restart");
+        assert_eq!(
+            restarted
+                .inspect(&id(), SkillVersion::new(1, 0, 0))
+                .unwrap()
+                .status,
+            SkillStatus::ImportedInactive
+        );
+        assert_eq!(
+            restarted.activate(&id(), SkillVersion::new(1, 0, 0)),
+            Err(SkillServiceFailure::ApprovalUnavailable)
+        );
+        assert_eq!(executions.load(Ordering::SeqCst), 0);
+    }
+
     #[test]
     fn persistent_catalog_restores_packages_inactive_without_restoring_approval() {
         let store = Arc::new(MemoryCatalogStore::default());
