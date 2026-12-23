@@ -9,7 +9,7 @@ Working tree local do usuário: NOT_VERIFIED.
 
 ## Estado
 - M0009 DONE, 7/7 AC PASS, CI #567 2/2 SUCCESS.
-- M0010 IN_REVIEW, 7/7 AC PASS; CI #629 2/2 SUCCESS no HEAD acima.
+- M0010 IN_REVIEW; ACs 01-07 aprovados em CI anterior. B-009 implementado na branch; CI #693/#694 no HEAD `2f88a305` pendente.
 - CI: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550
 - Artefato GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367
 - Main permanece inalterada. Não fazer merge e não iniciar M0011.
@@ -26,14 +26,14 @@ Working tree local do usuário: NOT_VERIFIED.
 - Relatório CI: `07_STATE/EVIDENCE/M0010/CI-RUN-51219487550-2026-12-22.md`.
 
 ## Limitações residuais
-- A captura GUI não mostra a tela de revisão de Skills; a árvore de acessibilidade GPUI cobre o estado. O teste não simula o clique end-to-end.
-- Catálogo em memória e file picker ausente (B-009).
+- Testes GPUI de clique em Revisar/Aprovar/Negar adicionados (`skills_activation_review_and_approval_are_reachable_through_real_ui_clicks`, `skills_activation_review_can_be_denied_through_real_ui_clicks`); CI #693/#694 ainda precisa confirmar. Captura gráfica dedicada continua pendente.
+- B-009: SQLite + seletor GPUI + leitor restritivo de diretório implementados; validar CI e fluxo integrado antes de fechar.
 - Dependências precisam estar previamente ativas.
 - Cancelamento cooperativo não equivale a kill forçado.
 - B-008 segue GATED; nenhuma tool Sensitive/Destructive/grant ativado.
 
 ## Próximas ações
 1. Revisar a tela de revisão/ativação em validação de interação dedicada e obter captura específica, sem conceder grants sensíveis.
-2. Confirmar se os resíduos B-009 e dependências permanecem fora do escopo de fechamento.
+2. Confirmar CI #693/#694 e validar B-009 (importação selecionada, persistência após reinicialização e restauração inativa).
 3. Atualizar a missão para DONE somente após DoD e revisão dos riscos/evidências.
 4. Manter PR #9 Draft até aprovação humana específica para merge.
