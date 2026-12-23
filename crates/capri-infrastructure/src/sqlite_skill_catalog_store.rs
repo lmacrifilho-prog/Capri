@@ -6,6 +6,7 @@
 use capri_application::skills::{SkillCatalogStore, SkillCatalogStoreFailure, SkillPackageRecord};
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -68,7 +69,11 @@ ALTER TABLE skill_packages_v3 RENAME TO skill_packages;
 ";
 fn migration_sql_checksum(sql: &str) -> String {
     let digest = Sha256::digest(sql.as_bytes());
-    format!("{digest:x}")
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
 }
 
 #[derive(Debug)]
