@@ -374,7 +374,7 @@ mod tests {
             task_id: TaskId::new("task-0001").unwrap(),
             from_state,
             to_state,
-            attempts: u16::from(sequence > 2),
+            attempts: if sequence > 2 { 1 } else { 0 },
         }
     }
 
