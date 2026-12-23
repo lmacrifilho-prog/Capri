@@ -46,6 +46,11 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
         Ok(dispatcher) => runtime
             .clone()
             .with_tool_dispatcher_and_skill_catalog_store(dispatcher, skill_store)
+            .map(|runtime| {
+                runtime.with_skill_package_directory_reader(Arc::new(
+                    capri_infrastructure::skill_package_directory_reader::FileSystemSkillPackageDirectoryReader,
+                ))
+            })
             .unwrap_or(runtime),
         Err(_) => runtime,
     }
