@@ -176,7 +176,14 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
     fn save_checkpoint(&self, checkpoint: &TaskCheckpoint) -> Result<(), CheckpointFailure> {
         let sequence =
             i64::try_from(checkpoint.sequence()).map_err(|_| CheckpointFailure::CorruptData)?;
-        if checkpoint.snapshots().is_empty() || checkpoint.snapshots().len() > 128 {
+        if checkpoint.snapshots().is_empty()
+            || checkpoint.snapshots().len() > 128
+            || checkpoint.graph_fingerprint().len() != 64
+            || !checkpoint
+                .graph_fingerprint()
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
+        {
             return Err(CheckpointFailure::CorruptData);
         }
 
