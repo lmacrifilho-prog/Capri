@@ -169,3 +169,14 @@ B-008 continua GATED: nenhuma tool Sensitive/Destructive ou grant foi habilitado
 - Artefato #17661303594 foi baixado e inspecionado. A imagem 1044×788 mostra a rota Skills, fixture inativa, capability text-metrics v1.0.0, risco ReadOnly e ReadConversation, mas o painel REVISÃO HUMANA OBRIGATÓRIA fica cortado e os botões Aprovar/Negar não aparecem.
 - Portanto, CI técnica da PR #12 PASS, mas o gate de evidência visual NÃO PASSOU. Correção solicitada: painel no topo/rolagem determinística e preparação fail-closed da fixture; nova captura e inspeção são obrigatórias.
 - M0010 permanece IN_REVIEW; B-009 RESOLVED/PASS; M0010-R2 continua IN_REVIEW. Não mesclar PRs nem iniciar M0011.
+## 17. Gate visual da revisão de Skill — PASS (2026-12-23)
+
+- PR #12 commit validado: `cb7ef1735f07674adc99c7ede5d036feb6f71a2f`.
+- CI [#730](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030): **2/2 SUCCESS** — Windows x64 e Windows 11 Enterprise GUI.
+- Artefato [#17692207633](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030/artifacts/17692207633) baixado e inspecionado. Captura `capri-skills-review-windows11-arm64.png`, 1044×788 px, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`.
+- A imagem mostra a revisão completa, incluindo identidade/metadados, hash, capability `text-metrics v1.0.0`, risco `ReadOnly`, permissão `ReadConversation` e os dois botões **Aprovar ativação** e **Negar**, integralmente visíveis.
+- A mudança de layout coloca o painel de revisão antes da política e do catálogo; não depende da janela alcançar 1600×1000.
+- **M0010-R2: MITIGATED — VISUAL GATE PASS.** Evidência detalhada: `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md`.
+- Segurança: fixture permaneceu `ImportedInactive`; nenhum botão de decisão foi acionado; nenhum grant foi criado nem executor chamado. B-008 continua GATED.
+- Limitação observada: o runner não concedeu foreground activation; a captura foi feita por PrintWindow no HWND Capri validado.
+- M0010 permanece `IN_REVIEW` até revisão final do DoD e sincronização dos entregáveis. PR #9 e PR #12 continuam Draft e sem merge. Não iniciar M0011.
