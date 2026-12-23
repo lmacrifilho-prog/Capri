@@ -6,7 +6,8 @@
 #![forbid(unsafe_code)]
 
 use capri_application::agent_orchestration::{
-    CheckpointFailure, TaskCheckpoint, TaskCheckpointStore, TaskSnapshot,
+    CheckpointFailure, TaskCheckpoint, TaskCheckpointFingerprints, TaskCheckpointStore,
+    TaskSnapshot,
 };
 use capri_domain::tasks::{RetrySafety, SideEffectState, TaskId, TaskState};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -403,8 +404,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             model_tokens_used,
             audit_sequence,
             run_started_at,
-            graph_fingerprint,
-            budget_fingerprint,
+            TaskCheckpointFingerprints::new(graph_fingerprint, budget_fingerprint),
             snapshots,
         )
         .map(Some)
@@ -513,8 +513,7 @@ mod tests {
             0,
             0,
             1_800_000_000_000,
-            graph_fingerprint(),
-            budget_fingerprint(),
+            TaskCheckpointFingerprints::new(graph_fingerprint(), budget_fingerprint()),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state,
@@ -561,8 +560,7 @@ mod tests {
             12_345,
             7,
             1_800_000_000_000,
-            graph_fingerprint(),
-            budget_fingerprint(),
+            TaskCheckpointFingerprints::new(graph_fingerprint(), budget_fingerprint()),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state: TaskState::Running,
