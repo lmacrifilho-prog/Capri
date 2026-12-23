@@ -35,6 +35,8 @@ pub enum OrchestrationFailure {
     RuntimeBudgetExceeded,
     InvalidCheckpoint,
     MissingEffectMetadata,
+    ModelTokenBudgetExceeded,
+    InvalidTokenReservation,
     Cancelled,
 }
 
@@ -170,6 +172,7 @@ impl DelegationScope {
         if child_budget.max_depth() >= self.budget.max_depth()
             || child_budget.max_concurrency() > self.budget.max_concurrency()
             || child_budget.max_iterations() > self.budget.max_iterations()
+            || child_budget.max_model_tokens() > self.budget.max_model_tokens()
             || child_budget.max_runtime_ms() > self.budget.max_runtime_ms()
             || child_budget.max_context_bytes() > self.budget.max_context_bytes()
             || child_budget.max_output_bytes() > self.budget.max_output_bytes()
@@ -230,6 +233,8 @@ pub struct TaskProgressSnapshot {
     pub outcome_unknown: usize,
     pub active_tasks: u8,
     pub total_attempts: u16,
+    pub model_tokens_used: u32,
+    pub model_tokens_limit: u32,
     pub last_event_sequence: u64,
     pub outcome: RunOutcome,
 }
@@ -254,6 +259,7 @@ pub struct TaskSnapshot {
 pub struct TaskCheckpoint {
     run_id: String,
     sequence: u64,
+    model_tokens_used: u32,
     snapshots: Vec<TaskSnapshot>,
 }
 
@@ -261,6 +267,15 @@ impl TaskCheckpoint {
     pub fn new(
         run_id: impl Into<String>,
         sequence: u64,
+        snapshots: Vec<TaskSnapshot>,
+    ) -> Result<Self, OrchestrationFailure> {
+        Self::new_with_model_tokens(run_id, sequence, 0, snapshots)
+    }
+
+    pub fn new_with_model_tokens(
+        run_id: impl Into<String>,
+        sequence: u64,
+        model_tokens_used: u32,
         snapshots: Vec<TaskSnapshot>,
     ) -> Result<Self, OrchestrationFailure> {
         let run_id = run_id.into();
@@ -272,6 +287,7 @@ impl TaskCheckpoint {
             || sequence == 0
             || snapshots.is_empty()
             || snapshots.len() > 128
+            || model_tokens_used > capri_domain::tasks::HARD_MAX_MODEL_TOKENS
             || snapshots
                 .iter()
                 .any(|snapshot| snapshot.attempts > capri_domain::tasks::HARD_MAX_ITERATIONS)
@@ -288,6 +304,7 @@ impl TaskCheckpoint {
         Ok(Self {
             run_id,
             sequence,
+            model_tokens_used,
             snapshots,
         })
     }
@@ -297,6 +314,9 @@ impl TaskCheckpoint {
     }
     pub const fn sequence(&self) -> u64 {
         self.sequence
+    }
+    pub const fn model_tokens_used(&self) -> u32 {
+        self.model_tokens_used
     }
     pub fn snapshots(&self) -> &[TaskSnapshot] {
         &self.snapshots
@@ -375,6 +395,7 @@ pub struct TaskScheduler {
     run_cancellation: TaskCancellation,
     active_tasks: u8,
     total_attempts: u16,
+    model_tokens_used: u32,
     started_at: Instant,
     event_log: Vec<TaskStateTransitionEvent>,
     next_event_sequence: u64,
@@ -386,6 +407,7 @@ impl fmt::Debug for TaskScheduler {
             .field("task_count", &self.states.len())
             .field("active_tasks", &self.active_tasks)
             .field("total_attempts", &self.total_attempts)
+            .field("model_tokens_used", &self.model_tokens_used)
             .finish()
     }
 }
@@ -420,6 +442,7 @@ impl TaskScheduler {
             run_cancellation,
             active_tasks: 0,
             total_attempts: 0,
+            model_tokens_used: 0,
             started_at: Instant::now(),
             event_log: Vec::new(),
             next_event_sequence: 1,
@@ -513,6 +536,32 @@ impl TaskScheduler {
         self.record_transition(id, Some(TaskState::Ready), TaskState::Running);
         self.states.insert(id.clone(), TaskState::Running);
         Ok(token)
+    }
+
+    /// Reserves model tokens against the whole run. The caller must supply
+    /// measured/estimated token usage from the provider adapter before continuing.
+    pub fn reserve_model_tokens(
+        &mut self,
+        id: &TaskId,
+        tokens: u32,
+    ) -> Result<u32, OrchestrationFailure> {
+        let state = self
+            .states
+            .get(id)
+            .copied()
+            .ok_or(OrchestrationFailure::UnknownTask)?;
+        if state != TaskState::Running || tokens == 0 {
+            return Err(OrchestrationFailure::InvalidTokenReservation);
+        }
+        let updated = self
+            .model_tokens_used
+            .checked_add(tokens)
+            .ok_or(OrchestrationFailure::ModelTokenBudgetExceeded)?;
+        if updated > self.budget.max_model_tokens() {
+            return Err(OrchestrationFailure::ModelTokenBudgetExceeded);
+        }
+        self.model_tokens_used = updated;
+        Ok(updated)
     }
 
     pub fn wait_for_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationFailure> {
@@ -716,6 +765,8 @@ impl TaskScheduler {
             total: self.states.len(),
             active_tasks: self.active_tasks,
             total_attempts: self.total_attempts,
+            model_tokens_used: self.model_tokens_used,
+            model_tokens_limit: self.budget.max_model_tokens(),
             last_event_sequence: self.next_event_sequence.saturating_sub(1),
             outcome: self.outcome(),
             ..TaskProgressSnapshot::default()
@@ -761,7 +812,7 @@ impl TaskScheduler {
                 })
             })
             .collect::<Result<Vec<_>, OrchestrationFailure>>()?;
-        TaskCheckpoint::new(run_id, sequence, snapshots)
+        TaskCheckpoint::new_with_model_tokens(run_id, sequence, self.model_tokens_used, snapshots)
     }
 
     fn record_transition(
@@ -929,6 +980,16 @@ impl OrchestrationSession {
             return Err(error);
         }
         Ok(cancellation)
+    }
+
+    pub fn reserve_model_tokens(
+        &mut self,
+        id: &TaskId,
+        tokens: u32,
+    ) -> Result<u32, OrchestrationSessionFailure> {
+        let used = self.scheduler.reserve_model_tokens(id, tokens)?;
+        self.flush_events()?;
+        Ok(used)
     }
 
     pub fn wait_for_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
@@ -1100,6 +1161,23 @@ mod tests {
             .finish_task(&id("task-root"), TaskState::Succeeded)
             .unwrap();
         assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+    }
+
+    #[test]
+    fn model_token_usage_is_cumulative_bounded_and_visible_in_progress() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let budget = budget().with_model_token_budget(64).unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget).unwrap();
+        scheduler.refresh_ready();
+        scheduler.start_task(&id("task-a")).unwrap();
+        assert_eq!(scheduler.reserve_model_tokens(&id("task-a"), 48), Ok(48));
+        assert_eq!(
+            scheduler.reserve_model_tokens(&id("task-a"), 17),
+            Err(OrchestrationFailure::ModelTokenBudgetExceeded)
+        );
+        let progress = scheduler.progress();
+        assert_eq!(progress.model_tokens_used, 48);
+        assert_eq!(progress.model_tokens_limit, 64);
     }
 
     #[test]
