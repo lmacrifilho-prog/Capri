@@ -1450,9 +1450,11 @@ mod tests {
             definition("task-queued", None, &[]),
         ])
         .unwrap();
-        let mut scheduler =
-            TaskScheduler::new(graph, TaskBudget::new(0, 1, 4, 250, 16_384, 32_768).unwrap())
-                .unwrap();
+        let mut scheduler = TaskScheduler::new(
+            graph,
+            TaskBudget::new(0, 1, 4, 250, 16_384, 32_768).unwrap(),
+        )
+        .unwrap();
         scheduler.refresh_ready();
         let cancellation = scheduler.start_task(&id("task-active")).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
