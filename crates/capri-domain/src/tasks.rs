@@ -410,11 +410,13 @@ impl TaskState {
                         | TimedOut
                         | OutcomeUnknown
                 )
-                | (WaitingApproval, Running | Blocked | Cancelled | TimedOut)
+                | (WaitingApproval, Running | Blocked | Cancelled | TimedOut | Queued)
                 | (
                     Cancelling,
                     Succeeded | Cancelled | Failed | OutcomeUnknown | TimedOut
                 )
+                | (OutcomeUnknown, Queued)
+                | (Ready, Queued)
         )
     }
 }
