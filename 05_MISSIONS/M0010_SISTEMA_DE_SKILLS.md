@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — AC-M0010-01..07 PASS revalidado na CI PR #760 2/2; B-009 PASS; B-010/M0010-R7 PASS; M0010-R2 visual gate PASS. A visibilidade pública foi aceita pela DEC-019 e não é requisito de encerramento. B-012 (alinhamento do limite SkillId/SQLite) está corrigido no commit `62c20d0`, aguardando CI PR 2/2. Revisão formal independente do PR #9 permanece pendente.
+**Estado atual:** `IN_REVIEW` — gates técnicos completos: AC-M0010-01..07 7/7 PASS, B-009..B-012 PASS, M0010-R2 visual PASS. CI PR #51429298118 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`. DEC-019 aceita a visibilidade pública. Resta somente a decisão/revisão formal da PR #9; ela continua Draft e sem merge.
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -264,3 +264,18 @@ A API GitHub retornou `private=false`, `visibility=public` para Capri, enquanto 
 - `main` permanece inalterada. Não mesclar PR #9 nem iniciar M0011 neste estágio.
 
 **Estado vigente:** `IN_REVIEW` até a CI de B-012 terminar e a revisão formal do PR #9 ser realizada.
+
+
+## 21. Resultado da CI final B-012 e consolidação M0010 (2026-12-23)
+
+- CI pull_request #51429298118 e push #51429280224 concluíram SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`; PR CI **2/2 SUCCESS** em Windows x64 MSVC e Windows 11 Enterprise (host ARM64, target x64).
+- Rustfmt, Clippy `-D warnings`, testes workspace `--all-targets --locked` e Release build passaram nos dois ambientes.
+- Por target: Application 78/78; Desktop/GPUI 28/28; Startup 2/2; Domain 30/30; Infrastructure 71/71; skill_catalog_import 1/1. Smoke toolchain 1/1; integração real Ollama no x64 passou; ciclo de vida/captura/DPI/teclado/fechamento da janela no Windows 11 passou.
+- B-012/M0010-R8: **RESOLVED / PASS**. Migrações SQLite V1 e V2 preservadas; V3 amplia `files_json` para 1 MiB; SHA-256 dos SQLs V1/V2/V3 conferido em runtime. Passaram `migration_checksums_match_their_sql_definitions`, `legacy_v1_catalog_migrates_without_data_loss_and_accepts_domain_maximum_id`, `legacy_v2_catalog_migrates_to_v3_without_data_loss` e `escaped_markdown_content_round_trips_within_bounded_storage_limit`.
+- AC-M0010-01..07: 7/7 PASS revalidados no mesmo HEAD. B-009, B-010/M0010-R7 e M0010-R2 permanecem PASS.
+- Artefato #17704905129 inspecionado. PNG de revisão 1044×788, DPI 96, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`; painel, capability, risco, permissão e botões Aprovar/Negar completos. Fixture inativa; captura sem decisão, grant ou execução.
+- Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
+- DEC-019 mantém visibilidade pública aceita; B-011 N/A_APPROVED e R-011 CLOSED. B-008 permanece GATED, sem grants Sensitive/Destructive. `cargo audit`/SBOM permanecem atribuídos a M0017.
+- PR #9 segue Draft, aberta e sem merge, ainda sem revisão formal independente. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Não converter para Ready, não mesclar e não iniciar M0011 sem decisão formal.
+
+**Estado vigente:** `IN_REVIEW` apenas aguardando revisão/decisão formal da PR #9; todos os gates técnicos e critérios de aceitação estão PASS.

@@ -33,3 +33,14 @@ GitHub API retornou `private=false`, `visibility=public`, embora DEC-004/playboo
 
 ## Primeiro passo do próximo chat
 Reconciliar HEAD/PRs/CI e retomar M0010 em B-010. Depois executar CI pull_request 2/2 no HEAD final, inspecionar a captura, atualizar DoD e reavaliar R-011/B-011.
+
+
+## Atualização vigente — CI concluída (2026-12-23)
+
+- CI PR #51429298118: 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`; push #51429280224 também SUCCESS.
+- B-012/M0010-R8 RESOLVED/PASS; quatro regressões SQLite passam nos dois ambientes. V1/V2 imutáveis; V3 aplica 1 MiB em `files_json`; checksums SHA-256 verificados em runtime.
+- AC-M0010-01..07, B-009, B-010 e M0010-R2 PASS.
+- Artefato #17704905129 baixado/inspecionado; PNG 1044×788, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`; painel e botões Aprovar/Negar completos; fixture inativa.
+- DEC-019 fecha B-011/R-011; visibilidade pública aceita.
+- PR #9 Draft/aberta/sem merge, sem revisão formal independente; main intacta. B-008 GATED; sem grants sensíveis. Não iniciar M0011.
+- Próximo trabalho: revisão final independente do diff/PR #9 e decisão de prontidão. Não criar review em nome do responsável e não fazer merge sem autorização explícita.

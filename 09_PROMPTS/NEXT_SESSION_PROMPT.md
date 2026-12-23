@@ -29,18 +29,19 @@ Retomar exclusivamente M0010 — Sistema de Skills. Não iniciar M0011.
 - Documento final da revisão do DoD: `07_STATE/EVIDENCE/M0010/FINAL-DOD-REVIEW-2026-12-23.md`.
 - Handoff: `07_STATE/HANDOFFS/HANDOFF_M0010_DOD_REVIEW_2026-12-23.md`.
 
-## Bloqueio técnico obrigatório — M0010-R7 / B-010
-No arquivo `crates/capri-infrastructure/src/skill_package_directory_reader.rs`, o leitor verifica tipo/canonical path/metadata e em seguida abre pelo nome com `File::open(path)`. Sob mutação concorrente hostil, o path pode apontar para outro objeto entre a validação e a abertura. Não houve exploração demonstrada, mas a janela TOCTOU é plausível e não está mitigada; ela bloqueia DONE.
+## Estado técnico vigente — B-012 concluído
 
-### Primeiro trabalho
-1. Ler AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, CURRENT_CONTEXT.md, PROJECT_STATE.md, MISSION_BOARD.md, RISK_REGISTER.md, BACKLOG.md, DECISION_LOG.md, DEFINITION_OF_DONE.md, SECURITY_RULES.md, HUMAN_APPROVALS.md, CHAT_HANDOFF_PROTOCOL.md e M0010 integralmente.
-2. Reconfirmar HEAD, PRs, main, CI #741/#740 e estado local; agentes paralelos podem ter alterado o repo.
-3. Implementar abertura por handle sem seguir symlinks/reparse points; validar o tipo, identidade e localização do handle efetivamente aberto; limitar leitura com o mesmo handle.
-4. Criar regressões para substituição concorrente de arquivo, symlink/reparse point e escape da raiz nos targets suportados (Windows prioritário).
-5. Executar Rust 1.100.1: fmt, Clippy -D warnings, workspace tests, integração B-009 e release build. Obter CI pull_request 2/2 SUCCESS no HEAD final (Windows x64 + Windows 11 GUI).
-6. Baixar e inspecionar artefato visual para garantir que painel e ambos os controles permanecem completos.
-7. Atualizar ACs, riscos, backlog, missão, board, project state, current context, evidência, descrição da PR #9 e handoff.
-8. Manter M0010 IN_REVIEW até R7 ser mitigado ou receber aceitação humana formal. Não aceitar o risco por inferência.
+A CI PR #51429298118 terminou 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`; push #51429280224 também SUCCESS. Gates técnicos M0010 concluídos: AC-M0010-01..07, B-009, B-010, B-012 e M0010-R2 PASS. Migrações SQLite V1/V2 preservadas e V3 implementa `files_json` até 1 MiB; checksums runtime e regressões V1→V3, V2→V3 e round-trip JSON aprovadas.
+
+Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`; screenshot de revisão no artifact #17704905129 inspecionado.
+
+### Próximo objetivo
+1. Revalidar HEAD, main e PR #9 antes de qualquer escrita; agentes paralelos podem ter alterado o repositório.
+2. Fazer revisão final independente do diff e dos comentários da PR #9; documentar findings sem aprovar em nome do responsável.
+3. PR #9 permanece Draft e não mesclada. A decisão de marcar Ready for Review pertence ao responsável; não merge sem autorização expressa.
+4. B-008 segue GATED; não criar grants Sensitive/Destructive nem ativar tools sensíveis.
+5. DEC-019 encerra B-011/R-011; a visibilidade pública está aceita. Não alterar configuração.
+6. Main permanece inalterada; não iniciar M0011 sem decisão formal após a revisão da PR.
 
 ## Outros limites
 - B-008 GATED: não criar grants Sensitive/Destructive, nem ativar ferramentas sensíveis.
@@ -48,3 +49,11 @@ No arquivo `crates/capri-infrastructure/src/skill_package_directory_reader.rs`, 
 - Não fazer merge, não alterar main, não alterar visibilidade sem aprovação e não iniciar M0011.
 - Working tree local do usuário permanece NOT_VERIFIED até inspeção com acesso ao ambiente.
 - Ao concluir M0010, gerar handoff e prompt autocontido para o chat seguinte conforme CHAT_HANDOFF_PROTOCOL.md.
+
+## Snapshot mais recente — 2026-12-23
+
+- CI PR #51429298118 e push #51429280224 SUCCESS; PR CI 2/2.
+- HEAD de código validado: `8ff51caf297c1dd12580e220d85225abfbebd47d`; main `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Suítes por target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 71, skill_catalog_import 1.
+- B-012 RESOLVED/PASS; ACs 01–07, B-009, B-010 e R2 PASS.
+- PR #9 Draft/aberta/sem merge; revisão formal independente não registrada. M0010 IN_REVIEW somente até decisão formal da PR.

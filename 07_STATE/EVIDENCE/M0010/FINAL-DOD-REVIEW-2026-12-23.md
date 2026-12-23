@@ -6,7 +6,7 @@
 **HEAD de código:** e133c7bf1853bab805dcabf31c56480f75b2e7e2  
 **HEAD documental validado pela CI:** 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972  
 **PR:** #9, aberta/Draft/não mesclada.  
-**Resultado vigente:** gates técnicos AC-M0010-01..07, B-009 e B-010 PASS; B-011 N/A_APPROVED pela DEC-019; missão IN_REVIEW somente enquanto B-012 aguarda CI e o PR #9 aguarda revisão formal independente.
+**Resultado vigente:** todos os gates técnicos AC-M0010-01..07, B-009, B-010, B-012 e M0010-R2 PASS; B-011 N/A_APPROVED pela DEC-019. M0010 permanece IN_REVIEW exclusivamente porque a PR #9 continua Draft e sem revisão/decisão formal de prontidão.
 
 ## Checklist final
 
@@ -69,3 +69,17 @@ O usuário confirmou e autorizou que Capri seja privado, conforme DEC-004. No ú
 - CI pull_request #51425758599 e push #51425747105 foram iniciadas para o commit. Neste adendo, o resultado ainda está pendente; B-012 não pode ser promovido a PASS antes de 2/2 SUCCESS.
 - PR #9 permanece Draft e sem merge. Não foi registrada revisão externa/independente; não criar aprovação em nome do responsável.
 - `cargo audit` e geração de SBOM permanecem previstos no gate M0017; não bloqueiam a conclusão específica da M0010 e não são declarados executados.
+
+
+## Adendo final — CI PR #51429298118 (2026-12-23)
+
+- **B-012 / M0010-R8: RESOLVED / PASS.** CI pull_request #51429298118 concluiu 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`; push #51429280224 também SUCCESS.
+- Windows x64 MSVC e Windows 11 Enterprise passaram Rustfmt, Clippy workspace `-D warnings`, testes workspace `--all-targets --locked` e Release build. Suítes por target: Application 78/78, Desktop/GPUI 28/28, Startup 2/2, Domain 30/30, Infrastructure 71/71, integração skill_catalog_import 1/1.
+- Checksums runtime e quatro regressões B-012 passaram: SHA-256 V1/V2/V3; migração V1→V3 com ID de 96 caracteres; migração V2→V3; round-trip de Markdown escapado JSON acima de 256 KiB.
+- Artifact #17704905129 baixado e inspecionado. PNG de revisão 1044×788, DPI 96; painel e ações Aprovar/Negar completamente visíveis. SHA-256 PNG `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`. ZIP SHA-256 `d806047f811be8ae8e87d26d69e0a88ed8d59cc08d479b932b8b4f87e7217465`. Fixture permaneceu inativa; captura sem decisão, grant ou execução.
+- **M0010-R2, AC-M0010-01..07, B-009, B-010 e B-012: PASS.**
+- **B-011/R-011: N/A_APPROVED/CLOSED** pela DEC-019. Nenhuma ação de visibilidade é necessária.
+- Main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada. B-008 segue GATED. `cargo audit`/SBOM não foram executados e continuam no gate M0017.
+- PR #9 permanece Draft/aberta/sem merge; review formal independente não registrada. Nenhuma aprovação formal é simulada em nome do responsável.
+
+**Conclusão técnica do DoD:** 100% dos gates técnicos M0010 aprovados. **Estado de entrega:** `IN_REVIEW` até a decisão formal de prontidão/revisão do PR #9. Não mesclar, não alterar main e não iniciar M0011 nesta etapa.
