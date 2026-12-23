@@ -3818,7 +3818,7 @@ impl CapriRootView {
                 .child(
                     div().flex().flex_row().gap_2()
                         .child(
-                            div().id("skills-activation-approve").role(Role::Button)
+                            div().id("skills-activation-approve").debug_selector(|| "skills-activation-approve".to_owned()).role(Role::Button)
                                 .focusable().tab_stop(true)
                                 .accessibility_id("capri.skills.approve-activation")
                                 .aria_label("Aprovar ativação desta versão da Skill após revisar as permissões.")
@@ -3831,7 +3831,7 @@ impl CapriRootView {
                                 .child("Aprovar ativação"),
                         )
                         .child(
-                            div().id("skills-activation-deny").role(Role::Button)
+                            div().id("skills-activation-deny").debug_selector(|| "skills-activation-deny".to_owned()).role(Role::Button)
                                 .focusable().tab_stop(true)
                                 .accessibility_id("capri.skills.deny-activation")
                                 .aria_label("Negar ativação desta Skill.")
@@ -3964,6 +3964,10 @@ impl CapriRootView {
             SkillStatus::ImportedInactive => card.child(
                 div()
                     .id(SharedString::from(format!("skills-review-{}", skill_id)))
+                    .debug_selector({
+                        let selector = format!("skills-review-button-{}", skill_id);
+                        move || selector.clone()
+                    })
                     .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
@@ -4520,7 +4524,7 @@ mod provider_lifecycle_integration_tests;
 mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
-    use std::collections::HashSet;
+    use std::collections::{BTreeMap, BTreeSet, HashSet};
 
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
@@ -4536,6 +4540,81 @@ mod tests {
             dependencies: Vec::new(),
             script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
         }
+    }
+
+    struct SkillsReviewTestExecutor;
+
+    impl capri_application::tools::ToolExecutor for SkillsReviewTestExecutor {
+        fn execute(
+            &self,
+            _manifest: &capri_domain::tools::ToolManifest,
+            _invocation: &capri_application::tools::ToolInvocation,
+            _cancellation: &capri_application::tools::ToolCancellation,
+        ) -> Result<capri_domain::tools::ToolValue, capri_application::tools::ToolExecutionFailure> {
+            Ok(capri_domain::tools::ToolValue::Boolean(true))
+        }
+    }
+
+    struct SkillsReviewTestAudit;
+
+    impl capri_application::tools::ToolAuditSink for SkillsReviewTestAudit {
+        fn record(
+            &self,
+            _event: capri_application::tools::ToolAuditEvent,
+        ) -> Result<(), capri_application::tools::ToolAuditFailure> {
+            Ok(())
+        }
+    }
+
+    fn skills_review_test_runtime() -> ApplicationRuntime {
+        use capri_domain::tools::{
+            ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion,
+        };
+
+        let manifest = ToolManifest::new(
+            ToolId::new("text-metrics").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            "Read-only Skills review test capability",
+            ToolOrigin::BuiltIn,
+            ToolRisk::ReadOnly,
+            BTreeSet::from([ToolPermission::ReadConversation]),
+            ToolSchema::Null,
+            ToolSchema::Boolean,
+            5_000,
+            128,
+            128,
+            true,
+        )
+        .unwrap();
+        let mut registry = capri_application::tools::ToolRegistry::new();
+        registry.register(manifest).unwrap();
+        let dispatcher = capri_application::tools::ToolDispatcher::new(
+            registry,
+            capri_application::tools::ToolPolicyEngine::new(),
+            capri_application::tools::ToolApprovalLedger::new(),
+            Arc::new(SkillsReviewTestExecutor),
+            Arc::new(SkillsReviewTestAudit),
+        );
+
+        // No policy grants are added: this fixture only verifies the review UI.
+        ApplicationRuntime::start().with_tool_dispatcher(dispatcher)
+    }
+
+    fn import_reviewable_test_skill(runtime: &ApplicationRuntime) {
+        let files = BTreeMap::from([(
+            "SKILL.md".to_owned(),
+            "# Document Summary\nDeclarative test instructions only.".to_owned(),
+        )]);
+        let content_hash = capri_domain::skills::SkillPackage::compute_content_hash(&files);
+        let manifest = format!(
+            r#"{{"schema_version":1,"id":"document-summary","version":"1.0.0","name":"Document Summary","description":"Summarizes selected documents.","author":"Capri test fixture","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"text-metrics","tool_version":"1.0.0"}}],"dependencies":[]}}"#,
+            content_hash
+        );
+        runtime
+            .skill_service()
+            .expect("test runtime should compose the Skill service")
+            .import(&manifest, files)
+            .expect("benign Markdown Skill should import in inactive state");
     }
 
     #[test]
@@ -4570,52 +4649,87 @@ mod tests {
     }
 
     #[gpui::test]
-    fn skills_activation_review_exposes_capabilities_before_confirmation(cx: &mut TestAppContext) {
-        let (view, cx) =
-            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+    fn skills_activation_review_and_approval_are_reachable_through_real_ui_clicks(
+        cx: &mut TestAppContext,
+    ) {
+        let runtime = skills_review_test_runtime();
+        import_reviewable_test_skill(&runtime);
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
         cx.simulate_accessibility_activation();
+
         view.update_in(cx, |view, window, _cx| {
             view.active_route = AppRoute::Skills;
-            view.pending_skill_activation_review = Some(PendingSkillActivationReview {
-                id: "document-summary".to_owned(),
-                version: "1.0.0".to_owned(),
-                review: SkillActivationReview {
-                    skill_id: "document-summary".to_owned(),
-                    version: "1.0.0".to_owned(),
-                    name: "Document Summary".to_owned(),
-                    description: "Summarizes selected documents.".to_owned(),
-                    author: "Capri".to_owned(),
-                    license: "MIT".to_owned(),
-                    origin: "Importação local".to_owned(),
-                    content_hash: format!("sha256:{}", "a".repeat(64)),
-                    capabilities: vec![capri_application::skills::SkillCapabilityReview {
-                        tool_id: "text-metrics".to_owned(),
-                        tool_version: "1.0.0".to_owned(),
-                        risk: capri_application::skills::ToolRisk::ReadOnly,
-                        permissions: vec![
-                            capri_application::skills::ToolPermission::ReadConversation,
-                        ],
-                    }],
-                    dependencies: Vec::new(),
-                    script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
-                },
-            });
             window.refresh();
         });
         cx.run_until_parked();
-        let tree = cx
+
+        let status_before_review = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("imported Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_before_review, SkillStatus::ImportedInactive);
+
+        let initial_tree = cx
             .update(|window, app| {
                 window.draw(app).clear(app);
                 window.debug_a11y_tree_json()
             })
-            .expect("GPUI should expose the Skills activation review");
+            .expect("GPUI should expose the Skills catalog");
+        assert!(initial_tree.contains("Document Summary"));
+        assert!(!initial_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
 
-        assert!(tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
-        assert!(tree.contains("text-metrics v1.0.0"));
-        assert!(tree.contains("Nível de risco: ReadOnly"));
-        assert!(tree.contains("Permissões requeridas: ReadConversation"));
-        assert!(tree.contains("Aprovar ativação"));
-        assert!(tree.contains("Negar"));
+        let review_button = cx
+            .debug_bounds("skills-review-button-document-summary")
+            .expect("rendered inactive Skill should expose its review button");
+        cx.simulate_click(review_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let review_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should render the actual activation review");
+        assert!(review_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+        assert!(review_tree.contains("text-metrics v1.0.0"));
+        assert!(review_tree.contains("Nível de risco: ReadOnly"));
+        assert!(review_tree.contains("Permissões requeridas: ReadConversation"));
+        assert!(review_tree.contains("Aprovar ativação"));
+        assert!(review_tree.contains("Negar"));
+
+        let status_before_approval = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("reviewed Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_before_approval, SkillStatus::ImportedInactive);
+
+        let approve_button = cx
+            .debug_bounds("skills-activation-approve")
+            .expect("review panel should expose its approval button");
+        cx.simulate_click(approve_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let status_after_approval = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("approved Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_after_approval, SkillStatus::Active);
+        assert!(
+            view.read_with(cx, |view, _cx| view.pending_skill_activation_review.is_none()),
+            "approval should consume and close the pending review"
+        );
     }
 
     #[test]
