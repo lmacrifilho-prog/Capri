@@ -390,6 +390,27 @@ mod tests {
     }
 
     #[test]
+    fn skill_catalog_uses_private_local_app_data_and_reopens() {
+        let test_parent = unique_test_parent("skills");
+        std::fs::create_dir(&test_parent).expect("test parent should be created");
+        let directory = test_parent.join(APPLICATION_DIRECTORY);
+
+        let store = open_skill_catalog_store_in_directory(&directory)
+            .expect("Skill catalog should open under the protected application directory");
+        assert!(directory.join(SKILL_CATALOG_DATABASE_FILE).is_file());
+        let user_sid = process_user().unwrap().unwrap();
+        audit_private_directory(&directory, &user_sid)
+            .expect("Skill database should inherit the private directory ACL");
+        drop(store);
+
+        let reopened = open_skill_catalog_store_in_directory(&directory)
+            .expect("Skill catalog should reopen after process restart");
+        assert!(reopened.load_packages().unwrap().is_empty());
+        drop(reopened);
+        std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
+    }
+
+    #[test]
     fn refuses_preexisting_directory_with_untrusted_writer_without_repairing_it() {
         let test_parent = unique_test_parent("untrusted");
         std::fs::create_dir(&test_parent).expect("test parent should be created");
