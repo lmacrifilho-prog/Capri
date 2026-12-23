@@ -458,11 +458,31 @@ fn parse_retry_safety(value: &str) -> Result<RetrySafety, CheckpointFailure> {
 mod tests {
     use super::*;
     use rusqlite::Connection;
+    use std::collections::BTreeSet;
+
+    fn graph_fingerprint() -> String {
+        capri_domain::tasks::TaskGraph::new(vec![
+            capri_domain::tasks::TaskDefinition::new(
+                TaskId::new("task-0001").unwrap(),
+                None,
+                Vec::new(),
+                "checkpoint fixture",
+                BTreeSet::new(),
+            )
+            .unwrap(),
+        ])
+        .unwrap()
+        .fingerprint()
+    }
 
     fn checkpoint(sequence: u64, state: TaskState) -> TaskCheckpoint {
-        TaskCheckpoint::new(
+        TaskCheckpoint::new_with_graph_progress(
             "run-0001",
             sequence,
+            0,
+            0,
+            1_800_000_000_000,
+            graph_fingerprint(),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state,
@@ -503,10 +523,13 @@ mod tests {
     #[test]
     fn checkpoint_persists_cumulative_model_token_usage() {
         let store = SqliteTaskCheckpointStore::new(Connection::open_in_memory().unwrap()).unwrap();
-        let saved = TaskCheckpoint::new_with_model_tokens(
+        let saved = TaskCheckpoint::new_with_graph_progress(
             "run-0001",
             1,
             12_345,
+            7,
+            1_800_000_000_000,
+            graph_fingerprint(),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state: TaskState::Running,
