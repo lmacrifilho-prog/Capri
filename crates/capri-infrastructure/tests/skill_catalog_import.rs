@@ -12,8 +12,8 @@ use capri_domain::tools::{
 use capri_infrastructure::skill_package_directory_reader::FileSystemSkillPackageDirectoryReader;
 use capri_infrastructure::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 struct CountingExecutor(Arc<AtomicUsize>);
@@ -106,8 +106,7 @@ fn selected_directory_import_persists_to_sqlite_and_reopens_inactive() {
 
     let executions = Arc::new(AtomicUsize::new(0));
     let store = Arc::new(
-        SqliteSkillCatalogStore::open(&database_path)
-            .expect("SQLite catalog should initialize"),
+        SqliteSkillCatalogStore::open(&database_path).expect("SQLite catalog should initialize"),
     );
     let service = SkillService::new(dispatcher(executions.clone()))
         .with_catalog_store(store.clone())
