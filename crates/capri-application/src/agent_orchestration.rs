@@ -2392,6 +2392,11 @@ mod tests {
             TaskScheduler::restore(changed_graph, budget(), Some(&checkpoint), &[], 1),
             Err(OrchestrationFailure::InvalidRecoveryData)
         ));
+        let expanded_budget = TaskBudget::new(3, 4, 12, 120_000, 65_536, 131_072).unwrap();
+        assert!(matches!(
+            TaskScheduler::restore(graph.clone(), expanded_budget, Some(&checkpoint), &[], 1),
+            Err(OrchestrationFailure::InvalidRecoveryData)
+        ));
 
         let incomplete = vec![TaskStateTransitionEvent {
             sequence: 1,
