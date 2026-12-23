@@ -702,6 +702,20 @@ impl ApplicationRuntime {
         self
     }
 
+    /// Composes the dispatcher and a persistent, fail-closed Skill catalog.
+    /// The runtime is not returned when package restoration or validation fails.
+    pub fn with_tool_dispatcher_and_skill_catalog_store(
+        mut self,
+        dispatcher: ToolDispatcher,
+        store: Arc<dyn skills::SkillCatalogStore>,
+    ) -> Result<Self, skills::SkillServiceFailure> {
+        let dispatcher = Arc::new(dispatcher);
+        let skill_service = SkillService::new(Arc::clone(&dispatcher)).with_catalog_store(store)?;
+        self.skill_service = Some(skill_service);
+        self.tool_dispatcher = Some(dispatcher);
+        Ok(self)
+    }
+
     /// Adds an explicit human approval boundary for Skill activation.
     pub fn with_skill_approval_port(
         mut self,
