@@ -152,7 +152,7 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - Gateway de ferramentas adicionado: `DispatcherBackedAgentToolGateway` compara permissões do manifesto com o subconjunto delegado e chama exclusivamente `ToolDispatcher::dispatch`. A bridge de cancelamento compartilha o mesmo atomic flag com `ToolCancellation`.
 - `TaskCancellation` propaga cancelamento aos descendentes por hierarquia registrada; o scheduler só marca worker ativo como terminal depois de receber o resultado do worker.
 - `TaskScheduler::checkpoint` exige metadados de side effect para todas as tarefas. Ausência retorna `MissingEffectMetadata`, sem assumir `NotStarted`.
-- `TaskCheckpoint` rejeita mais de 128 snapshots e attempts acima do limite global.
+- `TaskCheckpoint` rejeita mais de 128 snapshots e attempts acima do limite global; checkpoints armazenam consumo total de tokens da execução.
 - `SqliteTaskCheckpointStore` adicionado em `crates/capri-infrastructure/src/sqlite_task_checkpoint_store.rs` e exportado por `lib.rs`. Migração com checksum verificado, transações `Immediate`, sequence monotônica por run, estado/attempts/side effect/retry safety; sem persistir objetivo, prompt, output, secrets ou argumentos brutos.
 - Testes adicionados: checksum da migration, round-trip e rejeição de sequência obsoleta em SQLite in-memory, e persistência após fechar/reabrir arquivo SQLite.
 - Primeiro HEAD com adapter/formatação teve falhas apenas de `rustfmt`; as correções foram aplicadas. CI PR #51443992591 no HEAD `7377af2f56f599ee80c6152c0eca2a0777027adb` estava em execução na última consulta, Windows x64 + Windows 11 GUI. Nenhum AC promovido a PASS.
@@ -174,3 +174,4 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - **ACs:** AC-M0011-01..07 = 7/7 `NOT_VERIFIED`; nenhum PASS é promovido antes da CI 2/2, inspeção de logs/artefato e revisão dos gaps.
 - **Gaps residuais:** restore completo de sessão após restart (reconstruir scheduler a partir do checkpoint + audit), UI de progresso, conexão do broker de aprovação humana e integração com um executor de agente real ainda não estão concluídos. Não habilitar execução sensível.
 - **Governança:** PR #13 continua Draft, base `mission/M0009-controlled-tool-execution`; `main` intacta; B-008 GATED; sem grants Sensitive/Destructive.
+- **Budget de tokens adicionado:** `TaskBudget::with_model_token_budget` define teto configurável por execução (default 8.192; hard cap 65.536); `TaskScheduler::reserve_model_tokens` reserva consumo cumulativo apenas para tarefa Running; `TaskProgressSnapshot` mostra consumo/teto; `SqliteTaskCheckpointStore` persiste o total e o teste end-to-end verifica reopen.
