@@ -1087,6 +1087,108 @@ mod tests {
         assert_eq!(scheduler.outcome(), RunOutcome::PartiallySucceeded);
     }
 
+    #[derive(Default)]
+    struct MemoryTaskAuditSink(Mutex<Vec<TaskStateTransitionEvent>>);
+
+    impl TaskAuditSink for MemoryTaskAuditSink {
+        fn append_events(
+            &self,
+            _run_id: &str,
+            events: &[TaskStateTransitionEvent],
+        ) -> Result<(), TaskAuditFailure> {
+            let mut stored = self.0.lock().unwrap();
+            let mut expected = stored.last().map_or(1, |event| event.sequence + 1);
+            for event in events {
+                if event.sequence != expected {
+                    return Err(TaskAuditFailure::StaleSequence);
+                }
+                expected += 1;
+            }
+            stored.extend_from_slice(events);
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct MemoryTaskCheckpointStore(Mutex<Vec<TaskCheckpoint>>);
+
+    impl TaskCheckpointStore for MemoryTaskCheckpointStore {
+        fn save_checkpoint(&self, checkpoint: &TaskCheckpoint) -> Result<(), CheckpointFailure> {
+            let mut stored = self.0.lock().unwrap();
+            let previous = stored
+                .iter()
+                .filter(|saved| saved.run_id() == checkpoint.run_id())
+                .map(TaskCheckpoint::sequence)
+                .max()
+                .unwrap_or(0);
+            if checkpoint.sequence() <= previous {
+                return Err(CheckpointFailure::StaleSequence);
+            }
+            stored.push(checkpoint.clone());
+            Ok(())
+        }
+
+        fn load_latest(&self, run_id: &str) -> Result<Option<TaskCheckpoint>, CheckpointFailure> {
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| CheckpointFailure::Unavailable)?
+                .iter()
+                .filter(|checkpoint| checkpoint.run_id() == run_id)
+                .max_by_key(|checkpoint| checkpoint.sequence())
+                .cloned())
+        }
+    }
+
+    #[test]
+    fn orchestration_session_flushes_audit_before_start_and_checkpoints_afterward() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let mut session = OrchestrationSession::new(
+            "run-session-01",
+            graph,
+            budget(),
+            audit.clone(),
+            checkpoints.clone(),
+        )
+        .unwrap();
+
+        assert_eq!(audit.0.lock().unwrap().len(), 1);
+        assert_eq!(
+            session.refresh_ready().unwrap(),
+            vec![id("task-a")]
+        );
+        let cancellation = session.start_task(&id("task-a")).unwrap();
+        assert!(!cancellation.is_requested());
+        assert_eq!(
+            audit.0.lock().unwrap().last().unwrap().to_state,
+            TaskState::Running
+        );
+
+        session
+            .finish_task(&id("task-a"), TaskState::Succeeded)
+            .unwrap();
+        let effects = BTreeMap::from([(
+            id("task-a"),
+            (SideEffectState::Completed, RetrySafety::NonIdempotent),
+        )]);
+        assert_eq!(session.save_checkpoint(&effects), Ok(1));
+
+        let audit_events = audit.0.lock().unwrap();
+        let stored_checkpoint = checkpoints.0.lock().unwrap();
+        assert_eq!(
+            stored_checkpoint.last().unwrap().sequence(),
+            1
+        );
+        assert_eq!(
+            stored_checkpoint.last().unwrap().recovery_decisions(&BTreeSet::new()).get(&id("task-a")),
+            Some(&ResumeDecision::SkipCompleted)
+        );
+        assert!(audit_events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+        assert_eq!(audit_events.last().unwrap().to_state, TaskState::Succeeded);
+    }
+
     #[test]
     fn scheduler_records_ordered_state_transitions_without_payloads() {
         let graph = TaskGraph::new(vec![
