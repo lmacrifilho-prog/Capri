@@ -718,6 +718,21 @@ mod tests {
     }
 
     #[cfg(windows)]
+    fn create_test_junction(link: &Path, target: &Path) -> std::process::Output {
+        Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "$ErrorActionPreference = 'Stop'; New-Item -ItemType Junction -Path $env:CAPRI_TEST_JUNCTION -Target $env:CAPRI_TEST_TARGET | Out-Null",
+            ])
+            .env("CAPRI_TEST_JUNCTION", link)
+            .env("CAPRI_TEST_TARGET", target)
+            .output()
+            .expect("PowerShell should be available to create a test junction")
+    }
+
+    #[cfg(windows)]
     #[test]
     fn reader_rejects_windows_reparse_points() {
         use std::os::windows::fs::symlink_file;
@@ -748,18 +763,11 @@ mod tests {
         }
 
         let junction = root.join("references");
-        let command = format!(
-            "mklink /J \"{}\" \"{}\"",
-            junction.display(),
-            outside_directory.display()
-        );
-        let output = Command::new("cmd")
-            .args(["/C", &command])
-            .output()
-            .expect("cmd should be available to create a test junction");
+        let output = create_test_junction(&junction, &outside_directory);
         assert!(
             output.status.success(),
-            "test junction creation failed: {}",
+            "test junction creation failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(
@@ -768,18 +776,11 @@ mod tests {
         );
 
         let selected_root_link = root.with_extension("junction");
-        let root_command = format!(
-            "mklink /J \"{}\" \"{}\"",
-            selected_root_link.display(),
-            outside_directory.display()
-        );
-        let root_output = Command::new("cmd")
-            .args(["/C", &root_command])
-            .output()
-            .expect("cmd should be available to create a root junction");
+        let root_output = create_test_junction(&selected_root_link, &outside_directory);
         assert!(
             root_output.status.success(),
-            "root junction creation failed: {}",
+            "root junction creation failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&root_output.stdout),
             String::from_utf8_lossy(&root_output.stderr)
         );
         assert_eq!(
