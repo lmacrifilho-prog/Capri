@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 09  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — AC-M0010-01..07 mantêm PASS histórico; B-009 PASS; M0010-R2 visual gate PASS (CI #730, artefato #17692207633). A captura e a guarda geométrica foram integradas na branch no HEAD `d35764db7df9d098eccaf7d7222caaf89e03b39f`; CI #733 push está em execução no Windows x64 e não executa Windows 11. M0010-R7 (TOCTOU no leitor de diretórios) permanece OPEN e bloqueia DONE. O GitHub retornou o repositório como público, divergindo da decisão DEC-004 de privado; nenhuma alteração foi feita.
+**Estado atual:** `IN_REVIEW` — AC-M0010-01..07 PASS revalidado na CI PR #760 2/2; B-009 PASS; B-010/M0010-R7 PASS; M0010-R2 visual gate PASS. A visibilidade pública foi aceita pela DEC-019 e não é requisito de encerramento. B-012 (alinhamento do limite SkillId/SQLite) está corrigido no commit `62c20d0`, aguardando CI PR 2/2. Revisão formal independente do PR #9 permanece pendente.
 **Dependências:** M0009 — `DONE`, 7/7 AC PASS, CI #567 2/2 SUCCESS.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -237,3 +237,30 @@ A API GitHub retornou `private=false`, `visibility=public` para Capri, enquanto 
 - Main permanece inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`.
 
 **Resultado:** todos os gates técnicos da M0010 estão PASS; a missão global permanece **IN_REVIEW** até a visibilidade privada ser aplicada/verificada e o PR receber revisão formal. Não fazer merge nem iniciar M0011 nesta etapa.
+
+
+## 20. Atualização vigente — DEC-019, revisão adicional e validação B-012 (2026-12-23)
+
+### Decisão de visibilidade
+
+- DEC-019 supersede exclusivamente a exigência de repositório privado da DEC-004 para o repositório Capri. O responsável aceita que o repositório permaneça público.
+- B-011 passa a `N/A_APPROVED`; R-011 fica `CLOSED — NO LONGER APPLICABLE`. Não alterar visibilidade nem tratar esse ponto como gate.
+
+### Defeito adicional encontrado na revisão do código
+
+- `SkillId::new` aceita identificadores ASCII com até 96 caracteres, enquanto o schema SQLite v1 e a validação de `store_package` impunham 64. Um pacote Domain-válido poderia falhar ao persistir.
+- B-012/M0010-R8 foi criado para rastrear essa divergência.
+- Commit `62c20d0aa83f6b32156d4897d43e9cbbd766f29e`: introduz migração SQLite v2 que expande a constraint para 96 caracteres; mantém o SQL/checksum da migração v1 intactos; cria tabela v2, copia os registros existentes, substitui a tabela dentro da transação e registra checksum v2.
+- Teste `legacy_v1_catalog_migrates_without_data_loss_and_accepts_domain_maximum_id` começa com um catálogo v1 existente, verifica preservação do pacote legado e armazena um ID de 96 caracteres após a migração.
+- CI push #51425747105 e PR #51425758599 foram disparadas no commit de correção. Resultado ainda pendente no momento deste registro; B-012 permanece `IMPLEMENTED — CI PENDING` até 2/2 SUCCESS.
+
+### Estado e limites
+
+- AC-M0010-01..07: PASS revalidado pela CI PR #760 / run 51419749656 (2/2).
+- B-009: RESOLVED / PASS. B-010/M0010-R7: RESOLVED / PASS. M0010-R2: VISUAL GATE PASS.
+- PR #9 continua Draft, aberta e não mesclada; não existe review externa/independente registrada. Esta sessão não cria aprovação formal em nome do responsável.
+- `cargo audit` e SBOM pertencem ao gate M0017 e não são declarados executados nesta missão.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive foi criado; nenhuma tool sensível foi habilitada.
+- `main` permanece inalterada. Não mesclar PR #9 nem iniciar M0011 neste estágio.
+
+**Estado vigente:** `IN_REVIEW` até a CI de B-012 terminar e a revisão formal do PR #9 ser realizada.
