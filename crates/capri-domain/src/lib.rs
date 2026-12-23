@@ -8,6 +8,7 @@ pub mod conversations;
 pub mod providers;
 pub mod skills;
 pub mod tools;
+pub mod tasks;
 pub use providers::*;
 
 /// Identidade imutável do produto.
