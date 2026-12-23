@@ -1,8 +1,8 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-22 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-23 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0010-skill-system`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0011-agent-orchestration`.  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -166,3 +166,15 @@
 - AC-M0010-01..07, B-009, B-010 e M0010-R2 PASS; B-011 N/A_APPROVED pela DEC-019.
 - PR #9 segue Draft/aberta/sem merge, sem review formal independente; main `4940282a88f95b113654cf379df26d96cdd484f2` intacta.
 - M0010 permanece **IN_REVIEW** apenas para decisão/revisão formal da PR #9. B-008 continua GATED; M0011 não iniciada. `cargo audit`/SBOM seguem no gate M0017.
+
+## Estado vigente — M0010 encerrada e M0011 iniciada (2026-12-23)
+
+- M0010: **DONE, 100%, 7/7 AC PASS**. PR #9 merged na branch M0009 em 2026-12-23; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`. CI final do HEAD documental #51433059000 2/2 SUCCESS. `main` permanece inalterada.
+- M0011: **IN_PROGRESS**. Branch `mission/M0011-agent-orchestration`, PR #13 Draft, base `mission/M0009-controlled-tool-execution`. A branch foi originada do HEAD M0010 `4e5e5cf8bb3a5f7f126f15fef89b23872d177870`, que integra como segundo parent do merge de M0010 no ramo M0009.
+- Implementação inicial: `capri-domain::tasks` com TaskId/TaskDefinition/TaskGraph, DAG/topological sort, validation, budgets, state machine, resume decisions; `capri-application::agent_orchestration` com DelegationScope, TaskCancellation, TaskScheduler, checkpoint snapshot e TaskCheckpointStore port.
+- CI inicial #51442832476 falhou somente em Rustfmt; correções formatadas foram aplicadas. Novas execuções push/PR foram disparadas; o resultado do HEAD atual ainda precisa ser verificado.
+- M0011 ACs: 0/7 PASS; 7 NOT_VERIFIED. AC-01/02/03/04/05/07 possuem testes iniciais no código, pendentes de CI. AC-06 ainda não possui adapter SQLite durável; somente contrato/snapshot.
+- Pendências: integrar tool gateway delegado ao ToolDispatcher/Policy Engine; persistir checkpoints em SQLite com sequência atômica; completar recuperação/replay seguro e logs/progresso observáveis; validar budgets e cancelamento em testes; produzir fichas/evidências por AC.
+- Segurança: B-008 continua GATED; nenhum grant Sensitive/Destructive; nenhuma tool sensível habilitada. Nenhum prompt, output ou segredo é persistido nos checkpoints desenhados.
+- PR #8 (M0009) segue Draft e não mesclada; PR #7 (M0008) segue Draft. A integração M0010 é na branch M0009, não em main.
+- Working tree local: NOT_VERIFIED; alterações foram feitas remotamente por commits GitHub na branch M0011.
