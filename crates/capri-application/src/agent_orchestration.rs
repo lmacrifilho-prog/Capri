@@ -590,14 +590,21 @@ impl TaskScheduler {
                     (snapshot.side_effect_state, snapshot.retry_safety),
                 );
             }
-        } else if audit_events.is_empty() {
-            return Err(OrchestrationFailure::NoRecoveryData);
+        } else {
+            let first_event = audit_events
+                .first()
+                .ok_or(OrchestrationFailure::NoRecoveryData)?;
+            if first_event.timestamp_unix_ms <= 0 {
+                return Err(OrchestrationFailure::InvalidRecoveryData);
+            }
+            scheduler.started_at_unix_ms = first_event.timestamp_unix_ms;
         }
 
         let mut expected_sequence = checkpoint_audit_sequence
             .checked_add(1)
             .ok_or(OrchestrationFailure::InvalidRecoveryData)?;
         let mut tail_activity = BTreeSet::new();
+        let mut initialized_tasks = BTreeSet::new();
         for event in audit_events {
             if event.sequence != expected_sequence
                 || event.timestamp_unix_ms <= 0
@@ -625,7 +632,11 @@ impl TaskScheduler {
                     }
                 }
                 None => {
-                    if current != TaskState::Queued || event.to_state != TaskState::Queued {
+                    if checkpoint.is_some()
+                        || current != TaskState::Queued
+                        || event.to_state != TaskState::Queued
+                        || !initialized_tasks.insert(event.task_id.clone())
+                    {
                         return Err(OrchestrationFailure::InvalidRecoveryData);
                     }
                 }
@@ -646,7 +657,10 @@ impl TaskScheduler {
         }
 
         let recovered_through = expected_sequence.saturating_sub(1);
-        if recovered_through != latest_audit_sequence {
+        if recovered_through != latest_audit_sequence
+            || (checkpoint.is_none()
+                && initialized_tasks != scheduler.states.keys().cloned().collect())
+        {
             return Err(OrchestrationFailure::InvalidRecoveryData);
         }
 
