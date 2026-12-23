@@ -2229,6 +2229,38 @@ mod tests {
     }
 
     #[test]
+    fn outcome_unknown_cannot_start_after_runtime_deadline() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let checkpoint = TaskCheckpoint::new_with_graph_budget_progress(
+            "run-restore-expired-01",
+            1,
+            0,
+            1,
+            1,
+            TaskCheckpointFingerprints::new(graph.fingerprint(), budget().fingerprint()),
+            vec![TaskSnapshot {
+                task_id: id("task-a"),
+                state: TaskState::Running,
+                attempts: 1,
+                side_effect_state: SideEffectState::Started,
+                retry_safety: RetrySafety::NonIdempotent,
+            }],
+        )
+        .unwrap();
+
+        let mut restored =
+            TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 1).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::OutcomeUnknown)
+        );
+        assert!(matches!(
+            restored.start_task(&id("task-a")),
+            Err(OrchestrationFailure::InvalidTransition)
+        ));
+    }
+
+    #[test]
     fn restore_retries_proven_unstarted_effects_and_skips_completed_effects() {
         let graph = TaskGraph::new(vec![
             definition("task-completed", None, &[]),
