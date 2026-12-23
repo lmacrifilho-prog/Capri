@@ -1,56 +1,60 @@
 # Contexto atual da Capri
 
-Atualizado em 2026-12-19 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri  
-Main/base: `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). Branch: `mission/M0008-conversation-context-history`. Commit funcional validado: `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
-PR #7: Draft, aberta, não mesclada. Working tree local: `NOT_VERIFIED`.
+Atualizado em 2026-12-23 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
 
-## Missões
+## Snapshot operacional
+- Missão ativa: M0010 — Sistema de Skills.
+- Estado dos gates técnicos: **AC-M0010-01..07 = 7/7 PASS; B-009 PASS; B-010 PASS; M0010-R2 visual PASS.**
+- Branch: mission/M0010-skill-system; HEAD confirmado: 62c20d0aa83f6b32156d4897d43e9cbbd766f29e.
+- PR #9: aberta, Draft, não mesclada; head 62c20d0aa83f6b32156d4897d43e9cbbd766f29e; base mission/M0009-controlled-tool-execution.
+- Main: 4940282a88f95b113654cf379df26d96cdd484f2; inalterada.
+- Outros agentes podem trabalhar em paralelo. Antes de novas alterações, reler a branch, conferir HEAD e usar blob SHA atual.
 
-- M0006 DONE, 6/6 PASS, PR #1 integrada.
-- M0007 DONE, 6/6 PASS, PR #6 integrada.
-- M0008 DONE na branch, **7/7 AC PASS**; CI #50397034238 2/2 SUCCESS.
-- **M0009 IN_PROGRESS** — branch `mission/M0009-controlled-tool-execution`, base `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
+## Evidência técnica decisiva
+- CI PR #760 / run 51419749656: **2/2 SUCCESS** em Windows x64 MSVC e Windows 11 Enterprise (host ARM64, target x64).
+- Ambos os targets passaram Rust 1.100.1, Rustfmt, Clippy workspace -D warnings, testes --all-targets --locked e Release build --locked.
+- Contagens por target: Application 78/78; Desktop/GPUI 28/28; Startup 2/2; Domain 30/30; Infrastructure 67/67; skill_catalog_import 1/1.
+- B-009: integração de diretório real → reader → SQLite → reopen → ImportedInactive; executor zero, PASS.
+- B-010/M0010-R7: handle-relative traversal, no-follow, validação do handle aberto, leitura pelo mesmo handle, limite durante enumeração. Testes de handle substituído, symlink race Unix, symlink/FIFO Unix, symlink/junction Windows e limite passaram. PASS.
+- M0010-R2: captura inspecionada no artefato #17701510294. Screenshot 1044×788, SHA-256 e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418; painel de revisão e os botões Aprovar/Negar aparecem integralmente; fixture ImportedInactive.
+- Evidência consolidada: 07_STATE/EVIDENCE/M0010/CI-RUN-51419749656-2026-12-23.md; fichas AC-M0010-01..07 atualizadas; DoD atualizado.
 
-## M0008: resultado
+## Pendências autorizadas e limites
+- **B-011/R-011:** encerrados pela DEC-019. A visibilidade pública está aceita, não é requisito e não bloqueia a missão. Não alterar a configuração.
+- PR #9 segue Draft, aberta, sem merge; revisão formal de prontidão não registrada.
+- B-008 segue GATED; nenhum grant Sensitive/Destructive e nenhuma tool sensível ativa.
+- Cancelamento do executor é cooperativo; risco residual aceito.
+- cargo audit/SBOM não foram executados; não declarar PASS.
 
-Conversation/Message Domain, ConversationService, ContextSnapshot com orçamento conservador, cancelamento, SQLite, adapter Ollama NDJSON e UI GPUI implementados. A UI inclui histórico, seleção explícita de perfil Ready, composer, resposta progressiva, status, painel acessível de contexto, renomeação e exclusão confirmada. Renomeação preserva rascunho/cursor; exclusão é transacional e bloqueada durante Streaming.
-
-| AC | Estado |
-|---|---|
-| AC-01 Envio/recebimento | PASS |
-| AC-02 Histórico/restart | PASS |
-| AC-03 Estados distintos | PASS |
-| AC-04 Contexto minimizado/explicável + orçamento | PASS |
-| AC-05 Cancelamento | PASS |
-| AC-06 Falhas/UX responsiva | PASS |
-| AC-07 Exclusão/anexos | PASS |
-
-Fichas em `07_STATE/EVIDENCE/M0008/AC-M0008-01.md` a `AC-M0008-07.md`.
-
-## CI final M0008
-
-[CI #50397034238](https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238) — 2/2 SUCCESS, commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
-- Windows x64 job `155489637026`: 150 testes do workspace, smoke Ollama real (1 pass), fmt, Clippy e build release.
-- Windows 11 ARM64/app x64 job `155489637597`: testes, build, captura de janela/resize/focus e processo encerrado com ExitCode 0.
-- Artefato GUI (7 arquivos): https://github.com/lmacrifilho-prog/Capri/actions/runs/50397034238/artifacts/17272580938.
-- Relatórios `CI-RUN-50397034238-2026-12-18.md` e `RISK-M0008-R2-R3-R4.md`.
-
-## Riscos
-
-R2 MITIGATED — runner com Ollama real; máquina do usuário não verificada.  
-R3 MITIGATED — orçamento UTF-8 conservador; tokenizer exato não implementado.  
-R4 MITIGATED — GPUI keyboard interaction automatizada; UAT manual/envio com perfil pessoal ainda pré-release.  
-R5 mitigado com limitações; R6 aceito em DEC-017. Permanecem fora da CI: disk-full/power-loss, latência quantitativa, Windows 10 22H2 e smoke gráfico Windows x64 nativo.
-
-DEC-016 fixa protocolo Ollama NDJSON. DEC-017 resolve B-002; DEC-018 resolve B-007. PR #7 continua Draft; não mesclar nem iniciar M0009 sem autorização humana explícita.
+## Governança
+- Main inalterada; não mesclar PR #9 nesta etapa.
+- Gates técnicos AC-M0010-01..07 PASS; B-011 N/A_APPROVED pela DEC-019. M0010 permanece **IN_REVIEW** por B-012 (migração SQLite v2 ainda em CI) e revisão formal humana do PR #9.
+- Não iniciar M0011 antes de fechar essas pendências.
 
 
-## M0009 — contexto de abertura (2026-12-22)
+## Atualização vigente — 2026-12-23, após DEC-019 e correção B-012
 
-- Branch: `mission/M0009-controlled-tool-execution`; criada a partir do HEAD M0008 `33010bb3da264a47e8fe7f4fe561cd3f95c86992`.
-- CI #50460977467: 2/2 jobs SUCCESS; PR #7 permanece Draft, aberta e sem merge.
-- `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`; working tree local NOT_VERIFIED.
-- M0003 e M0008 são dependências DONE por evidência; M0008 7/7 AC PASS.
-- Arquitetura observada: quatro crates (`capri-domain`, `capri-application`, `capri-infrastructure`, `capri-desktop`). Primeiro módulo de ferramentas criado em `capri-domain::tools`; Application ainda sem registry/dispatcher.
-- Plano inicial: contratos de manifesto, schema, risco e permissões em Domain; registry, policy engine, approvals e dispatcher em Application; adapters e audit persistente em Infrastructure depois de contratos estáveis. Sem shell arbitrário; deny-by-default.
-- M0009 AC-01..07 permanecem NOT_VERIFIED; nenhum AC pode ser promovido antes de CI e evidência ponta a ponta.
+- Branch M0010: `mission/M0010-skill-system`; HEAD: `62c20d0aa83f6b32156d4897d43e9cbbd766f29e`.
+- PR #9 continua aberta, Draft, não mesclada; head `62c20d0aa83f6b32156d4897d43e9cbbd766f29e`; base `mission/M0009-controlled-tool-execution`.
+- DEC-019 supersede a obrigação de repositório privado da DEC-004 para este repositório. B-011 = N/A_APPROVED; R-011 = CLOSED. Não alterar visibilidade.
+- AC-M0010-01..07 permanecem PASS na CI #760 (2/2). B-009 PASS e B-010 PASS.
+- B-012/M0010-R8: migração SQLite v2 implementada para alinhar persistência ao limite Domain de 96 caracteres; teste de migração v1 com dados preexistentes e gravação de ID máximo. CI #51425758599 (pull_request) e #51425747105 (push) foram disparadas no commit atual; resultado ainda pendente neste snapshot.
+- B-008 segue GATED: não conceder permissões Sensitive/Destructive e não ativar tools sensíveis.
+- `cargo audit` e SBOM permanecem no gate M0017, conforme decisão registrada; não são declarados executados ou PASS nesta missão.
+- Não fazer merge, não alterar `main` e não iniciar M0011 neste estágio. Revisão formal independente do PR #9 ainda não registrada.
+
+
+## Snapshot vigente — após CI PR #51429298118 (2026-12-23)
+
+- Missão: M0010 — Sistema de Skills; estado **IN_REVIEW — gates técnicos completos, decisão formal de PR pendente**.
+- Branch `mission/M0010-skill-system`; HEAD de código validado: `8ff51caf297c1dd12580e220d85225abfbebd47d`.
+- PR #9: aberta, Draft, não mesclada; head SHA idêntico ao código validado; base `mission/M0009-controlled-tool-execution`.
+- CI pull_request #51429298118 e push #51429280224: ambos **SUCCESS**; PR CI 2/2 SUCCESS (Windows x64 + Windows 11 GUI).
+- Por target: Application 78/78; Desktop/GPUI 28/28; Startup 2/2; Domain 30/30; Infrastructure 71/71; skill_catalog_import 1/1. Rustfmt, Clippy -D warnings, workspace tests e Release build passaram.
+- B-012/M0010-R8 = RESOLVED/PASS; migrações SQLite V1/V2 imutáveis; V3 aceita JSON até 1 MiB; quatro regressões de migração/checksum/round-trip passaram. Evidência em `CI-RUN-51429298118-2026-12-23.md`.
+- AC-M0010-01..07 = 7/7 PASS; B-009 PASS; B-010/M0010-R7 PASS; M0010-R2 PASS.
+- Artefato #17704905129 inspecionado: PNG 1044×788, DPI 96, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`; painel e botões Aprovar/Negar completos. Fixture inativa; nenhum clique de decisão, grant ou execução.
+- DEC-019: visibilidade pública aceita; B-011 N/A_APPROVED; R-011 CLOSED.
+- Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; não houve merge nem alteração.
+- B-008 continua GATED; nenhum grant Sensitive/Destructive. `cargo audit`/SBOM continuam atribuídos ao gate M0017, não executados aqui.
+- PR #9 ainda não tem review formal independente. Não converter Draft para Ready, não mesclar e não iniciar M0011 sem decisão explícita.

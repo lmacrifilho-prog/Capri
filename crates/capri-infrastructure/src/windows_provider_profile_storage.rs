@@ -6,9 +6,11 @@
 
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
+use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::ProviderProfileRepository;
+use capri_application::skills::SkillCatalogStore;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
@@ -20,6 +22,7 @@ const APPLICATION_DIRECTORY: &str = "Capri";
 const DATABASE_FILE: &str = "provider-profiles.sqlite3";
 const CONVERSATION_DATABASE_FILE: &str = "conversation-history.sqlite3";
 const TOOL_AUDIT_DATABASE_FILE: &str = "tool-audit.sqlite3";
+const SKILL_CATALOG_DATABASE_FILE: &str = "skill-catalog.sqlite3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageError {
@@ -183,6 +186,78 @@ fn map_tool_audit_storage_error(error: ProviderProfileStorageError) -> ToolAudit
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillCatalogStorageError {
+    LocalAppDataUnavailable,
+    ProcessIdentityUnavailable,
+    InvalidApplicationPath,
+    DirectoryCreationFailed,
+    DirectoryNotPrivate,
+    DatabaseUnavailable,
+    DatabaseCorrupt,
+}
+
+/// Opens the Skill package catalog under the same audited private LocalAppData
+/// directory used by the other Capri databases. Caller-selected paths are refused.
+pub fn open_default_skill_catalog_store()
+-> Result<SqliteSkillCatalogStore, SkillCatalogStorageError> {
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| SkillCatalogStorageError::LocalAppDataUnavailable)?;
+    open_skill_catalog_store_in_directory(&application_directory)
+}
+
+fn open_skill_catalog_store_in_directory(
+    application_directory: &Path,
+) -> Result<SqliteSkillCatalogStore, SkillCatalogStorageError> {
+    if !application_directory.is_absolute()
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(SkillCatalogStorageError::InvalidApplicationPath);
+    }
+    let user_sid = process_user()
+        .map_err(|_| SkillCatalogStorageError::ProcessIdentityUnavailable)?
+        .ok_or(SkillCatalogStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(application_directory, &user_sid)
+        .map_err(map_skill_catalog_storage_error)?;
+
+    let database_path = application_directory.join(SKILL_CATALOG_DATABASE_FILE);
+    let store = SqliteSkillCatalogStore::open(&database_path)
+        .map_err(|_| SkillCatalogStorageError::DatabaseUnavailable)?;
+    store
+        .load_packages()
+        .map_err(|_| SkillCatalogStorageError::DatabaseCorrupt)?;
+    audit_private_directory(application_directory, &user_sid)
+        .map_err(map_skill_catalog_storage_error)?;
+    Ok(store)
+}
+
+fn map_skill_catalog_storage_error(error: ProviderProfileStorageError) -> SkillCatalogStorageError {
+    match error {
+        ProviderProfileStorageError::LocalAppDataUnavailable => {
+            SkillCatalogStorageError::LocalAppDataUnavailable
+        }
+        ProviderProfileStorageError::ProcessIdentityUnavailable => {
+            SkillCatalogStorageError::ProcessIdentityUnavailable
+        }
+        ProviderProfileStorageError::InvalidApplicationPath => {
+            SkillCatalogStorageError::InvalidApplicationPath
+        }
+        ProviderProfileStorageError::DirectoryCreationFailed => {
+            SkillCatalogStorageError::DirectoryCreationFailed
+        }
+        ProviderProfileStorageError::DirectoryNotPrivate => {
+            SkillCatalogStorageError::DirectoryNotPrivate
+        }
+        ProviderProfileStorageError::DatabaseUnavailable
+        | ProviderProfileStorageError::DatabaseCorrupt => {
+            SkillCatalogStorageError::DatabaseUnavailable
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationStorageError {
     LocalAppDataUnavailable,
     ProcessIdentityUnavailable,
@@ -311,6 +386,27 @@ mod tests {
             .expect("audit database should inherit the protected directory ACL");
         drop(reopened);
 
+        std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
+    }
+
+    #[test]
+    fn skill_catalog_uses_private_local_app_data_and_reopens() {
+        let test_parent = unique_test_parent("skills");
+        std::fs::create_dir(&test_parent).expect("test parent should be created");
+        let directory = test_parent.join(APPLICATION_DIRECTORY);
+
+        let store = open_skill_catalog_store_in_directory(&directory)
+            .expect("Skill catalog should open under the protected application directory");
+        assert!(directory.join(SKILL_CATALOG_DATABASE_FILE).is_file());
+        let user_sid = process_user().unwrap().unwrap();
+        audit_private_directory(&directory, &user_sid)
+            .expect("Skill database should inherit the private directory ACL");
+        drop(store);
+
+        let reopened = open_skill_catalog_store_in_directory(&directory)
+            .expect("Skill catalog should reopen after process restart");
+        assert!(reopened.load_packages().unwrap().is_empty());
+        drop(reopened);
         std::fs::remove_dir_all(&test_parent).expect("test directory should be removed");
     }
 

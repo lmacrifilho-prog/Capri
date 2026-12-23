@@ -7,6 +7,10 @@ use capri_application::ApplicationRuntime;
 use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(windows)]
 use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
+#[cfg(feature = "ci-skill-review-smoke")]
+use capri_domain::skills::SkillPackage;
+#[cfg(feature = "ci-skill-review-smoke")]
+use std::collections::BTreeMap;
 #[cfg(windows)]
 use std::sync::Arc;
 
@@ -23,6 +27,12 @@ where
 
 #[cfg(windows)]
 fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
+    let skill_store =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_skill_catalog_store()
+        {
+            Ok(store) => Arc::new(store),
+            Err(_) => return runtime,
+        };
     let audit_sink =
         match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
         {
@@ -32,11 +42,20 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
     let audit_port: Arc<dyn ToolAuditSink> = Arc::new(audit_sink);
 
     // No grants are created here: the dispatcher is composed, but policy remains deny-by-default.
+    // The persistent catalog restores packages as inactive and fails closed on corrupt storage.
     match capri_infrastructure::builtin_tool_executor::text_metrics_dispatcher(
         ToolPolicyEngine::new(),
         audit_port,
     ) {
-        Ok(dispatcher) => runtime.with_tool_dispatcher(dispatcher),
+        Ok(dispatcher) => runtime
+            .clone()
+            .with_tool_dispatcher_and_skill_catalog_store(dispatcher, skill_store)
+            .map(|runtime| {
+                runtime.with_skill_package_directory_reader(Arc::new(
+                    capri_infrastructure::skill_package_directory_reader::FileSystemSkillPackageDirectoryReader,
+                ))
+            })
+            .unwrap_or(runtime),
         Err(_) => runtime,
     }
 }
@@ -84,8 +103,38 @@ fn create_application_runtime() -> ApplicationRuntime {
     ApplicationRuntime::with_provider_profile_storage_unavailable()
 }
 
+#[cfg(feature = "ci-skill-review-smoke")]
+fn seed_ci_skill_review(runtime: &ApplicationRuntime) -> Result<(), String> {
+    let service = runtime
+        .skill_service()
+        .ok_or_else(|| "Skill service is unavailable in the CI capture runtime.".to_owned())?;
+    if service.inspect_version("ci-review-smoke", "1.0.0").is_ok() {
+        return Ok(());
+    }
+    let files = BTreeMap::from([(
+        "SKILL.md".to_owned(),
+        "# CI Skills review fixture\nDeclarative test content; never executed.".to_owned(),
+    )]);
+    let content_hash = SkillPackage::compute_content_hash(&files);
+    let manifest = format!(
+        r#"{{"schema_version":1,"id":"ci-review-smoke","version":"1.0.0","name":"CI Review Screenshot","description":"A harmless declarative fixture used only for the Windows CI review screenshot.","author":"Capri CI","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"text-metrics","tool_version":"1.0.0"}}],"dependencies":[]}}"#,
+        content_hash
+    );
+    service
+        .import(&manifest, files)
+        .map(|_| ())
+        .map_err(|failure| failure.to_string())
+}
+
 fn main() {
     let runtime = create_application_runtime();
+    #[cfg(feature = "ci-skill-review-smoke")]
+    if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
+        if let Err(error) = seed_ci_skill_review(&runtime) {
+            eprintln!("Failed to prepare CI Skill review screenshot: {error}");
+            std::process::exit(1);
+        }
+    }
     capri_desktop::run(runtime);
 }
 

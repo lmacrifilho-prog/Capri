@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-22 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (PR #6 integrada; M0008 ainda não mesclada).  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0010-skill-system`.  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -67,3 +67,102 @@
 - Limitação/gate: broker/modal GPUI não conectado. Bootstrap não concede grants, e tools sensíveis ficam desabilitadas. B-008/M0009-R6 deve ser resolvido antes da primeira tool Sensitive/Destructive.
 - PR #8 Draft sobre M0008; PR #7 Draft. Nenhuma mesclada. Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - Working tree local do usuário: `NOT_VERIFIED`.
+
+
+## M0010 — validação e promoção dos critérios (2026-12-22)
+
+- **Estado: IN_REVIEW — 7/7 AC PASS.** Código validado no commit `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`; documentação/evidências sincronizadas no commit `f1f2f0843cb3ee3067847a03bec98607928e00b8`.
+- Branch: `mission/M0010-skill-system`. PR #9 segue Draft e não mesclada; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI PR #629: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550 — 2/2 SUCCESS. Windows x64 job `158205696543` e Windows 11 Enterprise GUI job `158205696291` SUCCESS. Push CI #628 também SUCCESS.
+- Rustfmt, Clippy (`-D warnings`), testes do workspace, build release e smoke de janela nativa passaram. Grupos de testes do log x64: Application 75; desktop/GPUI 27; binário desktop 2; Domain 30; Infrastructure 59; smoke de toolchain 1.
+- Windows 11: build release, janela nativa, captura, resize/DPI, foco/seleção via Tab/Enter e encerramento limpo. Foreground activation não foi concedida; captura por PrintWindow no HWND verificado.
+- Artefato GUI #17616425367: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367 — 7 arquivos; digest SHA-256 `2010d239ecf3ff570ec6bdeed31764512bbcd12c9b118910dccd98f3d653df56`. Captura principal inspecionada: shell renderizado e Skills/M0010 na navegação. Não há screenshot dedicada da tela de revisão.
+- AC-M0010-01..07: **todas PASS**, fichas em `07_STATE/EVIDENCE/M0010/`; relatório `CI-RUN-51219487550-2026-12-22.md`.
+- AC-03: revisão GPUI expõe capability, versão, risco, permissões e botões Aprovar/Negar; teste de aprovação única passou. O teste injeta o estado de revisão e não simula clique ponta a ponta; o artifact GUI não captura essa tela.
+- Limitações: catálogo em memória e file picker ausente (B-009); dependências precisam estar previamente ativas; cancelamento de executor é cooperativo. B-008 permanece GATED para ferramentas Sensitive/Destructive. Nenhum grant foi concedido.
+- **M0010 permanece IN_REVIEW**, não DONE. B-009 (SQLite + seletor GPUI) e testes de clique Aprovar/Negar foram implementados na branch; CI #693/#694 no HEAD `2f88a305` está revalidando. Captura gráfica dedicada da tela de revisão ainda pendente. Não iniciar M0011.
+
+
+## M0010 — snapshot operacional atualizado (2026-12-23)
+
+- Branch de código: `mission/M0010-skill-system`; último commit de código: `0f7c13755f585d65dd13f91e227ecf9104c88d38`. Commits posteriores nesta sequência atualizam apenas evidências Markdown.
+- PR #9 está aberta, Draft e não mesclada. Main não foi alterada.
+- A baseline #629/#639 tem 7/7 AC PASS; a implementação posterior acrescentou persistência SQLite, seleção/importação por pasta e testes de cliques GPUI em Aprovar/Negar. A suite ampliada está em revalidação.
+- CI #705 (#51326317262) parou em Rustfmt no teste end-to-end. Commit `0f7c137` corrige o formato; [CI #706](https://github.com/lmacrifilho-prog/Capri/actions/runs/51326520922) é a validação completa atual.
+- B-009 está implementado na branch, mas não é promovido a RESOLVED/PASS até CI #706 2/2 SUCCESS e revisão do artefato Windows 11.
+- Não há screenshot dedicada da tela de revisão; há árvore de acessibilidade e cliques GPUI testados. Avaliar R2 com base no resultado #706 e no DoD, sem inventar captura.
+- B-008 continua GATED. M0010 permanece IN_REVIEW; não iniciar M0011 nem mesclar PR #9 sem autorização específica.
+
+
+## M0010 — estado após gates de código e B-009 (2026-12-23)
+
+- Branch mission/M0010-skill-system; HEAD validado a5834c30969dc92d55d10949e9854709ad514086. Main 4940282a88f95b113654cf379df26d96cdd484f2 inalterada.
+- PR #9 Draft, aberta e sem merge. CI push #712 Windows x64 SUCCESS; CI PR #713 Windows x64 + Windows 11 GUI 2/2 SUCCESS no mesmo HEAD.
+- Testes: Application 78; Desktop/GPUI 28; startup 2; Domain 30; Infrastructure 64; integração skill_catalog_import 1. Rustfmt, Clippy, Release build, smoke real Ollama e lifecycle Windows passaram.
+- B-009 RESOLVED/PASS: diretório real → filesystem reader → Domain/Application → SQLite → reopen → ImportedInactive; ativação sem consentimento negada e executor permanece 0.
+- PR #10 / CI #716: 2/2 SUCCESS nos dois runners, com asserção geométrica para clique Negar. PR permanece Draft sem merge.
+- PR #12: artefato #17661303594 mostra a fixture inativa e permissões, mas painel de revisão e botões Aprovar/Negar estão cortados. Gate visual não passou; correção solicitada.
+- AC-03 comportamental PASS; R2/captura visual suplementar permanece IN_REVIEW. B-008 GATED; cancelamento cooperativo.
+- PR #10/#12 Draft, PR #11 fechada como duplicata. Não iniciar M0011.
+
+
+## M0010 — resultado inicial da PR #12 (2026-12-23)
+
+- PR #12 / CI #722 terminou 2/2 SUCCESS no HEAD 02ae8d3; push #721 também terminou SUCCESS.
+- Artefato #17661303594 inspecionado: captura Skills mostra a fixture inativa, capability, risco e permissão, mas o painel de revisão e os botões Aprovar/Negar estão fora da área capturada. Gate visual reprovado nesta tentativa.
+- Solicitação de correção registrada na PR #12; M0010-R2 continua IN_REVIEW. B-009 permanece RESOLVED/PASS. M0010 não está DONE.
+## M0010 — gate visual da revisão concluído (2026-12-23)
+
+- PR #12 HEAD `cb7ef1735f07674adc99c7ede5d036feb6f71a2f`; [CI #730](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030) terminou **2/2 SUCCESS**, Windows x64 + Windows 11 Enterprise GUI.
+- Artefato [#17692207633](https://github.com/lmacrifilho-prog/Capri/actions/runs/51403566030/artifacts/17692207633) inspecionado: captura Skills 1044×788 mostra integralmente o painel de revisão, metadados e botões Aprovar ativação/Negar.
+- M0010-R2: **MITIGATED — VISUAL GATE PASS**. Evidência em `07_STATE/EVIDENCE/M0010/CI-RUN-51403566030-2026-12-23.md`.
+- Fixture manteve `ImportedInactive`; nenhum clique de decisão, grant ou execução ocorreu. B-008 permanece GATED.
+- M0010 permanece IN_REVIEW até DoD final; PR #9 e #12 Draft, sem merge. M0011 não iniciada.
+
+
+## M0010 — revisão final do DoD (2026-12-23)
+
+- Branch `mission/M0010-skill-system`; HEAD documentado após avaliação: `6ff0b48bfb86db26b8ea20b659375638e2bcea2c`; commit integrado de código/captura/viewport: `d35764db7df9d098eccaf7d7222caaf89e03b39f`.
+- PR #9 aberta/Draft/sem merge. PR #10/#12 seguem Draft; alterações auxiliares integradas na branch M0010.
+- Gate visual M0010-R2 PASS em CI #730 2/2, artefato #17692207633 inspecionado. B-009 PASS pela CI #713 2/2 e teste integrado no HEAD a5834c3.
+- CI #733 foi push-only e não executa job Win11; CI PR 2/2 no HEAD integrado ainda necessária.
+- DoD não satisfeito: M0010-R7 TOCTOU no leitor de diretórios permanece OPEN; B-010 criado para mitigação/testes.
+- GitHub API observada retornou repositório público (`private=false`/`visibility=public`), divergindo de DEC-004. R-011/B-011 aguardam confirmação humana; não alterei visibilidade.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive. Main inalterada; working tree local NOT_VERIFIED; M0011 não iniciada.
+
+
+## M0010 — snapshot final dos gates técnicos (2026-12-23)
+
+- CI PR #760 / run 51419749656 concluiu **2/2 SUCCESS** no HEAD documental 56d8fdd7fc9b42dcb5f43c2ce4435a5f805d7972, incluindo o código de hardening e133c7b.
+- Windows x64 e Windows 11 passaram Rustfmt, Clippy -D warnings, testes workspace --all-targets --locked e Release build --locked.
+- Suites em cada target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 67, skill_catalog_import 1.
+- AC-M0010-01..07 revalidados PASS. B-009 PASS; B-010/M0010-R7 PASS (handle-relative/no-follow/validação do handle/limite de enumeração); M0010-R2 PASS com inspeção da captura #17701510294.
+- Captura Skills 1044×788, SHA-256 e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418. Fixture ImportedInactive, sem grants ou execução.
+- Evidência detalhada: 07_STATE/EVIDENCE/M0010/CI-RUN-51419749656-2026-12-23.md.
+- B-011: usuário autorizou tornar o repo privado segundo DEC-004. API ainda retorna public; conexão GitHub não expõe mutation de visibilidade. Estado AUTHORIZED — ACTION PENDING, não concluir antes de verificar private=true.
+- PR #9 segue aberta/Draft/sem merge; revisão formal pendente. Main 4940282a88f95b113654cf379df26d96cdd484f2 inalterada; B-008 GATED; M0011 não iniciada. cargo audit/SBOM não executados.
+- M0010: gates técnicos PASS; status global IN_REVIEW até privacidade aplicada/verificada e review formal do PR.
+
+
+## M0010 — atualização vigente em 2026-12-23 (DEC-019 / B-012)
+
+- Branch `mission/M0010-skill-system`; HEAD de código atual: `62c20d0aa83f6b32156d4897d43e9cbbd766f29e` (verificar ref antes de qualquer nova escrita, pois há agentes paralelos).
+- DEC-019 aprovada: Capri pode permanecer público; supersede somente a cláusula de visibilidade privada da DEC-004. B-011 `N/A_APPROVED`; R-011 `CLOSED`. Não mudar visibilidade.
+- AC-M0010-01..07 PASS; CI PR #760 2/2 SUCCESS. B-009 PASS; B-010/M0010-R7 PASS; visual gate M0010-R2 PASS.
+- B-012/M0010-R8: correção no commit `62c20d0` para incompatibilidade Domain (SkillId até 96) × SQLite (64). Migração v2 mantém migração v1 e seus registros, amplia limite para 96 e testa migração legado + ID máximo.
+- CI PR #51425758599 e push #51425747105 no commit 62c20d: pendentes no momento deste registro. B-012 não é PASS até 2/2 SUCCESS.
+- PR #9: aberta, Draft, não mesclada. Revisões e comentários formais inexistentes na última consulta. Nenhuma revisão de aprovação foi criada pela própria sessão. Revisão formal independente ainda pendente.
+- B-008 continua GATED; nenhum grant Sensitive/Destructive. `cargo audit` e SBOM continuam atribuídos a M0017 e não foram executados aqui.
+- Main `4940282a88f95b113654cf379df26d96cdd484f2` permanece inalterada. Não mesclar nem iniciar M0011 neste estágio.
+
+
+## M0010 — validação B-012 concluída (2026-12-23)
+
+- HEAD validado: `8ff51caf297c1dd12580e220d85225abfbebd47d`; branch `mission/M0010-skill-system`.
+- CI PR #51429298118 **2/2 SUCCESS** e push #51429280224 SUCCESS. Windows x64 e Windows 11 passaram Rustfmt, Clippy `-D warnings`, workspace tests e Release build.
+- Suítes por target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 71, skill_catalog_import 1 — sem falhas.
+- B-012/M0010-R8 RESOLVED/PASS: migrações V1/V2 preservadas, V3 amplia `files_json` para 1 MiB, checksums runtime e quatro regressões passam.
+- Artefato Windows 11 #17704905129 baixado e inspecionado. PNG 1044×788, DPI 96, SHA-256 `e50c307b91e325ccffa5afa466c4731060accef280d1464fa8e41ff9c43a6418`; painel e botões completos. Fixture sem ativação.
+- AC-M0010-01..07, B-009, B-010 e M0010-R2 PASS; B-011 N/A_APPROVED pela DEC-019.
+- PR #9 segue Draft/aberta/sem merge, sem review formal independente; main `4940282a88f95b113654cf379df26d96cdd484f2` intacta.
+- M0010 permanece **IN_REVIEW** apenas para decisão/revisão formal da PR #9. B-008 continua GATED; M0011 não iniciada. `cargo audit`/SBOM seguem no gate M0017.

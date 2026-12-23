@@ -6,6 +6,7 @@
 
 pub mod conversations;
 pub mod providers;
+pub mod skills;
 pub mod tools;
 pub use providers::*;
 

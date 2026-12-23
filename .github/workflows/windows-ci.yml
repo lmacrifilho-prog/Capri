@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-ci-${{ github.workflow }}-${{ github.ref }}
+  group: windows-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -111,7 +111,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo clippy falhou." }
           cargo +1.100.1 test --workspace --all-targets --locked --target $target
           if ($LASTEXITCODE -ne 0) { throw "cargo test falhou." }
-          cargo +1.100.1 build --workspace --release --locked --target $target
+          cargo +1.100.1 build --workspace --release --locked --target $target --features capri-desktop/ci-skill-review-smoke
           if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
 
       - name: Capture the Capri window on the Windows 11 desktop and close it
@@ -121,12 +121,17 @@ jobs:
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
+          $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
+          # Capture-only smoke: the fixture stays ImportedInactive; no decision button is clicked.
 
       - name: Upload Windows 11 desktop screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: capri-windows11-desktop-${{ github.run_id }}
-          path: ${{ runner.temp }}\capri-window-windows11-arm64*
+          path: |
+            ${{ runner.temp }}\capri-window-windows11-arm64*
+            ${{ runner.temp }}\capri-skills-review-windows11-arm64*
           if-no-files-found: warn
           retention-days: 7

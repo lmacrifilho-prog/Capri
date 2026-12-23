@@ -7,7 +7,11 @@
 pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
+pub mod skills;
 pub mod tools;
+
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
@@ -28,6 +32,7 @@ use provider_gateway::{
     ProviderSecretStore, ProviderSetupError, ProviderSetupService, RepositoryFailure,
     SecretStoreFailure,
 };
+use skills::SkillService;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tools::{
@@ -517,6 +522,7 @@ pub struct ApplicationRuntime {
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
+    skill_service: Option<SkillService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -551,6 +557,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "tool_dispatcher_configured",
                 &self.tool_dispatcher.is_some(),
             )
+            .field("skill_service_configured", &self.skill_service.is_some())
             .finish()
     }
 }
@@ -567,6 +574,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -583,6 +591,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -597,6 +606,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -622,6 +632,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -652,6 +663,7 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Ready,
             chat_generation_adapter: Some(chat_generation),
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
@@ -677,14 +689,60 @@ impl ApplicationRuntime {
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
             tool_dispatcher: None,
+            skill_service: None,
         }
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
     /// adapters, policy, approval and audit ports have been composed.
     pub fn with_tool_dispatcher(mut self, dispatcher: ToolDispatcher) -> Self {
-        self.tool_dispatcher = Some(Arc::new(dispatcher));
+        let dispatcher = Arc::new(dispatcher);
+        self.skill_service = Some(SkillService::new(Arc::clone(&dispatcher)));
+        self.tool_dispatcher = Some(dispatcher);
         self
+    }
+
+    /// Composes the dispatcher and a persistent, fail-closed Skill catalog.
+    /// The runtime is not returned when package restoration or validation fails.
+    pub fn with_tool_dispatcher_and_skill_catalog_store(
+        mut self,
+        dispatcher: ToolDispatcher,
+        store: Arc<dyn skills::SkillCatalogStore>,
+    ) -> Result<Self, skills::SkillServiceFailure> {
+        let dispatcher = Arc::new(dispatcher);
+        let skill_service = SkillService::new(Arc::clone(&dispatcher)).with_catalog_store(store)?;
+        self.skill_service = Some(skill_service);
+        self.tool_dispatcher = Some(dispatcher);
+        Ok(self)
+    }
+
+    /// Attaches the Infrastructure adapter that reads inert Skill package files.
+    /// This keeps filesystem access out of GPUI presentation code.
+    pub fn with_skill_package_directory_reader(
+        mut self,
+        reader: Arc<dyn skills::SkillPackageDirectoryReader>,
+    ) -> Self {
+        self.skill_service = self
+            .skill_service
+            .take()
+            .map(|service| service.with_package_directory_reader(reader));
+        self
+    }
+
+    /// Adds an explicit human approval boundary for Skill activation.
+    pub fn with_skill_approval_port(
+        mut self,
+        approval: Arc<dyn skills::SkillApprovalPort>,
+    ) -> Self {
+        self.skill_service = self
+            .skill_service
+            .take()
+            .map(|service| service.with_approval_port(approval));
+        self
+    }
+
+    pub fn skill_service(&self) -> Option<&SkillService> {
+        self.skill_service.as_ref()
     }
 
     /// Dispatches a model-originated tool invocation through backend policy.
