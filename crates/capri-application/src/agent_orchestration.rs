@@ -200,20 +200,15 @@ impl DelegationScope {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RunOutcome {
+    #[default]
     InProgress,
     Succeeded,
     PartiallySucceeded,
     Failed,
     Cancelled,
     OutcomeUnknown,
-}
-
-impl Default for RunOutcome {
-    fn default() -> Self {
-        Self::InProgress
-    }
 }
 
 /// Presentation-safe progress summary. It contains counts and state only.
@@ -1214,10 +1209,10 @@ mod tests {
         .unwrap();
         assert_eq!(scheduler.refresh_ready().len(), 3);
         scheduler.start_task(&id("task-a")).unwrap();
-        assert_eq!(
+        assert!(matches!(
             scheduler.start_task(&id("task-b")),
             Err(OrchestrationFailure::ConcurrencyLimitReached)
-        );
+        ));
         scheduler
             .finish_task(&id("task-a"), TaskState::Succeeded)
             .unwrap();
@@ -1225,10 +1220,10 @@ mod tests {
         scheduler
             .finish_task(&id("task-b"), TaskState::Succeeded)
             .unwrap();
-        assert_eq!(
+        assert!(matches!(
             scheduler.start_task(&id("task-c")),
             Err(OrchestrationFailure::IterationBudgetExceeded)
-        );
+        ));
     }
 
     #[test]
