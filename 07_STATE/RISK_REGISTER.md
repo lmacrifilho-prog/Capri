@@ -87,3 +87,17 @@ M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder gra
 | M0010-R6 | Executor não cooperar com pedido de cancelamento | Média | Médio/Alto | Revogação bloqueia novas chamadas e sinaliza cancelamento cooperativo; não promete kill forçado | ACCEPTED WITH RESIDUAL RISK |
 
 CI #705 falhou somente em Rustfmt no teste integrado, antes de Clippy/testes/build. O commit `0f7c137` aplicou o formato indicado. A CI #706 (PR run 51326520922) valida o código corrigido em Windows x64 e Windows 11 GUI. Não promover R2/R3 ou B-009 antes de 2/2 SUCCESS.
+
+
+## M0010 — estado de gates atualizado em 2026-12-23
+
+| ID | Risco | Prob. | Impacto | Evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0010-R1 | Injection, traversal ou script em Skill não confiável | Alta | Crítico | Manifesto estrito, allowlist Markdown, hash, leitor limitado e testes negativos; CI PR #713 2/2 SUCCESS no HEAD a5834c3 | MITIGATED |
+| M0010-R2 | Revisão humana não ficar integralmente visível na UI/captura | Média | Alto | Testes GPUI Revisar/Aprovar/Negar passaram em #713; PR #10 #716 2/2 SUCCESS. Captura dedicada #17661303594 foi inspecionada, mas cortou painel e botões. Correção solicitada na PR #12 | IN_REVIEW — VISUAL GATE OPEN |
+| M0010-R3 | Catálogo perder estado ou importação falhar após restart/ACL fraca | Média | Médio/Alto | Diretório→filesystem reader→Domain/Application→SQLite→reopen→ImportedInactive; executor 0; CI #712 x64 SUCCESS e #713 2/2 SUCCESS; bootstrap usa LocalAppData/ACL auditada | MITIGATED — B-009 PASS |
+| M0010-R4 | Dependência declarada ausente/revogada | Média | Alto | Dependências ativas são pré-requisito; ausência bloqueia ativação e é revalidada após consentimento | MITIGATED — PRÉ-REQUISITO MANUAL |
+| M0010-R5 | Alterar policy/secrets ou invocar capability não declarada | Média | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine e capability exata continuam autoritativos | MITIGATED |
+| M0010-R6 | Executor não cooperar com cancelamento | Média | Médio/Alto | Revogação bloqueia novas chamadas e solicita cancelamento cooperativo; sem kill forçado | ACCEPTED WITH RESIDUAL RISK |
+
+B-008 permanece GATED; nenhum grant Sensitive/Destructive foi habilitado. M0010 permanece IN_REVIEW até captura completa da revisão e DoD final. Nenhuma PR foi mesclada.

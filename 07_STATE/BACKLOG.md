@@ -10,7 +10,7 @@
 | B-006 | Persistência Credential Manager | DEC-014 | Must decision | RESOLVED — LocalMachine; não habilita providers autenticados |
 | B-007 | Troca explícita de perfil/modelo após startup | DEC-018 | Médio | RESOLVED — usuário escolhe perfil Ready para próxima mensagem; sem hot-swap durante geração |
 | B-008 | Broker/modal GPUI de aprovação antes de habilitar a primeira tool sensível | M0009-R6 / FR-009 | Must antes da primeira tool sensível | GATED — sem grants e sem tools sensíveis ativas; backend nega sem port. Implementar interface de ação/alvo/consequência/escopo antes de ativação |
-| B-009 | Persistência do catálogo de Skills e seleção/importação de pacotes pela UI | M0010 residual | Should | IMPLEMENTED — seletor GPUI + leitor limitado + SQLite + ACL privada + restauração inativa; teste end-to-end em `skill_catalog_import.rs`; CI #706 pendente, não promover a PASS antes de 2/2 SUCCESS |
+| B-009 | Persistência do catálogo de Skills e seleção/importação de pacotes pela UI | M0010 residual | Should | RESOLVED / PASS — seletor GPUI + leitor restrito + SQLite + ACL privada + restauração inativa; teste integrado diretório→SQLite→reopen→ImportedInactive (executor permanece 0); CI push #712 x64 SUCCESS e PR #713 2/2 SUCCESS no mesmo HEAD a5834c3 |
 
 ## Regras
 

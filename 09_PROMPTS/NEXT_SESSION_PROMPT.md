@@ -1,41 +1,24 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0010
 
-Repo: https://github.com/lmacrifilho-prog/Capri  
-Main: `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-Branch ativa: `mission/M0010-skill-system`.  
-Último HEAD de código validado: `9a3ed2e887d7736fc2c02f2b6a84f04a54db1fd7`.  
-PR #9: https://github.com/lmacrifilho-prog/Capri/pull/9 — Draft, aberta, base M0009, não mesclada. PRs #7 e #8 também Draft e não mescladas.  
-Working tree local do usuário: NOT_VERIFIED.
+Repo: https://github.com/lmacrifilho-prog/Capri
+Main: 4940282a88f95b113654cf379df26d96cdd484f2 (inalterada).
+Branch M0010: mission/M0010-skill-system, HEAD validado a5834c30969dc92d55d10949e9854709ad514086.
+PR #9 Draft/aberta/sem merge. PR #10 GPUI hardening Draft, CI #716 2/2 SUCCESS. PR #12 captura dedicada Draft, corrigir PNG cortado e concluir CI #722/#721. PR #11 fechada como duplicata, sem merge.
 
 ## Estado
-- M0009 DONE, 7/7 AC PASS, CI #567 2/2 SUCCESS.
-- M0010 IN_REVIEW; ACs 01-07 aprovados em CI anterior. B-009 implementado na branch; CI #693/#694 no HEAD `2f88a305` pendente.
-- CI: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550
-- Artefato GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/51219487550/artifacts/17616425367
-- Main permanece inalterada. Não fazer merge e não iniciar M0011.
+- M0010 IN_REVIEW, 7/7 AC funcionais PASS; não iniciar M0011.
+- B-009 RESOLVED/PASS: diretório real → filesystem reader → Domain/Application → SQLite → reopen → ImportedInactive, sem consentimento restaurado e executor zero.
+- CI push #712 Windows x64 SUCCESS; CI PR #713 Windows x64 + Windows 11 GUI 2/2 SUCCESS no mesmo HEAD a5834c3.
+- PR #10 / CI #716 2/2 SUCCESS, ambos runners, com verificação de botão Negar dentro do viewport.
+- B-008 continua GATED; nenhum grant Sensitive/Destructive.
 
-## Evidências aprovadas
-- AC-01: import/list não executa conteúdo — teste de injeção manteve executor em zero.
-- AC-02: schema/origem/campos/capabilities inválidos falham fechados.
-- AC-03: GPUI review mostra ferramenta, versão, risco e permissões antes de Aprovar/Negar; port de aprovação única testado.
-- AC-04: policy e secrets são campos rejeitados; invocação passa pelo ToolDispatcher/Policy Engine.
-- AC-05: nova versão com capabilities alteradas precisa aprovação independente.
-- AC-06: revogação impede novas chamadas e sinaliza cancelamento cooperativo.
-- AC-07: testes negativos de injection, path traversal, hash e scripts.
-- Fichas oficiais: `07_STATE/EVIDENCE/M0010/AC-M0010-01.md` a `AC-M0010-07.md`.
-- Relatório CI: `07_STATE/EVIDENCE/M0010/CI-RUN-51219487550-2026-12-22.md`.
+## Gate pendente — captura dedicada
+- Artefato anterior #17661303594: fixture inativa, capability text-metrics v1.0.0, risco ReadOnly e permissão ReadConversation; painel REVISÃO HUMANA OBRIGATÓRIA e botões Aprovar/Negar cortados.
+- Não marcar R2 nem evidência visual de AC-03 como concluídos com esse PNG.
+- PR #12 precisa mover o review panel para topo/rolar content_scroll e falhar fechado se a fixture não estiver ImportedInactive. Manter capability, risco, permissão e os dois botões visíveis; não clicar Aprovar/Negar nem conceder grants.
+- CI #722 (PR) e #721 (push) precisam concluir. Depois baixar novo artefato, abrir PNG dedicado e inspecionar tudo.
 
-## Limitações residuais
-- Testes GPUI de clique em Revisar/Aprovar/Negar adicionados (`skills_activation_review_and_approval_are_reachable_through_real_ui_clicks`, `skills_activation_review_can_be_denied_through_real_ui_clicks`); CI #693/#694 ainda precisa confirmar. Captura gráfica dedicada continua pendente.
-- B-009: SQLite + seletor GPUI + leitor restritivo de diretório implementados; validar CI e fluxo integrado antes de fechar.
-- Dependências precisam estar previamente ativas.
-- Cancelamento cooperativo não equivale a kill forçado.
-- B-008 segue GATED; nenhuma tool Sensitive/Destructive/grant ativado.
-
-## Próximas ações
-
-1. Inspecionar a [CI #706](https://github.com/lmacrifilho-prog/Capri/actions/runs/51326520922), head de código `0f7c13755f585d65dd13f91e227ecf9104c88d38`; exigir Windows x64 e Windows 11 GUI 2/2 SUCCESS.
-2. Se falhar, baixar logs dos jobs concluídos e corrigir somente causas demonstradas; consolidar as alterações para evitar reexecuções desnecessárias.
-3. Se passar, inspecionar o artefato do Windows 11 e promover as evidências de AC-01/03/07 e B-009. Atualizar R2 conforme o comportamento dos testes GPUI e reconhecer que a captura atual não é uma screenshot dedicada da revisão.
-4. Finalizar relatório de CI, fichas AC, Board, Project State, Risk Register e Backlog; executar Definition of Done integral.
-5. Manter M0010 IN_REVIEW enquanto qualquer AC obrigatório ou item DoD estiver pendente. PR #9 permanece Draft e não mesclada; não iniciar M0011 sem encerramento e autorização.
+## Depois da correção
+- Se captura completa e CI passar: atualizar M0010-R2/AC-M0010-03 com artefato, rever DoD e riscos residuais.
+- Se falhar, corrigir somente a causa demonstrada e repetir validação.
+- Manter PRs Draft e não mescladas. Não alterar main. Não iniciar M0011. Não habilitar ferramenta Sensitive/Destructive.

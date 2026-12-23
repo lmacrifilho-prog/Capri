@@ -92,3 +92,15 @@
 - B-009 está implementado na branch, mas não é promovido a RESOLVED/PASS até CI #706 2/2 SUCCESS e revisão do artefato Windows 11.
 - Não há screenshot dedicada da tela de revisão; há árvore de acessibilidade e cliques GPUI testados. Avaliar R2 com base no resultado #706 e no DoD, sem inventar captura.
 - B-008 continua GATED. M0010 permanece IN_REVIEW; não iniciar M0011 nem mesclar PR #9 sem autorização específica.
+
+
+## M0010 — estado após gates de código e B-009 (2026-12-23)
+
+- Branch mission/M0010-skill-system; HEAD validado a5834c30969dc92d55d10949e9854709ad514086. Main 4940282a88f95b113654cf379df26d96cdd484f2 inalterada.
+- PR #9 Draft, aberta e sem merge. CI push #712 Windows x64 SUCCESS; CI PR #713 Windows x64 + Windows 11 GUI 2/2 SUCCESS no mesmo HEAD.
+- Testes: Application 78; Desktop/GPUI 28; startup 2; Domain 30; Infrastructure 64; integração skill_catalog_import 1. Rustfmt, Clippy, Release build, smoke real Ollama e lifecycle Windows passaram.
+- B-009 RESOLVED/PASS: diretório real → filesystem reader → Domain/Application → SQLite → reopen → ImportedInactive; ativação sem consentimento negada e executor permanece 0.
+- PR #10 / CI #716: 2/2 SUCCESS nos dois runners, com asserção geométrica para clique Negar. PR permanece Draft sem merge.
+- PR #12: artefato #17661303594 mostra a fixture inativa e permissões, mas painel de revisão e botões Aprovar/Negar estão cortados. Gate visual não passou; correção solicitada.
+- AC-03 comportamental PASS; R2/captura visual suplementar permanece IN_REVIEW. B-008 GATED; cancelamento cooperativo.
+- PR #10/#12 Draft, PR #11 fechada como duplicata. Não iniciar M0011.
