@@ -807,18 +807,15 @@ mod tests {
         let executions = Arc::new(AtomicUsize::new(0));
         let package_files = files("# Skill\\nImported from a selected directory.");
         let manifest_json = manifest("1.0.0", "text-metrics", &package_files);
-        let service = SkillService::new(dispatcher(
-            Arc::new(Count(executions.clone())),
-            false,
-        ))
-        .with_catalog_store(store.clone())
-        .unwrap()
-        .with_package_directory_reader(Arc::new(FixtureDirectoryReader {
-            contents: SkillPackageDirectoryContents {
-                manifest_json,
-                files: package_files,
-            },
-        }));
+        let service = SkillService::new(dispatcher(Arc::new(Count(executions.clone())), false))
+            .with_catalog_store(store.clone())
+            .unwrap()
+            .with_package_directory_reader(Arc::new(FixtureDirectoryReader {
+                contents: SkillPackageDirectoryContents {
+                    manifest_json,
+                    files: package_files,
+                },
+            }));
 
         let imported = service
             .import_from_directory(std::path::Path::new("selected-package"))
@@ -827,12 +824,9 @@ mod tests {
         assert_eq!(store.load_packages().unwrap().len(), 1);
         assert_eq!(executions.load(Ordering::SeqCst), 0);
 
-        let restarted = SkillService::new(dispatcher(
-            Arc::new(Count(executions.clone())),
-            false,
-        ))
-        .with_catalog_store(store)
-        .expect("persistent package should be revalidated on restart");
+        let restarted = SkillService::new(dispatcher(Arc::new(Count(executions.clone())), false))
+            .with_catalog_store(store)
+            .expect("persistent package should be revalidated on restart");
         assert_eq!(
             restarted
                 .inspect(&id(), SkillVersion::new(1, 0, 0))
