@@ -400,6 +400,34 @@ impl TaskBudget {
         self.max_output_bytes
     }
 
+    /// Stable fingerprint of every configured resource limit. Restoring a run
+    /// under a different (especially larger) budget requires a new decision.
+    pub fn fingerprint(self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"capri-task-budget-v1");
+        hash_graph_field(&mut hasher, &[self.max_depth]);
+        hash_graph_field(&mut hasher, &[self.max_concurrency]);
+        hash_graph_field(&mut hasher, &self.max_iterations.to_be_bytes());
+        hash_graph_field(&mut hasher, &self.max_model_tokens.to_be_bytes());
+        hash_graph_field(&mut hasher, &self.max_runtime_ms.to_be_bytes());
+        hash_graph_field(
+            &mut hasher,
+            &u64::try_from(self.max_context_bytes).unwrap_or(u64::MAX).to_be_bytes(),
+        );
+        hash_graph_field(
+            &mut hasher,
+            &u64::try_from(self.max_output_bytes).unwrap_or(u64::MAX).to_be_bytes(),
+        );
+
+        let digest = hasher.finalize();
+        let mut rendered = String::with_capacity(digest.len() * 2);
+        for byte in digest {
+            use std::fmt::Write as _;
+            let _ = write!(&mut rendered, "{byte:02x}");
+        }
+        rendered
+    }
+
     pub fn validate_graph(self, graph: &TaskGraph) -> Result<(), TaskGraphFailure> {
         if graph.depths.values().any(|depth| *depth > self.max_depth) {
             return Err(TaskGraphFailure::DelegationTooDeep);
@@ -637,6 +665,17 @@ mod tests {
             TaskBudget::new(1, 5, 100, 600_000, 262_144, 1_048_576),
             Err(TaskValueFailure::InvalidBudget)
         );
+    }
+
+    #[test]
+    fn budget_fingerprint_changes_when_any_resource_limit_changes() {
+        let base = TaskBudget::new(1, 1, 8, 60_000, 16_384, 32_768).unwrap();
+        let token_changed = base.with_model_token_budget(4_096).unwrap();
+        let runtime_changed =
+            TaskBudget::new(1, 1, 8, 30_000, 16_384, 32_768).unwrap();
+        assert_eq!(base.fingerprint().len(), 64);
+        assert_ne!(base.fingerprint(), token_changed.fingerprint());
+        assert_ne!(base.fingerprint(), runtime_changed.fingerprint());
     }
 
     #[test]
