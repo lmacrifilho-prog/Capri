@@ -30,3 +30,15 @@ Atualizado em 2026-12-22 (America/Sao_Paulo). Repo: https://github.com/lmacrifil
 - Scripts permanecem bloqueados. Nenhum segredo/policy é exposto nem grants são concedidos.
 - B-008/M0009-R6 continua como gate antes da primeira ferramenta Sensitive/Destructive.
 - Nenhuma PR mesclada; não iniciar M0011 até autorização/encerramento formal da M0010.
+
+
+## Atualização operacional M0010 — 2026-12-23
+
+- Branch ativa `mission/M0010-skill-system`; HEAD `0f7c13755f585d65dd13f91e227ecf9104c88d38`; PR #9 aberta, Draft e não mesclada.
+- [CI #706](https://github.com/lmacrifilho-prog/Capri/actions/runs/51326520922) é a validação atual do HEAD: Windows x64 e Windows 11 ARM64 GUI; ambos em execução na última consulta.
+- CI #705 (#51326317262) falhou somente em Rustfmt por 3 diferenças no novo teste de integração; commit `0f7c137` aplicou a formatação indicada. Nenhuma falha de compilação/teste funcional foi observada porque o pipeline foi interrompido antes dessas fases.
+- Novo teste `selected_directory_import_persists_to_sqlite_and_reopens_inactive` cobre diretório real → filesystem reader → Domain/Application import → SQLite → reopen → status inativo → sem aprovação restaurada e executor zero.
+- UI GPUI agora tem testes de clique ponta a ponta nos botões Revisar/Aprovar/Negar, com árvore de acessibilidade e estados de pós-condição.
+- B-009 implementado, ainda sem promoção formal a PASS até CI #706 2/2 SUCCESS.
+- AC-03 e AC-01 receberam evidências atualizadas; as demais fichas continuam apoiadas pela baseline #629/#639 até revalidação ampliada.
+- B-008 segue GATED; PR #9 sem merge; M0011 não iniciada.
