@@ -538,6 +538,41 @@ mod tests {
     use std::sync::mpsc;
     use std::thread;
     use std::time::Duration;
+    #[derive(Default)]
+    struct MemoryCatalogStore(Mutex<Vec<SkillPackageRecord>>);
+
+    impl MemoryCatalogStore {
+        fn with_records(records: Vec<SkillPackageRecord>) -> Self {
+            Self(Mutex::new(records))
+        }
+    }
+
+    impl SkillCatalogStore for MemoryCatalogStore {
+        fn load_packages(&self) -> Result<Vec<SkillPackageRecord>, SkillCatalogStoreFailure> {
+            self.0
+                .lock()
+                .map(|records| records.clone())
+                .map_err(|_| SkillCatalogStoreFailure::Unavailable)
+        }
+
+        fn store_package(
+            &self,
+            package: &SkillPackageRecord,
+        ) -> Result<(), SkillCatalogStoreFailure> {
+            let mut records = self
+                .0
+                .lock()
+                .map_err(|_| SkillCatalogStoreFailure::Unavailable)?;
+            if records.iter().any(|record| {
+                record.skill_id == package.skill_id && record.version == package.version
+            }) {
+                return Err(SkillCatalogStoreFailure::Conflict);
+            }
+            records.push(package.clone());
+            Ok(())
+        }
+    }
+
     struct Audit;
     impl ToolAuditSink for Audit {
         fn record(&self, _: ToolAuditEvent) -> Result<(), ToolAuditFailure> {
@@ -677,6 +712,67 @@ mod tests {
             ToolValue::Null,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn persistent_catalog_restores_packages_inactive_without_restoring_approval() {
+        let store = Arc::new(MemoryCatalogStore::default());
+        let active = SkillService::new(dispatcher(
+            Arc::new(Count(Arc::new(AtomicUsize::new(0)))),
+            false,
+        ))
+        .with_catalog_store(store.clone())
+        .unwrap()
+        .with_approval_port(approval());
+
+        add(&active, "1.0.0", "text-metrics");
+        active.activate(&id(), SkillVersion::new(1, 0, 0)).unwrap();
+        assert_eq!(
+            active.inspect(&id(), SkillVersion::new(1, 0, 0)).unwrap().status,
+            SkillStatus::Active
+        );
+
+        // A fresh service models process restart. The package is restored as
+        // data, but the old approval/active state is never persisted.
+        let restarted = SkillService::new(dispatcher(
+            Arc::new(Count(Arc::new(AtomicUsize::new(0)))),
+            false,
+        ))
+        .with_catalog_store(store)
+        .unwrap();
+        assert_eq!(
+            restarted
+                .inspect(&id(), SkillVersion::new(1, 0, 0))
+                .unwrap()
+                .status,
+            SkillStatus::ImportedInactive
+        );
+        assert_eq!(
+            restarted.activate(&id(), SkillVersion::new(1, 0, 0)),
+            Err(SkillServiceFailure::ApprovalUnavailable)
+        );
+    }
+
+    #[test]
+    fn persistent_catalog_fails_closed_when_stored_hash_metadata_mismatches() {
+        let package_files = files("# Skill\nDeclarative.");
+        let manifest_json = manifest("1.0.0", "text-metrics", &package_files);
+        let corrupted = SkillPackageRecord {
+            skill_id: "example-skill".to_owned(),
+            version: "1.0.0".to_owned(),
+            content_hash: format!("sha256:{}", "0".repeat(64)),
+            manifest_json,
+            files: package_files,
+        };
+        let store = Arc::new(MemoryCatalogStore::with_records(vec![corrupted]));
+        let service = SkillService::new(dispatcher(
+            Arc::new(Count(Arc::new(AtomicUsize::new(0)))),
+            false,
+        ));
+        assert_eq!(
+            service.with_catalog_store(store).err(),
+            Some(SkillServiceFailure::CatalogStoreCorrupt)
+        );
     }
 
     #[test]
