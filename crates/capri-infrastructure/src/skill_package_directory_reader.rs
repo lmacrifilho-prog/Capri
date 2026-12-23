@@ -299,9 +299,6 @@ fn read_names(
         if names.len() >= maximum_entries {
             return Err(SkillPackageDirectoryFailure::PackageTooLarge);
         }
-        if names.len() >= maximum_entries {
-            return Err(SkillPackageDirectoryFailure::PackageTooLarge);
-        }
         names.push(name.to_os_string());
     }
     Ok(names)
@@ -320,6 +317,9 @@ fn read_names(
         let name = entry.name();
         if name == OsStr::new(".") || name == OsStr::new("..") {
             continue;
+        }
+        if names.len() >= maximum_entries {
+            return Err(SkillPackageDirectoryFailure::PackageTooLarge);
         }
         names.push(name.to_os_string());
     }
