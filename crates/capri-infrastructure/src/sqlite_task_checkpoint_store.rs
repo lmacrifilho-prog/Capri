@@ -215,7 +215,8 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                 )
                 .optional()
                 .map_err(|_| CheckpointFailure::Unavailable)?;
-            if stored_metadata != Some((snapshot_count, i64::from(checkpoint.model_tokens_used()))) {
+            if stored_metadata != Some((snapshot_count, i64::from(checkpoint.model_tokens_used())))
+            {
                 return Err(CheckpointFailure::StaleSequence);
             }
             for snapshot in checkpoint.snapshots() {
@@ -353,9 +354,14 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
         let sequence = u64::try_from(sequence).map_err(|_| CheckpointFailure::CorruptData)?;
         let model_tokens_used =
             u32::try_from(model_tokens_used).map_err(|_| CheckpointFailure::CorruptData)?;
-        TaskCheckpoint::new_with_model_tokens(run_id.to_owned(), sequence, model_tokens_used, snapshots)
-            .map(Some)
-            .map_err(|_| CheckpointFailure::CorruptData)
+        TaskCheckpoint::new_with_model_tokens(
+            run_id.to_owned(),
+            sequence,
+            model_tokens_used,
+            snapshots,
+        )
+        .map(Some)
+        .map_err(|_| CheckpointFailure::CorruptData)
     }
 }
 
