@@ -334,7 +334,10 @@ impl TaskBudget {
         self.max_iterations
     }
     /// Returns a copy with a stricter per-run model-token ceiling.
-    pub fn with_model_token_budget(mut self, max_model_tokens: u32) -> Result<Self, TaskValueFailure> {
+    pub fn with_model_token_budget(
+        mut self,
+        max_model_tokens: u32,
+    ) -> Result<Self, TaskValueFailure> {
         if max_model_tokens == 0 || max_model_tokens > HARD_MAX_MODEL_TOKENS {
             return Err(TaskValueFailure::InvalidBudget);
         }
