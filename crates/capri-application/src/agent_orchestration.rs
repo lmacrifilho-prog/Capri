@@ -1395,12 +1395,14 @@ mod tests {
             events: &[TaskStateTransitionEvent],
         ) -> Result<(), TaskAuditFailure> {
             let mut stored = self.0.lock().unwrap();
-            let mut expected = stored.last().map_or(1, |event| event.sequence + 1);
-            for event in events {
+            let first_expected = stored.last().map_or(1, |event| event.sequence + 1);
+            for (offset, event) in events.iter().enumerate() {
+                let expected = first_expected
+                    .checked_add(u64::try_from(offset).map_err(|_| TaskAuditFailure::CorruptData)?)
+                    .ok_or(TaskAuditFailure::CorruptData)?;
                 if event.sequence != expected {
                     return Err(TaskAuditFailure::StaleSequence);
                 }
-                expected += 1;
             }
             stored.extend_from_slice(events);
             Ok(())
