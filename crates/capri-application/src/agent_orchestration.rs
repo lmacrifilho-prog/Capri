@@ -2044,6 +2044,290 @@ mod tests {
     }
 
     #[test]
+    fn restore_requires_human_confirmation_for_inflight_non_idempotent_effect() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let fingerprint = graph.fingerprint();
+        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+            "run-restore-01",
+            1,
+            512,
+            1,
+            1,
+            fingerprint,
+            vec![TaskSnapshot {
+                task_id: id("task-a"),
+                state: TaskState::Running,
+                attempts: 1,
+                side_effect_state: SideEffectState::Started,
+                retry_safety: RetrySafety::NonIdempotent,
+            }],
+        )
+        .unwrap();
+
+        let mut restored =
+            TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 1).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::OutcomeUnknown)
+        );
+        assert_eq!(restored.active_tasks(), 0);
+        assert_eq!(
+            restored.start_task(&id("task-a")),
+            Err(OrchestrationFailure::InvalidTransition)
+        );
+
+        restored
+            .confirm_outcome_unknown_retry(&id("task-a"))
+            .unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::Ready)
+        );
+        restored.start_task(&id("task-a")).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::Running)
+        );
+    }
+
+    #[test]
+    fn restore_retries_proven_unstarted_effects_and_skips_completed_effects() {
+        let graph = TaskGraph::new(vec![
+            definition("task-completed", None, &[]),
+            definition("task-unstarted", None, &[]),
+        ])
+        .unwrap();
+        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+            "run-restore-02",
+            1,
+            128,
+            2,
+            1,
+            graph.fingerprint(),
+            vec![
+                TaskSnapshot {
+                    task_id: id("task-completed"),
+                    state: TaskState::Running,
+                    attempts: 1,
+                    side_effect_state: SideEffectState::Completed,
+                    retry_safety: RetrySafety::NonIdempotent,
+                },
+                TaskSnapshot {
+                    task_id: id("task-unstarted"),
+                    state: TaskState::Running,
+                    attempts: 1,
+                    side_effect_state: SideEffectState::NotStarted,
+                    retry_safety: RetrySafety::NonIdempotent,
+                },
+            ],
+        )
+        .unwrap();
+
+        let restored = TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 2).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-completed")),
+            Some(TaskState::Succeeded)
+        );
+        assert_eq!(
+            restored.task_state(&id("task-unstarted")),
+            Some(TaskState::Ready)
+        );
+        assert_eq!(restored.total_attempts(), 2);
+        assert_eq!(restored.progress().model_tokens_used, 128);
+    }
+
+    #[test]
+    fn restore_treats_post_checkpoint_running_events_as_unknown_side_effects() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+            "run-restore-03",
+            1,
+            0,
+            1,
+            1,
+            graph.fingerprint(),
+            vec![TaskSnapshot {
+                task_id: id("task-a"),
+                state: TaskState::Ready,
+                attempts: 0,
+                side_effect_state: SideEffectState::NotStarted,
+                retry_safety: RetrySafety::Idempotent,
+            }],
+        )
+        .unwrap();
+        let event = TaskStateTransitionEvent {
+            sequence: 2,
+            timestamp_unix_ms: 2,
+            task_id: id("task-a"),
+            from_state: Some(TaskState::Ready),
+            to_state: TaskState::Running,
+            attempts: 1,
+            model_tokens_used: 512,
+        };
+
+        let restored =
+            TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[event], 2).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::OutcomeUnknown)
+        );
+        assert_eq!(restored.progress().model_tokens_used, 512);
+        assert_eq!(restored.active_tasks(), 0);
+    }
+
+    #[test]
+    fn restore_without_checkpoint_requires_full_audit_initialization_and_preserves_deadline() {
+        let graph = TaskGraph::new(vec![
+            definition("task-a", None, &[]),
+            definition("task-b", None, &[]),
+        ])
+        .unwrap();
+        let events = vec![
+            TaskStateTransitionEvent {
+                sequence: 1,
+                timestamp_unix_ms: 1,
+                task_id: id("task-a"),
+                from_state: None,
+                to_state: TaskState::Queued,
+                attempts: 0,
+                model_tokens_used: 0,
+            },
+            TaskStateTransitionEvent {
+                sequence: 2,
+                timestamp_unix_ms: 2,
+                task_id: id("task-b"),
+                from_state: None,
+                to_state: TaskState::Queued,
+                attempts: 0,
+                model_tokens_used: 0,
+            },
+            TaskStateTransitionEvent {
+                sequence: 3,
+                timestamp_unix_ms: 3,
+                task_id: id("task-a"),
+                from_state: Some(TaskState::Queued),
+                to_state: TaskState::Ready,
+                attempts: 0,
+                model_tokens_used: 0,
+            },
+            TaskStateTransitionEvent {
+                sequence: 4,
+                timestamp_unix_ms: 4,
+                task_id: id("task-a"),
+                from_state: Some(TaskState::Ready),
+                to_state: TaskState::Running,
+                attempts: 1,
+                model_tokens_used: 64,
+            },
+        ];
+
+        let restored = TaskScheduler::restore(
+            graph,
+            TaskBudget::new(0, 1, 4, 250, 16_384, 32_768).unwrap(),
+            None,
+            &events,
+            4,
+        )
+        .unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::OutcomeUnknown)
+        );
+        assert_eq!(
+            restored.task_state(&id("task-b")),
+            Some(TaskState::Queued)
+        );
+        assert!(restored.is_runtime_expired());
+        assert_eq!(restored.progress().model_tokens_used, 64);
+    }
+
+    #[test]
+    fn restore_rejects_graph_drift_audit_gaps_and_incomplete_initialization() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let changed_graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                id("task-a"),
+                None,
+                Vec::new(),
+                "changed objective",
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+            "run-restore-04",
+            1,
+            0,
+            1,
+            1,
+            graph.fingerprint(),
+            vec![TaskSnapshot {
+                task_id: id("task-a"),
+                state: TaskState::Queued,
+                attempts: 0,
+                side_effect_state: SideEffectState::NotStarted,
+                retry_safety: RetrySafety::NonIdempotent,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            TaskScheduler::restore(changed_graph, budget(), Some(&checkpoint), &[], 1),
+            Err(OrchestrationFailure::InvalidRecoveryData)
+        );
+
+        let incomplete = vec![TaskStateTransitionEvent {
+            sequence: 1,
+            timestamp_unix_ms: 1,
+            task_id: id("task-a"),
+            from_state: None,
+            to_state: TaskState::Queued,
+            attempts: 0,
+            model_tokens_used: 0,
+        }];
+        assert_eq!(
+            TaskScheduler::restore(
+                graph,
+                budget(),
+                None,
+                &incomplete,
+                2,
+            ),
+            Err(OrchestrationFailure::InvalidRecoveryData)
+        );
+    }
+
+    #[test]
+    fn recovered_waiting_approval_requires_a_fresh_human_decision_without_slot_leak() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let checkpoint = TaskCheckpoint::new_with_graph_progress(
+            "run-restore-05",
+            1,
+            0,
+            1,
+            1,
+            graph.fingerprint(),
+            vec![TaskSnapshot {
+                task_id: id("task-a"),
+                state: TaskState::WaitingApproval,
+                attempts: 1,
+                side_effect_state: SideEffectState::NotStarted,
+                retry_safety: RetrySafety::NonIdempotent,
+            }],
+        )
+        .unwrap();
+
+        let mut restored = TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 1).unwrap();
+        assert_eq!(restored.active_tasks(), 0);
+        restored.approve_task(&id("task-a")).unwrap();
+        assert_eq!(
+            restored.task_state(&id("task-a")),
+            Some(TaskState::Ready)
+        );
+        assert_eq!(restored.active_tasks(), 0);
+    }
+
+    #[test]
     fn scheduler_records_ordered_state_transitions_without_payloads() {
         let graph = TaskGraph::new(vec![
             definition("task-parent", None, &[]),
