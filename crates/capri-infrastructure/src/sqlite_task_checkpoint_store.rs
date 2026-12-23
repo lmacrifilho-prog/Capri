@@ -341,7 +341,16 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .optional()
             .map_err(|_| CheckpointFailure::Unavailable)?;
 
-        let Some((sequence, expected_count, model_tokens_used, audit_sequence, run_started_at, graph_fingerprint, budget_fingerprint)) = metadata else {
+        let Some((
+            sequence,
+            expected_count,
+            model_tokens_used,
+            audit_sequence,
+            run_started_at,
+            graph_fingerprint,
+            budget_fingerprint,
+        )) = metadata
+        else {
             return Ok(None);
         };
         let mut statement = connection

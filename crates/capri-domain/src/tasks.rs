@@ -344,10 +344,9 @@ impl TaskGraph {
                 hash_graph_field(&mut hasher, dependency.as_str().as_bytes());
             }
 
-            let permission_count =
-                u64::try_from(definition.declared_permissions().len())
-                    .unwrap_or(u64::MAX)
-                    .to_be_bytes();
+            let permission_count = u64::try_from(definition.declared_permissions().len())
+                .unwrap_or(u64::MAX)
+                .to_be_bytes();
             hasher.update(permission_count);
             for permission in definition.declared_permissions() {
                 hash_graph_field(&mut hasher, format!("{permission:?}").as_bytes());
@@ -460,11 +459,15 @@ impl TaskBudget {
         hash_graph_field(&mut hasher, &self.max_runtime_ms.to_be_bytes());
         hash_graph_field(
             &mut hasher,
-            &u64::try_from(self.max_context_bytes).unwrap_or(u64::MAX).to_be_bytes(),
+            &u64::try_from(self.max_context_bytes)
+                .unwrap_or(u64::MAX)
+                .to_be_bytes(),
         );
         hash_graph_field(
             &mut hasher,
-            &u64::try_from(self.max_output_bytes).unwrap_or(u64::MAX).to_be_bytes(),
+            &u64::try_from(self.max_output_bytes)
+                .unwrap_or(u64::MAX)
+                .to_be_bytes(),
         );
 
         let digest = hasher.finalize();
@@ -528,7 +531,10 @@ impl TaskState {
                         | TimedOut
                         | OutcomeUnknown
                 )
-                | (WaitingApproval, Running | Blocked | Cancelled | TimedOut | Queued)
+                | (
+                    WaitingApproval,
+                    Running | Blocked | Cancelled | TimedOut | Queued
+                )
                 | (
                     Cancelling,
                     Succeeded | Cancelled | Failed | OutcomeUnknown | TimedOut
@@ -627,7 +633,12 @@ mod tests {
     fn graph_fingerprint_changes_when_objectives_edges_or_permissions_change() {
         let baseline = TaskGraph::new(vec![
             definition("task-a", None, &[], &[ToolPermission::ReadWorkspace]),
-            definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
+            definition(
+                "task-b",
+                Some("task-a"),
+                &[],
+                &[ToolPermission::ReadWorkspace],
+            ),
         ])
         .unwrap();
         let changed_objective = TaskGraph::new(vec![
@@ -652,7 +663,10 @@ mod tests {
                 "task-a",
                 None,
                 &[],
-                &[ToolPermission::ReadWorkspace, ToolPermission::WriteWorkspace],
+                &[
+                    ToolPermission::ReadWorkspace,
+                    ToolPermission::WriteWorkspace,
+                ],
             ),
             definition("task-b", Some("task-a"), &[], &[ToolPermission::ReadWorkspace]),
         ])
@@ -740,8 +754,7 @@ mod tests {
     fn budget_fingerprint_changes_when_any_resource_limit_changes() {
         let base = TaskBudget::new(1, 1, 8, 60_000, 16_384, 32_768).unwrap();
         let token_changed = base.with_model_token_budget(4_096).unwrap();
-        let runtime_changed =
-            TaskBudget::new(1, 1, 8, 30_000, 16_384, 32_768).unwrap();
+        let runtime_changed = TaskBudget::new(1, 1, 8, 30_000, 16_384, 32_768).unwrap();
         assert_eq!(base.fingerprint().len(), 64);
         assert_ne!(base.fingerprint(), token_changed.fingerprint());
         assert_ne!(base.fingerprint(), runtime_changed.fingerprint());

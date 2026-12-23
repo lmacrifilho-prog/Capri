@@ -647,14 +647,9 @@ mod tests {
                 super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
                     .unwrap(),
             );
-            let mut session = OrchestrationSession::new(
-                "run-restart-01",
-                graph(),
-                budget(),
-                audit,
-                checkpoints,
-            )
-            .unwrap();
+            let mut session =
+                OrchestrationSession::new("run-restart-01", graph(), budget(), audit, checkpoints)
+                    .unwrap();
             assert_eq!(
                 session.refresh_ready().unwrap(),
                 vec![TaskId::new("task-a").unwrap()]
@@ -698,7 +693,10 @@ mod tests {
             ));
 
             restored.confirm_outcome_unknown_retry(&task_id).unwrap();
-            assert_eq!(restored.scheduler().task_state(&task_id), Some(TaskState::Ready));
+            assert_eq!(
+                restored.scheduler().task_state(&task_id),
+                Some(TaskState::Ready)
+            );
             restored.start_task(&task_id).unwrap();
             let started_effects = BTreeMap::from([(
                 task_id.clone(),
@@ -743,7 +741,11 @@ mod tests {
 
             let events = audit.load_events("run-restart-01").unwrap();
             assert!(events.len() >= 8);
-            assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+            assert!(
+                events
+                    .windows(2)
+                    .all(|pair| pair[1].sequence == pair[0].sequence + 1)
+            );
             assert_eq!(events.last().unwrap().to_state, TaskState::OutcomeUnknown);
         }
         std::fs::remove_file(path).unwrap();

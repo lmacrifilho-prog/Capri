@@ -584,8 +584,7 @@ impl TaskScheduler {
         let mut scheduler = Self::new(graph, budget)?;
         scheduler.event_log.clear();
 
-        let checkpoint_audit_sequence =
-            checkpoint.map_or(0, TaskCheckpoint::audit_sequence);
+        let checkpoint_audit_sequence = checkpoint.map_or(0, TaskCheckpoint::audit_sequence);
         if checkpoint_audit_sequence > latest_audit_sequence {
             return Err(OrchestrationFailure::InvalidRecoveryData);
         }
@@ -678,7 +677,9 @@ impl TaskScheduler {
             if event.attempts < scheduler.attempts.get(&event.task_id).copied().unwrap_or(0) {
                 return Err(OrchestrationFailure::InvalidRecoveryData);
             }
-            scheduler.states.insert(event.task_id.clone(), event.to_state);
+            scheduler
+                .states
+                .insert(event.task_id.clone(), event.to_state);
             scheduler
                 .attempts
                 .insert(event.task_id.clone(), event.attempts);
@@ -727,13 +728,10 @@ impl TaskScheduler {
                     let decision = if tail_activity.contains(&id) {
                         ResumeDecision::RequireHumanConfirmation
                     } else {
-                        let (effect, safety) = checkpoint_effects
-                            .get(&id)
-                            .copied()
-                            .unwrap_or((
-                                SideEffectState::OutcomeUnknown,
-                                RetrySafety::NonIdempotent,
-                            ));
+                        let (effect, safety) = checkpoint_effects.get(&id).copied().unwrap_or((
+                            SideEffectState::OutcomeUnknown,
+                            RetrySafety::NonIdempotent,
+                        ));
                         resume_decision(effect, safety, false)
                     };
                     let recovered_state = match decision {
@@ -747,11 +745,7 @@ impl TaskScheduler {
                 TaskState::Cancelling => {
                     // Cancellation was requested while a worker was live. A process
                     // restart cannot prove whether the operation completed.
-                    scheduler.record_transition(
-                        &id,
-                        Some(state),
-                        TaskState::OutcomeUnknown,
-                    );
+                    scheduler.record_transition(&id, Some(state), TaskState::OutcomeUnknown);
                     scheduler.states.insert(id, TaskState::OutcomeUnknown);
                 }
                 TaskState::WaitingApproval => {
@@ -1371,13 +1365,17 @@ impl OrchestrationSession {
             ));
         }
         let checkpoint_sequence = checkpoint.as_ref().map_or(0, TaskCheckpoint::sequence);
-        let audit_start = checkpoint.as_ref().map_or(0, TaskCheckpoint::audit_sequence);
+        let audit_start = checkpoint
+            .as_ref()
+            .map_or(0, TaskCheckpoint::audit_sequence);
         let latest_audit_sequence = audit_sink.latest_sequence(&run_id)?;
         if checkpoint.is_none() && latest_audit_sequence == 0 {
             return Err(OrchestrationSessionFailure::NoRecoveryData);
         }
         if audit_start > latest_audit_sequence {
-            return Err(OrchestrationSessionFailure::Audit(TaskAuditFailure::CorruptData));
+            return Err(OrchestrationSessionFailure::Audit(
+                TaskAuditFailure::CorruptData,
+            ));
         }
         let audit_events = audit_sink.load_events_after(&run_id, audit_start)?;
         let scheduler = TaskScheduler::restore(
@@ -1506,12 +1504,9 @@ impl OrchestrationSession {
             .checkpoint_sequence
             .checked_add(1)
             .ok_or(CheckpointFailure::CorruptData)?;
-        let checkpoint = self.scheduler.checkpoint(
-            &self.run_id,
-            sequence,
-            self.last_audit_sequence,
-            effects,
-        )?;
+        let checkpoint =
+            self.scheduler
+                .checkpoint(&self.run_id, sequence, self.last_audit_sequence, effects)?;
         self.checkpoint_store.save_checkpoint(&checkpoint)?;
         self.checkpoint_sequence = sequence;
         Ok(sequence)
@@ -1738,7 +1733,10 @@ mod tests {
         scheduler.wait_for_approval(&id("task-a")).unwrap();
         assert_eq!(scheduler.active_tasks(), 1);
         scheduler.cancel_tree(&id("task-a")).unwrap();
-        assert_eq!(scheduler.task_state(&id("task-a")), Some(TaskState::Cancelled));
+        assert_eq!(
+            scheduler.task_state(&id("task-a")),
+            Some(TaskState::Cancelled)
+        );
         assert_eq!(scheduler.active_tasks(), 0);
     }
 
@@ -1755,7 +1753,10 @@ mod tests {
         scheduler.wait_for_approval(&id("task-a")).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(scheduler.expire_runtime());
-        assert_eq!(scheduler.task_state(&id("task-a")), Some(TaskState::TimedOut));
+        assert_eq!(
+            scheduler.task_state(&id("task-a")),
+            Some(TaskState::TimedOut)
+        );
         assert_eq!(scheduler.active_tasks(), 0);
     }
 
@@ -2067,11 +2068,20 @@ mod tests {
         assert_eq!(restored.progress().active_tasks, 1);
 
         assert_eq!(restored.save_checkpoint(&effects), Ok(2));
-        let latest = checkpoints.load_latest("run-restore-session").unwrap().unwrap();
+        let latest = checkpoints
+            .load_latest("run-restore-session")
+            .unwrap()
+            .unwrap();
         assert_eq!(latest.sequence(), 2);
         assert_eq!(latest.model_tokens_used(), 512);
-        assert_eq!(latest.audit_sequence(), audit.latest_sequence("run-restore-session").unwrap());
-        assert_eq!(latest.graph_fingerprint(), session_graph_fingerprint_for_test());
+        assert_eq!(
+            latest.audit_sequence(),
+            audit.latest_sequence("run-restore-session").unwrap()
+        );
+        assert_eq!(
+            latest.graph_fingerprint(),
+            session_graph_fingerprint_for_test()
+        );
     }
 
     fn session_graph_fingerprint_for_test() -> String {
@@ -2195,15 +2205,9 @@ mod tests {
         restored
             .confirm_outcome_unknown_retry(&id("task-a"))
             .unwrap();
-        assert_eq!(
-            restored.task_state(&id("task-a")),
-            Some(TaskState::Ready)
-        );
+        assert_eq!(restored.task_state(&id("task-a")), Some(TaskState::Ready));
         restored.start_task(&id("task-a")).unwrap();
-        assert_eq!(
-            restored.task_state(&id("task-a")),
-            Some(TaskState::Running)
-        );
+        assert_eq!(restored.task_state(&id("task-a")), Some(TaskState::Running));
     }
 
     #[test]
@@ -2350,10 +2354,7 @@ mod tests {
             restored.task_state(&id("task-a")),
             Some(TaskState::OutcomeUnknown)
         );
-        assert_eq!(
-            restored.task_state(&id("task-b")),
-            Some(TaskState::Ready)
-        );
+        assert_eq!(restored.task_state(&id("task-b")), Some(TaskState::Ready));
         assert!(restored.is_runtime_expired());
         assert_eq!(restored.progress().model_tokens_used, 64);
     }
@@ -2433,13 +2434,11 @@ mod tests {
         )
         .unwrap();
 
-        let mut restored = TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 1).unwrap();
+        let mut restored =
+            TaskScheduler::restore(graph, budget(), Some(&checkpoint), &[], 1).unwrap();
         assert_eq!(restored.active_tasks(), 0);
         restored.approve_task(&id("task-a")).unwrap();
-        assert_eq!(
-            restored.task_state(&id("task-a")),
-            Some(TaskState::Ready)
-        );
+        assert_eq!(restored.task_state(&id("task-a")), Some(TaskState::Ready));
         assert_eq!(restored.active_tasks(), 0);
     }
 
