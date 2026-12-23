@@ -123,6 +123,7 @@ jobs:
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
+          # Capture-only smoke: the fixture stays ImportedInactive; no decision button is clicked.
 
       - name: Upload Windows 11 desktop screenshot
         if: always()
