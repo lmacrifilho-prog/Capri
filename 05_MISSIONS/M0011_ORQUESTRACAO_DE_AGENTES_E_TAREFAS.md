@@ -3,6 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
+**Estado atual:** `IN_PROGRESS` — branch `mission/M0011-agent-orchestration`; implementação inicial de Domain/Application criada; ACs permanecem NOT_VERIFIED até CI e evidência por critério. PR #13 Draft aberta para validação.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -124,3 +125,24 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) estão `DONE` com evidências. Execute exclusivamente **M0011 — Orquestração de agentes e tarefas**. Objetivo: Coordenar agentes/tarefas com limites de recursos, estado e delegação controlada. Resultado esperado: Orchestrator com task graph, limites, cancelamento, estado observável e recuperação. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## Atualização operacional — 2026-12-23
+
+- M0009 permanece DONE por evidência (7/7 AC PASS, CI #567 2/2 SUCCESS).
+- M0010 foi encerrada como DONE após aprovação do responsável e merge da PR #9 na branch M0009. Merge commit: `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
+- Branch desta missão: `mission/M0011-agent-orchestration`, criada a partir do HEAD M0010 `4e5e5cf8bb3a5f7f126f15fef89b23872d177870`, que é ancestral do merge commit de M0010.
+- PR #13 Draft: https://github.com/lmacrifilho-prog/Capri/pull/13; base `mission/M0009-controlled-tool-execution`.
+- Implementado no primeiro incremento:
+  - Domain `TaskId`, `TaskDefinition`, `TaskGraph`, ordenação topológica e rejeição de ciclos, referências ausentes, ciclos hierárquicos, duplicações e escalada de permissões.
+  - `TaskBudget` com limites rígidos para profundidade, concorrência, iterações, runtime, contexto e saída.
+  - Máquina de estados e decisão de recuperação para side effects desconhecidos/não idempotentes.
+  - Application `DelegationScope` com contexto reduzido, permissões em subconjunto e budgets descendentes.
+  - `TaskScheduler` com gates de dependências/hierarquia, limite de concorrência e iterações, deadline, cancelamento em cascata, resultado parcial e checkpoints de metadados.
+  - Port `TaskCheckpointStore` definido com contrato de persistência atômica e sequenciamento; adapter SQLite ainda não implementado.
+- Arquivos criados: `crates/capri-domain/src/tasks.rs`; `crates/capri-application/src/agent_orchestration.rs`.
+- Arquivos atualizados: `crates/capri-domain/src/lib.rs`; `crates/capri-application/src/lib.rs`.
+- CI #51442832476 falhou em `cargo fmt --all -- --check` no primeiro HEAD; não alcançou Clippy, testes ou build. O diff de rustfmt foi aplicado em commits seguintes. Revalidação do HEAD corrigido ainda pendente.
+- AC-M0011-01..07 permanecem `NOT_VERIFIED`. Cobertura automatizada foi escrita para AC-01/02/03/04/05/07; AC-06 tem apenas contrato de checkpoint, sem adapter durável nem inspeção de logs/recuperação.
+- Próximos passos: aguardar CI PR 2/2; corrigir qualquer falha compilação/Clippy/testes; implementar persistência SQLite transacional de checkpoints e validação de sequência; integrar gateway de tool de agente ao ToolDispatcher sem bypass; ampliar recuperação e auditoria; adicionar evidência individual por AC.
+- B-008 permanece GATED. Nenhuma capability sensível foi concedida ou ativada.
