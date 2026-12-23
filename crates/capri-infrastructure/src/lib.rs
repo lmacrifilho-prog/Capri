@@ -11,6 +11,7 @@ pub mod windows_secret_store;
 
 pub mod sqlite_conversation_repository;
 pub mod sqlite_skill_catalog_store;
+pub mod skill_package_directory_reader;
 pub mod sqlite_tool_audit_sink;
 
 pub mod sqlite_provider_profile_repository;
