@@ -601,6 +601,153 @@ mod tests {
     }
 
     #[test]
+    fn sqlite_orchestration_restore_reconciles_audit_tail_and_never_retries_unknown_effects() {
+        use capri_application::agent_orchestration::OrchestrationSession;
+        use capri_domain::tasks::{
+            RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph,
+        };
+        use std::collections::{BTreeMap, BTreeSet};
+        use std::sync::Arc;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "capri-orchestration-restore-{}-{unique}.sqlite3",
+            std::process::id()
+        ));
+        let graph = || {
+            TaskGraph::new(vec![
+                TaskDefinition::new(
+                    TaskId::new("task-a").unwrap(),
+                    None,
+                    Vec::new(),
+                    "recover a bounded operation",
+                    BTreeSet::new(),
+                )
+                .unwrap(),
+            ])
+            .unwrap()
+        };
+        let budget = || TaskBudget::new(1, 1, 8, 60_000, 32_768, 65_536).unwrap();
+        let initial_effects = BTreeMap::from([(
+            TaskId::new("task-a").unwrap(),
+            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
+        )]);
+
+        // First process: persist a Ready checkpoint, then crash after Running and
+        // token accounting events have committed, but before a second checkpoint.
+        {
+            let audit = Arc::new(SqliteTaskAuditSink::open(&path).unwrap());
+            let checkpoints = Arc::new(
+                super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
+                    .unwrap(),
+            );
+            let mut session = OrchestrationSession::new(
+                "run-restart-01",
+                graph(),
+                budget(),
+                audit,
+                checkpoints,
+            )
+            .unwrap();
+            assert_eq!(
+                session.refresh_ready().unwrap(),
+                vec![TaskId::new("task-a").unwrap()]
+            );
+            assert_eq!(session.save_checkpoint(&initial_effects), Ok(1));
+            session.start_task(&TaskId::new("task-a").unwrap()).unwrap();
+            assert_eq!(
+                session.reserve_model_tokens(&TaskId::new("task-a").unwrap(), 512),
+                Ok(512)
+            );
+        }
+
+        // Second process: replay only the audit tail. The in-flight side effect
+        // becomes OutcomeUnknown and needs an explicit human confirmation.
+        {
+            let audit = Arc::new(SqliteTaskAuditSink::open(&path).unwrap());
+            let checkpoints = Arc::new(
+                super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
+                    .unwrap(),
+            );
+            let mut restored = OrchestrationSession::restore(
+                "run-restart-01",
+                graph(),
+                budget(),
+                audit.clone(),
+                checkpoints.clone(),
+            )
+            .unwrap();
+            let task_id = TaskId::new("task-a").unwrap();
+            assert_eq!(
+                restored.scheduler().task_state(&task_id),
+                Some(TaskState::OutcomeUnknown)
+            );
+            assert_eq!(restored.progress().model_tokens_used, 512);
+            assert_eq!(restored.progress().active_tasks, 0);
+            assert!(matches!(
+                restored.start_task(&task_id),
+                Err(capri_application::agent_orchestration::OrchestrationSessionFailure::Scheduler(
+                    capri_application::agent_orchestration::OrchestrationFailure::InvalidTransition
+                ))
+            ));
+
+            restored.confirm_outcome_unknown_retry(&task_id).unwrap();
+            assert_eq!(restored.scheduler().task_state(&task_id), Some(TaskState::Ready));
+            restored.start_task(&task_id).unwrap();
+            let started_effects = BTreeMap::from([(
+                task_id.clone(),
+                (SideEffectState::Started, RetrySafety::NonIdempotent),
+            )]);
+            assert_eq!(restored.save_checkpoint(&started_effects), Ok(2));
+            assert_eq!(restored.progress().model_tokens_used, 512);
+        }
+
+        // Third process: checkpoint graph fingerprint, audit sequence and tokens
+        // survive re-open; Started + NonIdempotent remains human-gated.
+        {
+            let audit = Arc::new(SqliteTaskAuditSink::open(&path).unwrap());
+            let checkpoints = Arc::new(
+                super::super::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore::open(&path)
+                    .unwrap(),
+            );
+            let task_id = TaskId::new("task-a").unwrap();
+            let checkpoint = checkpoints.load_latest("run-restart-01").unwrap().unwrap();
+            assert_eq!(checkpoint.sequence(), 2);
+            assert_eq!(checkpoint.model_tokens_used(), 512);
+            assert_eq!(checkpoint.graph_fingerprint(), graph().fingerprint());
+            assert_eq!(
+                checkpoint.audit_sequence(),
+                audit.latest_sequence("run-restart-01").unwrap()
+            );
+
+            let restored = OrchestrationSession::restore(
+                "run-restart-01",
+                graph(),
+                budget(),
+                audit.clone(),
+                checkpoints,
+            )
+            .unwrap();
+            assert_eq!(
+                restored.scheduler().task_state(&task_id),
+                Some(TaskState::OutcomeUnknown)
+            );
+            assert_eq!(restored.progress().model_tokens_used, 512);
+            assert_eq!(restored.progress().active_tasks, 0);
+
+            let events = audit.load_events("run-restart-01").unwrap();
+            assert!(events.len() >= 8);
+            assert!(events.windows(2).all(|pair| pair[1].sequence == pair[0].sequence + 1));
+            assert_eq!(events.last().unwrap().to_state, TaskState::OutcomeUnknown);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn audit_rejects_sequence_gaps_without_partial_writes() {
         let store = SqliteTaskAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
         let bad = vec![
