@@ -1446,6 +1446,11 @@ mod tests {
             audit.0.lock().unwrap().last().unwrap().to_state,
             TaskState::Running
         );
+        assert_eq!(
+            session.reserve_model_tokens(&id("task-a"), 123),
+            Ok(123)
+        );
+        assert_eq!(session.progress().model_tokens_used, 123);
 
         session
             .finish_task(&id("task-a"), TaskState::Succeeded)
@@ -1459,6 +1464,7 @@ mod tests {
         let audit_events = audit.0.lock().unwrap();
         let stored_checkpoint = checkpoints.0.lock().unwrap();
         assert_eq!(stored_checkpoint.last().unwrap().sequence(), 1);
+        assert_eq!(stored_checkpoint.last().unwrap().model_tokens_used(), 123);
         assert_eq!(
             stored_checkpoint
                 .last()
@@ -1595,7 +1601,10 @@ mod tests {
             budget(),
         )
         .unwrap();
-        let child_budget = TaskBudget::new(2, 1, 4, 30_000, 16_384, 32_768).unwrap();
+        let child_budget = TaskBudget::new(2, 1, 4, 30_000, 16_384, 32_768)
+            .unwrap()
+            .with_model_token_budget(4_096)
+            .unwrap();
         assert!(
             parent
                 .delegate(
@@ -1618,6 +1627,24 @@ mod tests {
                 "context".to_owned(),
                 BTreeSet::from([ToolPermission::ReadWorkspace]),
                 budget(),
+            ),
+            Err(OrchestrationFailure::BudgetEscalation)
+        );
+        let expanded_child_budget = TaskBudget::new(2, 1, 4, 30_000, 16_384, 32_768)
+            .unwrap()
+            .with_model_token_budget(8_193)
+            .unwrap();
+        let restricted_parent = DelegationScope::root(
+            "parent context".to_owned(),
+            BTreeSet::from([ToolPermission::ReadWorkspace]),
+            budget().with_model_token_budget(8_192).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            restricted_parent.delegate(
+                "child context".to_owned(),
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                expanded_child_budget,
             ),
             Err(OrchestrationFailure::BudgetEscalation)
         );
