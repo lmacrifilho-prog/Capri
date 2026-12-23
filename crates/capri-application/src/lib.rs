@@ -560,7 +560,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.tool_dispatcher.is_some(),
             )
             .field("skill_service_configured", &self.skill_service.is_some())
-            .field("orchestration_session_configured", &self.orchestration_session.is_some())
+            .field(
+                "orchestration_session_configured",
+                &self.orchestration_session.is_some(),
+            )
             .finish()
     }
 }
@@ -759,8 +762,9 @@ impl ApplicationRuntime {
         mut self,
         session: agent_orchestration::OrchestrationSession,
     ) -> Self {
-        self.orchestration_session =
-            Some(agent_orchestration::OrchestrationSessionHandle::new(session));
+        self.orchestration_session = Some(agent_orchestration::OrchestrationSessionHandle::new(
+            session,
+        ));
         self
     }
 

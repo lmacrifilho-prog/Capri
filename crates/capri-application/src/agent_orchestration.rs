@@ -1540,7 +1540,6 @@ impl OrchestrationSession {
     }
 }
 
-
 /// A presentation-safe task row. Objectives and model/tool payloads are never exposed here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrchestrationTaskStatus {
