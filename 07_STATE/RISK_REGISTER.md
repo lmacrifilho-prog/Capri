@@ -167,3 +167,14 @@ Evidência detalhada: `07_STATE/EVIDENCE/M0010/CI-RUN-51419749656-2026-12-23.md`
 ## R-011 / B-011 — decisão de privacidade autorizada (2026-12-23)
 
 O responsável autorizou explicitamente que Capri seja privado, conforme DEC-004. A API ainda confirma `private=false` / `visibility=public`. A conexão GitHub desta sessão dispõe de leitura de repositório, arquivos e PRs, mas não oferece endpoint de escrita de configurações/visibilidade. Estado: **AUTHORIZED — ACTION PENDING**. Não registrar como concluído até a configuração ser aplicada e a API confirmar `private=true`.
+
+
+## M0010 — revisão adicional de persistência (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0010-R8 / B-012 | SkillId válido no domínio (até 96 caracteres) excedia o limite de 64 caracteres do catálogo SQLite, fazendo importação validada falhar na persistência | Média | Médio | Migração versionada v2 amplia a coluna/validação para 96; preserva a v1 e os registros existentes; teste de migração legado + ID de 96 caracteres no commit `62c20d0`; CI PR #51425758599 pendente | MITIGAÇÃO IMPLEMENTADA — CI PENDENTE |
+
+## R-011 — encerramento por decisão de produto (2026-12-23)
+
+A DEC-019 supersede a exigência de visibilidade privada da DEC-004 para o repositório GitHub Capri. A visibilidade pública está expressamente aceita e não representa risco ou requisito de conclusão. **R-011: CLOSED — NO LONGER APPLICABLE.** Não alterar a configuração de visibilidade.
