@@ -62,6 +62,31 @@ pub struct SkillCatalogEntry {
     pub status: SkillStatus,
 }
 
+/// Raw, validated-on-load package data persisted by the infrastructure layer.
+/// Runtime activation and human approvals are deliberately not persisted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillPackageRecord {
+    pub skill_id: String,
+    pub version: String,
+    pub content_hash: String,
+    pub manifest_json: String,
+    pub files: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillCatalogStoreFailure {
+    Unavailable,
+    CorruptData,
+    Conflict,
+}
+
+/// Persistence boundary for inert Skill packages. Implementations must store
+/// package bytes only; they must never persist activation or approval state.
+pub trait SkillCatalogStore: Send + Sync {
+    fn load_packages(&self) -> Result<Vec<SkillPackageRecord>, SkillCatalogStoreFailure>;
+    fn store_package(&self, package: &SkillPackageRecord) -> Result<(), SkillCatalogStoreFailure>;
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillServiceFailure {
     InvalidPackage(SkillFailure),
@@ -79,6 +104,8 @@ pub enum SkillServiceFailure {
     CapabilityNotDeclared,
     DependencyUnavailable,
     CatalogUnavailable,
+    CatalogStoreUnavailable,
+    CatalogStoreCorrupt,
     ToolRejected(ToolDispatchFailure),
 }
 impl fmt::Display for SkillServiceFailure {
@@ -105,6 +132,8 @@ impl fmt::Display for SkillServiceFailure {
             Self::CapabilityNotDeclared => f.write_str("capability não declarada pela Skill"),
             Self::DependencyUnavailable => f.write_str("dependências da Skill não estão ativas"),
             Self::CatalogUnavailable => f.write_str("catálogo de Skills indisponível"),
+            Self::CatalogStoreUnavailable => f.write_str("armazenamento persistente de Skills indisponível"),
+            Self::CatalogStoreCorrupt => f.write_str("armazenamento persistente de Skills contém dados inválidos"),
             Self::ToolRejected(e) => write!(f, "dispatcher rejeitou a ferramenta: {e:?}"),
         }
     }
@@ -137,12 +166,14 @@ pub struct SkillService {
     catalog: Arc<Mutex<SkillCatalog>>,
     dispatcher: Arc<ToolDispatcher>,
     approval: Option<Arc<dyn SkillApprovalPort>>,
+    catalog_store: Option<Arc<dyn SkillCatalogStore>>,
     next_id: Arc<AtomicU64>,
 }
 impl fmt::Debug for SkillService {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SkillService")
             .field("approval_configured", &self.approval.is_some())
+            .field("catalog_store_configured", &self.catalog_store.is_some())
             .finish()
     }
 }
@@ -152,6 +183,7 @@ impl SkillService {
             catalog: Arc::new(Mutex::new(SkillCatalog::default())),
             dispatcher,
             approval: None,
+            catalog_store: None,
             next_id: Arc::new(AtomicU64::new(1)),
         }
     }
@@ -161,6 +193,49 @@ impl SkillService {
     }
     pub fn approval_available(&self) -> bool {
         self.approval.is_some()
+    }
+
+    /// Restores inert packages from persistent storage. No activation decision,
+    /// grant, approval token, or in-flight invocation survives a process restart.
+    pub fn with_catalog_store(
+        mut self,
+        store: Arc<dyn SkillCatalogStore>,
+    ) -> Result<Self, SkillServiceFailure> {
+        let records = store.load_packages().map_err(|failure| match failure {
+            SkillCatalogStoreFailure::Unavailable => SkillServiceFailure::CatalogStoreUnavailable,
+            SkillCatalogStoreFailure::CorruptData | SkillCatalogStoreFailure::Conflict => {
+                SkillServiceFailure::CatalogStoreCorrupt
+            }
+        })?;
+        let mut entries = BTreeMap::new();
+        for record in records {
+            let package = SkillPackage::parse(&record.manifest_json, record.files)
+                .map_err(SkillServiceFailure::InvalidPackage)?;
+            let manifest = package.manifest();
+            if manifest.id().as_str() != record.skill_id
+                || manifest.version().to_string() != record.version
+                || manifest.content_hash() != record.content_hash
+            {
+                return Err(SkillServiceFailure::CatalogStoreCorrupt);
+            }
+            let review = self.build_review(manifest)?;
+            let key = (manifest.id().clone(), manifest.version());
+            if entries.contains_key(&key) {
+                return Err(SkillServiceFailure::CatalogStoreCorrupt);
+            }
+            entries.insert(
+                key,
+                SkillRecord {
+                    package,
+                    review,
+                    status: SkillStatus::ImportedInactive,
+                    active: BTreeMap::new(),
+                },
+            );
+        }
+        self.catalog = Arc::new(Mutex::new(SkillCatalog { entries }));
+        self.catalog_store = Some(store);
+        Ok(self)
     }
 
     /// Validates metadata and integrity only. Import never executes package content.
@@ -176,6 +251,13 @@ impl SkillService {
             package.manifest().id().clone(),
             package.manifest().version(),
         );
+        let persisted = SkillPackageRecord {
+            skill_id: package.manifest().id().as_str().to_owned(),
+            version: package.manifest().version().to_string(),
+            content_hash: package.manifest().content_hash().to_owned(),
+            manifest_json: manifest_json.to_owned(),
+            files: package.files().clone(),
+        };
         let mut catalog = self
             .catalog
             .lock()
@@ -188,6 +270,15 @@ impl SkillService {
                     SkillServiceFailure::VersionContentConflict
                 },
             );
+        }
+        if let Some(store) = self.catalog_store.as_ref() {
+            store.store_package(&persisted).map_err(|failure| match failure {
+                SkillCatalogStoreFailure::Unavailable => {
+                    SkillServiceFailure::CatalogStoreUnavailable
+                }
+                SkillCatalogStoreFailure::CorruptData => SkillServiceFailure::CatalogStoreCorrupt,
+                SkillCatalogStoreFailure::Conflict => SkillServiceFailure::DuplicateVersion,
+            })?;
         }
         catalog.entries.insert(
             key,
