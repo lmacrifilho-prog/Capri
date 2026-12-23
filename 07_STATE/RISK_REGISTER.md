@@ -73,3 +73,17 @@ M0009: DONE, 7/7 AC PASS. R6 continua como gate de ativação: não conceder gra
 | M0010-R4 | Dependência declarada ausente/revogada | Média | Alto | Exigir dependências ativas e revalidar após aprovação; teste dedicado passou | MITIGATED — PRÉ-REQUISITO MANUAL |
 | M0010-R5 | Tentativa de alterar policy/secrets ou invocar capability não declarada | Média | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata; AC-04 PASS | MITIGATED |
 | M0010-R6 | Executor não cooperar com pedido de cancelamento | Média | Médio/Alto | Revogação bloqueia chamadas novas e sinaliza cancelamento; limite cooperativo documentado; AC-06 PASS | ACCEPTED WITH RESIDUAL RISK |
+
+
+## M0010 — atualização de risco e integração (2026-12-23)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0010-R1 | Conteúdo de Skill não confiável conter injection, traversal ou script | Alta | Crítico | Manifesto estrito e allowlist; leitor filesystem também limita tipos, tamanho e quantidade de arquivos. AC-01/07 têm baseline PASS; revalidação ampliada #706 pendente | MITIGATED — REVALIDAÇÃO PENDENTE |
+| M0010-R2 | Revisão de permissões sem evidência verificável da interação | Média | Alto | Testes GPUI clicam em Revisar/Aprovar/Negar, verificam árvore de acessibilidade e estados pós-ação. CI #706 pendente; screenshot dedicada não foi obtida | IN_REVIEW |
+| M0010-R3 | Persistência/importação do catálogo falhar após restart ou ACL fraca | Média | Médio/Alto | SQLite, reopen, ACL privada, rejeição de diretório não confiável e teste end-to-end diretório→SQLite→restart→inativo; CI #706 pendente | IN_REVIEW — B-009 |
+| M0010-R4 | Dependência declarada ausente/revogada | Média | Alto | Dependências ativas são pré-requisito; ausência bloqueia ativação e é revalidada depois da aprovação | MITIGATED — PRÉ-REQUISITO MANUAL |
+| M0010-R5 | Tentativa de alterar policy/secrets ou invocar capability não declarada | Média | Crítico | Campos policy/secrets rejeitados; ToolDispatcher/Policy Engine central e capability exata | MITIGATED |
+| M0010-R6 | Executor não cooperar com pedido de cancelamento | Média | Médio/Alto | Revogação bloqueia novas chamadas e sinaliza cancelamento cooperativo; não promete kill forçado | ACCEPTED WITH RESIDUAL RISK |
+
+CI #705 falhou somente em Rustfmt no teste integrado, antes de Clippy/testes/build. O commit `0f7c137` aplicou o formato indicado. A CI #706 (PR run 51326520922) valida o código corrigido em Windows x64 e Windows 11 GUI. Não promover R2/R3 ou B-009 antes de 2/2 SUCCESS.
