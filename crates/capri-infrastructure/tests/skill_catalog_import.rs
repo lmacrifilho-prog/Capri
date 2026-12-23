@@ -96,11 +96,8 @@ fn selected_directory_import_persists_to_sqlite_and_reopens_inactive() {
         r#"{{"schema_version":1,"id":"directory-import","version":"1.0.0","name":"Directory Import","description":"A local declarative import fixture.","author":"Capri integration test","license":"MIT","origin":"local","sha256":"{}","capabilities":[{{"tool_id":"text-metrics","tool_version":"1.0.0"}}],"dependencies":[]}}"#,
         content_hash
     );
-    std::fs::write(
-        package_directory.join("manifest.json"),
-        manifest_json,
-    )
-    .expect("manifest should be written");
+    std::fs::write(package_directory.join("manifest.json"), manifest_json)
+        .expect("manifest should be written");
     std::fs::write(
         package_directory.join("SKILL.md"),
         &package_files["SKILL.md"],
@@ -147,5 +144,6 @@ fn selected_directory_import_persists_to_sqlite_and_reopens_inactive() {
     );
     assert_eq!(executions.load(Ordering::SeqCst), 0);
 
+    drop(restarted);
     std::fs::remove_dir_all(&root).expect("temporary integration files should be removed");
 }
