@@ -546,13 +546,14 @@ mod tests {
     #[test]
     fn checkpoint_persists_cumulative_model_token_usage() {
         let store = SqliteTaskCheckpointStore::new(Connection::open_in_memory().unwrap()).unwrap();
-        let saved = TaskCheckpoint::new_with_graph_progress(
+        let saved = TaskCheckpoint::new_with_graph_budget_progress(
             "run-0001",
             1,
             12_345,
             7,
             1_800_000_000_000,
             graph_fingerprint(),
+            budget_fingerprint(),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state: TaskState::Running,
