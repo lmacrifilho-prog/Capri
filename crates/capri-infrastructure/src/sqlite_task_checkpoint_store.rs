@@ -16,7 +16,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
-const SCHEMA_V1_CHECKSUM: &str = "dce3367aa7faa5924ea2d9dc247c3226ffe69e61394ea52b420356789c892a7f";
+const SCHEMA_V1_CHECKSUM: &str = "CHECKSUM_PENDING";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_task_checkpoint_migrations (
@@ -34,6 +34,7 @@ CREATE TABLE task_run_checkpoints (
     audit_sequence INTEGER NOT NULL CHECK (audit_sequence >= 0),
     run_started_at_unix_ms INTEGER NOT NULL CHECK (run_started_at_unix_ms > 0),
     graph_fingerprint TEXT NOT NULL CHECK (length(graph_fingerprint) = 64),
+    budget_fingerprint TEXT NOT NULL CHECK (length(budget_fingerprint) = 64),
     PRIMARY KEY (run_id, sequence)
 ) WITHOUT ROWID;
 CREATE TABLE task_checkpoint_entries (
@@ -183,6 +184,11 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                 .graph_fingerprint()
                 .bytes()
                 .all(|byte| byte.is_ascii_hexdigit())
+            || checkpoint.budget_fingerprint().len() != 64
+            || !checkpoint
+                .budget_fingerprint()
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
         {
             return Err(CheckpointFailure::CorruptData);
         }
@@ -216,12 +222,12 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             if sequence != previous_sequence {
                 return Err(CheckpointFailure::StaleSequence);
             }
-            let stored_metadata: Option<(i64, i64, i64, i64, String)> = transaction
+            let stored_metadata: Option<(i64, i64, i64, i64, String, String)> = transaction
                 .query_row(
-                    "SELECT snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint
+                    "SELECT snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint, budget_fingerprint
                      FROM task_run_checkpoints WHERE run_id=?1 AND sequence=?2",
                     params![checkpoint.run_id(), sequence],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
                 )
                 .optional()
                 .map_err(|_| CheckpointFailure::Unavailable)?;
@@ -233,6 +239,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                         .map_err(|_| CheckpointFailure::CorruptData)?,
                     checkpoint.run_started_at_unix_ms(),
                     checkpoint.graph_fingerprint().to_owned(),
+                    checkpoint.budget_fingerprint().to_owned(),
                 ))
             {
                 return Err(CheckpointFailure::StaleSequence);
@@ -267,8 +274,8 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .execute(
                 "INSERT INTO task_run_checkpoints(
                     run_id, sequence, snapshot_count, model_tokens_used,
-                    audit_sequence, run_started_at_unix_ms, graph_fingerprint
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    audit_sequence, run_started_at_unix_ms, graph_fingerprint, budget_fingerprint
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     checkpoint.run_id(),
                     sequence,
@@ -278,6 +285,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
                         .map_err(|_| CheckpointFailure::CorruptData)?,
                     checkpoint.run_started_at_unix_ms(),
                     checkpoint.graph_fingerprint(),
+                    checkpoint.budget_fingerprint(),
                 ],
             )
             .map_err(|_| CheckpointFailure::Unavailable)?;
@@ -322,9 +330,9 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .connection
             .lock()
             .map_err(|_| CheckpointFailure::Unavailable)?;
-        let metadata: Option<(i64, i64, i64, i64, i64, String)> = connection
+        let metadata: Option<(i64, i64, i64, i64, i64, String, String)> = connection
             .query_row(
-                "SELECT sequence, snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint
+                "SELECT sequence, snapshot_count, model_tokens_used, audit_sequence, run_started_at_unix_ms, graph_fingerprint, budget_fingerprint
                  FROM task_run_checkpoints WHERE run_id=?1
                  ORDER BY sequence DESC LIMIT 1",
                 [run_id],
@@ -333,7 +341,7 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             .optional()
             .map_err(|_| CheckpointFailure::Unavailable)?;
 
-        let Some((sequence, expected_count, model_tokens_used, audit_sequence, run_started_at, graph_fingerprint)) = metadata else {
+        let Some((sequence, expected_count, model_tokens_used, audit_sequence, run_started_at, graph_fingerprint, budget_fingerprint)) = metadata else {
             return Ok(None);
         };
         let mut statement = connection
@@ -380,13 +388,14 @@ impl TaskCheckpointStore for SqliteTaskCheckpointStore {
             u32::try_from(model_tokens_used).map_err(|_| CheckpointFailure::CorruptData)?;
         let audit_sequence =
             u64::try_from(audit_sequence).map_err(|_| CheckpointFailure::CorruptData)?;
-        TaskCheckpoint::new_with_graph_progress(
+        TaskCheckpoint::new_with_graph_budget_progress(
             run_id.to_owned(),
             sequence,
             model_tokens_used,
             audit_sequence,
             run_started_at,
             graph_fingerprint,
+            budget_fingerprint,
             snapshots,
         )
         .map(Some)
@@ -482,14 +491,21 @@ mod tests {
         .fingerprint()
     }
 
+    fn budget_fingerprint() -> String {
+        capri_domain::tasks::TaskBudget::new(1, 1, 8, 60_000, 16_384, 32_768)
+            .unwrap()
+            .fingerprint()
+    }
+
     fn checkpoint(sequence: u64, state: TaskState) -> TaskCheckpoint {
-        TaskCheckpoint::new_with_graph_progress(
+        TaskCheckpoint::new_with_graph_budget_progress(
             "run-0001",
             sequence,
             0,
             0,
             1_800_000_000_000,
             graph_fingerprint(),
+            budget_fingerprint(),
             vec![TaskSnapshot {
                 task_id: TaskId::new("task-0001").unwrap(),
                 state,
