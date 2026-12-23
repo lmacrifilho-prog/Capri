@@ -11,7 +11,7 @@ use std::io::Read;
 use std::path::{Component, Path};
 
 #[cfg(unix)]
-use rustix::fs::{openat, Dir, Mode, OFlags};
+use rustix::fs::{Dir, Mode, OFlags, openat};
 #[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
 
@@ -57,9 +57,7 @@ fn validate_directory_handle(file: &File) -> Result<(), SkillPackageDirectoryFai
     Ok(())
 }
 
-fn validate_regular_file_handle(
-    file: &File,
-) -> Result<fs::Metadata, SkillPackageDirectoryFailure> {
+fn validate_regular_file_handle(file: &File) -> Result<fs::Metadata, SkillPackageDirectoryFailure> {
     let metadata = file
         .metadata()
         .map_err(|_| SkillPackageDirectoryFailure::IoUnavailable)?;
@@ -74,11 +72,8 @@ fn open_directory_candidate(
     parent: &File,
     name: &OsStr,
 ) -> Result<Option<File>, SkillPackageDirectoryFailure> {
-    let flags = OFlags::RDONLY
-        | OFlags::CLOEXEC
-        | OFlags::NOFOLLOW
-        | OFlags::DIRECTORY
-        | OFlags::NONBLOCK;
+    let flags =
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::DIRECTORY | OFlags::NONBLOCK;
     match openat(parent, name, flags, Mode::empty()) {
         Ok(handle) => {
             let directory = File::from(handle);
@@ -132,10 +127,7 @@ fn open_directory_candidate(
 }
 
 #[cfg(unix)]
-fn open_regular_file_at(
-    parent: &File,
-    name: &OsStr,
-) -> Result<File, SkillPackageDirectoryFailure> {
+fn open_regular_file_at(parent: &File, name: &OsStr) -> Result<File, SkillPackageDirectoryFailure> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let handle = openat(parent, name, flags, Mode::empty()).map_err(|error| {
         if error == rustix::io::Errno::LOOP {
@@ -150,10 +142,7 @@ fn open_regular_file_at(
 }
 
 #[cfg(windows)]
-fn open_regular_file_at(
-    parent: &File,
-    name: &OsStr,
-) -> Result<File, SkillPackageDirectoryFailure> {
+fn open_regular_file_at(parent: &File, name: &OsStr) -> Result<File, SkillPackageDirectoryFailure> {
     let mut options = fs_at::OpenOptions::default();
     let file = options
         .read(true)
@@ -182,8 +171,7 @@ fn open_absolute_directory(path: &Path) -> Result<File, SkillPackageDirectoryFai
         return Err(SkillPackageDirectoryFailure::InvalidRoot);
     }
 
-    let mut current =
-        File::open("/").map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
+    let mut current = File::open("/").map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
     for component in components {
         match component {
             Component::Normal(name) => {
@@ -194,8 +182,7 @@ fn open_absolute_directory(path: &Path) -> Result<File, SkillPackageDirectoryFai
             _ => return Err(SkillPackageDirectoryFailure::InvalidRoot),
         }
     }
-    validate_directory_handle(&current)
-        .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
+    validate_directory_handle(&current).map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
     Ok(current)
 }
 
@@ -231,8 +218,7 @@ fn open_absolute_directory(path: &Path) -> Result<File, SkillPackageDirectoryFai
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .open(PathBuf::from(root_name))
         .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
-    validate_directory_handle(&current)
-        .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
+    validate_directory_handle(&current).map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
 
     for component in components {
         match component {
@@ -244,8 +230,7 @@ fn open_absolute_directory(path: &Path) -> Result<File, SkillPackageDirectoryFai
             _ => return Err(SkillPackageDirectoryFailure::InvalidRoot),
         }
     }
-    validate_directory_handle(&current)
-        .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
+    validate_directory_handle(&current).map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
     Ok(current)
 }
 
@@ -273,8 +258,8 @@ fn open_selected_root(selected_root: &Path) -> Result<File, SkillPackageDirector
     if final_name.to_string_lossy().contains(':') {
         return Err(SkillPackageDirectoryFailure::InvalidRoot);
     }
-    let canonical_parent = fs::canonicalize(parent_path)
-        .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
+    let canonical_parent =
+        fs::canonicalize(parent_path).map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?;
     let parent = open_absolute_directory(&canonical_parent)?;
     let root = open_directory_candidate(&parent, final_name)
         .map_err(|_| SkillPackageDirectoryFailure::InvalidRoot)?
@@ -566,16 +551,15 @@ mod tests {
     fn concurrent_symlink_replacement_never_redirects_package_reads_outside_root() {
         use std::os::unix::fs::symlink;
         use std::sync::{
-            atomic::{AtomicBool, Ordering},
             Arc,
+            atomic::{AtomicBool, Ordering},
         };
         use std::thread;
 
         let root = unique_directory();
         write_valid_package(&root);
         let outside = root.with_extension("outside-secret");
-        fs::write(&outside, "# OUTSIDE SECRET")
-            .expect("outside sentinel should be written");
+        fs::write(&outside, "# OUTSIDE SECRET").expect("outside sentinel should be written");
 
         let stop = Arc::new(AtomicBool::new(false));
         let writer_root = root.clone();
@@ -634,7 +618,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn reader_rejects_file_and_directory_symlinks_and_fifos_without_blocking() {
-        use rustix::fs::{mkfifoat, Mode};
+        use rustix::fs::{Mode, mkfifoat};
 
         let root = unique_directory();
         write_valid_package(&root);
