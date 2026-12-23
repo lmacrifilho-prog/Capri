@@ -360,11 +360,11 @@ impl TaskState {
         use TaskState::*;
         matches!(
             (self, next),
-            (Queued, Ready | Blocked | Cancelled)
-                | (Ready, Running | Blocked | Cancelled)
+            (Queued, Ready | Blocked | Cancelled | TimedOut)
+                | (Ready, Running | Blocked | Cancelled | TimedOut)
                 | (Running, WaitingApproval | Cancelling | Succeeded | Failed | Cancelled | TimedOut | OutcomeUnknown)
-                | (WaitingApproval, Running | Blocked | Cancelled)
-                | (Cancelling, Cancelled | Failed | OutcomeUnknown | TimedOut)
+                | (WaitingApproval, Running | Blocked | Cancelled | TimedOut)
+                | (Cancelling, Succeeded | Cancelled | Failed | OutcomeUnknown | TimedOut)
         )
     }
 }
