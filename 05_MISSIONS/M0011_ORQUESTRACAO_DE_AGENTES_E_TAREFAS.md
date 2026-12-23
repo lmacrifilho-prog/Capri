@@ -143,6 +143,17 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - Arquivos criados: `crates/capri-domain/src/tasks.rs`; `crates/capri-application/src/agent_orchestration.rs`.
 - Arquivos atualizados: `crates/capri-domain/src/lib.rs`; `crates/capri-application/src/lib.rs`.
 - CI #51442832476 falhou em `cargo fmt --all -- --check` no primeiro HEAD; não alcançou Clippy, testes ou build. O diff de rustfmt foi aplicado em commits seguintes. Revalidação do HEAD corrigido ainda pendente.
-- AC-M0011-01..07 permanecem `NOT_VERIFIED`. Cobertura automatizada foi escrita para AC-01/02/03/04/05/07; AC-06 tem apenas contrato de checkpoint, sem adapter durável nem inspeção de logs/recuperação.
+- AC-M0011-01..07 permanecem `NOT_VERIFIED` até CI completa. Testes iniciais cobrem AC-01/02/03/04/05/07; AC-06 agora tem adapter SQLite com teste de checksum e reabertura de arquivo, mas ainda precisa de trilha de auditoria temporal para reconstruir a operação.
 - Próximos passos: aguardar CI PR 2/2; corrigir qualquer falha compilação/Clippy/testes; implementar persistência SQLite transacional de checkpoints e validação de sequência; integrar gateway de tool de agente ao ToolDispatcher sem bypass; ampliar recuperação e auditoria; adicionar evidência individual por AC.
 - B-008 permanece GATED. Nenhuma capability sensível foi concedida ou ativada.
+
+## Atualização do primeiro incremento — 2026-12-23
+
+- Gateway de ferramentas adicionado: `DispatcherBackedAgentToolGateway` compara permissões do manifesto com o subconjunto delegado e chama exclusivamente `ToolDispatcher::dispatch`. A bridge de cancelamento compartilha o mesmo atomic flag com `ToolCancellation`.
+- `TaskCancellation` propaga cancelamento aos descendentes por hierarquia registrada; o scheduler só marca worker ativo como terminal depois de receber o resultado do worker.
+- `TaskScheduler::checkpoint` exige metadados de side effect para todas as tarefas. Ausência retorna `MissingEffectMetadata`, sem assumir `NotStarted`.
+- `TaskCheckpoint` rejeita mais de 128 snapshots e attempts acima do limite global.
+- `SqliteTaskCheckpointStore` adicionado em `crates/capri-infrastructure/src/sqlite_task_checkpoint_store.rs` e exportado por `lib.rs`. Migração com checksum verificado, transações `Immediate`, sequence monotônica por run, estado/attempts/side effect/retry safety; sem persistir objetivo, prompt, output, secrets ou argumentos brutos.
+- Testes adicionados: checksum da migration, round-trip e rejeição de sequência obsoleta em SQLite in-memory, e persistência após fechar/reabrir arquivo SQLite.
+- Primeiro HEAD com adapter/formatação teve falhas apenas de `rustfmt`; as correções foram aplicadas. CI PR #51443992591 no HEAD `7377af2f56f599ee80c6152c0eca2a0777027adb` estava em execução na última consulta, Windows x64 + Windows 11 GUI. Nenhum AC promovido a PASS.
+- Próxima tarefa para AC-06: adicionar eventos temporais sanitizados de mudança de estado, com correlation/run id, e leitor para reconstrução. A UI de progresso real também permanece fora deste primeiro incremento.
