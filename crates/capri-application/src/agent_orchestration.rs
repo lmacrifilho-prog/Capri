@@ -31,6 +31,7 @@ pub enum OrchestrationFailure {
     IterationBudgetExceeded,
     RuntimeBudgetExceeded,
     InvalidCheckpoint,
+    MissingEffectMetadata,
 }
 
 impl From<TaskGraphFailure> for OrchestrationFailure {
@@ -234,6 +235,10 @@ impl TaskCheckpoint {
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
             || sequence == 0
             || snapshots.is_empty()
+            || snapshots.len() > 128
+            || snapshots
+                .iter()
+                .any(|snapshot| snapshot.attempts > capri_domain::tasks::HARD_MAX_ITERATIONS)
         {
             return Err(OrchestrationFailure::InvalidCheckpoint);
         }
@@ -610,16 +615,16 @@ impl TaskScheduler {
                 let (side_effect_state, retry_safety) = effects
                     .get(task_id)
                     .copied()
-                    .unwrap_or((SideEffectState::NotStarted, RetrySafety::NonIdempotent));
-                TaskSnapshot {
+                    .ok_or(OrchestrationFailure::MissingEffectMetadata)?;
+                Ok(TaskSnapshot {
                     task_id: task_id.clone(),
                     state: *state,
                     attempts: self.attempts.get(task_id).copied().unwrap_or(0),
                     side_effect_state,
                     retry_safety,
-                }
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, OrchestrationFailure>>()?;
         TaskCheckpoint::new(run_id, sequence, snapshots)
     }
 
@@ -843,6 +848,16 @@ mod tests {
                 budget(),
             ),
             Err(OrchestrationFailure::BudgetEscalation)
+        );
+    }
+
+    #[test]
+    fn checkpoint_creation_fails_closed_when_effect_metadata_is_missing() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        assert_eq!(
+            scheduler.checkpoint("run-0001", 1, &BTreeMap::new()),
+            Err(OrchestrationFailure::MissingEffectMetadata)
         );
     }
 
