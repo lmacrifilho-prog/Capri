@@ -897,21 +897,6 @@ impl ApplicationRuntime {
             .orchestration_checkpoint_store
             .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let executor = self
-            .agent_task_executor
-            .clone()
-            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
-        let repository = self
-            .profile_repository
-            .as_ref()
-            .ok_or(AgentRunStartFailure::InvalidProfile)?;
-        let profile_id = ProfileId::new(definition.profile_id().to_owned())
-            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
-        let profile = repository
-            .find_by_id(&profile_id)
-            .map_err(AgentRunStartFailure::ProviderRepository)?
-            .filter(|profile| profile.state() == ProviderProfileState::Ready)
-            .ok_or(AgentRunStartFailure::InvalidProfile)?;
         let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let task = TaskDefinition::new(
             task_id,
@@ -932,14 +917,50 @@ impl ApplicationRuntime {
         )
         .map_err(AgentRunStartFailure::Session)?;
         let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        self.orchestration_session = Some(handle.clone());
+
+        if !snapshot.has_unresolved_tasks() {
+            let marked_terminal = store
+                .mark_terminal(definition.run_id())
+                .map_err(AgentRunStartFailure::DefinitionStore)?;
+            if !marked_terminal {
+                return Err(AgentRunStartFailure::DefinitionStore(
+                    AgentRunDefinitionFailure::NotFound,
+                ));
+            }
+            self.agent_run_recovery_notice = Some(
+                "A execução anterior já estava em estado terminal. Ela foi arquivada sem repetir tarefas; uma nova execução está liberada.".to_owned(),
+            );
+            return Ok(true);
+        }
+
+        // Provider credentials/profile validation is required only when a human
+        // chooses to resume work that is still unresolved.
+        let executor = self
+            .agent_task_executor
+            .clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let repository = self
+            .profile_repository
+            .as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(definition.profile_id().to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let profile = repository
+            .find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
         self.orchestration_runner = Some(AgentOrchestrationRunner::new(
-            handle.clone(),
+            handle,
             graph,
             budget,
             profile,
             executor,
         ));
-        self.orchestration_session = Some(handle);
         self.agent_run_restored = true;
         self.agent_run_recovery_notice = Some(
             "Uma execução anterior foi recuperada. Nenhuma tarefa foi reiniciada e as permissões do agente foram removidas até nova autorização.".to_owned(),
