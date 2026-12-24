@@ -3197,6 +3197,10 @@ impl CapriRootView {
                 row = row.child(
                     div()
                         .id(SharedString::from(format!("mcp-server-revoke-{server_id}")))
+                        .debug_selector({
+                            let selector = format!("mcp-server-revoke-{server_id}");
+                            move || selector.clone()
+                        })
                         .role(Role::Button)
                         .focusable()
                         .tab_stop(true)
@@ -6574,7 +6578,7 @@ mod tests {
             assert!(ids.insert(route.id()));
             assert!(!route.label().is_empty());
         }
-        assert_eq!(AppRoute::ALL.len(), 8);
+        assert_eq!(AppRoute::ALL.len(), 9);
     }
 
     #[test]
@@ -6597,6 +6601,12 @@ mod tests {
                 "Provedores",
                 "navigation-providers",
                 Some("M0007"),
+            ),
+            (
+                AppRoute::McpServers,
+                "Servidores MCP",
+                "navigation-mcp-servers",
+                Some("M0012"),
             ),
             (
                 AppRoute::Tools,
@@ -6649,7 +6659,7 @@ mod tests {
 
     #[test]
     fn navigation_item_indices_match_the_flat_scroll_content() {
-        let expected = [1, 2, 4, 6, 7, 8, 9, 11];
+        let expected = [1, 2, 4, 5, 7, 8, 9, 10, 12];
         let mut indices = HashSet::new();
 
         for (route, expected_index) in AppRoute::ALL.into_iter().zip(expected) {
