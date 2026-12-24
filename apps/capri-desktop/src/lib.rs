@@ -997,11 +997,10 @@ impl CapriRootView {
                             .runtime
                             .orchestration_session()
                             .and_then(|handle| handle.snapshot().ok())
+                            && view.agent_snapshot.as_ref() != Some(&snapshot)
                         {
-                            if view.agent_snapshot.as_ref() != Some(&snapshot) {
-                                view.agent_snapshot = Some(snapshot);
-                                changed = true;
-                            }
+                            view.agent_snapshot = Some(snapshot);
+                            changed = true;
                         }
                         if changed {
                             cx.notify();
@@ -4065,18 +4064,17 @@ impl CapriRootView {
             cx.notify();
             return;
         }
-        if let Some(task_id) = confirm_unknown_task_id.as_deref() {
-            if let Err(error) = self
+        if let Some(task_id) = confirm_unknown_task_id.as_deref()
+            && let Err(error) = self
                 .runtime
                 .confirm_agent_task_outcome_unknown_retry_by_id(task_id)
-            {
-                let _ = self.runtime.clear_agent_permissions();
-                self.agent_run_notice = Some(format!(
-                    "A repetição da tarefa {task_id} não foi autorizada: {error:?}"
-                ));
-                cx.notify();
-                return;
-            }
+        {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some(format!(
+                "A repetição da tarefa {task_id} não foi autorizada: {error:?}"
+            ));
+            cx.notify();
+            return;
         }
         self.launch_agent_execution(cx);
     }
@@ -4683,7 +4681,7 @@ impl CapriRootView {
     }
 
     fn agents_workspace(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut panel = div()
+        let panel = div()
             .id("agents-runtime-workspace")
             .role(Role::Group)
             .accessibility_id("capri.agents.runtime-workspace")
