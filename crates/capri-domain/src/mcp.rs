@@ -18,6 +18,8 @@ pub enum McpServerValueFailure {
     InvalidEndpoint,
     InvalidState,
     InvalidRevision,
+    NoResolvedAddresses,
+    UnsafeResolvedAddress,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -96,6 +98,107 @@ impl McpServerEndpoint {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Validates every DNS result before connection.
+    ///
+    /// The transport MUST pin these exact validated addresses into its HTTP
+    /// connector. It must not perform a second, independent DNS lookup after
+    /// this check; otherwise DNS rebinding can bypass this policy.
+    ///
+    /// A literal/hostname under localhost is accepted only when every result
+    /// is loopback. Other endpoints are accepted only when every result is a
+    /// globally routable unicast address. Mixed public/private result sets fail
+    /// closed.
+    pub fn validate_resolved_addresses(
+        &self,
+        addresses: &[IpAddr],
+    ) -> Result<(), McpServerValueFailure> {
+        if addresses.is_empty() {
+            return Err(McpServerValueFailure::NoResolvedAddresses);
+        }
+
+        if self.is_explicit_loopback_endpoint()? {
+            if addresses.iter().all(IpAddr::is_loopback) {
+                return Ok(());
+            }
+            return Err(McpServerValueFailure::UnsafeResolvedAddress);
+        }
+
+        if addresses.iter().all(is_publicly_routable_unicast) {
+            Ok(())
+        } else {
+            Err(McpServerValueFailure::UnsafeResolvedAddress)
+        }
+    }
+
+    fn is_explicit_loopback_endpoint(&self) -> Result<bool, McpServerValueFailure> {
+        let parsed = Url::parse(&self.0).map_err(|_| McpServerValueFailure::InvalidEndpoint)?;
+        let host = parsed
+            .host_str()
+            .ok_or(McpServerValueFailure::InvalidEndpoint)?;
+        let host = host
+            .strip_prefix('[')
+            .and_then(|value| value.strip_suffix(']'))
+            .unwrap_or(host);
+
+        let loopback_name = host.eq_ignore_ascii_case("localhost")
+            || host.to_ascii_lowercase().ends_with(".localhost");
+        let loopback_ip = IpAddr::from_str(host).is_ok_and(|address| address.is_loopback());
+        Ok(loopback_name || loopback_ip)
+    }
+}
+
+fn is_publicly_routable_unicast(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => is_public_ipv4(address),
+        IpAddr::V6(address) => is_public_ipv6(address),
+    }
+}
+
+fn is_public_ipv4(address: std::net::Ipv4Addr) -> bool {
+    let [first, second, third, _] = address.octets();
+
+    if address.is_unspecified()
+        || address.is_loopback()
+        || address.is_private()
+        || address.is_link_local()
+        || address.is_multicast()
+        || address.is_broadcast()
+    {
+        return false;
+    }
+
+    // IANA special-purpose, shared, documentation, benchmarking, and
+    // reserved ranges are not accepted as remote public MCP destinations.
+    !(first == 0
+        || first >= 240
+        || (first == 100 && (64..=127).contains(&second))
+        || (first == 192 && second == 0 && third == 0)
+        || (first == 192 && second == 0 && third == 2)
+        || (first == 192 && second == 88 && third == 99)
+        || (first == 198 && (second == 18 || second == 19))
+        || (first == 198 && second == 51 && third == 100)
+        || (first == 203 && second == 0 && third == 113))
+}
+
+fn is_public_ipv6(address: std::net::Ipv6Addr) -> bool {
+    if let Some(mapped_ipv4) = address.to_ipv4_mapped() {
+        return is_public_ipv4(mapped_ipv4);
+    }
+
+    let segments = address.segments();
+    let first = segments[0];
+    let second = segments[1];
+
+    // Only Global Unicast (2000::/3) is eligible. This excludes unspecified,
+    // loopback, link-local, unique-local, multicast, NAT64, and other scopes.
+    let global_unicast = first & 0xe000 == 0x2000;
+    let ietf_protocol_assignment = first == 0x2001 && second <= 0x01ff;
+    let documentation = (first == 0x2001 && second == 0x0db8)
+        || (first == 0x3fff && second <= 0x0fff);
+    let six_to_four = first == 0x2002;
+
+    global_unicast && !ietf_protocol_assignment && !documentation && !six_to_four
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +341,99 @@ mod tests {
         assert!(McpServerEndpoint::parse("http://[::1]:3000/mcp").is_ok());
         assert!(McpServerEndpoint::parse("http://mcp.example.com/rpc").is_err());
         assert!(McpServerEndpoint::parse("http://192.168.1.10:3000/mcp").is_err());
+    }
+
+    #[test]
+    fn resolved_address_policy_rejects_private_special_and_mixed_destinations() {
+        let endpoint = McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap();
+        let public = [
+            IpAddr::from_str("1.1.1.1").unwrap(),
+            IpAddr::from_str("2606:4700:4700::1111").unwrap(),
+        ];
+        assert!(endpoint.validate_resolved_addresses(&public).is_ok());
+
+        let denied = [
+            "0.0.0.0",
+            "10.0.0.1",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.16.0.1",
+            "192.0.0.1",
+            "192.0.2.1",
+            "192.88.99.1",
+            "192.168.1.1",
+            "198.18.0.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "224.0.0.1",
+            "240.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::808:808",
+            "fc00::1",
+            "fe80::1",
+            "2001::1",
+            "2001:db8::1",
+            "2002::1",
+            "3fff::1",
+            "ff02::1",
+        ];
+
+        for value in denied {
+            let address = IpAddr::from_str(value).unwrap();
+            assert_eq!(
+                endpoint.validate_resolved_addresses(&[address]),
+                Err(McpServerValueFailure::UnsafeResolvedAddress),
+                "accepted unsafe resolution {value}"
+            );
+        }
+
+        let mixed = [
+            IpAddr::from_str("1.1.1.1").unwrap(),
+            IpAddr::from_str("10.0.0.1").unwrap(),
+        ];
+        assert_eq!(
+            endpoint.validate_resolved_addresses(&mixed),
+            Err(McpServerValueFailure::UnsafeResolvedAddress)
+        );
+        assert_eq!(
+            endpoint.validate_resolved_addresses(&[]),
+            Err(McpServerValueFailure::NoResolvedAddresses)
+        );
+    }
+
+    #[test]
+    fn resolved_loopback_endpoints_require_loopback_only_answers() {
+        for endpoint_value in [
+            "http://localhost:3000/mcp",
+            "http://agent.localhost:3000/mcp",
+            "http://127.0.0.1:3000/mcp",
+            "https://[::1]:3000/mcp",
+        ] {
+            let endpoint = McpServerEndpoint::parse(endpoint_value).unwrap();
+            let loopback = [
+                IpAddr::from_str("127.0.0.1").unwrap(),
+                IpAddr::from_str("::1").unwrap(),
+            ];
+            assert!(endpoint.validate_resolved_addresses(&loopback).is_ok());
+            assert_eq!(
+                endpoint.validate_resolved_addresses(&[
+                    IpAddr::from_str("127.0.0.1").unwrap(),
+                    IpAddr::from_str("192.168.1.20").unwrap()
+                ]),
+                Err(McpServerValueFailure::UnsafeResolvedAddress),
+                "accepted mixed loopback resolution for {endpoint_value}"
+            );
+        }
+
+        let remote = McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap();
+        assert_eq!(
+            remote.validate_resolved_addresses(&[IpAddr::from_str("::1").unwrap()]),
+            Err(McpServerValueFailure::UnsafeResolvedAddress)
+        );
     }
 
     #[test]
