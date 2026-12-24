@@ -782,7 +782,9 @@ mod tests {
             .unwrap();
         assert_ne!(
             id,
-            other_approved.reviewed_local_tool_id(&other_server).unwrap()
+            other_approved
+                .reviewed_local_tool_id(&other_server)
+                .unwrap()
         );
 
         let different_name = McpDiscoveredTool::new_pending(
