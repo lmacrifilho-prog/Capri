@@ -198,7 +198,7 @@ impl McpDiscoveredTool {
         let value: Value = serde_json::from_str(&self.input_schema_json)
             .map_err(|_| McpDiscoveredToolFailure::InvalidInputSchema)?;
         let schema = parse_supported_schema(&value, 0)?;
-        if !matches!(schema, ToolSchema::Object { .. }) {
+        if !matches!(&schema, ToolSchema::Object { .. }) {
             return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
         }
         Ok(schema)
