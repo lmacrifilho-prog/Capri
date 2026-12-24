@@ -4039,7 +4039,11 @@ impl CapriRootView {
         cx.notify();
     }
 
-    fn resume_recovered_agent_run(&mut self, confirm_unknown_retry: bool, cx: &mut Context<Self>) {
+    fn resume_recovered_agent_run(
+        &mut self,
+        confirm_unknown_task_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         if self.agent_run_active {
             return;
         }
@@ -4061,10 +4065,15 @@ impl CapriRootView {
             cx.notify();
             return;
         }
-        if confirm_unknown_retry {
-            if let Err(error) = self.runtime.confirm_agent_outcome_unknown_retry() {
+        if let Some(task_id) = confirm_unknown_task_id.as_deref() {
+            if let Err(error) = self
+                .runtime
+                .confirm_agent_task_outcome_unknown_retry_by_id(task_id)
+            {
                 let _ = self.runtime.clear_agent_permissions();
-                self.agent_run_notice = Some(format!("A repetição não foi autorizada: {error:?}"));
+                self.agent_run_notice = Some(format!(
+                    "A repetição da tarefa {task_id} não foi autorizada: {error:?}"
+                ));
                 cx.notify();
                 return;
             }
@@ -4767,34 +4776,43 @@ impl CapriRootView {
             );
         }
         if self.has_pending_agent_recovery() {
-            let outcome_unknown = self
+            let outcome_unknown_tasks = self
                 .agent_snapshot
                 .as_ref()
-                .is_some_and(|snapshot| snapshot.has_outcome_unknown_task());
-            if outcome_unknown {
+                .map(|snapshot| snapshot.outcome_unknown_task_ids())
+                .unwrap_or_default();
+            if !outcome_unknown_tasks.is_empty() {
                 panel = panel.child(Self::info_card(
                     "RECUPERAÇÃO",
                     "Efeito incerto",
-                    "A tarefa pode ter produzido um efeito antes da interrupção. Só confirme a repetição depois de verificar o sistema de destino; a repetição pode duplicar esse efeito.",
+                    "Cada repetição exige confirmação individual. Verifique o sistema de destino: repetir uma tarefa pode duplicar o efeito já produzido.",
                     design_tokens::WARNING,
                 ));
-                panel = panel.child(
-                    div()
-                        .id("agents-run-confirm-unknown-retry")
-                        .role(Role::Button)
-                        .focusable()
-                        .tab_stop(true)
-                        .accessibility_id("capri.agents.confirm-unknown-retry")
-                        .on_click(cx.listener(|view, _event, _window, cx| {
-                            view.resume_recovered_agent_run(true, cx);
-                        }))
-                        .px_3()
-                        .py_2()
-                        .rounded_md()
-                        .bg(rgb(design_tokens::WARNING))
-                        .text_color(rgb(design_tokens::CANVAS))
-                        .child("Confirmar repetição e retomar"),
-                );
+                for task_id in outcome_unknown_tasks {
+                    let retry_task_id = task_id.clone();
+                    panel = panel.child(
+                        div()
+                            .id(format!("agents-run-confirm-unknown-retry-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!(
+                                "capri.agents.confirm-unknown-retry.{task_id}"
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.resume_recovered_agent_run(
+                                    Some(retry_task_id.clone()),
+                                    cx,
+                                );
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::WARNING))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child(format!("Confirmar repetição: {task_id}")),
+                    );
+                }
             } else {
                 panel = panel.child(
                     div()
@@ -4804,7 +4822,7 @@ impl CapriRootView {
                         .tab_stop(true)
                         .accessibility_id("capri.agents.resume-recovered-run")
                         .on_click(cx.listener(|view, _event, _window, cx| {
-                            view.resume_recovered_agent_run(false, cx);
+                            view.resume_recovered_agent_run(None, cx);
                         }))
                         .px_3()
                         .py_2()
