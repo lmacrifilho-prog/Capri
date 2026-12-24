@@ -426,13 +426,49 @@ mod tests {
         .unwrap()
     }
 
+    fn dag_definition() -> AgentRunDefinition {
+        let root_id = TaskId::new("task-research").unwrap();
+        let graph_permissions =
+            BTreeSet::from([ToolPermission::ReadConversation, ToolPermission::ReadWorkspace]);
+        let root = TaskDefinition::new(
+            root_id.clone(),
+            None,
+            Vec::new(),
+            "Read the requested workspace material",
+            graph_permissions.clone(),
+        )
+        .unwrap();
+        let child = TaskDefinition::new(
+            TaskId::new("task-summary").unwrap(),
+            None,
+            vec![root_id],
+            "Summarize the material returned by the research task",
+            BTreeSet::from([ToolPermission::ReadConversation]),
+        )
+        .unwrap();
+        let graph = TaskGraph::new(vec![child, root]).unwrap();
+        AgentRunDefinition::new_with_graph(
+            "run-dag-restore-test",
+            "Research and summarize a bounded workspace task",
+            "profile-local",
+            graph_permissions,
+            TaskBudget::new(1, 1, 4, 300_000, 16_384, 32_768)
+                .unwrap()
+                .with_model_token_budget(8192)
+                .unwrap(),
+            graph,
+        )
+        .unwrap()
+    }
+
     #[test]
     fn active_run_definition_round_trips_and_terminal_run_is_not_restored() {
         let store =
             SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
-        let original = definition();
+        let original = dag_definition();
         store.create_active(&original).unwrap();
         assert_eq!(store.load_active().unwrap(), Some(original.clone()));
+        assert_eq!(store.load_active().unwrap().unwrap().graph().len(), 2);
         assert_eq!(store.mark_terminal(original.run_id()).unwrap(), true);
         assert_eq!(store.load_active().unwrap(), None);
     }
@@ -451,7 +487,7 @@ mod tests {
         ));
         std::fs::create_dir(&directory).unwrap();
         let database_path = directory.join("agent-run-definitions.sqlite3");
-        let original = definition();
+        let original = dag_definition();
 
         {
             let store = SqliteAgentRunDefinitionStore::open(&database_path).unwrap();
@@ -471,6 +507,41 @@ mod tests {
         }
 
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn v1_active_run_migrates_to_legacy_single_task_graph() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(MIGRATION_V1_SQL).unwrap();
+        connection
+            .execute(
+                "INSERT INTO capri_agent_run_definitions (
+                    run_id, objective, profile_id, permissions, max_depth,
+                    max_concurrency, max_iterations, max_model_tokens, max_runtime_ms,
+                    max_context_bytes, max_output_bytes, status, created_at_unix_ms
+                ) VALUES (
+                    'legacy-run', 'Legacy bounded objective', 'profile-local',
+                    'read_conversation', 0, 1, 1, 4096, 60000, 4096, 16384,
+                    'active', 1
+                )",
+                [],
+            )
+            .unwrap();
+
+        let store = SqliteAgentRunDefinitionStore::new(connection).unwrap();
+        let restored = store.load_active().unwrap().unwrap();
+        assert_eq!(restored.run_id(), "legacy-run");
+        assert_eq!(restored.objective(), "Legacy bounded objective");
+        assert_eq!(restored.graph().len(), 1);
+        let legacy_task = restored
+            .graph()
+            .task(&TaskId::new("task-main").unwrap())
+            .unwrap();
+        assert_eq!(legacy_task.objective(), "Legacy bounded objective");
+        assert_eq!(
+            legacy_task.declared_permissions(),
+            &BTreeSet::from([ToolPermission::ReadConversation])
+        );
     }
 
     #[test]
