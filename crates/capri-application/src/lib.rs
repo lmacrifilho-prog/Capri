@@ -902,11 +902,12 @@ impl ApplicationRuntime {
         // OrchestrationSession::new has persisted its initial audit event. In that
         // narrow window no worker could have received a start token, so archive the
         // definition instead of leaving a permanently un-restorable active run.
-        let latest_audit_sequence = audit_sink
-            .latest_sequence(definition.run_id())
-            .map_err(|error| {
-                AgentRunStartFailure::Session(OrchestrationSessionFailure::Audit(error))
-            })?;
+        let latest_audit_sequence =
+            audit_sink
+                .latest_sequence(definition.run_id())
+                .map_err(|error| {
+                    AgentRunStartFailure::Session(OrchestrationSessionFailure::Audit(error))
+                })?;
         let checkpoint = checkpoint_store
             .load_latest(definition.run_id())
             .map_err(|error| {
