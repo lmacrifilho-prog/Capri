@@ -619,6 +619,7 @@ pub enum ToolDispatchFailure {
     PermissionDenied(ToolPolicyFailure),
     ApprovalRequired,
     ApprovalInvalid(ToolApprovalFailure),
+    CancelledBeforeExecution,
     Cancelled,
     ExecutorUnavailable,
     ConcurrencyLimitReached,
@@ -739,7 +740,7 @@ impl ToolDispatcher {
         cancellation: &ToolCancellation,
     ) -> Result<ToolValue, ToolDispatchFailure> {
         if cancellation.is_requested() {
-            return Err(ToolDispatchFailure::Cancelled);
+            return Err(ToolDispatchFailure::CancelledBeforeExecution);
         }
         let manifest = self
             .registry
@@ -784,7 +785,7 @@ impl ToolDispatcher {
                     ) {
                         Ok(approval_id) => approval_id,
                         Err(ToolApprovalFailure::Cancelled) => {
-                            return Err(ToolDispatchFailure::Cancelled);
+                            return Err(ToolDispatchFailure::CancelledBeforeExecution);
                         }
                         Err(error) => {
                             return Err(ToolDispatchFailure::ApprovalInvalid(error));
@@ -803,7 +804,7 @@ impl ToolDispatcher {
             .map_err(ToolDispatchFailure::PermissionDenied)?;
 
         if cancellation.is_requested() {
-            return Err(ToolDispatchFailure::Cancelled);
+            return Err(ToolDispatchFailure::CancelledBeforeExecution);
         }
 
         let started = Instant::now();
@@ -1456,7 +1457,10 @@ mod tests {
             .expect("approval request should start");
         cancellation.request();
 
-        assert_eq!(worker.join().unwrap(), Err(ToolDispatchFailure::Cancelled));
+        assert_eq!(
+            worker.join().unwrap(),
+            Err(ToolDispatchFailure::CancelledBeforeExecution)
+        );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
 

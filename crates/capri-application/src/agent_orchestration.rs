@@ -1777,6 +1777,12 @@ impl AgentTaskExecutor {
             .ok_or(AgentTaskExecutionFailure::InvalidToolRequest)?;
         let output = match gateway.invoke(scope, invocation, cancellation) {
             Ok(output) => output,
+            Err(ToolDispatchFailure::CancelledBeforeExecution) => {
+                return Err(AgentTaskExecutionFailure::Cancelled);
+            }
+            Err(ToolDispatchFailure::Cancelled) if manifest.risk() == ToolRisk::ReadOnly => {
+                return Err(AgentTaskExecutionFailure::Cancelled);
+            }
             Err(failure) if tool_failure_is_outcome_unknown(failure, manifest.risk()) => {
                 return Err(AgentTaskExecutionFailure::OutcomeUnknown);
             }
@@ -2744,6 +2750,18 @@ mod tests {
         ));
         assert!(tool_failure_is_outcome_unknown(
             ToolDispatchFailure::Cancelled,
+            ToolRisk::Destructive,
+        ));
+        assert!(!tool_failure_is_outcome_unknown(
+            ToolDispatchFailure::Cancelled,
+            ToolRisk::ReadOnly,
+        ));
+        assert!(!tool_failure_is_outcome_unknown(
+            ToolDispatchFailure::CancelledBeforeExecution,
+            ToolRisk::Sensitive,
+        ));
+        assert!(!tool_failure_is_outcome_unknown(
+            ToolDispatchFailure::CancelledBeforeExecution,
             ToolRisk::Destructive,
         ));
         assert!(!tool_failure_is_outcome_unknown(
