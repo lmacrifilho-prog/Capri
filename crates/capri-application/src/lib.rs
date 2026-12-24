@@ -928,16 +928,7 @@ impl ApplicationRuntime {
             return Ok(false);
         }
 
-        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let task = TaskDefinition::new(
-            task_id,
-            None,
-            Vec::new(),
-            definition.objective().to_owned(),
-            definition.permissions().clone(),
-        )
-        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let graph = definition.graph().clone();
         let budget = definition.budget();
         let session = OrchestrationSession::restore(
             definition.run_id().to_owned(),
@@ -1006,12 +997,47 @@ impl ApplicationRuntime {
             .replace_agent_permissions(permissions)
     }
 
+    /// Starts the original single-task form using the same durable DAG path.
     pub fn start_agent_run(
         &mut self,
         run_id: impl Into<String>,
         objective: impl Into<String>,
         profile_id: &str,
         permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), AgentRunStartFailure> {
+        let objective = objective.into();
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let task = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            objective.clone(),
+            permissions.clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
+            .and_then(|budget| budget.with_model_token_budget(8_192))
+            .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
+        self.start_agent_run_with_graph(
+            run_id,
+            objective,
+            profile_id,
+            permissions,
+            graph,
+            budget,
+        )
+    }
+
+    /// Starts a bounded, validated task DAG and persists the exact graph for restart recovery.
+    pub fn start_agent_run_with_graph(
+        &mut self,
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+        graph: TaskGraph,
+        budget: TaskBudget,
     ) -> Result<(), AgentRunStartFailure> {
         let audit_sink = self
             .orchestration_audit_sink
@@ -1039,29 +1065,17 @@ impl ApplicationRuntime {
 
         let run_id = run_id.into();
         let objective = objective.into();
-        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let definition = TaskDefinition::new(
-            task_id,
-            None,
-            Vec::new(),
-            objective.clone(),
-            permissions.clone(),
-        )
-        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let graph = TaskGraph::new(vec![definition]).map_err(AgentRunStartFailure::TaskGraph)?;
-        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
-            .and_then(|budget| budget.with_model_token_budget(8_192))
-            .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
         let run_store = self
             .agent_run_definition_store
             .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let run_definition = AgentRunDefinition::new(
+        let run_definition = AgentRunDefinition::new_with_graph(
             run_id.clone(),
             objective,
             profile_id.as_str(),
             permissions.clone(),
             budget,
+            graph.clone(),
         )
         .map_err(AgentRunStartFailure::DefinitionStore)?;
         run_store
@@ -1153,16 +1167,7 @@ impl ApplicationRuntime {
                 .approve_recovered_task(&task.task_id)
                 .map_err(AgentRunStartFailure::Session)?;
         }
-        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let task = TaskDefinition::new(
-            task_id,
-            None,
-            Vec::new(),
-            definition.objective().to_owned(),
-            definition.permissions().clone(),
-        )
-        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let graph = definition.graph().clone();
         let runner =
             AgentOrchestrationRunner::new(handle, graph, definition.budget(), profile, executor);
 
