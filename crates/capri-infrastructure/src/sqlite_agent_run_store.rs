@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const MIGRATION_V1_SQL: &str = "
-CREATE TABLE capri_agent_run_definitions (
+CREATE TABLE IF NOT EXISTS capri_agent_run_definitions (
     run_id TEXT NOT NULL PRIMARY KEY CHECK (length(run_id) BETWEEN 1 AND 96),
     objective TEXT NOT NULL CHECK (length(objective) BETWEEN 1 AND 16384),
     profile_id TEXT NOT NULL CHECK (length(profile_id) BETWEEN 1 AND 96),
@@ -33,7 +33,7 @@ CREATE TABLE capri_agent_run_definitions (
     status TEXT NOT NULL CHECK (status IN ('active', 'terminal')),
     created_at_unix_ms INTEGER NOT NULL CHECK (created_at_unix_ms > 0)
 );
-CREATE UNIQUE INDEX capri_single_active_agent_run
+CREATE UNIQUE INDEX IF NOT EXISTS capri_single_active_agent_run
     ON capri_agent_run_definitions(status) WHERE status = 'active';
 ";
 
