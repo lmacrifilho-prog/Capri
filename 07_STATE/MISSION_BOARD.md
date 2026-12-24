@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **registry local + política DNS/IP de domínio; decisão Streamable HTTP documentada; CI do HEAD documental pendente; 0/7 AC PASS** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **1/7 AC PASS (AC-05); CI core PR #14 2/2 SUCCESS; tela/probe/descoberta MCP em PRs Draft #16–#18, validação pendente** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
