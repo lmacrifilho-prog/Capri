@@ -137,6 +137,8 @@ impl From<McpServerRegistryFailure> for McpToolCatalogFailure {
             McpServerRegistryFailure::NotFound => Self::ServerNotFound,
             McpServerRegistryFailure::InvalidRegistration(_) => Self::CorruptData,
             McpServerRegistryFailure::InvalidState => Self::ServerRevoked,
+            McpServerRegistryFailure::RevisionMismatch
+            | McpServerRegistryFailure::ConnectionPermitExpired => Self::Conflict,
         }
     }
 }
