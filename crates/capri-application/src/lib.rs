@@ -1190,6 +1190,36 @@ impl ApplicationRuntime {
             .map_err(AgentRunStartFailure::Session)
     }
 
+    /// Records a separate human denial for one approval pending at restart.
+    /// The task becomes Blocked; this neither resumes workers nor grants permissions.
+    pub fn deny_agent_recovered_task_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| task.task_id == task_id && task.state == TaskState::WaitingApproval)
+        {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        handle
+            .deny_recovered_task(&task_id)
+            .map_err(AgentRunStartFailure::Session)
+    }
+
     /// A retry after a process crash/unknown side effect is a separate human decision.
     /// The explicit task ID prevents one approval from silently retrying multiple effects.
     pub fn confirm_agent_task_outcome_unknown_retry(
