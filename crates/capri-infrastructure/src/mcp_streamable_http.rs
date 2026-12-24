@@ -14,12 +14,15 @@ use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
+use rmcp::{ClientLifecycleMode, ClientServiceExt, model::{ClientConfig, ProtocolVersion}};
 use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const PROBE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_SSE_EVENT_BYTES: usize = 64 * 1024;
 const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
@@ -36,37 +39,28 @@ pub enum McpStreamableHttpFailure {
     DnsReturnedNoAddresses,
     UnsafeResolvedAddress,
     HttpClientBuildFailed,
+    HandshakeTimeout,
+    HandshakeFailed,
+    ServerChangedDuringProbe,
+    SessionCloseTimeout,
+    SessionCloseFailed,
     RuntimeUnavailable,
 }
 
-/// Resolve, validate and pin a configured server endpoint, then prepare an
-/// RMCP Streamable HTTP client transport.
+/// Performs one explicit MCP discovery probe and closes the connection.
 ///
-/// DNS is performed on Tokio's blocking pool because the platform resolver is
-/// synchronous. The caller must invoke this from Capri's managed backend Tokio
-/// runtime; this function does not create or own a runtime. Constructing the
-/// transport does not open a socket or send an MCP request.
-pub async fn prepare_streamable_http_transport(
+/// The permit is checked before DNS and consumed again immediately before the
+/// RMCP handshake. The raw transport and running client never escape this
+/// function, preventing callers from retaining a prepared connection after
+/// revocation. This probe only performs `server/discover`; it never lists or
+/// calls tools/resources.
+pub async fn probe_streamable_http_server(
     registry: McpServerRegistryService,
     permit: McpServerConnectionPermit,
-) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
+) -> Result<(), McpStreamableHttpFailure> {
     let server = registry
-        .consume_connection_probe(permit)
-        .map_err(|failure| match failure {
-            McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
-            McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
-            McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
-                McpStreamableHttpFailure::ServerRevisionMismatch
-            }
-            McpServerRegistryFailure::ConnectionPermitExpired => {
-                McpStreamableHttpFailure::ConnectionPermitExpired
-            }
-            McpServerRegistryFailure::StoreUnavailable
-            | McpServerRegistryFailure::CorruptData
-            | McpServerRegistryFailure::InvalidRegistration(_) => {
-                McpStreamableHttpFailure::RegistryUnavailable
-            }
-        })?;
+        .validate_connection_probe(&permit)
+        .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
     let endpoint_for_resolution = endpoint.clone();
@@ -76,10 +70,72 @@ pub async fn prepare_streamable_http_transport(
     .await
     .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
 
-    // Reqwest and RMCP initialize Tokio-backed workers while building their
-    // clients/transports. Keep this work on the managed async runtime; only
-    // the synchronous platform DNS lookup belongs on spawn_blocking.
-    build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)
+    let transport =
+        build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
+
+    // DNS may block and the user may edit/revoke the server meanwhile. Consume
+    // the single-use permit only at the final connection boundary.
+    registry
+        .consume_connection_probe(permit)
+        .map_err(map_registry_failure)?;
+
+    let mut client = tokio::time::timeout(
+        PROBE_HANDSHAKE_TIMEOUT,
+        ClientConfig::default().serve_with_lifecycle(
+            transport,
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+            },
+        ),
+    )
+    .await
+    .map_err(|_| McpStreamableHttpFailure::HandshakeTimeout)?
+    .map_err(|_| McpStreamableHttpFailure::HandshakeFailed)?;
+
+    // A revocation during the bounded handshake is observed before success is
+    // reported. The client is closed either way; no reusable session is exposed.
+    let current = registry
+        .get_server(server.id())
+        .map_err(map_registry_failure)?;
+    let remains_current = current.as_ref().is_some_and(|current| {
+        current.state() == capri_domain::mcp::McpServerState::Disabled
+            && current.revision() == server.revision()
+    });
+    if !remains_current {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(match current {
+            Some(current) if current.revision() != server.revision() => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            _ => McpStreamableHttpFailure::ServerRevoked,
+        });
+    }
+
+    match client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err(McpStreamableHttpFailure::SessionCloseTimeout),
+        Err(_) => Err(McpStreamableHttpFailure::SessionCloseFailed),
+    }
+}
+
+fn map_registry_failure(
+    failure: McpServerRegistryFailure,
+) -> McpStreamableHttpFailure {
+    match failure {
+        McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
+        McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
+        McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
+            McpStreamableHttpFailure::ServerRevisionMismatch
+        }
+        McpServerRegistryFailure::ConnectionPermitExpired => {
+            McpStreamableHttpFailure::ConnectionPermitExpired
+        }
+        McpServerRegistryFailure::StoreUnavailable
+        | McpServerRegistryFailure::CorruptData
+        | McpServerRegistryFailure::InvalidRegistration(_) => {
+            McpStreamableHttpFailure::RegistryUnavailable
+        }
+    }
 }
 
 fn build_streamable_http_transport(
@@ -364,7 +420,7 @@ mod tests {
             .build()
             .unwrap();
         let failure = runtime
-            .block_on(prepare_streamable_http_transport(registry, permit))
+            .block_on(probe_streamable_http_server(registry, permit))
             .err();
 
         assert_eq!(failure, Some(McpStreamableHttpFailure::ServerRevoked));
