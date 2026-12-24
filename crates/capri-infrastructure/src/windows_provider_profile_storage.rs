@@ -293,10 +293,8 @@ pub fn open_default_task_audit_sink(
         .ok_or(OrchestrationStorageError::ProcessIdentityUnavailable)?;
     ensure_private_application_directory(&application_directory, &user_sid)
         .map_err(map_orchestration_storage_error)?;
-    let sink = SqliteTaskAuditSink::open(
-        application_directory.join(TASK_AUDIT_DATABASE_FILE),
-    )
-    .map_err(|_| OrchestrationStorageError::DatabaseUnavailable)?;
+    let sink = SqliteTaskAuditSink::open(application_directory.join(TASK_AUDIT_DATABASE_FILE))
+        .map_err(|_| OrchestrationStorageError::DatabaseUnavailable)?;
     audit_private_directory(&application_directory, &user_sid)
         .map_err(map_orchestration_storage_error)?;
     Ok(sink)
@@ -319,10 +317,9 @@ pub fn open_default_task_checkpoint_store(
         .ok_or(OrchestrationStorageError::ProcessIdentityUnavailable)?;
     ensure_private_application_directory(&application_directory, &user_sid)
         .map_err(map_orchestration_storage_error)?;
-    let store = SqliteTaskCheckpointStore::open(
-        application_directory.join(TASK_CHECKPOINT_DATABASE_FILE),
-    )
-    .map_err(|_| OrchestrationStorageError::DatabaseUnavailable)?;
+    let store =
+        SqliteTaskCheckpointStore::open(application_directory.join(TASK_CHECKPOINT_DATABASE_FILE))
+            .map_err(|_| OrchestrationStorageError::DatabaseUnavailable)?;
     audit_private_directory(&application_directory, &user_sid)
         .map_err(map_orchestration_storage_error)?;
     Ok(store)

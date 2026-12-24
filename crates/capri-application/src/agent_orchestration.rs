@@ -7,7 +7,7 @@
 
 use crate::conversation::{
     ChatGenerationAdapter, ChatGenerationFailure, ContextSnapshot, ConversationCancellation,
-    DEFAULT_RESPONSE_TOKEN_RESERVE,
+    DEFAULT_INPUT_TOKEN_BUDGET, DEFAULT_RESPONSE_TOKEN_RESERVE,
 };
 use crate::tools::{
     ToolCancellation as DispatcherCancellation, ToolDispatchFailure, ToolDispatcher,
@@ -1552,6 +1552,7 @@ impl OrchestrationSession {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentTaskExecutionFailure {
     Model(ChatGenerationFailure),
+    Session(OrchestrationSessionFailure),
     Tool(ToolDispatchFailure),
     ToolGatewayUnavailable,
     InvalidToolRequest,
@@ -1705,7 +1706,7 @@ impl AgentTaskExecutor {
         let context = ContextSnapshot::build_with_token_budget(
             &conversation_id,
             &[message],
-            budget.max_context_bytes(),
+            budget.max_context_bytes().min(DEFAULT_INPUT_TOKEN_BUDGET),
         )
         .map_err(|_| AgentTaskExecutionFailure::ContextTooLarge)?;
         let reserved = context
@@ -1713,9 +1714,7 @@ impl AgentTaskExecutor {
             .checked_add(DEFAULT_RESPONSE_TOKEN_RESERVE)
             .and_then(|value| u32::try_from(value).ok())
             .ok_or(AgentTaskExecutionFailure::ContextTooLarge)?;
-        reserve_tokens(reserved).map_err(|failure| {
-            AgentTaskExecutionFailure::Model(ChatGenerationFailure::ContextTooLarge)
-        })?;
+        reserve_tokens(reserved).map_err(AgentTaskExecutionFailure::Session)?;
 
         let conversation_cancellation =
             ConversationCancellation::from_shared_flag(cancellation.shared_flag());
@@ -1994,10 +1993,6 @@ impl AgentOrchestrationRunner {
                     .task(&task_id)
                     .cloned()
                     .ok_or(AgentRunFailure::MissingTaskDefinition)?;
-                let cancellation = self
-                    .session
-                    .start_task(&task_id)
-                    .map_err(AgentRunFailure::Session)?;
                 let dependency_context = self.dependency_context(&task)?;
                 let scope = DelegationScope::root(
                     dependency_context,
@@ -2005,6 +2000,10 @@ impl AgentOrchestrationRunner {
                     self.budget,
                 )
                 .map_err(|_| AgentRunFailure::InvalidScope)?;
+                let cancellation = self
+                    .session
+                    .start_task(&task_id)
+                    .map_err(AgentRunFailure::Session)?;
                 let mut reserve = |tokens| {
                     self.session
                         .reserve_model_tokens(&task_id, tokens)
@@ -2019,16 +2018,17 @@ impl AgentOrchestrationRunner {
                 );
                 let (state, effect_state) = match execution {
                     Ok(result) => {
+                        let effect_state = result.side_effect_state;
                         effects.insert(
                             task_id.clone(),
-                            (result.side_effect_state, RetrySafety::NonIdempotent),
+                            (effect_state, RetrySafety::NonIdempotent),
                         );
                         self.results
                             .lock()
                             .map_err(|_| AgentRunFailure::InvalidScope)?
                             .insert(task_id.clone(), result.output.clone());
                         completed.push(result);
-                        (TaskState::Succeeded, effect_from_result(&effects, &task_id))
+                        (TaskState::Succeeded, effect_state)
                     }
                     Err(AgentTaskExecutionFailure::Cancelled) => {
                         (TaskState::Cancelled, SideEffectState::NotStarted)
@@ -2091,16 +2091,6 @@ impl AgentOrchestrationRunner {
         }
         Ok(context)
     }
-}
-
-fn effect_from_result(
-    effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
-    task_id: &TaskId,
-) -> SideEffectState {
-    effects
-        .get(task_id)
-        .map(|(state, _)| *state)
-        .unwrap_or(SideEffectState::NotStarted)
 }
 
 /// A presentation-safe task row. Objectives and model/tool payloads are never exposed here.

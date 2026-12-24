@@ -842,15 +842,14 @@ impl ApplicationRuntime {
     }
 
     pub fn with_tool_approval_port(
-        self,
+        &self,
         port: Arc<dyn ToolApprovalPort>,
-    ) -> Result<Self, ToolDispatchFailure> {
+    ) -> Result<(), ToolDispatchFailure> {
         self.tool_dispatcher
             .as_ref()
             .ok_or(ToolDispatchFailure::ExecutorUnavailable)?
             .set_approval_port(port)
-            .map_err(ToolDispatchFailure::ApprovalInvalid)?;
-        Ok(self)
+            .map_err(ToolDispatchFailure::ApprovalInvalid)
     }
 
     pub fn set_agent_permissions(
@@ -908,9 +907,6 @@ impl ApplicationRuntime {
         let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
             .and_then(|budget| budget.with_model_token_budget(8_192))
             .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
-        self.set_agent_permissions(permissions)
-            .map_err(AgentRunStartFailure::Policy)?;
-
         let session = OrchestrationSession::new(
             run_id,
             graph.clone(),
@@ -923,6 +919,8 @@ impl ApplicationRuntime {
         handle
             .refresh_ready()
             .map_err(AgentRunStartFailure::Session)?;
+        self.set_agent_permissions(permissions)
+            .map_err(AgentRunStartFailure::Policy)?;
         self.orchestration_runner = Some(AgentOrchestrationRunner::new(
             handle.clone(),
             graph,
