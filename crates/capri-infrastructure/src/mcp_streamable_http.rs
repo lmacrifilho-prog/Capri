@@ -202,6 +202,65 @@ mod tests {
     }
 
     #[test]
+    fn transport_preparation_does_not_open_a_socket() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = McpServerRegistration::new_disabled(
+            capri_domain::mcp::McpServerId::new("probe-server").unwrap(),
+            "Probe server",
+            endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
+        )
+        .unwrap();
+
+        let _transport = prepare_transport_blocking(server).unwrap();
+
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "preparing a transport must not initiate a TCP connection"
+        );
+    }
+
+    #[test]
+    fn reqwest_client_does_not_follow_http_redirects() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).unwrap();
+            let response = format!(
+                "HTTP/1.1 302 Found\\r\\nLocation: http://127.0.0.1:{}/redirected\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n",
+                address.port()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let uri = format!("http://127.0.0.1:{}/mcp", address.port());
+        let parsed_endpoint = endpoint(&uri);
+        let addresses = [address];
+        let client = build_pinned_http_client(&parsed_endpoint, None, &addresses).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let response = runtime.block_on(client.get(uri).send()).unwrap();
+
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        server.join().unwrap();
+    }
+
+    #[test]
     fn loopback_http_is_limited_to_loopback_resolution() {
         let endpoint = endpoint("http://127.0.0.1:3000/mcp");
         let loopback = ["127.0.0.1:3000".parse::<SocketAddr>().unwrap()];
