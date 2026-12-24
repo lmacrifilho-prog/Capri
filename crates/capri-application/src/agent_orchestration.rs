@@ -1777,16 +1777,9 @@ impl AgentTaskExecutor {
             .ok_or(AgentTaskExecutionFailure::InvalidToolRequest)?;
         let output = match gateway.invoke(scope, invocation, cancellation) {
             Ok(output) => output,
-            Err(ToolDispatchFailure::CancelledBeforeExecution) => {
-                return Err(AgentTaskExecutionFailure::Cancelled);
+            Err(failure) => {
+                return Err(classify_tool_dispatch_failure(failure, manifest.risk()));
             }
-            Err(ToolDispatchFailure::Cancelled) if manifest.risk() == ToolRisk::ReadOnly => {
-                return Err(AgentTaskExecutionFailure::Cancelled);
-            }
-            Err(failure) if tool_failure_is_outcome_unknown(failure, manifest.risk()) => {
-                return Err(AgentTaskExecutionFailure::OutcomeUnknown);
-            }
-            Err(failure) => return Err(AgentTaskExecutionFailure::Tool(failure)),
         };
         let side_effect_state = if manifest.risk() == ToolRisk::ReadOnly {
             SideEffectState::NotStarted
@@ -2081,6 +2074,22 @@ fn tool_value_to_json(value: &ToolValue) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         ),
+    }
+}
+
+fn classify_tool_dispatch_failure(
+    failure: ToolDispatchFailure,
+    risk: ToolRisk,
+) -> AgentTaskExecutionFailure {
+    match failure {
+        ToolDispatchFailure::CancelledBeforeExecution => AgentTaskExecutionFailure::Cancelled,
+        ToolDispatchFailure::Cancelled if risk == ToolRisk::ReadOnly => {
+            AgentTaskExecutionFailure::Cancelled
+        }
+        failure if tool_failure_is_outcome_unknown(failure, risk) => {
+            AgentTaskExecutionFailure::OutcomeUnknown
+        }
+        failure => AgentTaskExecutionFailure::Tool(failure),
     }
 }
 
@@ -2772,6 +2781,45 @@ mod tests {
             ToolDispatchFailure::PermissionDenied(ToolPolicyFailure::NoPermissionsGranted),
             ToolRisk::Sensitive,
         ));
+    }
+
+    #[test]
+    fn tool_cancellation_is_classified_by_whether_execution_started() {
+        assert_eq!(
+            classify_tool_dispatch_failure(
+                ToolDispatchFailure::CancelledBeforeExecution,
+                ToolRisk::Sensitive,
+            ),
+            AgentTaskExecutionFailure::Cancelled
+        );
+        assert_eq!(
+            classify_tool_dispatch_failure(
+                ToolDispatchFailure::CancelledBeforeExecution,
+                ToolRisk::Destructive,
+            ),
+            AgentTaskExecutionFailure::Cancelled
+        );
+        assert_eq!(
+            classify_tool_dispatch_failure(
+                ToolDispatchFailure::Cancelled,
+                ToolRisk::ReadOnly,
+            ),
+            AgentTaskExecutionFailure::Cancelled
+        );
+        assert_eq!(
+            classify_tool_dispatch_failure(
+                ToolDispatchFailure::Cancelled,
+                ToolRisk::Sensitive,
+            ),
+            AgentTaskExecutionFailure::OutcomeUnknown
+        );
+        assert_eq!(
+            classify_tool_dispatch_failure(
+                ToolDispatchFailure::Cancelled,
+                ToolRisk::Destructive,
+            ),
+            AgentTaskExecutionFailure::OutcomeUnknown
+        );
     }
 
     #[test]
