@@ -63,11 +63,7 @@ fn prepare_transport_blocking(
 
     let endpoint = server.endpoint().clone();
     let (host_to_pin, resolved_addresses) = resolve_and_validate_endpoint(&endpoint)?;
-    let client = build_pinned_http_client(
-        &endpoint,
-        host_to_pin.as_deref(),
-        &resolved_addresses,
-    )?;
+    let client = build_pinned_http_client(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
 
     // RMCP's default config is stateless-friendly. No auth header is set.
     // Session recovery is disabled to prevent transparent request replay.
@@ -86,15 +82,16 @@ fn prepare_transport_blocking(
 fn resolve_and_validate_endpoint(
     endpoint: &McpServerEndpoint,
 ) -> Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure> {
-    let parsed = Url::parse(endpoint.as_str())
-        .map_err(|_| McpStreamableHttpFailure::InvalidEndpoint)?;
+    let parsed =
+        Url::parse(endpoint.as_str()).map_err(|_| McpStreamableHttpFailure::InvalidEndpoint)?;
     let port = parsed
         .port_or_known_default()
         .ok_or(McpStreamableHttpFailure::InvalidEndpoint)?;
 
-    let (host_to_pin, addresses) = match parsed.host().ok_or(
-        McpStreamableHttpFailure::InvalidEndpoint,
-    )? {
+    let (host_to_pin, addresses) = match parsed
+        .host()
+        .ok_or(McpStreamableHttpFailure::InvalidEndpoint)?
+    {
         Host::Domain(domain) => {
             let mut addresses = (domain, port)
                 .to_socket_addrs()
@@ -104,14 +101,8 @@ fn resolve_and_validate_endpoint(
             addresses.dedup();
             (Some(domain.to_owned()), addresses)
         }
-        Host::Ipv4(address) => (
-            None,
-            vec![SocketAddr::new(IpAddr::V4(address), port)],
-        ),
-        Host::Ipv6(address) => (
-            None,
-            vec![SocketAddr::new(IpAddr::V6(address), port)],
-        ),
+        Host::Ipv4(address) => (None, vec![SocketAddr::new(IpAddr::V4(address), port)]),
+        Host::Ipv6(address) => (None, vec![SocketAddr::new(IpAddr::V6(address), port)]),
     };
 
     validate_resolved_addresses(endpoint, &addresses)?;
@@ -186,20 +177,12 @@ mod tests {
             "1.1.1.1:443".parse::<SocketAddr>().unwrap(),
             "[2606:4700:4700::1111]:443".parse::<SocketAddr>().unwrap(),
         ];
-        let client = build_pinned_http_client(
-            &endpoint,
-            Some("mcp.example.com"),
-            &valid,
-        );
+        let client = build_pinned_http_client(&endpoint, Some("mcp.example.com"), &valid);
         assert!(client.is_ok());
 
-        let mixed = [
-            valid[0],
-            "10.0.0.1:443".parse::<SocketAddr>().unwrap(),
-        ];
+        let mixed = [valid[0], "10.0.0.1:443".parse::<SocketAddr>().unwrap()];
         assert_eq!(
-            build_pinned_http_client(&endpoint, Some("mcp.example.com"), &mixed)
-                .err(),
+            build_pinned_http_client(&endpoint, Some("mcp.example.com"), &mixed).err(),
             Some(McpStreamableHttpFailure::UnsafeResolvedAddress)
         );
     }
