@@ -232,3 +232,15 @@
 - **AC-M0011-01..07: 7/7 PASS.** Evidência detalhada em `07_STATE/EVIDENCE/M0011/CI-RUN-51588540255-2026-12-24.md`.
 - Limitações: runner executa tarefas prontas sequencialmente por opção conservadora; cancelamento é cooperativo; audit e checkpoint são stores SQLite separados, com replay idempotente e restore fail-closed.
 - B-008 continua GATED; nenhum grant Sensitive/Destructive. PR #13 continua Draft e aberta; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0011 permanece `IN_REVIEW` até revisão formal/decisão de merge; nada foi mesclado.
+
+## M0011 — validação atualizada após CI #1203 (2026-12-24)
+
+- Estado: **IN_REVIEW — 7/7 AC PASS**. PR #13 Draft, aberta e não mesclada; branch `mission/M0011-agent-orchestration`, base M0009.
+- Código validado: `a50d44d01bf554cf2af881ad9f3beb3847e155c8`. CI [#1203 / run 51597484907](https://github.com/lmacrifilho-prog/Capri/actions/runs/51597484907) terminou **2/2 SUCCESS** em Windows x64 e Windows 11 Enterprise host ARM64 / target x64.
+- Rustfmt, Clippy `-D warnings`, workspace tests e Release build locked passaram. Por target: Application 119/119; Desktop/GPUI 29/29; Startup 2/2; Domain 41/41; Infrastructure 90/90; skill_catalog_import 1/1 — **282/282**.
+- Novos testes do runner: `runner_executes_independent_ready_tasks_concurrently_within_budget` e `runner_serializes_tasks_with_mutating_or_shared_resource_permissions`. Somente tarefas com escopos de leitura podem compartilhar lote; permissões mutáveis/rede/desktop são exclusivas. Transições, tokens, audit e checkpoints continuam serializados.
+- Integração Ollama real no x64: Windows Ollama oficial, `qwen2.5:0.5b`, identidade verificada e streaming real `/api/chat` — 1/1 PASS.
+- Artefato visual Windows 11: [17771744892](https://github.com/lmacrifilho-prog/Capri/actions/runs/51597484907/artifacts/17771744892); ZIP SHA-256 `6e7a910dba6b30f97a143cdb15947a7a91335615a9d7efd7f730c7820ee5cdab`. Captura Agents 1044×788 / DPI 96, PNG SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; inspeção confirmou Aprovar/Negar individuais e Retomar separado. Nenhum controle de decisão foi acionado.
+- Evidência central: `07_STATE/EVIDENCE/M0011/CI-RUN-51597484907-2026-12-24.md`; AC-M0011-01..07 revalidados.
+- Limitações: cancelamento cooperativo e stores SQLite separados permanecem riscos residuais, mitigados por journal-before-checkpoint, replay idempotente e restore fail-closed. B-008 permanece GATED.
+- Governança: PR #13 continua Draft, sem merge. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Revisão formal independente e decisão humana pendentes; M0012 não iniciada.
