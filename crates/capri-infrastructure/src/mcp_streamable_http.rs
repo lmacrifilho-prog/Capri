@@ -8,8 +8,8 @@ use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use capri_application::mcp_catalog::{
-    McpDiscoveredToolSummary, McpToolCatalogService, MAX_DISCOVERED_TOOLS_PER_SERVER,
-    MAX_MCP_INPUT_SCHEMA_BYTES,
+    MAX_DISCOVERED_TOOLS_PER_SERVER, MAX_MCP_INPUT_SCHEMA_BYTES, McpDiscoveredToolSummary,
+    McpToolCatalogService,
 };
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
@@ -207,7 +207,9 @@ pub async fn discover_streamable_http_tools(
     // Each page is bounded by the Streamable HTTP JSON response size limit.
     let listing = tokio::time::timeout(
         TOOL_LIST_TIMEOUT,
-        client.peer().list_all_tools_with_max_pages(MAX_TOOL_LIST_PAGES),
+        client
+            .peer()
+            .list_all_tools_with_max_pages(MAX_TOOL_LIST_PAGES),
     )
     .await;
     let tools = match listing {
@@ -842,10 +844,7 @@ mod tests {
     #[derive(Default)]
     struct MemoryMcpToolCatalogStore {
         entries: std::sync::Mutex<
-            std::collections::BTreeMap<
-                capri_domain::mcp::McpServerId,
-                Vec<McpDiscoveredTool>,
-            >,
+            std::collections::BTreeMap<capri_domain::mcp::McpServerId, Vec<McpDiscoveredTool>>,
         >,
         policies: std::sync::Mutex<
             std::collections::BTreeMap<
@@ -859,11 +858,16 @@ mod tests {
         fn list_for_server(
             &self,
             server_id: &capri_domain::mcp::McpServerId,
-        ) -> Result<Vec<McpDiscoveredTool>, capri_application::mcp_catalog::McpToolCatalogStoreFailure> {
+        ) -> Result<
+            Vec<McpDiscoveredTool>,
+            capri_application::mcp_catalog::McpToolCatalogStoreFailure,
+        > {
             self.entries
                 .lock()
                 .map(|entries| entries.get(server_id).cloned().unwrap_or_default())
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)
+                .map_err(|_| {
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+                })
         }
 
         fn replace_snapshot(
@@ -875,16 +879,21 @@ mod tests {
             if entries.iter().any(|entry| {
                 entry.server_id() != server_id
                     || entry.server_revision() != server_revision
-                    || entry.review_state() != capri_domain::mcp_catalog::McpToolReviewState::Pending
+                    || entry.review_state()
+                        != capri_domain::mcp_catalog::McpToolReviewState::Pending
             }) {
-                return Err(capri_application::mcp_catalog::McpToolCatalogStoreFailure::CorruptData);
+                return Err(
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::CorruptData,
+                );
             }
             self.entries
                 .lock()
                 .map(|mut stored| {
                     stored.insert(server_id.clone(), entries.to_vec());
                 })
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)
+                .map_err(|_| {
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+                })
         }
 
         fn update_review(
@@ -893,14 +902,14 @@ mod tests {
             expected_revision: u64,
             expected_fingerprint: &str,
         ) -> Result<bool, capri_application::mcp_catalog::McpToolCatalogStoreFailure> {
-            let mut entries = self
-                .entries
-                .lock()
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)?;
-            let Some(current) = entries
-                .get_mut(entry.server_id())
-                .and_then(|items| items.iter_mut().find(|item| item.remote_name() == entry.remote_name()))
-            else {
+            let mut entries = self.entries.lock().map_err(|_| {
+                capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+            })?;
+            let Some(current) = entries.get_mut(entry.server_id()).and_then(|items| {
+                items
+                    .iter_mut()
+                    .find(|item| item.remote_name() == entry.remote_name())
+            }) else {
                 return Ok(false);
             };
             if current.revision() != expected_revision
@@ -922,8 +931,14 @@ mod tests {
         > {
             self.policies
                 .lock()
-                .map(|policies| policies.get(&(server_id.clone(), remote_name.to_owned())).cloned())
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)
+                .map(|policies| {
+                    policies
+                        .get(&(server_id.clone(), remote_name.to_owned()))
+                        .cloned()
+                })
+                .map_err(|_| {
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+                })
         }
 
         fn put_execution_policy(
@@ -931,10 +946,9 @@ mod tests {
             policy: &capri_domain::mcp_policy::McpToolExecutionPolicy,
             expected_revision: Option<u64>,
         ) -> Result<bool, capri_application::mcp_catalog::McpToolCatalogStoreFailure> {
-            let mut policies = self
-                .policies
-                .lock()
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)?;
+            let mut policies = self.policies.lock().map_err(|_| {
+                capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+            })?;
             let key = (policy.server_id().clone(), policy.remote_name().to_owned());
             match (policies.get(&key), expected_revision) {
                 (None, None) if policy.revision() == 1 => {
@@ -962,7 +976,9 @@ mod tests {
         use std::thread;
 
         fn read_http_request(stream: &mut TcpStream) -> Vec<u8> {
-            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
             let mut request = Vec::new();
             let mut buffer = [0_u8; 4096];
             let mut header_end = None;
@@ -1094,7 +1110,11 @@ mod tests {
             .build()
             .unwrap();
         let discovered = runtime
-            .block_on(discover_streamable_http_tools(registry.clone(), catalog.clone(), permit))
+            .block_on(discover_streamable_http_tools(
+                registry.clone(),
+                catalog.clone(),
+                permit,
+            ))
             .unwrap();
         server_thread.join().unwrap();
 
@@ -1104,19 +1124,27 @@ mod tests {
             discovered[0].description.as_deref(),
             Some(remote_description)
         );
-        assert_eq!(discovered[0].review_state, capri_application::mcp_catalog::McpToolReviewDisplayState::Pending);
+        assert_eq!(
+            discovered[0].review_state,
+            capri_application::mcp_catalog::McpToolReviewDisplayState::Pending
+        );
         assert_eq!(
             catalog.reviewed_contract(&id, "search"),
-            Err(capri_application::mcp_catalog::McpToolCatalogFailure::InvalidTool(
-                McpDiscoveredToolFailure::ReviewRequired
-            ))
+            Err(
+                capri_application::mcp_catalog::McpToolCatalogFailure::InvalidTool(
+                    McpDiscoveredToolFailure::ReviewRequired
+                )
+            )
         );
         assert_eq!(
             catalog.list_for_server(&id).unwrap()[0].review_state(),
             McpToolReviewState::Pending
         );
         let still_disabled = registry.get_server(&id).unwrap().unwrap();
-        assert_eq!(still_disabled.state(), capri_domain::mcp::McpServerState::Disabled);
+        assert_eq!(
+            still_disabled.state(),
+            capri_domain::mcp::McpServerState::Disabled
+        );
     }
 
     #[test]
