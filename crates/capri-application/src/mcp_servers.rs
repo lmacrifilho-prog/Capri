@@ -269,8 +269,7 @@ impl McpServerRegistryService {
     }
 
     pub fn revoke_by_id(&self, id: &str) -> Result<bool, McpServerRegistryFailure> {
-        let id =
-            McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        let id = McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
         self.revoke(&id)
     }
 }
