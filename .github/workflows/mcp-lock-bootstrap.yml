@@ -1,0 +1,51 @@
+name: Resolve MCP dependency lock
+
+on:
+  push:
+    branches:
+      - "tooling/mcp-lock-bootstrap"
+    paths:
+      - "crates/capri-infrastructure/Cargo.toml"
+      - ".github/workflows/mcp-lock-bootstrap.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-lock-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: Resolve and compile the MCP dependency set
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+
+      - name: Resolve Cargo.lock and validate infrastructure dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 metadata --format-version 1 --no-deps
+          if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed." }
+          cargo +1.100.1 check -p capri-infrastructure --all-targets --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Infrastructure dependency check failed." }
+          cargo +1.100.1 check -p capri-infrastructure --all-targets --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Locked infrastructure check failed." }
+
+      - name: Upload resolved Cargo.lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mcp-dependency-cargo-lock-${{ github.sha }}
+          path: Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
