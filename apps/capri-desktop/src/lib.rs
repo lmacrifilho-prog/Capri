@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -316,6 +317,7 @@ enum AppRoute {
     Overview,
     Conversations,
     Providers,
+    McpServers,
     Tools,
     Skills,
     Agents,
@@ -324,10 +326,11 @@ enum AppRoute {
 }
 
 impl AppRoute {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Overview,
         Self::Conversations,
         Self::Providers,
+        Self::McpServers,
         Self::Tools,
         Self::Skills,
         Self::Agents,
@@ -340,11 +343,12 @@ impl AppRoute {
             Self::Overview => 0,
             Self::Conversations => 1,
             Self::Providers => 2,
-            Self::Tools => 3,
-            Self::Skills => 4,
-            Self::Agents => 5,
-            Self::ComputerUse => 6,
-            Self::Operations => 7,
+            Self::McpServers => 3,
+            Self::Tools => 4,
+            Self::Skills => 5,
+            Self::Agents => 6,
+            Self::ComputerUse => 7,
+            Self::Operations => 8,
         }
     }
 
@@ -354,11 +358,12 @@ impl AppRoute {
             Self::Overview => 1,
             Self::Conversations => 2,
             Self::Providers => 4,
-            Self::Tools => 6,
-            Self::Skills => 7,
-            Self::Agents => 8,
-            Self::ComputerUse => 9,
-            Self::Operations => 11,
+            Self::McpServers => 5,
+            Self::Tools => 7,
+            Self::Skills => 8,
+            Self::Agents => 9,
+            Self::ComputerUse => 10,
+            Self::Operations => 12,
         }
     }
 
@@ -367,6 +372,7 @@ impl AppRoute {
             Self::Overview => "navigation-overview",
             Self::Conversations => "navigation-conversations",
             Self::Providers => "navigation-providers",
+            Self::McpServers => "navigation-mcp-servers",
             Self::Tools => "navigation-tools",
             Self::Skills => "navigation-skills",
             Self::Agents => "navigation-agents",
@@ -380,6 +386,7 @@ impl AppRoute {
             Self::Overview => "OV",
             Self::Conversations => "CV",
             Self::Providers => "PV",
+            Self::McpServers => "MC",
             Self::Tools => "TL",
             Self::Skills => "SK",
             Self::Agents => "AG",
@@ -393,6 +400,7 @@ impl AppRoute {
             Self::Overview => "Visão geral",
             Self::Conversations => "Conversas",
             Self::Providers => "Provedores",
+            Self::McpServers => "Servidores MCP",
             Self::Tools => "Ferramentas",
             Self::Skills => "Skills",
             Self::Agents => "Agentes",
@@ -406,6 +414,7 @@ impl AppRoute {
             Self::Overview => None,
             Self::Conversations => Some("M0008"),
             Self::Providers => Some("M0007"),
+            Self::McpServers => Some("M0012"),
             Self::Tools => Some("M0009"),
             Self::Skills => Some("M0010"),
             Self::Agents => Some("M0011"),
@@ -419,6 +428,7 @@ impl AppRoute {
             Self::Overview => "Um ponto de partida claro para trabalhar com a Capri.",
             Self::Conversations => "Conversas, contexto e histórico local em um único espaço.",
             Self::Providers => "Configure e acompanhe os provedores de modelos suportados.",
+            Self::McpServers => "Inventarie servidores MCP e revogue integrações explicitamente; nenhuma conexão é iniciada nesta tela.",
             Self::Tools => {
                 "Inspecione ferramentas, contratos e permissões antes de qualquer execução."
             }
@@ -430,6 +440,35 @@ impl AppRoute {
             Self::Operations => "Acompanhe o estado operacional e os diagnósticos da aplicação.",
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct McpServerSummary {
+    server_id: String,
+    display_name: String,
+    endpoint: String,
+    state: McpServerState,
+    revision: u64,
+}
+
+impl From<McpServerRegistration> for McpServerSummary {
+    fn from(server: McpServerRegistration) -> Self {
+        Self {
+            server_id: server.id().as_str().to_owned(),
+            display_name: server.display_name().to_owned(),
+            endpoint: server.endpoint().as_str().to_owned(),
+            state: server.state(),
+            revision: server.revision(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum McpServerInventory {
+    NotConfigured,
+    Loading,
+    Loaded(Vec<McpServerSummary>),
+    Unavailable,
 }
 
 #[derive(Debug, Clone)]
@@ -855,6 +894,9 @@ struct CapriRootView {
     pending_skill_activation_review: Option<PendingSkillActivationReview>,
     skill_activation_notice: Option<String>,
     provider_profile_inventory: ProviderProfileInventory,
+    mcp_server_inventory: McpServerInventory,
+    pending_mcp_revocation: Option<String>,
+    mcp_server_notice: Option<String>,
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     pending_profile_edit: Option<String>,
@@ -876,7 +918,7 @@ struct CapriRootView {
     composer_focus: FocusHandle,
     active_route: AppRoute,
     view_state: ViewState,
-    navigation_focus: [FocusHandle; 8],
+    navigation_focus: [FocusHandle; 9],
     content_focus: FocusHandle,
     navigation_scroll: ScrollHandle,
     content_scroll: ScrollHandle,
@@ -891,6 +933,12 @@ impl CapriRootView {
         let tool_approval_port = Arc::new(UiToolApprovalPort::default());
         let _ = runtime.with_tool_approval_port(tool_approval_port.clone());
         let repository = runtime.provider_profile_repository().cloned();
+        let mcp_server_registry = runtime.mcp_server_registry().cloned();
+        let mcp_server_inventory = if mcp_server_registry.is_some() {
+            McpServerInventory::Loading
+        } else {
+            McpServerInventory::NotConfigured
+        };
         let provider_profile_inventory = if repository.is_some() {
             ProviderProfileInventory::Loading
         } else {
@@ -925,6 +973,9 @@ impl CapriRootView {
             pending_skill_activation_review: None,
             skill_activation_notice: None,
             provider_profile_inventory,
+            mcp_server_inventory,
+            pending_mcp_revocation: None,
+            mcp_server_notice: None,
             provider_model_discovery,
             pending_profile_deletion: None,
             pending_profile_edit: None,
@@ -947,7 +998,7 @@ impl CapriRootView {
             composer_text: String::new(),
             composer_selection: 0..0,
             composer_marked_range: None,
-            composer_focus: cx.focus_handle().tab_index(10).tab_stop(true),
+            composer_focus: cx.focus_handle().tab_index(11).tab_stop(true),
             active_route: AppRoute::Overview,
             view_state: ViewState::Empty,
             navigation_focus: std::array::from_fn(|index| {
@@ -955,7 +1006,7 @@ impl CapriRootView {
                     .tab_index(index as isize + 1)
                     .tab_stop(true)
             }),
-            content_focus: cx.focus_handle().tab_index(9).tab_stop(true),
+            content_focus: cx.focus_handle().tab_index(10).tab_stop(true),
             navigation_scroll: ScrollHandle::new(),
             content_scroll: ScrollHandle::new(),
             focused_route: Some(AppRoute::Overview),
@@ -1031,6 +1082,26 @@ impl CapriRootView {
                 };
                 let _ = this.update(cx, |view, cx| {
                     view.provider_profile_inventory = inventory;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+
+        if let Some(registry) = mcp_server_registry {
+            let load_task = cx
+                .background_executor()
+                .spawn(async move { registry.list_servers() });
+
+            cx.spawn(async move |this, cx| {
+                let inventory = match load_task.await {
+                    Ok(servers) => McpServerInventory::Loaded(
+                        servers.into_iter().map(McpServerSummary::from).collect(),
+                    ),
+                    Err(_) => McpServerInventory::Unavailable,
+                };
+                let _ = this.update(cx, |view, cx| {
+                    view.mcp_server_inventory = inventory;
                     cx.notify();
                 });
             })
@@ -1932,6 +2003,7 @@ impl CapriRootView {
                     .child(self.nav_item(AppRoute::Conversations, cx))
                     .child(Self::nav_group_label("INTEGRAÇÕES"))
                     .child(self.nav_item(AppRoute::Providers, cx))
+                    .child(self.nav_item(AppRoute::McpServers, cx))
                     .child(Self::nav_group_label("CAPACIDADES"))
                     .child(self.nav_item(AppRoute::Tools, cx))
                     .child(self.nav_item(AppRoute::Skills, cx))
@@ -2984,6 +3056,273 @@ impl CapriRootView {
             );
         }
 
+        panel
+    }
+
+    fn request_mcp_revocation(&mut self, server_id: String, cx: &mut Context<Self>) {
+        self.pending_mcp_revocation = Some(server_id);
+        self.mcp_server_notice = None;
+        cx.notify();
+    }
+
+    fn cancel_mcp_revocation(&mut self, cx: &mut Context<Self>) {
+        self.pending_mcp_revocation = None;
+        cx.notify();
+    }
+
+    fn confirm_mcp_revocation(&mut self, server_id: String, cx: &mut Context<Self>) {
+        let Some(registry) = self.runtime.mcp_server_registry().cloned() else {
+            self.pending_mcp_revocation = None;
+            self.mcp_server_notice =
+                Some("O registro local de servidores MCP está indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        let Ok(id) = McpServerId::new(server_id.clone()) else {
+            self.pending_mcp_revocation = None;
+            self.mcp_server_notice = Some("O identificador do servidor é inválido.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.mcp_server_inventory = McpServerInventory::Loading;
+        self.mcp_server_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let action = registry.revoke(&id);
+            let servers = registry.list_servers();
+            (action, servers)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (action, servers) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.mcp_server_inventory = match servers {
+                    Ok(servers) => McpServerInventory::Loaded(
+                        servers.into_iter().map(McpServerSummary::from).collect(),
+                    ),
+                    Err(_) => McpServerInventory::Unavailable,
+                };
+                view.pending_mcp_revocation = None;
+                view.mcp_server_notice = Some(match action {
+                    Ok(true) => {
+                        "Servidor revogado permanentemente. Nenhuma reativação está disponível."
+                            .to_owned()
+                    }
+                    Ok(false) => "O servidor já estava revogado.".to_owned(),
+                    Err(_) => "Não foi possível revogar o servidor; o registro foi mantido sem alterações.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn mcp_server_row(
+        &self,
+        server: &McpServerSummary,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let server_id = server.server_id.clone();
+        let revoke_pending = self.pending_mcp_revocation.as_deref() == Some(server_id.as_str());
+        let state_label = match server.state {
+            McpServerState::Disabled => "Desativado",
+            McpServerState::Revoked => "Revogado",
+        };
+
+        let mut row = div()
+            .id(SharedString::from(format!("mcp-server-row-{server_id}")))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Servidor MCP {}. Endpoint {}. Estado {}. Revisão {}.",
+                server.display_name, server.endpoint, state_label, server.revision
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::STATUS_SURFACE))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(server.display_name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!("{} · revisão {}", server.endpoint, server.revision)),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(if server.state == McpServerState::Disabled {
+                        design_tokens::WARNING
+                    } else {
+                        design_tokens::MUTED
+                    }))
+                    .child(state_label),
+            );
+
+        if server.state == McpServerState::Disabled {
+            if revoke_pending {
+                let confirm_id = server_id.clone();
+                row = row
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("mcp-server-revoke-confirmation-{server_id}")))
+                            .role(Role::Group)
+                            .aria_label("Confirmação de revogação permanente do servidor MCP")
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(design_tokens::WARNING))
+                                    .child("A revogação é permanente. Permissões de conexão pendentes serão rejeitadas e o servidor não poderá ser reativado."),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("mcp-server-revoke-cancel-{server_id}")))
+                                    .role(Role::Button)
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .aria_label("Cancelar revogação do servidor MCP")
+                                    .on_click(cx.listener(|view, _event, _window, cx| {
+                                        view.cancel_mcp_revocation(cx);
+                                    }))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(design_tokens::SURFACE))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                    .child("Cancelar"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("mcp-server-revoke-submit-{server_id}")))
+                                    .role(Role::Button)
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .aria_label(format!("Confirmar revogação permanente de {}", server.display_name))
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        view.confirm_mcp_revocation(confirm_id.clone(), cx);
+                                    }))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(design_tokens::WARNING))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child("Confirmar revogação"),
+                            ),
+                    );
+            } else {
+                let request_id = server_id.clone();
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!("mcp-server-revoke-{server_id}")))
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!("Revogar servidor MCP {}", server.display_name))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.request_mcp_revocation(request_id.clone(), cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Revogar servidor"),
+                );
+            }
+        }
+
+        row
+    }
+
+    fn mcp_server_inventory_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let (title, description, accessible) = match &self.mcp_server_inventory {
+            McpServerInventory::NotConfigured => (
+                "Não configurado",
+                "O registro SQLite de servidores MCP não foi composto neste runtime.",
+                "Registro de servidores MCP não configurado.",
+            ),
+            McpServerInventory::Loading => (
+                "Carregando",
+                "O inventário local está sendo lido fora da thread de renderização.",
+                "Carregando inventário MCP.",
+            ),
+            McpServerInventory::Unavailable => (
+                "Indisponível",
+                "Não foi possível ler o registro MCP. Nenhum armazenamento alternativo será usado.",
+                "Registro MCP indisponível; nenhum fallback foi ativado.",
+            ),
+            McpServerInventory::Loaded(servers) if servers.is_empty() => (
+                "Nenhum servidor cadastrado",
+                "Nenhum servidor MCP está registrado. Novas conexões e descobertas não são iniciadas automaticamente.",
+                "Nenhum servidor MCP cadastrado.",
+            ),
+            McpServerInventory::Loaded(servers) => (
+                "Servidores cadastrados",
+                "Todos os servidores permanecem desativados até uma etapa explícita de conexão. A revogação é terminal.",
+                "Servidores MCP locais carregados.",
+            ),
+        };
+
+        let mut panel = div()
+            .id("mcp-server-inventory")
+            .role(Role::Group)
+            .accessibility_id("capri.mcp-servers.inventory")
+            .aria_label(accessible)
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("REGISTRO LOCAL MCP"),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(description),
+            );
+
+        if let McpServerInventory::Loaded(servers) = &self.mcp_server_inventory {
+            for server in servers {
+                panel = panel.child(self.mcp_server_row(server, cx));
+            }
+        }
+        if let Some(notice) = &self.mcp_server_notice {
+            panel = panel.child(
+                div()
+                    .id("mcp-server-notice")
+                    .role(Role::Group)
+                    .aria_label(notice.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice.clone()),
+            );
+        }
         panel
     }
 
@@ -5445,6 +5784,15 @@ impl CapriRootView {
                 )
                 .child(self.provider_profile_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
+        } else if self.active_route == AppRoute::McpServers {
+            page = page
+                .child(Self::page_heading(
+                    "INTEGRAÇÕES",
+                    "Servidores MCP",
+                    "Gerencie o inventário local. Servidores começam desativados; revogação exige confirmação e é permanente.",
+                ))
+                .child(self.mcp_server_inventory_panel(cx))
+                .child(Self::render_feedback(ViewState::Empty));
         } else if self.active_route == AppRoute::Agents {
             page = page
                 .child(Self::page_heading(
@@ -6625,6 +6973,154 @@ mod tests {
         assert_shell_regions_do_not_overlap(cx);
     }
 
+    #[derive(Default)]
+    struct MemoryMcpRegistryStore {
+        servers: Mutex<std::collections::BTreeMap<McpServerId, McpServerRegistration>>,
+    }
+
+    impl capri_application::mcp_servers::McpServerRegistryStore for MemoryMcpRegistryStore {
+        fn create_disabled(
+            &self,
+            server: &McpServerRegistration,
+        ) -> Result<(), capri_application::mcp_servers::McpServerStoreFailure> {
+            let mut servers = self.servers.lock().map_err(|_| {
+                capri_application::mcp_servers::McpServerStoreFailure::Unavailable
+            })?;
+            if servers.contains_key(server.id()) {
+                return Err(capri_application::mcp_servers::McpServerStoreFailure::Conflict);
+            }
+            servers.insert(server.id().clone(), server.clone());
+            Ok(())
+        }
+
+        fn find_by_id(
+            &self,
+            id: &McpServerId,
+        ) -> Result<Option<McpServerRegistration>, capri_application::mcp_servers::McpServerStoreFailure> {
+            self.servers
+                .lock()
+                .map(|servers| servers.get(id).cloned())
+                .map_err(|_| capri_application::mcp_servers::McpServerStoreFailure::Unavailable)
+        }
+
+        fn list_servers(
+            &self,
+        ) -> Result<Vec<McpServerRegistration>, capri_application::mcp_servers::McpServerStoreFailure> {
+            self.servers
+                .lock()
+                .map(|servers| servers.values().cloned().collect())
+                .map_err(|_| capri_application::mcp_servers::McpServerStoreFailure::Unavailable)
+        }
+
+        fn update_disabled(
+            &self,
+            _server: &McpServerRegistration,
+            _expected_revision: u64,
+        ) -> Result<bool, capri_application::mcp_servers::McpServerStoreFailure> {
+            Ok(false)
+        }
+
+        fn revoke_disabled(
+            &self,
+            id: &McpServerId,
+            expected_revision: u64,
+        ) -> Result<bool, capri_application::mcp_servers::McpServerStoreFailure> {
+            let mut servers = self.servers.lock().map_err(|_| {
+                capri_application::mcp_servers::McpServerStoreFailure::Unavailable
+            })?;
+            let Some(current) = servers.get(id) else {
+                return Ok(false);
+            };
+            if current.state() != McpServerState::Disabled
+                || current.revision() != expected_revision
+            {
+                return Ok(false);
+            }
+            let revoked = current
+                .revoked()
+                .map_err(|_| capri_application::mcp_servers::McpServerStoreFailure::CorruptData)?;
+            servers.insert(id.clone(), revoked);
+            Ok(true)
+        }
+    }
+
+    #[gpui::test]
+    fn mcp_server_revocation_requires_explicit_ui_confirmation(cx: &mut TestAppContext) {
+        let store = Arc::new(MemoryMcpRegistryStore::default());
+        let runtime = ApplicationRuntime::start().with_mcp_server_registry_store(store);
+        let registry = runtime
+            .mcp_server_registry()
+            .expect("MCP registry should be composed")
+            .clone();
+        let id = McpServerId::new("mcp-ui-server").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "MCP UI server",
+                capri_domain::mcp::McpServerEndpoint::parse(
+                    "https://mcp.example.com/rpc",
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(server.state(), McpServerState::Disabled);
+
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1400.0), px(1000.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("MCP registry view should render");
+        assert!(initial_tree.contains("MCP UI server"));
+        assert!(initial_tree.contains("Desativado"));
+
+        let revoke_button = cx
+            .debug_bounds("mcp-server-revoke-mcp-ui-server")
+            .expect("disabled server should expose an explicit revoke action");
+        cx.simulate_click(revoke_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let confirmation_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("confirmation panel should render");
+        assert!(confirmation_tree.contains("A revogação é permanente."));
+        assert!(confirmation_tree.contains("Confirmar revogação"));
+
+        let confirm_button = cx
+            .debug_bounds("mcp-server-revoke-submit-mcp-ui-server")
+            .expect("revocation should require a second explicit action");
+        cx.simulate_click(confirm_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let revoked = registry.get_server(&id).unwrap().unwrap();
+        assert_eq!(revoked.state(), McpServerState::Revoked);
+        let final_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("revoked server should remain visible");
+        assert!(final_tree.contains("Revogado"));
+        assert!(!final_tree.contains("Confirmar revogação"));
+        assert!(
+            cx.debug_bounds("mcp-server-revoke-mcp-ui-server").is_none(),
+            "revoked server must not expose a reactivation/revocation action"
+        );
+    }
+
     #[test]
     fn gpui_can_create_the_capri_shell_root_view() {
         let mut app = TestApp::new();
@@ -6653,6 +7149,7 @@ mod tests {
         for expected_route in [
             AppRoute::Conversations,
             AppRoute::Providers,
+            AppRoute::McpServers,
             AppRoute::Tools,
             AppRoute::Skills,
             AppRoute::Agents,
@@ -6681,6 +7178,7 @@ mod tests {
         for expected_route in [
             AppRoute::Conversations,
             AppRoute::Providers,
+            AppRoute::McpServers,
             AppRoute::Tools,
             AppRoute::Skills,
             AppRoute::Agents,
