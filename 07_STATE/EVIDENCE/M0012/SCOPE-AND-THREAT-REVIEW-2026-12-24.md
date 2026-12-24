@@ -4,7 +4,7 @@
 **Repositório:** `lmacrifilho-prog/Capri`  
 **Branch:** `mission/M0012-external-browser-mcp`  
 **Commit de partida:** `5284c50a5e525fe2db7d963769384f17390ed964` (merge M0011)  
-**Estado:** investigação inicial; nenhuma integração externa ativada; nenhum AC aprovado nesta etapa.
+**Estado:** investigação inicial; PR #14 Draft aberta; nenhuma integração externa ativada; nenhum AC aprovado nesta etapa.
 
 ## 1. Dependências e baseline
 

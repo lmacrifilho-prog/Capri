@@ -264,7 +264,7 @@
 - M0011: **DONE**, 7/7 AC PASS. PR #13 merged na branch `mission/M0009-controlled-tool-execution` em 2026-12-24; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
 - PR #13 review APPROVED por `macrifilho13-netizen`; CI #1221 / run 51618731401 = 2/2 SUCCESS.
 - M0009 branch atual: `5284c50a5e525fe2db7d963769384f17390ed964`. `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- M0012 ativa: branch `mission/M0012-external-browser-mcp`, iniciada no merge M0011. PR Draft será criada após o primeiro commit documental.
+- M0012 ativa: branch `mission/M0012-external-browser-mcp`, HEAD inicial `53aebd75955128d23d4e86b519e86f3e5c7f62fa`; PR #14 Draft e aberta, base M0009.
 - M0012 baseline: FR-014 Must limitado; PD-M0002-05 permanece OPEN. Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; nenhum AC M0012 aprovado, nenhum servidor/credencial/integração ativado.
 - Candidate SDK: official `rmcp` 3.17.0; features/transitive dependencies, OAuth/chrono and full security review remain pending. No dependency was added.
 - B-008 remains GATED. No Sensitive/Destructive grant. No change to main.
