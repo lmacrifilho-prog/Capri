@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — implementação de Domain/Application/Infrastructure e recuperação persistente integrada ao runtime/desktop. PR #13 Draft; HEAD `0d66e80f8bf32bb897d56388899c678572e6b778`; CI PR #1166 pendente. AC-M0011-01..07 = 7/7 `NOT_VERIFIED` até CI 2/2, inspeção dos artefatos e revisão final.  
+**Estado atual:** `IN_REVIEW` — implementação, testes, CI e captura Windows 11 concluídos. AC-M0011-01..07 = **7/7 PASS** no código `d0f22708136a5f56b064daf10dc39b239a065374`, CI PR #1188 2/2 SUCCESS. PR #13 continua Draft; revisão formal e autorização de merge pendentes.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -61,25 +61,25 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0011-01:** Ciclos e grafos inválidos são rejeitados.
+- [x] **AC-M0011-01:** Ciclos e grafos inválidos são rejeitados.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-01.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-02:** Limites de profundidade/concorrência/budget são aplicados.
+- [x] **AC-M0011-02:** Limites de profundidade/concorrência/budget são aplicados.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-02.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-03:** Subagente não herda permissões sem declaração.
+- [x] **AC-M0011-03:** Subagente não herda permissões sem declaração.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-03.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-04:** Cancelamento do pai propaga a filhos.
+- [x] **AC-M0011-04:** Cancelamento do pai propaga a filhos.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-04.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-05:** Falha parcial não é reportada como sucesso total.
+- [x] **AC-M0011-05:** Falha parcial não é reportada como sucesso total.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-05.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-06:** Estado e logs permitem reconstruir operação.
+- [x] **AC-M0011-06:** Estado e logs permitem reconstruir operação.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-06.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0011-07:** Retomada não repete ação não idempotente sem confirmação.
+- [x] **AC-M0011-07:** Retomada não repete ação não idempotente sem confirmação.
   - Evidência: `07_STATE/EVIDENCE/M0011/AC-M0011-07.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
 
@@ -95,28 +95,25 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 | ID | Risco | Impacto | Mitigação/evidência | Estado |
 |---|---|---|---|---|
-| M0011-R1 | Premissa ou dependência técnica divergente do estado real | Pode invalidar implementação | Confirmar em fonte oficial e ambiente real antes da decisão | OPEN |
-| M0011-R2 | Evidência incompleta | Falsa conclusão | Manter AC como `NOT_VERIFIED` até validação | OPEN |
+| M0011-R1 | Audit e checkpoint são persistidos em transações SQLite separadas | Recuperação após crash | Audit é persistido antes do checkpoint; replay do audit tail é idempotente; lacunas/estados inconsistentes falham fechado. Residual transacional documentado. | MITIGATED — FAIL-CLOSED RESIDUAL |
+| M0011-R2 | Evidência incompleta | Falsa conclusão | CI PR #1188 2/2 e captura Agents inspecionada; fichas AC-01..07 atualizadas. | CLOSED — EVIDENCE COMPLETE |
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+## Relatório de execução — resultado técnico (2026-12-24)
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
-- Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
-
+- Data/ambiente: 2026-12-24; GitHub Actions Windows x64 MSVC e Windows 11 Enterprise em host ARM64 com target x64; Rust/Cargo 1.100.1.
+- Repo/branch/commit de código validado: `lmacrifilho-prog/Capri`, `mission/M0011-agent-orchestration`, `d0f22708136a5f56b064daf10dc39b239a065374`.
+- Resumo: DAG/TaskGraph, scheduler, executor baseado em ChatGenerationAdapter, gateway ToolDispatcher, budgets e permissões restritas, cancelamento, resultados parciais, SQLite audit/checkpoint, restore conservador e UI de progresso/decisão humana.
+- Validações: Rustfmt, Clippy `-D warnings`, build Release e 280/280 testes por target; smoke Ollama real 1/1 no x64; smoke da janela nativa e captura Agents no Windows 11. CI PR #1188 / run 51588540255 = 2/2 SUCCESS.
+- Captura: artifact 17768923162, PNG 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar e Retomar separados visíveis; nenhum botão acionado.
+- Critérios aprovados: **7/7**. Reprovados: **0**. Não verificados: **0**.
+- Riscos residuais: cancelamento cooperativo; audit e checkpoint em stores SQLite separados, mitigados por replay idempotente e restore fail-closed; runner sequencial, sem fan-out paralelo nesta implementação. B-008 continua GATED; nenhum grant Sensitive/Destructive.
+- Decisões/CRs: nenhum grant sensível; sem merge ou alteração de main. PR #13 Draft, aguardando revisão formal e autorização humana específica de merge.
+- Estado final proposto: **IN_REVIEW** — gates técnicos concluídos; governança da PR pendente.
 ## 12. Encerramento
 
-Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
+DoD técnico concluído: critérios obrigatórios 7/7 PASS, CI 2/2, evidência visual e riscos residuais documentados. O estado permanece `IN_REVIEW` até revisão formal do PR #13 e autorização humana específica para mudar o estado da PR/realizar merge. Não converter Draft para Ready nem mesclar nesta atualização.
 
 ## 13. Prompt de execução
 
