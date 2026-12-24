@@ -4103,6 +4103,27 @@ impl CapriRootView {
         cx.notify();
     }
 
+    fn deny_recovered_agent_task(&mut self, task_id: String, cx: &mut Context<Self>) {
+        match self.runtime.deny_agent_recovered_task_by_id(&task_id) {
+            Ok(()) => {
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+                self.agent_run_notice =
+                    Some(format!("Aprovação da tarefa {task_id} negada. A tarefa foi bloqueada."));
+            }
+            Err(error) => {
+                self.agent_run_notice =
+                    Some(format!("Não foi possível negar a tarefa {task_id}: {error:?}"));
+            }
+        }
+        cx.notify();
+    }
+
     fn launch_agent_execution(&mut self, cx: &mut Context<Self>) {
         if self.runtime.agent_orchestration_runner().is_none() {
             let _ = self.runtime.clear_agent_permissions();
@@ -4812,7 +4833,12 @@ impl CapriRootView {
                 ));
                 for task_id in waiting_approval_tasks {
                     let approved_task_id = task_id.clone();
-                    panel = panel.child(
+                    let denied_task_id = task_id.clone();
+                    let mut decisions = div()
+                        .id(format!("agents-run-recovered-approval-actions-{task_id}"))
+                        .flex()
+                        .gap_2();
+                    decisions = decisions.child(
                         div()
                             .id(format!("agents-run-approve-recovered-{task_id}"))
                             .role(Role::Button)
@@ -4829,8 +4855,28 @@ impl CapriRootView {
                             .rounded_md()
                             .bg(rgb(design_tokens::WARNING))
                             .text_color(rgb(design_tokens::CANVAS))
-                            .child(format!("Aprovar tarefa recuperada: {task_id}")),
+                            .child(format!("Aprovar: {task_id}")),
                     );
+                    decisions = decisions.child(
+                        div()
+                            .id(format!("agents-run-deny-recovered-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!(
+                                "capri.agents.deny-recovered-task.{task_id}"
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.deny_recovered_agent_task(denied_task_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!("Negar: {task_id}")),
+                    );
+                    panel = panel.child(decisions);
                 }
             }
             let outcome_unknown_tasks = self
