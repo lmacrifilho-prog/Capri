@@ -9,10 +9,16 @@ Reconcilie o estado real no GitHub antes de editar. Há agentes paralelos; prese
 - Branch: `mission/M0012-external-browser-mcp`; criada a partir de `5284c50a5e525fe2db7d963769384f17390ed964`.
 - M0011: DONE, 7/7 AC PASS, review APPROVED, CI #1221 2/2 SUCCESS; PR #13 merged na branch M0009 pelo commit `5284c50a5e525fe2db7d963769384f17390ed964`.
 - M0009/M0011 estão integradas na branch `mission/M0009-controlled-tool-execution`; main continua `4940282a88f95b113654cf379df26d96cdd484f2`.
-- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`, HEAD documental `53aebd75955128d23d4e86b519e86f3e5c7f62fa`.
-- M0012: 0/7 AC PASS, 7 NOT_VERIFIED; ainda sem implementação, sem servidores/credenciais conectados.
+- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; último commit de código conhecido `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+- M0012: primeiro slice de registry Domain/Application/SQLite/Windows implementado; 0/7 AC PASS, 7 NOT_VERIFIED; nenhum servidor/credencial conectado.
 - Pesquisa inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`.
 - PD-M0002-05 permanece OPEN. FR-014 limita integrações a configuração explícita e desabilitada por padrão. Não mudar baseline sem CR e aprovação.
+
+## CI pendente — conferir antes de novas alterações
+
+- PR CI #1227 / run 51629636168 (Windows x64 e Windows 11 ARM64/target x64): IN_PROGRESS no último snapshot.
+- Push CI #1226 / run 51629627444: IN_PROGRESS no x64; job Windows 11 skipped para o evento push.
+- As primeiras runs #1224/#1225 pararam em Rustfmt; diff aplicado no commit 18129e2. Não afirmar build/test PASS até os dois jobs da PR terminarem e logs/artefato serem inspecionados.
 
 ## Primeiro gate: confirmar escopo e arquitetura real
 

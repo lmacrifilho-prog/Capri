@@ -281,3 +281,12 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0012-R7 | Mudança remota de schema reaproveita approval antigo | Média | Alto | Snapshot hash/schema/version; invalidar catálogo e approvals na mudança | OPEN |
 
 Fonte inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. Os riscos ainda não foram validados por implementação/testes.
+
+
+## M0012 — revisão dos riscos após registry local (2026-12-24)
+
+- O primeiro slice persiste apenas metadados Disabled/Revoked sob ACL privada existente; tokens/schemas/results não são persistidos.
+- M0012-R2 permanece OPEN: parser de URL não resolve DNS e não impede destino HTTPS que resolva para loopback/privado/link-local; nenhuma conexão existe. O futuro transporte deve resolver/revalidar IP, origin, redirects e TLS antes de enviar qualquer request.
+- M0012-R3 permanece OPEN: OAuth/segredos ainda não implementados; nenhum token é armazenado ou enviado.
+- M0012-R6 permanece OPEN: browser/isolated profile não implementados.
+- R1/R7 permanecem OPEN: não há catálogo remoto, snapshot de capabilities/schema nem mecanismo de invalidar approvals por mudança remota.

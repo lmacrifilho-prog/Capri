@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **início; 0/7 AC PASS; 7 NOT_VERIFIED; escopo/ameaças registrados** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **primeiro slice de registry MCP Domain/Application/SQLite/Windows implementado; 0/7 AC PASS; CI #1227 pendente** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
@@ -282,3 +282,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Branch `mission/M0012-external-browser-mcp`, base `mission/M0009-controlled-tool-execution`, commit de partida `5284c50a5e525fe2db7d963769384f17390ed964`.
 - Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; FR-014 e PD-M0002-05 são baseline/decisão governante.
 - 7 ACs `NOT_VERIFIED`; nenhuma implementação nem conexão externa declarada.
+
+
+## M0012 — primeiro slice de registry (2026-12-24)
+
+- Code commit `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; servidores somente Disabled/Revoked, sem transporte nem conexão.
+- PR #14 Draft, head validado no momento da atualização; main inalterada.
+- CI PR #1227 2 jobs ainda IN_PROGRESS; CI push #1226 x64 IN_PROGRESS. 0/7 AC PASS, 7 NOT_VERIFIED.
+- Evidência técnica/ameaças: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`.

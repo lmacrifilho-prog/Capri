@@ -268,3 +268,13 @@
 - M0012 baseline: FR-014 Must limitado; PD-M0002-05 permanece OPEN. Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; nenhum AC M0012 aprovado, nenhum servidor/credencial/integração ativado.
 - Candidate SDK: official `rmcp` 3.17.0; features/transitive dependencies, OAuth/chrono and full security review remain pending. No dependency was added.
 - B-008 remains GATED. No Sensitive/Destructive grant. No change to main.
+
+
+## Snapshot M0012 — registry local implementado, CI pendente (2026-12-24)
+
+- Missão ativa: M0012, branch `mission/M0012-external-browser-mcp`; PR #14 Draft, base M0009.
+- Commit de código: `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; Domain/Application/SQLite/Windows registry persistido somente como Disabled/Revoked.
+- Sem SDK/dependências de rede; sem cliente HTTP, OAuth, credenciais, browser, descoberta remota ou UI; nenhum servidor conectado.
+- Testes unitários foram adicionados, mas ainda não estão verificados.
+- PR CI #1227 / run 51629636168: IN_PROGRESS (Windows x64 job 159585480226, Windows 11 ARM64/target x64 job 159585479634). Push #1226 / run 51629627444 IN_PROGRESS no job x64 159585450257; Windows 11 job skipped pelo evento push.
+- 0/7 AC PASS; 7 NOT_VERIFIED. B-008 GATED. Main inalterada `4940282a88f95b113654cf379df26d96cdd484f2`.

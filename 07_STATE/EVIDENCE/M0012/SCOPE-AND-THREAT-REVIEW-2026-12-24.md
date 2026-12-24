@@ -4,7 +4,7 @@
 **Repositório:** `lmacrifilho-prog/Capri`  
 **Branch:** `mission/M0012-external-browser-mcp`  
 **Commit de partida:** `5284c50a5e525fe2db7d963769384f17390ed964` (merge M0011)  
-**Estado:** investigação inicial; PR #14 Draft aberta; nenhuma integração externa ativada; nenhum AC aprovado nesta etapa.
+**Estado:** investigação inicial + primeiro slice do registry; PR #14 Draft aberta; nenhuma integração externa ativada; nenhum AC aprovado.
 
 ## 1. Dependências e baseline
 
@@ -114,3 +114,30 @@ Esta evidência é pesquisa e proposta, não ADR nem CR aprovado. Permanecem a d
 - Testes: **não executados** (etapa de definição de escopo).
 - AC-M0012-01..07: **7 NOT_VERIFIED**; nenhum PASS declarado.
 - Próximo passo: revisar APIs/estrutura do runtime e armazenamento seguro atuais, fechar CR/ADR de transporte/auth dentro da baseline e implementar registro de servidor desativado com catálogo revisável, sem conexão automática.
+
+
+## 13. Primeiro incremento implementado — registry local Disabled
+
+**Commit:** `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+
+### Arquivos e comportamento
+- `crates/capri-domain/src/mcp.rs`: `McpServerId`, `McpServerEndpoint`, `McpServerRegistration`, estados Disabled/Revoked, revisionamento e validações de URI/nome/ID; Debug do endpoint redigido.
+- `crates/capri-application/src/mcp_servers.rs`: serviço para registrar, listar, consultar, editar somente Disabled e revogar, usando optimistic concurrency; não faz I/O de rede.
+- `crates/capri-infrastructure/src/sqlite_mcp_server_registry.rs`: store SQLite de metadados, V1 checksum, reopen, ordenação, conflito, update condicional e revogação terminal.
+- `crates/capri-infrastructure/src/windows_provider_profile_storage.rs`: open do database sob a ACL privada já utilizada pela Capri.
+- `crates/capri-application/src/lib.rs`, `crates/capri-domain/src/lib.rs`, `crates/capri-infrastructure/src/lib.rs` e `apps/capri-desktop/src/main.rs`: exports e composição em ApplicationRuntime.
+
+### Testes escritos — execução pendente
+- Domain: HTTPS/HTTP loopback, rejeição de credentials/query/fragment/schemes, Debug redacted, IDs/nome bounded, Disabled e revogação terminal.
+- Application: registro sem conexão, listagem, edição revisionada, revogação e bloqueio de reativação.
+- Infrastructure: SQLite reopen como Disabled, listagem determinística, duplicate ID, optimistic update e revoke terminal.
+
+### CI
+- CI PR #1227 / run 51629636168: IN_PROGRESS; Windows x64 job 159585480226 e Windows 11 ARM64/target x64 job 159585479634.
+- CI push #1226 / run 51629627444: IN_PROGRESS no job x64 159585450257; Windows 11 job skipped no evento push.
+- Tentativas iniciais #1224/#1225 pararam em Rustfmt; o diff da ferramenta foi aplicado em seis arquivos e commitado como `18129e2`. Nenhuma falha de compilação ou teste foi observada nessas tentativas porque pararam antes dessas fases.
+- Os testes adicionados ainda não podem ser declarados PASS; ACs permanecem 7 NOT_VERIFIED.
+
+### Limitações
+- Não há cliente MCP/transport, catálogo de tools/resources remoto, OAuth, credenciais, browser, UI de gerenciamento ou botão de conexão/ativação.
+- Parse de URI HTTPS não faz resolução DNS nem bloqueia private/link-local IP; nenhuma conexão ocorre no slice atual. O futuro transporte precisa impor origin allowlist, DNS/IP guard, redirect revalidation, TLS e limites antes da conexão.

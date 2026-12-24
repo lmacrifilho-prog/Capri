@@ -148,3 +148,14 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado no run #1220.
 - Riscos: cancelamento cooperativo; audit/checkpoint em stores SQLite separados com replay idempotente e restore fail-closed. B-008 GATED; nenhum grant Sensitive/Destructive.
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Revisão formal independente e decisão humana da PR #13 ainda pendentes. Não iniciar M0012 automaticamente.
+
+
+## Snapshot mais recente — M0012 primeiro slice (2026-12-24)
+
+- Branch `mission/M0012-external-browser-mcp`, último commit de código conhecido `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; PR #14 Draft e aberta, base `mission/M0009-controlled-tool-execution`.
+- M0011 concluída e integrada em M0009 via PR #13 / merge `5284c50a5e525fe2db7d963769384f17390ed964`; 7/7 AC PASS, review APPROVED, CI #1221 2/2 SUCCESS.
+- M0012: registry local Domain/Application/SQLite/Windows implementado, somente Disabled/Revoked; sem SDK de rede, transport, auth, browser, UI ou conexão externa. Testes escritos, execução pendente.
+- CI PR #1227 / 51629636168: IN_PROGRESS, Windows x64 + Windows 11 ARM64/target x64. Push #1226 / 51629627444: IN_PROGRESS x64, Windows 11 job skipped no evento push. Rustfmt corrigido no commit `18129e2`; aguardar resultado total e inspecionar logs/artefato.
+- AC-M0012-01..07 = 7 NOT_VERIFIED. B-008 GATED. Main segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Futuro transporte deve validar DNS/IP/SSRF/redirect/TLS; endpoint HTTPS armazenado não é prova de segurança de conexão.
+- Antes de escrever, reconferir HEAD; agentes concorrentes podem alterar a branch.

@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — revisão de escopo e ameaças registrada; nenhum AC aprovado; implementação de transporte pendente.  
+**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado em Domain/Application/SQLite/Windows; CI de validação do código pendente; 0/7 AC PASS.  
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -136,3 +136,17 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Próximo gate: revisar armazenamento seguro e ciclo de vida async existentes, selecionar transporte/auth e feature set em CR/ADR dentro de FR-014, depois implementar o registro persistente desligado por padrão.
 
 - PR da missão: [#14](https://github.com/lmacrifilho-prog/Capri/pull/14), Draft e aberta, base `mission/M0009-controlled-tool-execution`. A PR contém apenas o incremento documental de início/escopo.
+
+
+## 14. Primeiro incremento de implementação — 2026-12-24
+
+- Código no commit `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; PR #14 Draft.
+- Domain: identidade/endpoint validados, registro inicial Disabled, estados somente Disabled/Revoked, revisão monotônica e revogação terminal.
+- Application: serviço de registro sem DNS, rede, auth, descoberta, processo filho ou execução de ferramenta; edição otimista.
+- Infrastructure: SQLite V1 com checksum SHA-256, metadados somente, reopen/listagem, conflito por ID, atualização condicional e revogação terminal.
+- Windows: o store é aberto sob LocalAppData e ACL privada existente e composto no runtime. Ainda não existe UI de cadastro.
+- Sem SDK MCP ou dependência de rede; nenhum servidor, browser, token ou credencial conectado.
+- Os testes de Domain/Application/Infrastructure foram escritos, mas seguem NOT_VERIFIED até CI terminar.
+- CI PR #1227 / run 51629636168 está IN_PROGRESS (Windows x64 job 159585480226; Windows 11 ARM64/target x64 job 159585479634). Push #1226 / run 51629627444 está IN_PROGRESS no x64; o job Windows 11 é skipped no evento push.
+- Primeiro CI #1224/#1225 encontrou somente divergências de Rustfmt; seis arquivos receberam o diff do rustfmt no commit de estilo acima.
+- **AC-M0012-01..07: 0/7 PASS, 7 NOT_VERIFIED.** O endpoint HTTPS é apenas guardado; validação DNS/IP/SSRF e TLS efetivo pertencem ao futuro transporte, que ainda não existe.
