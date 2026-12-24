@@ -28,6 +28,7 @@ use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
     ToolApprovalRequest,
 };
+use capri_domain::tasks::TaskState;
 use capri_domain::tools::{ToolPermission, ToolValue};
 use gpui::prelude::*;
 use gpui::{
@@ -862,15 +863,19 @@ impl CapriRootView {
             ProviderModelDiscoveryState::NotAvailable
         };
         let conversation_storage_configured = runtime.conversation_service().is_some();
+        let agent_run_notice = runtime.agent_run_recovery_notice().map(str::to_owned);
+        let agent_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok());
 
         let view = Self {
             runtime,
             skill_approval_port,
             tool_approval_port: Arc::clone(&tool_approval_port),
             pending_tool_approvals: Vec::new(),
-            agent_snapshot: None,
+            agent_snapshot,
             agent_run_active: false,
-            agent_run_notice: None,
+            agent_run_notice,
             agent_run_output: None,
             agent_read_conversation: false,
             pending_skill_activation_review: None,
@@ -3904,6 +3909,14 @@ impl CapriRootView {
         if self.agent_run_active {
             return;
         }
+        if self.has_pending_agent_recovery() {
+            self.agent_run_notice = Some(
+                "Há uma execução recuperada pendente. Retome-a explicitamente antes de iniciar outra."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
         let objective = self
             .composer_text
             .split_whitespace()
@@ -3941,15 +3954,75 @@ impl CapriRootView {
             return;
         }
 
-        let Some(runner) = self.runtime.agent_orchestration_runner() else {
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        self.launch_agent_execution(cx);
+    }
+
+    fn has_pending_agent_recovery(&self) -> bool {
+        self.runtime.agent_run_is_restored()
+            && self.agent_snapshot.as_ref().is_some_and(|snapshot| {
+                snapshot.task_states.iter().any(|task| {
+                    matches!(
+                        task.state,
+                        TaskState::Queued
+                            | TaskState::Ready
+                            | TaskState::Running
+                            | TaskState::WaitingApproval
+                            | TaskState::Cancelling
+                            | TaskState::OutcomeUnknown
+                    )
+                })
+            })
+    }
+
+    fn resume_recovered_agent_run(
+        &mut self,
+        confirm_unknown_retry: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.agent_run_active {
+            return;
+        }
+        let Some(profile_id) = self.selected_profile_id.clone() else {
+            self.agent_run_notice = Some(
+                "Selecione o mesmo perfil de provider usado pela execução recuperada.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let permissions = if self.agent_read_conversation {
+            std::collections::BTreeSet::from([ToolPermission::ReadConversation])
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        if let Err(error) = self.runtime.resume_agent_run(&profile_id, permissions) {
+            self.agent_run_notice =
+                Some(format!("Não foi possível autorizar a retomada: {error:?}"));
+            cx.notify();
+            return;
+        }
+        if confirm_unknown_retry {
+            if let Err(error) = self.runtime.confirm_agent_outcome_unknown_retry() {
+                let _ = self.runtime.clear_agent_permissions();
+                self.agent_run_notice =
+                    Some(format!("A repetição não foi autorizada: {error:?}"));
+                cx.notify();
+                return;
+            }
+        }
+        self.launch_agent_execution(cx);
+    }
+
+    fn launch_agent_execution(&mut self, cx: &mut Context<Self>) {
+        if self.runtime.agent_orchestration_runner().is_none() {
             let _ = self.runtime.clear_agent_permissions();
             self.agent_run_notice = Some("O executor de agentes não foi composto.".to_owned());
             cx.notify();
             return;
-        };
-        self.composer_text.clear();
-        self.composer_selection = 0..0;
-        self.composer_marked_range = None;
+        }
+        let runtime = self.runtime.clone();
         self.agent_run_active = true;
         self.agent_run_output = None;
         self.agent_run_notice =
@@ -3958,12 +4031,19 @@ impl CapriRootView {
 
         let task = cx
             .background_executor()
-            .spawn(async move { runner.run_ready_tasks() });
+            .spawn(async move { runtime.run_agent_tasks() });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
                 view.agent_run_active = false;
                 let _ = view.runtime.clear_agent_permissions();
+                if let Some(snapshot) = view
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    view.agent_snapshot = Some(snapshot);
+                }
                 match result {
                     Ok(results) if results.is_empty() => {
                         view.agent_run_notice =
@@ -3972,7 +4052,7 @@ impl CapriRootView {
                     Ok(results) => {
                         view.agent_run_output = results.last().map(|result| result.output.clone());
                         view.agent_run_notice = Some(format!(
-                            "{} tarefa(s) concluída(s); journal e checkpoint atualizados.",
+                            "{} tarefa(s) concluída(s); journal, checkpoint e estado da execução atualizados.",
                             results.len()
                         ));
                     }
@@ -4610,7 +4690,59 @@ impl CapriRootView {
                         "Sem permissões de ferramentas (recomendado)"
                     }),
             )
-            .child(
+            ;
+        if self.has_pending_agent_recovery() {
+            let outcome_unknown = self.agent_snapshot.as_ref().is_some_and(|snapshot| {
+                snapshot
+                    .task_states
+                    .iter()
+                    .any(|task| task.state == TaskState::OutcomeUnknown)
+            });
+            if outcome_unknown {
+                panel = panel.child(Self::info_card(
+                    "RECUPERAÇÃO",
+                    "Efeito incerto",
+                    "A tarefa pode ter produzido um efeito antes da interrupção. Só confirme a repetição depois de verificar o sistema de destino; a repetição pode duplicar esse efeito.",
+                    design_tokens::WARNING,
+                ));
+                panel = panel.child(
+                    div()
+                        .id("agents-run-confirm-unknown-retry")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .accessibility_id("capri.agents.confirm-unknown-retry")
+                        .on_click(cx.listener(|view, _event, _window, cx| {
+                            view.resume_recovered_agent_run(true, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::WARNING))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Confirmar repetição e retomar"),
+                );
+            } else {
+                panel = panel.child(
+                    div()
+                        .id("agents-run-resume")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .accessibility_id("capri.agents.resume-recovered-run")
+                        .on_click(cx.listener(|view, _event, _window, cx| {
+                            view.resume_recovered_agent_run(false, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Retomar execução recuperada"),
+                );
+            }
+        } else {
+            panel = panel.child(
                 div()
                     .id("agents-run-start")
                     .role(Role::Button)
@@ -4627,6 +4759,7 @@ impl CapriRootView {
                     .text_color(rgb(design_tokens::CANVAS))
                     .child(run_label),
             );
+        }
         if let Some(notice) = self.agent_run_notice.as_ref() {
             panel = panel.child(Self::info_card(
                 "EXECUÇÃO",

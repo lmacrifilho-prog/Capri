@@ -277,11 +277,10 @@ pub enum OrchestrationStorageError {
     DatabaseCorrupt,
 }
 
-
 /// Opens the durable agent-run definition registry beside the task journal.
 /// Objectives are stored only beneath the same current-user private ACL.
-pub fn open_default_agent_run_definition_store(
-) -> Result<SqliteAgentRunDefinitionStore, OrchestrationStorageError> {
+pub fn open_default_agent_run_definition_store()
+-> Result<SqliteAgentRunDefinitionStore, OrchestrationStorageError> {
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| OrchestrationStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()

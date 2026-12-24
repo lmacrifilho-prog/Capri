@@ -93,7 +93,9 @@ fn encode_permissions(permissions: &BTreeSet<ToolPermission>) -> String {
         .join(",")
 }
 
-fn decode_permissions(encoded: &str) -> Result<BTreeSet<ToolPermission>, AgentRunDefinitionFailure> {
+fn decode_permissions(
+    encoded: &str,
+) -> Result<BTreeSet<ToolPermission>, AgentRunDefinitionFailure> {
     let mut permissions = BTreeSet::new();
     if encoded.is_empty() {
         return Ok(permissions);
@@ -159,9 +161,12 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
                     i64::from(budget.max_concurrency()),
                     i64::from(budget.max_iterations()),
                     i64::from(budget.max_model_tokens()),
-                    i64::try_from(budget.max_runtime_ms()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
-                    i64::try_from(budget.max_context_bytes()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
-                    i64::try_from(budget.max_output_bytes()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(budget.max_runtime_ms())
+                        .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(budget.max_context_bytes())
+                        .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(budget.max_output_bytes())
+                        .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
                     i64::try_from(now).map_err(|_| AgentRunDefinitionFailure::InvalidData)?
                 ],
             )
@@ -177,9 +182,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             .map_err(|_| AgentRunDefinitionFailure::Unavailable)
     }
 
-    fn load_active(
-        &self,
-    ) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
+    fn load_active(&self) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
         let connection = self.connection()?;
         let row = connection
             .query_row(
@@ -209,7 +212,20 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             )
             .optional()
             .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
-        let Some((run_id, objective, profile_id, permissions, depth, concurrency, iterations, tokens, runtime, context, output)) = row else {
+        let Some((
+            run_id,
+            objective,
+            profile_id,
+            permissions,
+            depth,
+            concurrency,
+            iterations,
+            tokens,
+            runtime,
+            context,
+            output,
+        )) = row
+        else {
             return Ok(None);
         };
         let budget = TaskBudget::new(
@@ -222,7 +238,8 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
         )
         .and_then(|budget| {
             budget.with_model_token_budget(
-                u32::try_from(tokens).map_err(|_| capri_domain::tasks::TaskValueFailure::InvalidBudget)?,
+                u32::try_from(tokens)
+                    .map_err(|_| capri_domain::tasks::TaskValueFailure::InvalidBudget)?,
             )
         })
         .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
@@ -270,7 +287,8 @@ mod tests {
 
     #[test]
     fn active_run_definition_round_trips_and_terminal_run_is_not_restored() {
-        let store = SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let store =
+            SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
         let original = definition();
         store.create_active(&original).unwrap();
         assert_eq!(store.load_active().unwrap(), Some(original.clone()));
@@ -288,13 +306,23 @@ mod tests {
             "profile-local",
             BTreeSet::new(),
             TaskBudget::new(0, 1, 1, 60_000, 4096, 16_384).unwrap(),
-        ).unwrap();
-        assert_eq!(store.create_active(&another), Err(AgentRunDefinitionFailure::AlreadyActive));
+        )
+        .unwrap();
+        assert_eq!(
+            store.create_active(&another),
+            Err(AgentRunDefinitionFailure::AlreadyActive)
+        );
     }
 
     #[test]
     fn permission_decoder_rejects_unknown_or_duplicate_entries() {
-        assert_eq!(decode_permissions("unknown"), Err(AgentRunDefinitionFailure::CorruptData));
-        assert_eq!(decode_permissions("read_conversation,read_conversation"), Err(AgentRunDefinitionFailure::CorruptData));
+        assert_eq!(
+            decode_permissions("unknown"),
+            Err(AgentRunDefinitionFailure::CorruptData)
+        );
+        assert_eq!(
+            decode_permissions("read_conversation,read_conversation"),
+            Err(AgentRunDefinitionFailure::CorruptData)
+        );
     }
 }

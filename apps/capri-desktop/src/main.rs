@@ -106,7 +106,20 @@ fn create_application_runtime() -> ApplicationRuntime {
         Ok(store) => Arc::new(store),
         Err(_) => return runtime,
     };
-    runtime.with_orchestration_storage(audit_sink, checkpoint_store)
+    let run_definition_store =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_agent_run_definition_store() {
+            Ok(store) => Arc::new(store),
+            Err(_) => return runtime,
+        };
+    let mut runtime = runtime
+        .with_orchestration_storage(audit_sink, checkpoint_store)
+        .with_agent_run_definition_store(run_definition_store);
+    if let Err(error) = runtime.restore_agent_run_if_present() {
+        eprintln!(
+            "Não foi possível restaurar a execução do agente; ela permanece bloqueada: {error:?}"
+        );
+    }
+    runtime
 }
 
 #[cfg(not(windows))]
