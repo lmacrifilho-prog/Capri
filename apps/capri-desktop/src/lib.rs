@@ -28,7 +28,6 @@ use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
     ToolApprovalRequest,
 };
-use capri_domain::tasks::TaskState;
 use capri_domain::tools::{ToolPermission, ToolValue};
 use gpui::prelude::*;
 use gpui::{
@@ -3962,19 +3961,10 @@ impl CapriRootView {
 
     fn has_pending_agent_recovery(&self) -> bool {
         self.runtime.agent_run_is_restored()
-            && self.agent_snapshot.as_ref().is_some_and(|snapshot| {
-                snapshot.task_states.iter().any(|task| {
-                    matches!(
-                        task.state,
-                        TaskState::Queued
-                            | TaskState::Ready
-                            | TaskState::Running
-                            | TaskState::WaitingApproval
-                            | TaskState::Cancelling
-                            | TaskState::OutcomeUnknown
-                    )
-                })
-            })
+            && self
+                .agent_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.has_unresolved_tasks())
     }
 
     fn resume_recovered_agent_run(&mut self, confirm_unknown_retry: bool, cx: &mut Context<Self>) {
@@ -4686,12 +4676,10 @@ impl CapriRootView {
                     }),
             );
         if self.has_pending_agent_recovery() {
-            let outcome_unknown = self.agent_snapshot.as_ref().is_some_and(|snapshot| {
-                snapshot
-                    .task_states
-                    .iter()
-                    .any(|task| task.state == TaskState::OutcomeUnknown)
-            });
+            let outcome_unknown = self
+                .agent_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.has_outcome_unknown_task());
             if outcome_unknown {
                 panel = panel.child(Self::info_card(
                     "RECUPERAÇÃO",

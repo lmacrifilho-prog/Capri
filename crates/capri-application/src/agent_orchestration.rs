@@ -2247,6 +2247,30 @@ pub struct OrchestrationSessionSnapshot {
     pub task_states: Vec<OrchestrationTaskStatus>,
 }
 
+impl OrchestrationSessionSnapshot {
+    /// Indicates that the run still needs scheduling, execution or recovery work.
+    pub fn has_unresolved_tasks(&self) -> bool {
+        self.task_states.iter().any(|task| {
+            matches!(
+                task.state,
+                TaskState::Queued
+                    | TaskState::Ready
+                    | TaskState::Running
+                    | TaskState::WaitingApproval
+                    | TaskState::Cancelling
+                    | TaskState::OutcomeUnknown
+            )
+        })
+    }
+
+    /// Indicates that at least one task needs a separate human retry decision.
+    pub fn has_outcome_unknown_task(&self) -> bool {
+        self.task_states
+            .iter()
+            .any(|task| task.state == TaskState::OutcomeUnknown)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrchestrationSessionHandleFailure {
     Busy,
