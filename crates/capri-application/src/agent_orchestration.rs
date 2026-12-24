@@ -15,8 +15,8 @@ use crate::tools::{
 };
 use capri_domain::conversations::{ConversationId, Message, MessageId};
 use capri_domain::tasks::{
-    RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId,
-    TaskState,
+    resume_decision, ResumeDecision, RetrySafety, SideEffectState, TaskBudget, TaskDefinition,
+    TaskGraph, TaskGraphFailure, TaskId, TaskState,
 };
 use capri_domain::tools::{ToolId, ToolManifest, ToolPermission, ToolRisk, ToolValue, ToolVersion};
 use capri_domain::{ProviderProfile, ProviderProfileState};
