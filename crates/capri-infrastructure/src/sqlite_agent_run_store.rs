@@ -297,6 +297,42 @@ mod tests {
     }
 
     #[test]
+    fn active_run_definition_survives_database_reopen_and_terminal_archive() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "capri-agent-run-store-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let database_path = directory.join("agent-run-definitions.sqlite3");
+        let original = definition();
+
+        {
+            let store = SqliteAgentRunDefinitionStore::open(&database_path).unwrap();
+            store.create_active(&original).unwrap();
+            assert_eq!(store.load_active().unwrap(), Some(original.clone()));
+        }
+
+        {
+            let reopened = SqliteAgentRunDefinitionStore::open(&database_path).unwrap();
+            assert_eq!(reopened.load_active().unwrap(), Some(original.clone()));
+            assert!(reopened.mark_terminal(original.run_id()).unwrap());
+        }
+
+        {
+            let reopened = SqliteAgentRunDefinitionStore::open(&database_path).unwrap();
+            assert_eq!(reopened.load_active().unwrap(), None);
+        }
+
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn store_rejects_multiple_concurrent_active_runs() {
         let store =
             SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
