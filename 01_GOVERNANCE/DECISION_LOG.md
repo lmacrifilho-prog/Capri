@@ -145,3 +145,15 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Relação com decisões anteriores:** esta decisão supersede exclusivamente a cláusula de DEC-004 que exige repositório privado. As demais decisões de governança, segurança, privacidade dos dados locais e aprovação humana permanecem inalteradas.
 - **Consequências:** não executar nem solicitar mudança de visibilidade. Não descrever o repositório como privado. A missão e o PR podem avançar segundo os gates técnicos e de revisão restantes.
 - **Estado:** APPROVED.
+
+## DEC-020 — Primeiro transporte MCP da Capri: Streamable HTTP controlado
+
+- Data: 2026-12-24 (America/Sao_Paulo).
+- Solicitante/contexto: execução de M0012 autorizada pelo responsável do produto; decisão técnica de primeira implementação após inspeção da arquitetura real e documentação oficial.
+- Decisão para o primeiro protótipo: adotar o SDK oficial rmcp = 3.17.0, com default-features = false, habilitando apenas cliente, Streamable HTTP via reqwest e TLS Rustls. Usar StreamableHttpClientTransport::with_client com cliente reqwest customizado; não usar o cliente default de conveniência.
+- Controles mandatórios: resolução DNS explícita; validar todos os IPs com McpServerEndpoint::validate_resolved_addresses; fixar exatamente esses IPs no reqwest com resolve_to_addrs; manter hostname original para Host/TLS/SNI; redirects e proxies automáticos desativados; TLS com validação padrão; timeout connect/total; limites de JSON/SSE/erro e concorrência igual a um.
+- Escopo negativo: sem OAuth/bearer token, sem STDIO/child process, sem browser pessoal, sem tools/calls automáticos, sem recursos/subscriptions/sampling/elicitation no primeiro vertical slice. Descoberta inicial é inventário para revisão humana.
+- Fronteira de autorização: o servidor remoto não determina permissões ou risco. Tools só poderão ser registradas após revisão local e schema conversível sem perda; qualquer execução passará pelo ToolDispatcher, Policy Engine, approval broker e audit existentes. Nenhum grant Sensitive/Destructive é criado.
+- Consequências/gates: nenhuma dependência foi adicionada ainda. Antes da integração ao workspace, criar protótipo isolado com Cargo.lock regenerado, servidor local de teste, runtime Tokio gerenciado fora da thread GPUI, shutdown/cancelamento e testes de DNS pinning/redirect/TLS/limites. A decisão não significa que o transporte esteja implementado nem aprova mudança da baseline.
+- Evidência: 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md; documentação oficial RMCP 3.17.0, MCP Streamable HTTP 2026-07-28 e reqwest 0.13.5.
+- Estado: APPROVED FOR FIRST PROTOTYPE; implementação e validação continuam pendentes.

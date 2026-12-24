@@ -295,3 +295,12 @@ Fonte inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. 
 ## M0012 — validação CI #1228 (2026-12-24)
 
 A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185a94e1cd94e35c0c317a58`; logs e artefato gráfico foram inspecionados. Isso valida o primeiro slice de registry local e o smoke geral da aplicação, não os riscos de conexão remota. **M0012-R1, R2, R3, R5, R6 e R7 permanecem OPEN; R4 permanece MITIGATED BY SCOPE.** Não alterar severidade/estado apenas por CI verde. Relatório: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+
+## M0012 — atualização após seleção de Streamable HTTP (2026-12-24)
+
+- M0012-R2 permanece OPEN. Agora existe helper de política que rejeita DNS vazio, conjuntos mistos e endereços privados/especiais, mas não há resolver/conector ligado ao helper. O requisito de segurança é validar todos os IPs e fixar os mesmos endereços no socket (resolve_to_addrs); DNS rebinding ainda não está mitigado ponta a ponta.
+- M0012-R5 permanece OPEN. RMCP 3.17.0 e seu feature set mínimo foram pesquisados na documentação oficial; ainda faltam lockfile regenerado, grafo transitivo real, validação MSRV/licenças/advisories na CI da Capri.
+- M0012-R1/R7 permanecem OPEN. Catálogo remoto, revisão humana, snapshot e invalidação de approval ainda não foram implementados. Conteúdo remoto não pode influir em policy.
+- M0012-R3 permanece OPEN: OAuth/segredos não implementados; nenhuma credencial será usada no primeiro protótipo.
+- M0012-R6 permanece OPEN: browser isolado não implementado; perfil pessoal está fora de escopo.
+- M0012-R8 — runtime Tokio versus ciclo de vida GPUI: runtime/threads podem bloquear UI, vazar worker ou não encerrar conexões corretamente. Mitigação: runtime de backend único e gerenciado, cancelamento/shutdown testados; sem runtime por chamada; nenhuma rede no render thread. Estado OPEN.

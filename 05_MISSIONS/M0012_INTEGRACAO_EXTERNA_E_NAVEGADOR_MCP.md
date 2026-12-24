@@ -161,3 +161,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - A captura gráfica cobre shell, Skills e recuperação de Agentes; não existe tela de cadastro MCP nesta etapa. O runner negou foreground activation e o smoke utilizou PrintWindow no HWND validado.
 - **CI do slice: PASS. Critérios M0012: 0/7 PASS, 7 NOT_VERIFIED.** Não houve conexão MCP, transporte, DNS/TLS, OAuth, browser isolado ou teste de prompt injection. PR #14 continua Draft; `main` não foi alterada.
 - A execução PR #1227 / `51629636168` foi cancelada durante substituição e não deve ser usada como resultado final; #1228 é a validação vigente.
+
+## 16. Decisão do primeiro transporte — 2026-12-24
+
+- Decisão DEC-020: RMCP 3.17.0 client-only com transporte Streamable HTTP, reqwest customizado e TLS Rustls. Feature flags mínimos; sem OAuth, STDIO/child process ou recursos de servidor.
+- Evidência e controles: 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md.
+- O cliente deve resolver DNS uma vez, aplicar validate_resolved_addresses a todos os IPs e fixar o conjunto aprovado em resolve_to_addrs. O hostname original deve permanecer na URL para Host e TLS/SNI. Redirects e proxies automáticos ficam desativados; timeouts e limites de corpo/SSE são obrigatórios.
+- O helper DNS/IP ainda não está conectado ao socket. Nenhum transporte, conexão, OAuth, catálogo remoto, execução de tools ou UI MCP foi implementado.
+- O executor atual deve permanecer no fluxo ToolDispatcher/Policy/approval/audit. Descoberta só inventaria dados não confiáveis; ferramentas requerem revisão humana e schema suportado.
+- RMCP/reqwest não foram adicionados ao workspace; Cargo.lock não foi alterado. Próximo gate é protótipo isolado com Cargo.lock, runtime Tokio gerenciado fora do thread GPUI, servidor MCP local e testes negativos de pinning, redirects, TLS, timeout e limites.
+- Último snapshot documental: 206a02d2c1c37c5758eca0a52cbc9ac826350b24; o novo commit de handoff deve ser revalidado pela CI antes de qualquer promoção.
+- Estado: M0012 IN_PROGRESS; AC 0/7 PASS, 7/7 NOT_VERIFIED; B-008 GATED; PR #14 Draft; main inalterada.
