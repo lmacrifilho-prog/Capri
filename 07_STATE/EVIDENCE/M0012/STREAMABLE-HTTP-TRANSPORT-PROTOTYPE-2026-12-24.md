@@ -13,7 +13,7 @@
 - IP literal também passa pela política de endereço antes da construção do cliente.
 - TLS Rustls com verificação de certificado e hostname e SNI habilitado.
 - Redirects, proxies automáticos, retries automáticos e Referer desativados. Nenhum header de autenticação ou cookie store configurado.
-- Timeouts: conexão 5 s, leitura/inatividade 5 s, total 30 s. Pool ocioso por host: 1; cabeçalhos HTTP/1: máximo 64.
+- Timeouts HTTP: conexão 5 s e inatividade de leitura 60 s por operação de leitura. Não há deadline total reqwest: respostas SSE podem ser legitimamente long-lived, e `ClientBuilder::timeout` encerra a resposta quando o corpo termina ou excede o deadline. O limite absoluto de cada chamada MCP deverá ser imposto na camada chamadora/ToolDispatcher por timeout da policy e cancelamento cooperativo antes de habilitar execução remota. Pool ocioso por host: 1; cabeçalhos HTTP/1: máximo 64.
 - RMCP: concorrência 1; control timeout 5 s; session recovery timeout 5 s; JSON até 1 MiB; evento SSE até 64 KiB; erro até 8 KiB; sem recuperação transparente de sessão expirada.
 - Cadastro `Revoked` é recusado. Preparar o objeto de transporte não abre socket nem envia requisição.
 
@@ -36,7 +36,7 @@
 ## Não comprovado / fora do escopo deste slice
 
 - Nenhum runtime Tokio gerenciado foi composto no bootstrap desktop nem houve teste de startup/shutdown.
-- Nenhuma sessão RMCP foi inicializada; `tools/list` não foi chamada; `tools/call` continua bloqueada.
+- Nenhuma sessão RMCP foi inicializada; `tools/list` não foi chamada; `tools/call` continua bloqueada. O timeout absoluto por operação ainda precisa ser conectado à camada de chamada/ToolDispatcher antes de qualquer execução remota.
 - Nenhum servidor externo, credencial, token OAuth ou perfil pessoal de browser foi conectado.
 - O endereço é fixado no construtor reqwest, mas falta prova E2E do IP efetivamente alcançado pelo socket contra DNS rebinding.
 - Redirect/downgrade, certificado inválido, resposta JSON/SSE acima do limite, read timeout, interrupção do servidor e prompt injection ainda exigem servidor local de teste e verificações negativas.
