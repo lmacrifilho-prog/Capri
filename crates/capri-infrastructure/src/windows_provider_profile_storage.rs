@@ -7,6 +7,7 @@
 use crate::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+use crate::sqlite_mcp_tool_catalog::SqliteMcpToolCatalogStore;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
@@ -32,6 +33,7 @@ const TASK_AUDIT_DATABASE_FILE: &str = "task-audit.sqlite3";
 const TASK_CHECKPOINT_DATABASE_FILE: &str = "task-checkpoints.sqlite3";
 const AGENT_RUN_DEFINITIONS_DATABASE_FILE: &str = "agent-run-definitions.sqlite3";
 const MCP_SERVER_REGISTRY_DATABASE_FILE: &str = "mcp-server-registry.sqlite3";
+const MCP_TOOL_CATALOG_DATABASE_FILE: &str = "mcp-tool-catalog.sqlite3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageError {
@@ -497,6 +499,34 @@ pub fn open_default_mcp_server_registry()
     store
         .list_servers()
         .map_err(|_| McpServerStorageError::DatabaseCorrupt)?;
+    audit_private_directory(&application_directory, &user_sid)
+        .map_err(map_mcp_server_storage_error)?;
+    Ok(store)
+}
+
+/// Opens the persistent reviewed tool catalog under the same private Windows
+/// application directory. No remote content is executed or granted by opening it.
+pub fn open_default_mcp_tool_catalog_store()
+-> Result<SqliteMcpToolCatalogStore, McpServerStorageError> {
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| McpServerStorageError::LocalAppDataUnavailable)?;
+    if !application_directory.is_absolute()
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(McpServerStorageError::InvalidApplicationPath);
+    }
+    let user_sid = process_user()
+        .map_err(|_| McpServerStorageError::ProcessIdentityUnavailable)?
+        .ok_or(McpServerStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(&application_directory, &user_sid)
+        .map_err(map_mcp_server_storage_error)?;
+    let store = SqliteMcpToolCatalogStore::open(
+        application_directory.join(MCP_TOOL_CATALOG_DATABASE_FILE),
+    )
+    .map_err(|_| McpServerStorageError::DatabaseUnavailable)?;
     audit_private_directory(&application_directory, &user_sid)
         .map_err(map_mcp_server_storage_error)?;
     Ok(store)
