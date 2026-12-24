@@ -231,11 +231,15 @@ impl McpServerRegistryService {
         })
     }
 
-    /// Consumes a probe permit and re-reads the registry immediately before
-    /// preparing transport. Revocation or edits invalidate outstanding permits.
-    pub fn consume_connection_probe(
+    /// Revalidates a pending probe permit without consuming it.
+    ///
+    /// Call before potentially slow DNS resolution, then consume it again at
+    /// the final boundary immediately before opening a network connection.
+    /// This prevents a permit from remaining valid across a concurrent edit,
+    /// revocation, or expiration during DNS resolution.
+    pub fn validate_connection_probe(
         &self,
-        permit: McpServerConnectionPermit,
+        permit: &McpServerConnectionPermit,
     ) -> Result<McpServerRegistration, McpServerRegistryFailure> {
         if permit.issued_at.elapsed() > CONNECTION_PROBE_PERMIT_TTL {
             return Err(McpServerRegistryFailure::ConnectionPermitExpired);
@@ -253,6 +257,17 @@ impl McpServerRegistryService {
         }
 
         Ok(server)
+    }
+
+    /// Consumes a one-shot permit after the final registry check.
+    ///
+    /// The caller must invoke this immediately before the operation that opens
+    /// the socket. No reusable transport may escape after this method returns.
+    pub fn consume_connection_probe(
+        &self,
+        permit: McpServerConnectionPermit,
+    ) -> Result<McpServerRegistration, McpServerRegistryFailure> {
+        self.validate_connection_probe(&permit)
     }
 
     pub fn revoke(&self, id: &McpServerId) -> Result<bool, McpServerRegistryFailure> {
