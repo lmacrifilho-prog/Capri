@@ -144,6 +144,10 @@ impl ToolRegistry {
         self.entries.get(id)
     }
 
+    pub fn manifests(&self) -> Vec<ToolManifest> {
+        self.entries.values().cloned().collect()
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -369,6 +373,7 @@ impl Default for ToolApprovalLedger {
     }
 }
 
+#[derive(Clone)]
 pub struct ToolApprovalService {
     port: Arc<dyn ToolApprovalPort>,
     ledger: ToolApprovalLedger,
@@ -562,7 +567,7 @@ pub struct ToolDispatcher {
     registry: Arc<ToolRegistry>,
     policy: ToolPolicyEngine,
     approvals: ToolApprovalLedger,
-    approval_service: Option<ToolApprovalService>,
+    approval_service: Arc<Mutex<Option<ToolApprovalService>>>,
     executor: Arc<dyn ToolExecutor>,
     audit: Arc<dyn ToolAuditSink>,
     active_workers: Arc<AtomicUsize>,
@@ -586,7 +591,7 @@ impl ToolDispatcher {
             registry: Arc::new(registry),
             policy,
             approvals,
-            approval_service: None,
+            approval_service: Arc::new(Mutex::new(None)),
             executor,
             audit,
             active_workers: Arc::new(AtomicUsize::new(0)),
@@ -598,10 +603,25 @@ impl ToolDispatcher {
         self.registry.get(id).cloned()
     }
 
+    pub fn manifests(&self) -> Vec<ToolManifest> {
+        self.registry.manifests()
+    }
+
+    /// Installs the UI approval boundary on the shared dispatcher. The catalog and
+    /// backend policy remain unchanged; absent ports keep sensitive actions closed.
+    pub fn set_approval_port(&self, port: Arc<dyn ToolApprovalPort>) -> Result<(), ToolApprovalFailure> {
+        let mut approval_service = self
+            .approval_service
+            .lock()
+            .map_err(|_| ToolApprovalFailure::Unavailable)?;
+        *approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
+        Ok(())
+    }
+
     /// Connects the approval boundary to a port that requires an explicit human decision.
     /// Sensitive tools remain unavailable when no approval port is configured.
-    pub fn with_approval_port(mut self, port: Arc<dyn ToolApprovalPort>) -> Self {
-        self.approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
+    pub fn with_approval_port(self, port: Arc<dyn ToolApprovalPort>) -> Self {
+        let _ = self.set_approval_port(port);
         self
     }
 
@@ -641,7 +661,9 @@ impl ToolDispatcher {
                 None => {
                     let service = self
                         .approval_service
-                        .as_ref()
+                        .lock()
+                        .map_err(|_| ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Unavailable))?
+                        .clone()
                         .ok_or(ToolDispatchFailure::ApprovalRequired)?;
                     service
                         .request(&self.registry, &self.policy, &invocation)
