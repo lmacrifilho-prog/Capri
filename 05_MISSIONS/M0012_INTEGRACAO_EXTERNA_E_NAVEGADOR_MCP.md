@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado em Domain/Application/SQLite/Windows; CI de validação do código pendente; 0/7 AC PASS.  
+**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado e validado pela CI #1228 (2/2 SUCCESS); 0/7 AC PASS; transporte/UI externos ainda não implementados.  
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -150,3 +150,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - CI PR #1227 / run 51629636168 está IN_PROGRESS (Windows x64 job 159585480226; Windows 11 ARM64/target x64 job 159585479634). Push #1226 / run 51629627444 está IN_PROGRESS no x64; o job Windows 11 é skipped no evento push.
 - Primeiro CI #1224/#1225 encontrou somente divergências de Rustfmt; seis arquivos receberam o diff do rustfmt no commit de estilo acima.
 - **AC-M0012-01..07: 0/7 PASS, 7 NOT_VERIFIED.** O endpoint HTTPS é apenas guardado; validação DNS/IP/SSRF e TLS efetivo pertencem ao futuro transporte, que ainda não existe.
+
+
+## 15. CI #1228 — primeiro slice validado (2026-12-24)
+
+- HEAD da PR #14: `5277ef69fd32baa4185a94e1cd94e35c0c317a58`; código do primeiro slice: `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+- Run PR #1228 / `51631009468`: **2/2 SUCCESS**. Windows x64 job `159590079949`; Windows 11 Enterprise GUI job `159590079480` (host ARM64, target x64).
+- Rustfmt, Clippy workspace com `-D warnings`, testes do workspace (grupos 125/29/2/47/93), build Release, smoke Ollama real e lifecycle/captura gráfica Windows 11 passaram.
+- Logs e artefato inspecionados: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`; artefato `17787645354`, SHA-256 `24e9d7a4fa5a48b31b677f3477cd9869d765622b9887c596bc19c6ecad0c17f3`.
+- A captura gráfica cobre shell, Skills e recuperação de Agentes; não existe tela de cadastro MCP nesta etapa. O runner negou foreground activation e o smoke utilizou PrintWindow no HWND validado.
+- **CI do slice: PASS. Critérios M0012: 0/7 PASS, 7 NOT_VERIFIED.** Não houve conexão MCP, transporte, DNS/TLS, OAuth, browser isolado ou teste de prompt injection. PR #14 continua Draft; `main` não foi alterada.
+- A execução PR #1227 / `51629636168` foi cancelada durante substituição e não deve ser usada como resultado final; #1228 é a validação vigente.
