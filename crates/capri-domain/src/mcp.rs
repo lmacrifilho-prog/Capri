@@ -84,8 +84,7 @@ impl McpServerEndpoint {
                 .unwrap_or(host);
             let loopback_name = host.eq_ignore_ascii_case("localhost")
                 || host.to_ascii_lowercase().ends_with(".localhost");
-            let loopback_ip =
-                IpAddr::from_str(host).is_ok_and(|address| address.is_loopback());
+            let loopback_ip = IpAddr::from_str(host).is_ok_and(|address| address.is_loopback());
             if !loopback_name && !loopback_ip {
                 return Err(McpServerValueFailure::InvalidEndpoint);
             }
@@ -194,18 +193,30 @@ impl McpServerRegistration {
         )
     }
 
-    pub fn id(&self) -> &McpServerId { &self.id }
-    pub fn display_name(&self) -> &str { &self.display_name }
-    pub fn endpoint(&self) -> &McpServerEndpoint { &self.endpoint }
-    pub const fn state(&self) -> McpServerState { self.state }
-    pub const fn revision(&self) -> u64 { self.revision }
+    pub fn id(&self) -> &McpServerId {
+        &self.id
+    }
+    pub fn display_name(&self) -> &str {
+        &self.display_name
+    }
+    pub fn endpoint(&self) -> &McpServerEndpoint {
+        &self.endpoint
+    }
+    pub const fn state(&self) -> McpServerState {
+        self.state
+    }
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn id() -> McpServerId { McpServerId::new("local-mcp").unwrap() }
+    fn id() -> McpServerId {
+        McpServerId::new("local-mcp").unwrap()
+    }
 
     #[test]
     fn registration_is_disabled_and_does_not_encode_any_grant() {
@@ -213,7 +224,8 @@ mod tests {
             id(),
             "Local MCP",
             McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(server.state(), McpServerState::Disabled);
         assert_eq!(server.revision(), 1);
     }
@@ -237,7 +249,10 @@ mod tests {
             "ftp://mcp.example.com/rpc",
             "file:///tmp/mcp",
         ] {
-            assert!(McpServerEndpoint::parse(endpoint).is_err(), "accepted {endpoint}");
+            assert!(
+                McpServerEndpoint::parse(endpoint).is_err(),
+                "accepted {endpoint}"
+            );
         }
     }
 
@@ -256,20 +271,31 @@ mod tests {
             assert!(McpServerId::new(invalid).is_err());
         }
         for invalid in ["", " leading", "trailing ", "control\nname"] {
-            assert!(McpServerRegistration::new_disabled(
-                id(), invalid, McpServerEndpoint::parse("https://mcp.example.com").unwrap()
-            ).is_err());
+            assert!(
+                McpServerRegistration::new_disabled(
+                    id(),
+                    invalid,
+                    McpServerEndpoint::parse("https://mcp.example.com").unwrap()
+                )
+                .is_err()
+            );
         }
     }
 
     #[test]
     fn revoked_registration_is_terminal_and_edits_advance_revision() {
         let original = McpServerRegistration::new_disabled(
-            id(), "Local MCP", McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap()
-        ).unwrap();
-        let edited = original.edited_disabled(
-            "Local MCP v2", McpServerEndpoint::parse("https://mcp.example.com/v2").unwrap()
-        ).unwrap();
+            id(),
+            "Local MCP",
+            McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
+        )
+        .unwrap();
+        let edited = original
+            .edited_disabled(
+                "Local MCP v2",
+                McpServerEndpoint::parse("https://mcp.example.com/v2").unwrap(),
+            )
+            .unwrap();
         assert_eq!(edited.revision(), 2);
         assert_eq!(edited.state(), McpServerState::Disabled);
         let revoked = edited.revoked().unwrap();
@@ -277,7 +303,8 @@ mod tests {
         assert_eq!(revoked.revision(), 3);
         assert_eq!(
             revoked.edited_disabled(
-                "Resurrected", McpServerEndpoint::parse("https://mcp.example.com").unwrap()
+                "Resurrected",
+                McpServerEndpoint::parse("https://mcp.example.com").unwrap()
             ),
             Err(McpServerValueFailure::InvalidState)
         );

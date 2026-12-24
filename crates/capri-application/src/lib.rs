@@ -600,7 +600,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.agent_run_definition_store.is_some(),
             )
             .field("agent_run_restored", &self.agent_run_restored)
-            .field("mcp_server_registry_configured", &self.mcp_server_registry.is_some())
+            .field(
+                "mcp_server_registry_configured",
+                &self.mcp_server_registry.is_some(),
+            )
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),

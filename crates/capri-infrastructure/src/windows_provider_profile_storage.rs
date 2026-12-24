@@ -6,16 +6,16 @@
 
 use crate::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
+use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
-use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
 use crate::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
 use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::conversation::ConversationRepository;
+use capri_application::mcp_servers::McpServerRegistryStore;
 use capri_application::provider_gateway::ProviderProfileRepository;
 use capri_application::skills::SkillCatalogStore;
-use capri_application::mcp_servers::McpServerRegistryStore;
 use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
@@ -460,7 +460,6 @@ fn map_conversation_storage_error(error: ProviderProfileStorageError) -> Convers
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpServerStorageError {
     LocalAppDataUnavailable,
@@ -479,7 +478,10 @@ pub fn open_default_mcp_server_registry()
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| McpServerStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str()) != Some(APPLICATION_DIRECTORY)
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
     {
         return Err(McpServerStorageError::InvalidApplicationPath);
     }
@@ -490,8 +492,11 @@ pub fn open_default_mcp_server_registry()
         .map_err(map_mcp_server_storage_error)?;
     let store = SqliteMcpServerRegistryStore::open(
         application_directory.join(MCP_SERVER_REGISTRY_DATABASE_FILE),
-    ).map_err(|_| McpServerStorageError::DatabaseUnavailable)?;
-    store.list_servers().map_err(|_| McpServerStorageError::DatabaseCorrupt)?;
+    )
+    .map_err(|_| McpServerStorageError::DatabaseUnavailable)?;
+    store
+        .list_servers()
+        .map_err(|_| McpServerStorageError::DatabaseCorrupt)?;
     audit_private_directory(&application_directory, &user_sid)
         .map_err(map_mcp_server_storage_error)?;
     Ok(store)
@@ -499,12 +504,23 @@ pub fn open_default_mcp_server_registry()
 
 fn map_mcp_server_storage_error(error: ProviderProfileStorageError) -> McpServerStorageError {
     match error {
-        ProviderProfileStorageError::LocalAppDataUnavailable => McpServerStorageError::LocalAppDataUnavailable,
-        ProviderProfileStorageError::ProcessIdentityUnavailable => McpServerStorageError::ProcessIdentityUnavailable,
-        ProviderProfileStorageError::InvalidApplicationPath => McpServerStorageError::InvalidApplicationPath,
-        ProviderProfileStorageError::DirectoryCreationFailed => McpServerStorageError::DirectoryCreationFailed,
-        ProviderProfileStorageError::DirectoryNotPrivate => McpServerStorageError::DirectoryNotPrivate,
-        ProviderProfileStorageError::DatabaseUnavailable | ProviderProfileStorageError::DatabaseCorrupt => {
+        ProviderProfileStorageError::LocalAppDataUnavailable => {
+            McpServerStorageError::LocalAppDataUnavailable
+        }
+        ProviderProfileStorageError::ProcessIdentityUnavailable => {
+            McpServerStorageError::ProcessIdentityUnavailable
+        }
+        ProviderProfileStorageError::InvalidApplicationPath => {
+            McpServerStorageError::InvalidApplicationPath
+        }
+        ProviderProfileStorageError::DirectoryCreationFailed => {
+            McpServerStorageError::DirectoryCreationFailed
+        }
+        ProviderProfileStorageError::DirectoryNotPrivate => {
+            McpServerStorageError::DirectoryNotPrivate
+        }
+        ProviderProfileStorageError::DatabaseUnavailable
+        | ProviderProfileStorageError::DatabaseCorrupt => {
             McpServerStorageError::DatabaseUnavailable
         }
     }
