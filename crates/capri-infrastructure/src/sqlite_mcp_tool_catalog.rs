@@ -932,7 +932,11 @@ mod tests {
             .unwrap();
         assert!(
             store
-                .update_review(&approved, candidate.revision(), candidate.content_fingerprint())
+                .update_review(
+                    &approved,
+                    candidate.revision(),
+                    candidate.content_fingerprint()
+                )
                 .unwrap()
         );
         assert!(
@@ -952,11 +956,7 @@ mod tests {
         )
         .unwrap();
         store
-            .replace_snapshot(
-                approved.server_id(),
-                approved.server_revision(),
-                &[changed],
-            )
+            .replace_snapshot(approved.server_id(), approved.server_revision(), &[changed])
             .unwrap();
         assert_eq!(
             store
