@@ -929,7 +929,10 @@ impl TaskScheduler {
             // A child may become ready once its parent has started. Keep it
             // eligible if the parent finishes before the next scheduling pass.
             let parent_ready = task.parent_id().is_none()
-                || matches!(parent_state, Some(TaskState::Running | TaskState::Succeeded));
+                || matches!(
+                    parent_state,
+                    Some(TaskState::Running | TaskState::Succeeded)
+                );
             let dependencies: Vec<_> = task
                 .dependencies()
                 .iter()
@@ -3444,9 +3447,12 @@ mod tests {
         assert_eq!(snapshot.progress.succeeded, 2);
         assert_eq!(snapshot.progress.blocked, 0);
         assert_eq!(snapshot.progress.active_tasks, 0);
-        assert!(snapshot.task_states.iter().all(|task| {
-            task.state == TaskState::Succeeded
-        }));
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .all(|task| { task.state == TaskState::Succeeded })
+        );
     }
 
     struct DelayedChatGenerationAdapter {
@@ -3507,9 +3513,7 @@ mod tests {
         assert!(matches!(
             result,
             Err(AgentRunFailure::Session(
-                OrchestrationSessionFailure::Scheduler(
-                    OrchestrationFailure::RuntimeBudgetExceeded
-                )
+                OrchestrationSessionFailure::Scheduler(OrchestrationFailure::RuntimeBudgetExceeded)
             ))
         ));
         let snapshot = handle.snapshot().unwrap();
