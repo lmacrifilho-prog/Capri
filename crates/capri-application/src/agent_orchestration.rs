@@ -925,9 +925,11 @@ impl TaskScheduler {
                 .and_then(|parent| self.states.get(parent))
                 .copied();
             let parent_failed = parent_state
-                .is_some_and(|state| state.is_terminal() && state != TaskState::Running);
-            let parent_ready =
-                task.parent_id().is_none() || parent_state == Some(TaskState::Running);
+                .is_some_and(|state| state.is_terminal() && state != TaskState::Succeeded);
+            // A child may become ready once its parent has started. Keep it
+            // eligible if the parent finishes before the next scheduling pass.
+            let parent_ready = task.parent_id().is_none()
+                || matches!(parent_state, Some(TaskState::Running | TaskState::Succeeded));
             let dependencies: Vec<_> = task
                 .dependencies()
                 .iter()
@@ -2736,6 +2738,59 @@ mod tests {
     }
 
     #[test]
+    fn scheduler_releases_hierarchical_child_while_parent_runs_and_keeps_it_ready_after_success() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-parent")]);
+        scheduler.start_task(&id("task-parent")).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+        assert_eq!(
+            scheduler.task_state(&id("task-child")),
+            Some(TaskState::Ready)
+        );
+
+        scheduler
+            .finish_task(&id("task-parent"), TaskState::Succeeded)
+            .unwrap();
+        assert!(scheduler.refresh_ready().is_empty());
+        scheduler.start_task(&id("task-child")).unwrap();
+        scheduler
+            .finish_task(&id("task-child"), TaskState::Succeeded)
+            .unwrap();
+        assert_eq!(
+            scheduler.task_state(&id("task-child")),
+            Some(TaskState::Succeeded)
+        );
+    }
+
+    #[test]
+    fn scheduler_blocks_hierarchical_child_when_parent_fails() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-parent")]);
+        scheduler.start_task(&id("task-parent")).unwrap();
+        scheduler
+            .finish_task(&id("task-parent"), TaskState::Failed)
+            .unwrap();
+
+        assert!(scheduler.refresh_ready().is_empty());
+        assert_eq!(
+            scheduler.task_state(&id("task-child")),
+            Some(TaskState::Blocked)
+        );
+    }
+
+    #[test]
     fn model_token_reservation_requires_a_running_task_and_nonzero_amount() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
@@ -3305,6 +3360,51 @@ mod tests {
                 .iter()
                 .all(|task| task.state == TaskState::Succeeded)
         );
+    }
+
+    #[test]
+    fn runner_executes_hierarchical_child_after_parent_starts_and_completes() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+        ])
+        .unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let session = OrchestrationSession::new(
+            "run-hierarchical-01",
+            graph.clone(),
+            budget(),
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(session);
+        let executor = Arc::new(AgentTaskExecutor::new(
+            Arc::new(MeasuringChatGenerationAdapter {
+                active: AtomicUsize::new(0),
+                max_active: AtomicUsize::new(0),
+            }),
+            None,
+        ));
+        let runner = AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget(),
+            ready_agent_profile(),
+            executor,
+        );
+
+        let results = runner.run_ready_tasks().unwrap();
+
+        assert_eq!(results.len(), 2);
+        let snapshot = handle.snapshot().unwrap();
+        assert_eq!(snapshot.progress.succeeded, 2);
+        assert_eq!(snapshot.progress.blocked, 0);
+        assert_eq!(snapshot.progress.active_tasks, 0);
+        assert!(snapshot.task_states.iter().all(|task| {
+            task.state == TaskState::Succeeded
+        }));
     }
 
     struct MeasuringChatGenerationAdapter {
