@@ -650,6 +650,34 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
 
+        // The store itself enforces the policy's approval binding in the
+        // same transaction; callers cannot persist a policy for a pending or
+        // refreshed remote description by bypassing the application service.
+        let approved_entry: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM capri_mcp_tool_catalog
+                    WHERE server_id=?1
+                      AND remote_name=?2
+                      AND server_revision=?3
+                      AND revision=?4
+                      AND content_fingerprint=?5
+                      AND review_state='approved'
+                )",
+                params![
+                    policy.server_id().as_str(),
+                    policy.remote_name(),
+                    server_revision,
+                    entry_revision,
+                    policy.content_fingerprint()
+                ],
+                |row| row.get(0),
+            )
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        if !approved_entry {
+            return Ok(false);
+        }
+
         let collision: bool = transaction
             .query_row(
                 "SELECT EXISTS(
@@ -883,17 +911,67 @@ mod tests {
     }
 
     #[test]
+    fn policy_store_refuses_unreviewed_or_stale_catalog_bindings() {
+        let store = SqliteMcpToolCatalogStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let candidate = entry();
+        store
+            .replace_snapshot(candidate.server_id(), 1, std::slice::from_ref(&candidate))
+            .unwrap();
+        assert!(!store.put_execution_policy(&policy(&candidate, 1), None).unwrap());
+
+        let approved = candidate
+            .reviewed(
+                candidate.revision(),
+                candidate.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        assert!(store
+            .update_review(&approved, candidate.revision(), candidate.content_fingerprint())
+            .unwrap());
+        assert!(!store.put_execution_policy(&policy(&candidate, 1), None).unwrap());
+        let approved_policy = policy(&approved, 1);
+        assert!(store.put_execution_policy(&approved_policy, None).unwrap());
+
+        let changed = McpDiscoveredTool::new_pending(
+            approved.server_id().clone(),
+            approved.server_revision(),
+            approved.remote_name(),
+            Some("Changed content".to_owned()),
+            approved.input_schema_json(),
+        )
+        .unwrap();
+        store
+            .replace_snapshot(approved.server_id(), approved.server_revision(), &[changed])
+            .unwrap();
+        assert_eq!(
+            store.get_execution_policy(approved.server_id(), approved.remote_name()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
     fn local_policy_persists_and_updates_with_compare_and_swap() {
         let path = unique_database_path();
         let candidate = entry();
-        let first = policy(&candidate, 1);
-        let second = policy(&candidate, 2);
+        let approved = candidate
+            .reviewed(
+                candidate.revision(),
+                candidate.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let first = policy(&approved, 1);
+        let second = policy(&approved, 2);
         {
             let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
+            store
+                .replace_snapshot(approved.server_id(), approved.server_revision(), std::slice::from_ref(&approved))
+                .unwrap();
             assert!(store.put_execution_policy(&first, None).unwrap());
             assert_eq!(
                 store
-                    .get_execution_policy(candidate.server_id(), candidate.remote_name())
+                    .get_execution_policy(approved.server_id(), approved.remote_name())
                     .unwrap(),
                 Some(first.clone())
             );
@@ -904,7 +982,7 @@ mod tests {
             let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
             assert_eq!(
                 store
-                    .get_execution_policy(candidate.server_id(), candidate.remote_name())
+                    .get_execution_policy(approved.server_id(), approved.remote_name())
                     .unwrap(),
                 Some(second)
             );
