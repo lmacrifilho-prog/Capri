@@ -1,8 +1,8 @@
-//! Cliente Streamable HTTP MCP com DNS validado e pinning de endereço.
+//! Probe Streamable HTTP MCP com DNS validado e pinning de endereço.
 //!
-//! Este módulo apenas prepara um transporte cliente. Não executa tools, não
-//! persiste aprovações e não concede permissões. A conexão/descoberta deve ser
-//! iniciada por um fluxo explícito de aplicação, fora da thread de renderização.
+//! O único caminho público executa uma descoberta explícita e fecha a sessão
+//! dentro do próprio caso de uso. Não expõe um transporte reutilizável, não
+//! lista/chama tools e não concede permissões de execução.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
