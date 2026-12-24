@@ -1110,6 +1110,18 @@ impl ApplicationRuntime {
             .orchestration_session
             .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        for task in snapshot
+            .task_states
+            .iter()
+            .filter(|task| task.state == TaskState::WaitingApproval)
+        {
+            handle
+                .approve_recovered_task(&task.task_id)
+                .map_err(AgentRunStartFailure::Session)?;
+        }
         let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let task = TaskDefinition::new(
             task_id,

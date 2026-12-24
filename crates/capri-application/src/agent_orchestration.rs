@@ -1559,6 +1559,20 @@ impl OrchestrationSession {
         Ok(())
     }
 
+    /// Requeues only an approval that was pending when the process was restored.
+    /// The resumed task must still obtain a fresh ToolDispatcher approval for any
+    /// tool invocation; this transition does not authorize an external side effect.
+    pub fn approve_recovered_task(
+        &mut self,
+        id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        if !self.scheduler.recovered_approvals.contains(id) {
+            return Err(OrchestrationFailure::InvalidTransition.into());
+        }
+        self.scheduler.approve_task(id)?;
+        self.flush_events()
+    }
+
     pub fn deny_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.deny_approval(id)?;
         self.flush_events()
@@ -2332,6 +2346,14 @@ impl OrchestrationSessionHandle {
         self.lock_session()?.finish_task(task_id, state)
     }
 
+    /// Applies the explicit resume decision to an approval recovered after restart.
+    pub fn approve_recovered_task(
+        &self,
+        task_id: &TaskId,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        self.lock_session()?.approve_recovered_task(task_id)
+    }
+
     pub fn save_checkpoint(
         &self,
         effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
@@ -2989,6 +3011,51 @@ mod tests {
         TaskGraph::new(vec![definition("task-a", None, &[])])
             .unwrap()
             .fingerprint()
+    }
+
+    #[test]
+    fn recovered_waiting_approval_is_requeued_only_by_explicit_resume() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let effects = BTreeMap::from([(
+            id("task-a"),
+            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
+        )]);
+
+        {
+            let mut session = OrchestrationSession::new(
+                "run-recovered-approval",
+                graph.clone(),
+                budget(),
+                audit.clone(),
+                checkpoints.clone(),
+            )
+            .unwrap();
+            session.refresh_ready().unwrap();
+            session.start_task(&id("task-a")).unwrap();
+            session.wait_for_approval(&id("task-a")).unwrap();
+            assert_eq!(session.save_checkpoint(&effects), Ok(1));
+        }
+
+        let restored = OrchestrationSession::restore(
+            "run-recovered-approval",
+            graph,
+            budget(),
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(restored);
+        assert_eq!(
+            handle.snapshot().unwrap().task_states[0].state,
+            TaskState::WaitingApproval
+        );
+        handle.approve_recovered_task(&id("task-a")).unwrap();
+        assert_eq!(
+            handle.snapshot().unwrap().task_states[0].state,
+            TaskState::Ready
+        );
     }
 
     #[test]
