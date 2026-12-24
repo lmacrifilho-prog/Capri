@@ -643,7 +643,7 @@ mod tests {
         for schema in [
             r#"{"type":"object","properties":{"value":{"type":"number"}},"additionalProperties":false}"#,
             r#"{"type":"object","properties":{},"additionalProperties":true}"#,
-            r#"{"type":"object","properties":{"value":{"$ref":"#/definitions/value"}},"additionalProperties":false}"#,
+            r##"{"type":"object","properties":{"value":{"$ref":"#/definitions/value"}},"additionalProperties":false}"##,
             r#"{"type":"object","properties":{"value":{"type":"string","pattern":"[a-z]+"}},"additionalProperties":false}"#,
             r#"{"type":"object","properties":{"value":{"type":"string","maxLength":9000}},"additionalProperties":false}"#,
             r#"{"type":"array","items":{"type":"string"}}"#,
