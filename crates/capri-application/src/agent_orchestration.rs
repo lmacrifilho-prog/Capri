@@ -2455,10 +2455,7 @@ impl OrchestrationSessionHandle {
     }
 
     /// Records an explicit human denial for an approval recovered after restart.
-    pub fn deny_recovered_task(
-        &self,
-        task_id: &TaskId,
-    ) -> Result<(), OrchestrationSessionFailure> {
+    pub fn deny_recovered_task(&self, task_id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.lock_session()?.deny_approval(task_id)
     }
 
