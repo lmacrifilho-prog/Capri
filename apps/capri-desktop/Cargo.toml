@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+ci-skill-review-smoke = []
+ci-agent-recovery-smoke = []
+
 [lib]
 path = "src/lib.rs"
 
@@ -19,6 +23,7 @@ gpui = { workspace = true }
 gpui_platform = { workspace = true }
 
 [dev-dependencies]
+capri-application = { path = "../../crates/capri-application", features = ["test-support"] }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [lints.rust]

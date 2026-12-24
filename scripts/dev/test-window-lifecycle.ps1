@@ -7,7 +7,9 @@ param(
     [int]$StartupTimeoutSeconds = 45,
     [ValidateRange(5, 60)]
     [int]$ShutdownTimeoutSeconds = 20,
-    [string]$ScreenshotPath = ""
+    [string]$ScreenshotPath = "",
+    [switch]$SkillReview,
+    [switch]$AgentRecovery
 )
 
 $ErrorActionPreference = "Stop"
@@ -215,6 +217,22 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
+    if ($SkillReview -and $AgentRecovery) {
+        throw "SkillReview and AgentRecovery fixtures must run in separate processes."
+    }
+    if ($SkillReview) {
+        $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+    } elseif ($AgentRecovery) {
+        $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
+        $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+    } else {
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+    }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
     $windowHandle = [IntPtr]::Zero
@@ -255,6 +273,15 @@ try {
         $bounds = [CapriWindowProbe]::GetBounds($windowHandle)
         $width = $bounds[2] - $bounds[0]
         $height = $bounds[3] - $bounds[1]
+        if ($SkillReview -or $AgentRecovery) {
+            # Keep the complete approval/recovery controls in the dedicated capture.
+            [CapriWindowProbe]::ResizeWindow($windowHandle, 1600, 1000)
+            Start-Sleep -Milliseconds 900
+            $reviewBounds = [CapriWindowProbe]::GetBounds($windowHandle)
+            $width = $reviewBounds[2] - $reviewBounds[0]
+            $height = $reviewBounds[3] - $reviewBounds[1]
+            Write-Host ("Skill review capture viewport: {0}x{1}" -f $width, $height)
+        }
         if ($width -lt 200 -or $height -lt 120) {
             throw ("Capri window bounds are too small for visual evidence: {0}x{1}." -f $width, $height)
         }
@@ -318,6 +345,9 @@ try {
 
         $initialDpi = [CapriWindowProbe]::GetDpi($windowHandle)
         Save-CapriWindowCapture -Path $ScreenshotPath -ExpectedWidth $width -ExpectedHeight $height
+        if ($AgentRecovery) {
+            Write-Host "PASS: M0011 recovered Agents screen captured; no approval or denial control was activated."
+        }
 
         $smallWidth = [Math]::Max(520, [int]($width * 0.78))
         $smallHeight = [Math]::Max(360, [int]($height * 0.78))

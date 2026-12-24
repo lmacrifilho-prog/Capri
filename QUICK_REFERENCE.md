@@ -6,7 +6,7 @@
 - Missão liberada: M0001 (inspeção read-only).
 - Produto: desktop Rust + GPUI.
 - Windows: 10 22H2 como alvo de compatibilidade escolhido; Windows 11 secundário.
-- GitHub: privado; integração direta quando conectada/autorizada; branch por missão; PR; merge humano.
+- GitHub: padrão privado quando aplicável; exceção vigente para Capri: DEC-019 aceita expressamente visibilidade pública deste repositório. Integração direta quando conectada/autorizada; branch por missão; PR; merge humano.
 - IA de desenvolvimento: ChatGPT no navegador.
 - Painel próprio integrado à Capri.
 - Playbook apenas Markdown; sem runtime de gestão.

@@ -134,3 +134,14 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limite:** a Capri não implementa hot-swap durante stream, não reinicia o processo Ollama e não promete descarregamento imediato/liberação de memória do modelo anterior. A residência e o ciclo de vida interno do modelo são gerenciados pelo Ollama; a Capri escolhe o perfil/modelo da próxima requisição.
 - **Evidência:** seletor acessível na rota Conversas; teste profile_selection_is_rejected_during_generation_and_applied_afterward; CI Windows x64 e Windows 11 ARM64, após conclusão.
 - **Estado:** RESOLVED FOR CAPRI 1.0. B-007 encerrado dentro do escopo acima; mudanças para unload/hot-swap ou controle de memória exigem CR futura.
+
+
+## DEC-019 — Visibilidade pública do repositório aceita
+
+- **Data:** 2026-12-23 (America/Sao_Paulo).
+- **Solicitante/aprovador:** responsável de produto; instrução expressa: “Ignore que o repositório está publico. Isso não importa de nenhuma forma. Continue fazendo outros objetivos.”
+- **Escopo:** somente a exigência de visibilidade privada do repositório GitHub Capri prevista na DEC-004.
+- **Decisão:** a visibilidade pública atual é aceita e não constitui requisito, risco bloqueador ou condição do Definition of Done. B-011 passa a `N/A_APPROVED`; nenhuma alteração de visibilidade é necessária.
+- **Relação com decisões anteriores:** esta decisão supersede exclusivamente a cláusula de DEC-004 que exige repositório privado. As demais decisões de governança, segurança, privacidade dos dados locais e aprovação humana permanecem inalteradas.
+- **Consequências:** não executar nem solicitar mudança de visibilidade. Não descrever o repositório como privado. A missão e o PR podem avançar segundo os gates técnicos e de revisão restantes.
+- **Estado:** APPROVED.

@@ -11,21 +11,36 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
+use capri_application::agent_orchestration::{
+    OrchestrationSessionHandleFailure, OrchestrationSessionSnapshot,
+};
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
     ConversationSummary,
 };
 use capri_application::provider_connection::ProviderCancellation;
+use capri_application::skills::{
+    SkillActivationReview, SkillApprovalDecision, SkillApprovalPort, SkillCatalogEntry,
+    SkillServiceFailure, SkillStatus,
+};
+use capri_application::tools::{
+    ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
+    ToolApprovalRequest, ToolCancellation, ToolPermission, ToolValue,
+};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
-    Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString, TitlebarOptions,
-    UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb, size,
+    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString,
+    TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
+    size,
 };
+use std::collections::VecDeque;
 use std::ops::Range;
-use std::sync::mpsc::{self, TryRecvError};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, SyncSender, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 gpui::actions!(
     capri_shell,
@@ -509,6 +524,290 @@ fn utf16_range_to_utf8(text: &str, range: &Range<usize>) -> Range<usize> {
     utf16_offset_to_utf8(text, range.start)..utf16_offset_to_utf8(text, range.end)
 }
 
+#[derive(Clone, Default)]
+struct UiSkillApprovalPort {
+    approved_review: Arc<Mutex<Option<(SkillActivationReview, Instant)>>>,
+}
+
+impl UiSkillApprovalPort {
+    fn authorize_once(&self, review: SkillActivationReview) -> bool {
+        let Ok(mut approved_review) = self.approved_review.lock() else {
+            return false;
+        };
+        if approved_review.is_some() {
+            return false;
+        }
+        let Some(expires_at) = Instant::now().checked_add(Duration::from_secs(30)) else {
+            return false;
+        };
+        *approved_review = Some((review, expires_at));
+        true
+    }
+
+    fn clear(&self) {
+        if let Ok(mut approved_review) = self.approved_review.lock() {
+            *approved_review = None;
+        }
+    }
+}
+
+impl SkillApprovalPort for UiSkillApprovalPort {
+    fn request_activation(
+        &self,
+        review: &SkillActivationReview,
+    ) -> Result<SkillApprovalDecision, SkillServiceFailure> {
+        let mut approved_review = self
+            .approved_review
+            .lock()
+            .map_err(|_| SkillServiceFailure::ApprovalFailed)?;
+        let Some((approved, expires_at)) = approved_review.take() else {
+            return Err(SkillServiceFailure::ApprovalUnavailable);
+        };
+        if Instant::now() >= expires_at || approved != *review {
+            return Err(SkillServiceFailure::ApprovalDenied);
+        }
+        Ok(SkillApprovalDecision::Approved)
+    }
+}
+
+struct PendingSkillActivationReview {
+    id: String,
+    version: String,
+    review: SkillActivationReview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingToolApprovalDisplay {
+    id: String,
+    tool_id: String,
+    version: String,
+    description: String,
+    risk: String,
+    permissions: Vec<String>,
+    target: Option<String>,
+    input_summary: String,
+    input_preview_complete: bool,
+}
+
+struct PendingToolApproval {
+    display: PendingToolApprovalDisplay,
+    response: SyncSender<bool>,
+}
+
+#[derive(Clone, Default)]
+struct UiToolApprovalPort {
+    pending: Arc<Mutex<VecDeque<PendingToolApproval>>>,
+    next_id: Arc<AtomicU64>,
+}
+
+impl UiToolApprovalPort {
+    fn pending_summaries(&self) -> Vec<PendingToolApprovalDisplay> {
+        self.pending
+            .lock()
+            .map(|pending| pending.iter().map(|item| item.display.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn respond(&self, id: &str, approved: bool) -> bool {
+        let pending = self.pending.lock().ok().and_then(|mut queue| {
+            let position = queue.iter().position(|item| item.display.id == id)?;
+            queue.remove(position)
+        });
+        pending.is_some_and(|item| item.response.send(approved).is_ok())
+    }
+
+    fn remove_pending(&self, id: &str) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.retain(|item| item.display.id != id);
+        }
+    }
+}
+
+impl UiToolApprovalPort {
+    fn request_approval_inner(
+        &self,
+        request: &ToolApprovalRequest,
+        cancellation: Option<&ToolCancellation>,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        let sequence = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let request_id = format!("capri-tool-approval-{sequence:016x}");
+        let approval_id =
+            ToolApprovalId::new(request_id.clone()).map_err(|_| ToolApprovalFailure::InvalidId)?;
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let manifest = &request.manifest;
+        let target = request.invocation.target().map(sanitize_approval_target);
+        let (input_summary, input_preview_complete) =
+            summarize_tool_value(request.invocation.input(), 0);
+        let display = PendingToolApprovalDisplay {
+            id: request_id.clone(),
+            tool_id: manifest.id().as_str().to_owned(),
+            version: format!(
+                "{}.{}.{}",
+                manifest.version().major(),
+                manifest.version().minor(),
+                manifest.version().patch()
+            ),
+            description: manifest.description().to_owned(),
+            risk: format!("{:?}", manifest.risk()),
+            permissions: manifest
+                .permissions()
+                .iter()
+                .map(|permission| format!("{permission:?}"))
+                .collect(),
+            target,
+            input_summary,
+            input_preview_complete,
+        };
+        self.pending
+            .lock()
+            .map_err(|_| ToolApprovalFailure::Unavailable)?
+            .push_back(PendingToolApproval {
+                display,
+                response: sender,
+            });
+
+        let max_wait = Duration::from_secs(120);
+        let poll_interval = Duration::from_millis(100);
+        let started = Instant::now();
+        loop {
+            if cancellation.is_some_and(ToolCancellation::is_requested) {
+                self.remove_pending(&request_id);
+                return Err(ToolApprovalFailure::Cancelled);
+            }
+            let elapsed = started.elapsed();
+            if elapsed >= max_wait {
+                self.remove_pending(&request_id);
+                return Err(ToolApprovalFailure::Unavailable);
+            }
+            let remaining = max_wait - elapsed;
+            match receiver.recv_timeout(remaining.min(poll_interval)) {
+                Ok(approved) => {
+                    if cancellation.is_some_and(ToolCancellation::is_requested) {
+                        self.remove_pending(&request_id);
+                        return Err(ToolApprovalFailure::Cancelled);
+                    }
+                    return if approved {
+                        Ok(ToolApprovalDecision::Approved {
+                            approval_id,
+                            valid_for: Duration::from_secs(30),
+                        })
+                    } else {
+                        Ok(ToolApprovalDecision::Denied)
+                    };
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.remove_pending(&request_id);
+                    return Err(ToolApprovalFailure::Unavailable);
+                }
+            }
+        }
+    }
+}
+
+impl ToolApprovalPort for UiToolApprovalPort {
+    fn request_approval(
+        &self,
+        request: &ToolApprovalRequest,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        self.request_approval_inner(request, None)
+    }
+
+    fn request_approval_with_cancellation(
+        &self,
+        request: &ToolApprovalRequest,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        self.request_approval_inner(request, Some(cancellation))
+    }
+}
+
+fn sanitize_approval_target(target: &str) -> String {
+    if let Some((path, _query)) = target.split_once('?') {
+        format!("{path}?[parâmetros ocultos]")
+    } else {
+        target.to_owned()
+    }
+}
+
+fn summarize_tool_value(value: &ToolValue, depth: usize) -> (String, bool) {
+    const MAX_PREVIEW_CHARS: usize = 16_384;
+    fn render(value: &ToolValue, depth: usize) -> (String, bool) {
+        if depth > 16 {
+            return ("[profundidade excedida]".to_owned(), false);
+        }
+        match value {
+            ToolValue::Null => ("null".to_owned(), true),
+            ToolValue::Boolean(value) => (value.to_string(), true),
+            ToolValue::Integer(value) => (value.to_string(), true),
+            ToolValue::String(value) => (format!("{value:?}"), true),
+            ToolValue::Array(values) => {
+                let mut complete = true;
+                let parts = values
+                    .iter()
+                    .map(|item| {
+                        let (preview, item_complete) = render(item, depth + 1);
+                        complete &= item_complete;
+                        preview
+                    })
+                    .collect::<Vec<_>>();
+                (format!("[{}]", parts.join(", ")), complete)
+            }
+            ToolValue::Object(values) => {
+                let mut complete = true;
+                let parts = values
+                    .iter()
+                    .map(|(key, item)| {
+                        let normalized = key.to_ascii_lowercase().replace('-', "_");
+                        let sensitive = [
+                            "password",
+                            "passwd",
+                            "secret",
+                            "token",
+                            "api_key",
+                            "apikey",
+                            "authorization",
+                            "cookie",
+                            "credential",
+                        ]
+                        .iter()
+                        .any(|marker| normalized.contains(marker));
+                        let (preview, item_complete) = if sensitive {
+                            ("[valor ocultado]".to_owned(), false)
+                        } else {
+                            render(item, depth + 1)
+                        };
+                        complete &= item_complete;
+                        (format!("{key:?}: {preview}"), item_complete)
+                    })
+                    .collect::<Vec<_>>();
+                (
+                    format!(
+                        "{{{}}}",
+                        parts
+                            .into_iter()
+                            .map(|(part, _)| part)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    complete,
+                )
+            }
+        }
+    }
+
+    let (preview, complete) = render(value, depth);
+    if preview.chars().count() > MAX_PREVIEW_CHARS {
+        let clipped = preview.chars().take(MAX_PREVIEW_CHARS).collect::<String>();
+        (format!("{clipped}… [prévia truncada]"), false)
+    } else {
+        (preview, complete)
+    }
+}
+
 /// View raiz responsável pela apresentação e estado interativo do shell.
 fn upsert_conversation_message(
     messages: &mut Vec<ConversationMessageItem>,
@@ -545,6 +844,16 @@ fn apply_conversation_progress_update_to_messages(
 
 struct CapriRootView {
     runtime: ApplicationRuntime,
+    skill_approval_port: Arc<UiSkillApprovalPort>,
+    tool_approval_port: Arc<UiToolApprovalPort>,
+    pending_tool_approvals: Vec<PendingToolApprovalDisplay>,
+    agent_snapshot: Option<OrchestrationSessionSnapshot>,
+    agent_run_active: bool,
+    agent_run_notice: Option<String>,
+    agent_run_output: Option<String>,
+    agent_read_conversation: bool,
+    pending_skill_activation_review: Option<PendingSkillActivationReview>,
+    skill_activation_notice: Option<String>,
     provider_profile_inventory: ProviderProfileInventory,
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
@@ -576,7 +885,11 @@ struct CapriRootView {
 
 impl CapriRootView {
     /// Cria a view e prepara a ordem de foco dos itens de navegação.
-    pub fn new(runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
+    pub fn new(mut runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
+        let skill_approval_port = Arc::new(UiSkillApprovalPort::default());
+        runtime = runtime.with_skill_approval_port(skill_approval_port.clone());
+        let tool_approval_port = Arc::new(UiToolApprovalPort::default());
+        let _ = runtime.with_tool_approval_port(tool_approval_port.clone());
         let repository = runtime.provider_profile_repository().cloned();
         let provider_profile_inventory = if repository.is_some() {
             ProviderProfileInventory::Loading
@@ -594,9 +907,23 @@ impl CapriRootView {
             ProviderModelDiscoveryState::NotAvailable
         };
         let conversation_storage_configured = runtime.conversation_service().is_some();
+        let agent_run_notice = runtime.agent_run_recovery_notice().map(str::to_owned);
+        let agent_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok());
 
         let view = Self {
             runtime,
+            skill_approval_port,
+            tool_approval_port: Arc::clone(&tool_approval_port),
+            pending_tool_approvals: Vec::new(),
+            agent_snapshot,
+            agent_run_active: false,
+            agent_run_notice,
+            agent_run_output: None,
+            agent_read_conversation: false,
+            pending_skill_activation_review: None,
+            skill_activation_notice: None,
             provider_profile_inventory,
             provider_model_discovery,
             pending_profile_deletion: None,
@@ -633,6 +960,64 @@ impl CapriRootView {
             content_scroll: ScrollHandle::new(),
             focused_route: Some(AppRoute::Overview),
         };
+
+        #[cfg(any(feature = "ci-skill-review-smoke", feature = "ci-agent-recovery-smoke"))]
+        let mut view = view;
+        #[cfg(feature = "ci-skill-review-smoke")]
+        if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
+            view.active_route = AppRoute::Skills;
+            if let Some(service) = view.runtime.skill_service() {
+                if let Ok(entry) = service.inspect_version("ci-review-smoke", "1.0.0") {
+                    if entry.status == SkillStatus::ImportedInactive {
+                        view.pending_skill_activation_review = Some(PendingSkillActivationReview {
+                            id: "ci-review-smoke".to_owned(),
+                            version: "1.0.0".to_owned(),
+                            review: entry.review,
+                        });
+                    }
+                }
+            }
+        }
+
+        #[cfg(feature = "ci-agent-recovery-smoke")]
+        if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
+            view.active_route = AppRoute::Agents;
+        }
+
+        let approval_port_for_poll = Arc::clone(&tool_approval_port);
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
+                let pending = approval_port_for_poll.pending_summaries();
+                if this
+                    .update(cx, |view, cx| {
+                        let mut changed = false;
+                        if view.pending_tool_approvals != pending {
+                            view.pending_tool_approvals = pending;
+                            changed = true;
+                        }
+                        if let Some(snapshot) = view
+                            .runtime
+                            .orchestration_session()
+                            .and_then(|handle| handle.snapshot().ok())
+                            && view.agent_snapshot.as_ref() != Some(&snapshot)
+                        {
+                            view.agent_snapshot = Some(snapshot);
+                            changed = true;
+                        }
+                        if changed {
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
 
         if let Some(repository) = repository {
             let load_task = cx
@@ -1655,11 +2040,14 @@ impl CapriRootView {
     }
 
     fn info_card(
-        eyebrow: &'static str,
-        title: &'static str,
-        description: &'static str,
+        eyebrow: impl Into<SharedString>,
+        title: impl Into<SharedString>,
+        description: impl Into<SharedString>,
         accent: u32,
     ) -> Div {
+        let eyebrow = eyebrow.into();
+        let title = title.into();
+        let description = description.into();
         div()
             .flex_1()
             .min_w(px(240.))
@@ -3413,6 +3801,1444 @@ impl CapriRootView {
             )
     }
 
+    fn choose_skill_directory(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.skill_service().cloned() else {
+            self.skill_activation_notice = Some(
+                "Runtime persistente de Skills indisponível; importação bloqueada.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+
+        self.skill_activation_notice = Some(
+            "Selecione uma pasta contendo manifest.json e SKILL.md. O conteúdo será importado inativo."
+                .to_owned(),
+        );
+        cx.notify();
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(SharedString::from("Selecionar pasta da Skill")),
+        });
+
+        cx.spawn(async move |this, cx| {
+            let outcome = match receiver.await {
+                Ok(Ok(Some(paths))) if paths.len() == 1 => {
+                    let path = paths[0].clone();
+                    let import_task = cx.background_executor().spawn(async move {
+                        service
+                            .import_from_directory(&path)
+                            .map(|entry| entry.review.name)
+                            .map_err(|error| error.to_string())
+                    });
+                    match import_task.await {
+                        Ok(name) => Ok(format!(
+                            "Skill {name} importada como inativa. Revise suas permissões antes de qualquer ativação."
+                        )),
+                        Err(error) => Err(format!("Importação recusada: {error}")),
+                    }
+                }
+                Ok(Ok(Some(_))) => {
+                    Err("Selecione exatamente uma pasta por importação.".to_owned())
+                }
+                Ok(Ok(None)) => Ok("Importação cancelada.".to_owned()),
+                Ok(Err(_)) | Err(_) => {
+                    Err("O seletor de pastas não conseguiu concluir a operação.".to_owned())
+                }
+            };
+
+            let _ = this.update(cx, |view, cx| {
+                view.skill_activation_notice = Some(match outcome {
+                    Ok(message) | Err(message) => message,
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn show_skill_activation_review(
+        &mut self,
+        skill_id: String,
+        version: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(service) = self.runtime.skill_service() else {
+            self.skill_activation_notice = Some("Runtime de Skills indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        match service.inspect_version(&skill_id, &version) {
+            Ok(entry) if entry.status == SkillStatus::ImportedInactive => {
+                self.skill_approval_port.clear();
+                self.pending_skill_activation_review = Some(PendingSkillActivationReview {
+                    id: skill_id,
+                    version,
+                    review: entry.review,
+                });
+                self.skill_activation_notice = None;
+            }
+            Ok(_) => {
+                self.skill_activation_notice = Some(
+                    "A Skill não está mais aguardando ativação; atualize o catálogo.".to_owned(),
+                );
+            }
+            Err(error) => {
+                self.skill_activation_notice =
+                    Some(format!("Não foi possível revisar a Skill: {error}"));
+            }
+        }
+        cx.notify();
+    }
+
+    fn approve_pending_skill_activation(&mut self, cx: &mut Context<Self>) {
+        let Some(pending) = self.pending_skill_activation_review.take() else {
+            return;
+        };
+        let Some(service) = self.runtime.skill_service().cloned() else {
+            self.skill_approval_port.clear();
+            self.skill_activation_notice = Some("Runtime de Skills indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        if !self
+            .skill_approval_port
+            .authorize_once(pending.review.clone())
+        {
+            self.skill_activation_notice = Some(
+                "Não foi possível registrar uma aprovação única. A Skill permanece inativa."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+
+        self.skill_activation_notice = match service.activate_version(&pending.id, &pending.version)
+        {
+            Ok(()) => Some(format!(
+                "A Skill {} v{} foi ativada. Cada ferramenta continua sujeita à Policy Engine.",
+                pending.review.skill_id, pending.review.version
+            )),
+            Err(error) => Some(format!(
+                "A ativação não foi concluída: {error}. A política de ferramentas permanece autoritativa."
+            )),
+        };
+        self.skill_approval_port.clear();
+        cx.notify();
+    }
+
+    fn deny_pending_skill_activation(&mut self, cx: &mut Context<Self>) {
+        self.pending_skill_activation_review = None;
+        self.skill_approval_port.clear();
+        self.skill_activation_notice =
+            Some("Ativação negada. A Skill permanece inativa.".to_owned());
+        cx.notify();
+    }
+
+    fn revoke_skill(&mut self, skill_id: String, version: String, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.skill_service() else {
+            self.skill_activation_notice = Some("Runtime de Skills indisponível.".to_owned());
+            cx.notify();
+            return;
+        };
+        self.skill_activation_notice = match service.revoke_version(&skill_id, &version) {
+            Ok(cancelled) => Some(format!(
+                "Skill revogada. Novas chamadas bloqueadas; cancelamento solicitado para {cancelled} execução(ões) ativa(s)."
+            )),
+            Err(error) => Some(format!("Não foi possível revogar a Skill: {error}")),
+        };
+        self.pending_skill_activation_review = None;
+        self.skill_approval_port.clear();
+        cx.notify();
+    }
+
+    fn start_agent_run(&mut self, cx: &mut Context<Self>) {
+        if self.agent_run_active {
+            return;
+        }
+        if self.has_pending_agent_recovery() {
+            self.agent_run_notice = Some(
+                "Há uma execução recuperada pendente. Retome-a explicitamente antes de iniciar outra."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+        let objective = self
+            .composer_text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if objective.is_empty() {
+            self.agent_run_notice = Some("Descreva o objetivo antes de iniciar.".to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(profile_id) = self.selected_profile_id.clone() else {
+            self.agent_run_notice =
+                Some("Selecione um perfil de provider validado na área de Conversas.".to_owned());
+            cx.notify();
+            return;
+        };
+        let permissions = if self.agent_read_conversation {
+            std::collections::BTreeSet::from([ToolPermission::ReadConversation])
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let run_timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|duration| duration.as_millis())
+            .unwrap_or_default();
+        let run_id = format!("agent-run-{run_timestamp}");
+        if let Err(error) =
+            self.runtime
+                .start_agent_run(run_id, objective, &profile_id, permissions)
+        {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some(format!("Não foi possível iniciar a execução: {error:?}"));
+            cx.notify();
+            return;
+        }
+
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        self.launch_agent_execution(cx);
+    }
+
+    fn has_pending_agent_recovery(&self) -> bool {
+        self.runtime.agent_run_is_restored()
+            && self
+                .agent_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.has_unresolved_tasks())
+    }
+
+    fn cancel_agent_run(&mut self, cx: &mut Context<Self>) {
+        if !self.agent_run_active {
+            return;
+        }
+        match self.runtime.cancel_agent_run() {
+            Ok(()) => {
+                self.agent_run_notice = Some(
+                    "Cancelamento solicitado. Workers ativos permanecerão em estado Cancelling até confirmarem o término."
+                        .to_owned(),
+                );
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+            }
+            Err(error) => {
+                self.agent_run_notice = Some(format!(
+                    "Não foi possível solicitar o cancelamento: {error:?}"
+                ));
+            }
+        }
+        cx.notify();
+    }
+
+    fn resume_recovered_agent_run(
+        &mut self,
+        confirm_unknown_task_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.agent_run_active {
+            return;
+        }
+        let Some(profile_id) = self.selected_profile_id.clone() else {
+            self.agent_run_notice = Some(
+                "Selecione o mesmo perfil de provider usado pela execução recuperada.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let permissions = if self.agent_read_conversation {
+            std::collections::BTreeSet::from([ToolPermission::ReadConversation])
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        if let Err(error) = self.runtime.resume_agent_run(&profile_id, permissions) {
+            self.agent_run_notice =
+                Some(format!("Não foi possível autorizar a retomada: {error:?}"));
+            cx.notify();
+            return;
+        }
+        if let Some(task_id) = confirm_unknown_task_id.as_deref()
+            && let Err(error) = self
+                .runtime
+                .confirm_agent_task_outcome_unknown_retry_by_id(task_id)
+        {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some(format!(
+                "A repetição da tarefa {task_id} não foi autorizada: {error:?}"
+            ));
+            cx.notify();
+            return;
+        }
+        self.launch_agent_execution(cx);
+    }
+
+    fn approve_recovered_agent_task(&mut self, task_id: String, cx: &mut Context<Self>) {
+        match self.runtime.approve_agent_recovered_task_by_id(&task_id) {
+            Ok(()) => {
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+                self.agent_run_notice = Some(format!(
+                    "Aprovação humana registrada para {task_id}. Retome a execução separadamente para continuar."
+                ));
+            }
+            Err(error) => {
+                self.agent_run_notice =
+                    Some(format!("A tarefa {task_id} não foi aprovada: {error:?}"));
+            }
+        }
+        cx.notify();
+    }
+
+    fn deny_recovered_agent_task(&mut self, task_id: String, cx: &mut Context<Self>) {
+        match self.runtime.deny_agent_recovered_task_by_id(&task_id) {
+            Ok(()) => {
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+                self.agent_run_notice = Some(format!(
+                    "Aprovação da tarefa {task_id} negada. A tarefa foi bloqueada."
+                ));
+            }
+            Err(error) => {
+                self.agent_run_notice = Some(format!(
+                    "Não foi possível negar a tarefa {task_id}: {error:?}"
+                ));
+            }
+        }
+        cx.notify();
+    }
+
+    fn launch_agent_execution(&mut self, cx: &mut Context<Self>) {
+        if self.runtime.agent_orchestration_runner().is_none() {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some("O executor de agentes não foi composto.".to_owned());
+            cx.notify();
+            return;
+        }
+        let runtime = self.runtime.clone();
+        self.agent_run_active = true;
+        self.agent_run_output = None;
+        self.agent_run_notice =
+            Some("Executando a tarefa no perfil local selecionado...".to_owned());
+        cx.notify();
+
+        let task = cx
+            .background_executor()
+            .spawn(async move { runtime.run_agent_tasks() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.agent_run_active = false;
+                let _ = view.runtime.clear_agent_permissions();
+                if let Some(snapshot) = view
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    view.agent_snapshot = Some(snapshot);
+                }
+                match result {
+                    Ok(results) if results.is_empty() => {
+                        view.agent_run_notice =
+                            Some("A execução terminou sem tarefas concluídas.".to_owned());
+                    }
+                    Ok(results) => {
+                        view.agent_run_output = results.last().map(|result| result.output.clone());
+                        view.agent_run_notice = Some(format!(
+                            "{} tarefa(s) concluída(s); journal, checkpoint e estado da execução atualizados.",
+                            results.len()
+                        ));
+                    }
+                    Err(error) => {
+                        view.agent_run_notice = Some(format!("A execução não concluiu: {error:?}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn respond_to_tool_approval(
+        &mut self,
+        request_id: &str,
+        approved: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.tool_approval_port.respond(request_id, approved) {
+            self.agent_run_notice = Some(
+                "A solicitação expirou ou já foi consumida; a ferramenta não será executada."
+                    .to_owned(),
+            );
+        } else {
+            self.agent_run_notice = Some(if approved {
+                "Aprovação registrada para esta chamada específica.".to_owned()
+            } else {
+                "Solicitação negada; a ferramenta não será executada.".to_owned()
+            });
+        }
+        cx.notify();
+    }
+
+    fn skills_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .id("skills-catalog")
+            .role(Role::Group)
+            .accessibility_id("capri.skills.catalog")
+            .aria_label(
+                "Catálogo de Skills; conteúdo importado permanece inativo até aprovação explícita.",
+            )
+            .flex()
+            .flex_col()
+            .gap_4()
+            .w_full();
+
+        if let Some(pending) = self.pending_skill_activation_review.as_ref() {
+            let review = &pending.review;
+            let dependencies = if review.dependencies.is_empty() {
+                "Nenhuma".to_owned()
+            } else {
+                review.dependencies.join(", ")
+            };
+            let capabilities_accessibility = review
+                .capabilities
+                .iter()
+                .map(|capability| {
+                    let permissions = capability
+                        .permissions
+                        .iter()
+                        .map(|permission| format!("{permission:?}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!(
+                        "Ferramenta: {} v{}. Nível de risco: {:?}. Permissões requeridas: {}.",
+                        capability.tool_id, capability.tool_version, capability.risk, permissions
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let review_accessibility_label = format!(
+                "REVISÃO HUMANA OBRIGATÓRIA. Skill: {} v{}. ID: {}. Origem: {}. Autor: {}. Licença: {}. Descrição: {}. Dependências exigidas: {}. SHA-256: {}. {}",
+                review.name,
+                review.version,
+                review.skill_id,
+                review.origin,
+                review.author,
+                review.license,
+                review.description,
+                dependencies,
+                review.content_hash,
+                capabilities_accessibility
+            );
+            let mut review_panel = div()
+                .id("skills-activation-review")
+                .role(Role::Group)
+                .accessibility_id("capri.skills.activation-review")
+                .aria_label(SharedString::from(review_accessibility_label))
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_4()
+                .rounded_lg()
+                .border_1()
+                .border_color(rgb(design_tokens::WARNING))
+                .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("REVISÃO HUMANA OBRIGATÓRIA"),
+                )
+                .child(
+                    div()
+                        .text_size(px(17.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child(format!("Ativar {} v{}?", review.name, review.version)),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "ID: {} · Origem: {}",
+                            review.skill_id, review.origin
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "Autor: {} · Licença: {}",
+                            review.author, review.license
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Descrição: {}", review.description)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Dependências exigidas: {}", dependencies)),
+                )
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(rgb(design_tokens::MUTED))
+                        .child(format!("SHA-256: {}", review.content_hash)),
+                );
+
+            for capability in &review.capabilities {
+                let permissions = capability
+                    .permissions
+                    .iter()
+                    .map(|permission| format!("{permission:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                review_panel = review_panel.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "skills-review-capability-{}",
+                            capability.tool_id
+                        )))
+                        .role(Role::Group)
+                        .accessibility_id(SharedString::from(format!(
+                            "capri.skills.review.{}",
+                            capability.tool_id
+                        )))
+                        .aria_label(SharedString::from(format!(
+                            "Ferramenta: {} v{}. Nível de risco: {:?}. Permissões requeridas: {}.",
+                            capability.tool_id,
+                            capability.tool_version,
+                            capability.risk,
+                            permissions
+                        )))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_3()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child(format!(
+                                    "Ferramenta: {} v{}",
+                                    capability.tool_id, capability.tool_version
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::WARNING))
+                                .child(format!("Nível de risco: {:?}", capability.risk)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child(format!("Permissões requeridas: {}", permissions)),
+                        ),
+                );
+            }
+            review_panel = review_panel
+                .child(div().text_size(px(11.)).text_color(rgb(design_tokens::WARNING))
+                    .child(review.script_execution))
+                .child(div().text_size(px(11.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("A aprovação ativa somente esta versão da Skill. Cada chamada continua sujeita à validação independente do ToolDispatcher e da Policy Engine."))
+                .child(
+                    div().flex().flex_row().gap_2()
+                        .child(
+                            div().id("skills-activation-approve").debug_selector(|| "skills-activation-approve".to_owned()).role(Role::Button)
+                                .focusable().tab_stop(true)
+                                .accessibility_id("capri.skills.approve-activation")
+                                .aria_label("Aprovar ativação desta versão da Skill após revisar as permissões.")
+                                .on_click(cx.listener(|view, _event, _window, cx| {
+                                    view.approve_pending_skill_activation(cx);
+                                }))
+                                .px_3().py_2().rounded_md()
+                                .bg(rgb(design_tokens::ACCENT))
+                                .text_color(rgb(design_tokens::CANVAS))
+                                .child("Aprovar ativação"),
+                        )
+                        .child(
+                            div().id("skills-activation-deny").debug_selector(|| "skills-activation-deny".to_owned()).role(Role::Button)
+                                .focusable().tab_stop(true)
+                                .accessibility_id("capri.skills.deny-activation")
+                                .aria_label("Negar ativação desta Skill.")
+                                .on_click(cx.listener(|view, _event, _window, cx| {
+                                    view.deny_pending_skill_activation(cx);
+                                }))
+                                .px_3().py_2().rounded_md()
+                                .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child("Negar"),
+                        ),
+                );
+            panel = panel.child(review_panel);
+        }
+
+        if let Some(service) = self.runtime.skill_service() {
+            let approval = if service.approval_available() {
+                "Aprovação humana conectada. Cada versão exige revisão explícita e aprovação de uso único."
+            } else {
+                "Ativação bloqueada: aprovação humana não está conectada."
+            };
+            panel = panel.child(
+                div()
+                    .id("skills-security-policy")
+                    .role(Role::Group)
+                    .accessibility_id("capri.skills.security-policy")
+                    .aria_label("Importar, listar e inspecionar não executa conteúdo. Scripts são bloqueados.")
+                    .flex().flex_col().gap_2().p_4().rounded_lg()
+                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                    .child(div().text_size(px(10.)).text_color(rgb(design_tokens::WARNING))
+                        .child("IMPORTAÇÃO INATIVA · DENY BY DEFAULT"))
+                    .child(div().text_size(px(13.)).text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Somente Markdown declarativo é aceito. Nenhum script é executado ao importar, listar ou inspecionar uma Skill."))
+                    .child(div().text_size(px(12.)).text_color(rgb(design_tokens::OVERVIEW_TEXT)).child(approval)),
+            );
+
+            panel = panel.child(
+                div()
+                    .id("skills-import-toolbar")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Importação local de pacotes declarativos"),
+                    )
+                    .child(
+                        div()
+                            .id("skills-import-directory")
+                            .debug_selector(|| "skills-import-directory".to_owned())
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id("capri.skills.import-directory")
+                            .aria_label(
+                                "Selecionar uma pasta local para importar uma Skill inativa.",
+                            )
+                            .on_click(cx.listener(|view, _event, _window, cx| {
+                                view.choose_skill_directory(cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::ACCENT))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child("Importar Skill"),
+                    ),
+            );
+
+            match service.list() {
+                Ok(entries) if entries.is_empty() => {
+                    panel = panel.child(
+                        div().id("skills-empty-state").role(Role::Group)
+                            .accessibility_id("capri.skills.empty")
+                            .aria_label("Nenhuma Skill importada.")
+                            .p_5().rounded_lg().bg(rgb(design_tokens::SURFACE))
+                            .child(div().text_size(px(16.)).text_color(rgb(design_tokens::CARD_TITLE))
+                                .child("Nenhuma Skill no catálogo"))
+                            .child(div().text_size(px(12.)).text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child("Nenhuma Skill importada. Use Importar Skill para selecionar uma pasta local com manifest.json e SKILL.md. A importação permanece inativa até uma aprovação explícita.")),
+                    );
+                }
+                Ok(entries) => {
+                    for entry in entries {
+                        panel = panel.child(Self::render_skill_entry(&entry, cx));
+                    }
+                }
+                Err(_) => {
+                    panel = panel.child(
+                        div()
+                            .id("skills-catalog-error")
+                            .role(Role::Group)
+                            .accessibility_id("capri.skills.error")
+                            .aria_label("Catálogo de Skills indisponível.")
+                            .p_4()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::ERROR_SURFACE))
+                            .child("Não foi possível consultar o catálogo de Skills."),
+                    );
+                }
+            }
+        } else {
+            panel = panel.child(
+                div()
+                    .id("skills-runtime-unavailable")
+                    .role(Role::Group)
+                    .accessibility_id("capri.skills.unavailable")
+                    .aria_label(
+                        "Runtime de ferramentas não configurado; Skills permanecem indisponíveis.",
+                    )
+                    .p_4()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::STATUS_SURFACE))
+                    .child(
+                        "Runtime de ferramentas não configurado. Nenhuma Skill pode ser ativada.",
+                    ),
+            );
+        }
+
+        if let Some(notice) = self.skill_activation_notice.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("skills-activation-notice")
+                    .role(Role::Status)
+                    .accessibility_id("capri.skills.activation-notice")
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::FEEDBACK_DESCRIPTION))
+                    .child(notice.clone()),
+            );
+        }
+        panel
+    }
+
+    fn render_skill_entry(entry: &SkillCatalogEntry, cx: &mut Context<Self>) -> impl IntoElement {
+        let review = &entry.review;
+        let mut card = div()
+            .id(SharedString::from(format!("skill-{}", review.skill_id)))
+            .role(Role::Group)
+            .accessibility_id(SharedString::from(format!(
+                "capri.skills.{}",
+                review.skill_id
+            )))
+            .aria_label(SharedString::from(format!(
+                "Skill {} v{}: {}",
+                review.name,
+                review.version,
+                entry.status.label()
+            )))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child(review.name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!(
+                        "{} · v{} · {} · {}",
+                        review.skill_id,
+                        review.version,
+                        review.origin,
+                        entry.status.label()
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(review.description.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "Autor: {} · Licença: {} · {}",
+                        review.author, review.license, review.script_execution
+                    )),
+            );
+
+        for capability in &review.capabilities {
+            let permissions = capability
+                .permissions
+                .iter()
+                .map(|p| format!("{p:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!(
+                                "{} v{} · risco {:?}",
+                                capability.tool_id, capability.tool_version, capability.risk
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::OVERVIEW_TEXT))
+                            .child(format!("Permissões requeridas: {}", permissions)),
+                    ),
+            );
+        }
+        card = card.child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(design_tokens::MUTED))
+                .child(format!(
+                    "Integridade: {}",
+                    &review.content_hash[..review.content_hash.len().min(23)]
+                )),
+        );
+
+        let skill_id = review.skill_id.clone();
+        let version = review.version.clone();
+        match entry.status {
+            SkillStatus::ImportedInactive => card.child(
+                div()
+                    .id(SharedString::from(format!("skills-review-{}", skill_id)))
+                    .debug_selector({
+                        let selector = format!("skills-review-button-{}", skill_id);
+                        move || selector.clone()
+                    })
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id(SharedString::from(format!(
+                        "capri.skills.review-button.{}",
+                        skill_id
+                    )))
+                    .aria_label(SharedString::from(format!(
+                        "Revisar permissões para ativar {} v{}",
+                        skill_id, version
+                    )))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.show_skill_activation_review(skill_id.clone(), version.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Revisar e ativar"),
+            ),
+            SkillStatus::Active => card.child(
+                div()
+                    .id(SharedString::from(format!("skills-revoke-{}", skill_id)))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id(SharedString::from(format!(
+                        "capri.skills.revoke-button.{}",
+                        skill_id
+                    )))
+                    .aria_label(SharedString::from(format!("Revogar Skill {}", skill_id)))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.revoke_skill(skill_id.clone(), version.clone(), cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::WARNING))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child("Revogar Skill"),
+            ),
+            SkillStatus::Revoked => card.child(
+                div()
+                    .id("skills-revoked-status")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::MUTED))
+                    .child("Skill revogada"),
+            ),
+        }
+    }
+
+    fn agents_workspace(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let panel = div()
+            .id("agents-runtime-workspace")
+            .role(Role::Group)
+            .accessibility_id("capri.agents.runtime-workspace")
+            .flex()
+            .flex_col()
+            .gap_3()
+            .w_full();
+        let prompt_text = self.composer_text.clone();
+        let prompt_focus = self.composer_focus.clone();
+        let prompt_entity = cx.entity();
+        let prompt_display = if prompt_text.is_empty() {
+            "Descreva a tarefa que o agente deve executar. Ctrl+Enter inicia.".to_owned()
+        } else {
+            prompt_text.clone()
+        };
+        let mut prompt_editor = div()
+            .id("agents-objective-editor")
+            .key_context(COMPOSER_KEY_CONTEXT)
+            .track_focus(&self.composer_focus)
+            .tab_stop(true)
+            .aria_label("Objetivo da tarefa do agente")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .w_full()
+            .min_h(px(104.))
+            .p_3()
+            .rounded_lg()
+            .border_1()
+            .border_color(rgb(design_tokens::BORDER))
+            .bg(rgb(design_tokens::SURFACE))
+            .on_click(cx.listener(|view, _event, window, cx| {
+                window.focus(&view.composer_focus, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                view.composer_backspace(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                view.composer_delete(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                view.composer_move_left(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                view.composer_move_right(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                view.composer_select_all(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                view.composer_insert_text("\n", window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSend, _window, cx| {
+                view.start_agent_run(cx);
+            }))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(if prompt_text.is_empty() {
+                        design_tokens::TEXT_SECONDARY
+                    } else {
+                        design_tokens::TEXT_PRIMARY
+                    }))
+                    .child(prompt_display),
+            );
+        prompt_editor = prompt_editor.child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, app| {
+                    window.handle_input(
+                        &prompt_focus,
+                        ElementInputHandler::new(bounds, prompt_entity.clone()),
+                        app,
+                    );
+                },
+            )
+            .size_full(),
+        );
+        let run_label = if self.agent_run_active {
+            "Execução em andamento"
+        } else {
+            "Iniciar tarefa"
+        };
+        let mut panel = panel
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("OBJETIVO DO AGENTE"),
+            )
+            .child(prompt_editor)
+            .child(
+                div()
+                    .id("agents-read-conversation-permission")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.permission.read-conversation")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.agent_read_conversation = !view.agent_read_conversation;
+                        cx.notify();
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(if self.agent_read_conversation {
+                        design_tokens::SURFACE_ACTIVE
+                    } else {
+                        design_tokens::SURFACE
+                    }))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(if self.agent_read_conversation {
+                        "Permissão concedida: ler conteúdo de conversa local"
+                    } else {
+                        "Sem permissões de ferramentas (recomendado)"
+                    }),
+            );
+        if self.agent_run_active {
+            panel = panel.child(
+                div()
+                    .id("agents-run-cancel")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.cancel-run")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.cancel_agent_run(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::WARNING))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child("Cancelar execução"),
+            );
+        }
+        if self.has_pending_agent_recovery() {
+            let waiting_approval_tasks = self
+                .agent_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.waiting_approval_task_ids())
+                .unwrap_or_default();
+            if !waiting_approval_tasks.is_empty() {
+                panel = panel.child(Self::info_card(
+                    "DECISÃO HUMANA PENDENTE",
+                    "Aprovação por tarefa",
+                    "Retomar a execução não aprova tarefas pendentes. Cada tarefa precisa de uma decisão humana específica antes de poder continuar.",
+                    design_tokens::WARNING,
+                ));
+                for task_id in waiting_approval_tasks {
+                    let approved_task_id = task_id.clone();
+                    let denied_task_id = task_id.clone();
+                    let mut decisions = div()
+                        .id(format!("agents-run-recovered-approval-actions-{task_id}"))
+                        .flex()
+                        .gap_2();
+                    decisions = decisions.child(
+                        div()
+                            .id(format!("agents-run-approve-recovered-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!(
+                                "capri.agents.approve-recovered-task.{task_id}"
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.approve_recovered_agent_task(approved_task_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::WARNING))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child(format!("Aprovar: {task_id}")),
+                    );
+                    decisions = decisions.child(
+                        div()
+                            .id(format!("agents-run-deny-recovered-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!("capri.agents.deny-recovered-task.{task_id}"))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.deny_recovered_agent_task(denied_task_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!("Negar: {task_id}")),
+                    );
+                    panel = panel.child(decisions);
+                }
+            }
+            let outcome_unknown_tasks = self
+                .agent_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.outcome_unknown_task_ids())
+                .unwrap_or_default();
+            if !outcome_unknown_tasks.is_empty() {
+                panel = panel.child(Self::info_card(
+                    "RECUPERAÇÃO",
+                    "Efeito incerto",
+                    "Cada repetição exige confirmação individual. Verifique o sistema de destino: repetir uma tarefa pode duplicar o efeito já produzido.",
+                    design_tokens::WARNING,
+                ));
+                for task_id in outcome_unknown_tasks {
+                    let retry_task_id = task_id.clone();
+                    panel = panel.child(
+                        div()
+                            .id(format!("agents-run-confirm-unknown-retry-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!(
+                                "capri.agents.confirm-unknown-retry.{task_id}"
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.resume_recovered_agent_run(Some(retry_task_id.clone()), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::WARNING))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child(format!("Confirmar repetição: {task_id}")),
+                    );
+                }
+            } else {
+                panel = panel.child(
+                    div()
+                        .id("agents-run-resume")
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .accessibility_id("capri.agents.resume-recovered-run")
+                        .on_click(cx.listener(|view, _event, _window, cx| {
+                            view.resume_recovered_agent_run(None, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Retomar execução recuperada"),
+                );
+            }
+        } else {
+            panel = panel.child(
+                div()
+                    .id("agents-run-start")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.start-run")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.start_agent_run(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::ACCENT))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child(run_label),
+            );
+        }
+        if let Some(notice) = self.agent_run_notice.as_ref() {
+            panel = panel.child(Self::info_card(
+                "EXECUÇÃO",
+                if self.agent_run_active {
+                    "Ativa"
+                } else {
+                    "Estado"
+                },
+                notice.clone(),
+                design_tokens::ACCENT,
+            ));
+        }
+        if let Some(output) = self.agent_run_output.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("agents-run-output")
+                    .role(Role::Group)
+                    .accessibility_id("capri.agents.run-output")
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                            .child("RESULTADO DO AGENTE"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(output.clone()),
+                    ),
+            );
+        }
+        for request in &self.pending_tool_approvals {
+            let id = request.id.clone();
+            let deny_id = id.clone();
+            let mut decisions = div().flex().gap_2();
+            if request.input_preview_complete {
+                let approve_id = id.clone();
+                decisions = decisions.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "agents-approval-allow-{approve_id}"
+                        )))
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Aprovar esta chamada de ferramenta")
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.respond_to_tool_approval(&approve_id, true, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Aprovar chamada"),
+                );
+            }
+            decisions = decisions.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "agents-approval-deny-{deny_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Negar esta chamada de ferramenta")
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.respond_to_tool_approval(&deny_id, false, cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Negar"),
+            );
+
+            let mut approval_card = div()
+                .id(SharedString::from(format!("agents-approval-{id}")))
+                .role(Role::Group)
+                .accessibility_id(SharedString::from(format!("capri.agents.approval.{id}")))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_lg()
+                .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("APROVAÇÃO HUMANA OBRIGATÓRIA"),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child(format!(
+                            "{} v{} · risco {}",
+                            request.tool_id, request.version, request.risk
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(request.description.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Permissões: {}", request.permissions.join(", "))),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "Alvo: {}",
+                            request.target.as_deref().unwrap_or("não especificado")
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Entrada: {}", request.input_summary)),
+                );
+            if !request.input_preview_complete {
+                approval_card = approval_card.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("Prévia incompleta ou com campos sensíveis ocultos. A aprovação foi desabilitada; negue esta solicitação."),
+                );
+            }
+            panel = panel.child(approval_card.child(decisions));
+        }
+        panel = panel.child(
+            div()
+                .id("agents-refresh-status")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .accessibility_id("capri.agents.refresh-status")
+                .aria_label("Atualizar o snapshot do runtime de orquestração.")
+                .on_click(cx.listener(|_view, _event, _window, cx| {
+                    cx.notify();
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .child("Atualizar estado"),
+        );
+
+        let Some(session) = self.runtime.orchestration_session() else {
+            return panel.child(Self::info_card(
+                "RUNTIME DE ORQUESTRAÇÃO",
+                "Aguardando tarefa",
+                "A sessão persistente será criada quando você iniciar um objetivo com um perfil Ollama validado.",
+                design_tokens::WARNING,
+            ));
+        };
+
+        match session.snapshot() {
+            Ok(snapshot) => {
+                let progress = snapshot.progress;
+                panel = panel
+                    .child(
+                        div()
+                            .id("agents-run-summary")
+                            .role(Role::Group)
+                            .accessibility_id("capri.agents.run-summary")
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_4()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                                    .child("SESSÃO ATIVA"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child(format!("Run {}", snapshot.run_id)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(design_tokens::OVERVIEW_TEXT))
+                                    .child(format!(
+                                        "Resultado: {:?} · eventos persistidos: {}",
+                                        progress.outcome, progress.last_event_sequence
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_3()
+                            .child(Self::info_card(
+                                "TAREFAS",
+                                format!("{}/{}", progress.succeeded, progress.total),
+                                format!(
+                                    "{} prontas · {} em execução · {} bloqueadas",
+                                    progress.ready, progress.running, progress.blocked
+                                ),
+                                design_tokens::ACCENT,
+                            ))
+                            .child(Self::info_card(
+                                "APROVAÇÃO HUMANA",
+                                progress.waiting_approval.to_string(),
+                                "Solicitações sensíveis aparecem nesta tela e aguardam sua decisão explícita.",
+                                design_tokens::WARNING,
+                            ))
+                            .child(Self::info_card(
+                                "TOKENS DE MODELO",
+                                format!("{}/{}", progress.model_tokens_used, progress.model_tokens_limit),
+                                format!("{} tentativa(s) contabilizada(s).", progress.total_attempts),
+                                design_tokens::NEUTRAL_ACCENT,
+                            )),
+                    );
+
+                for task in snapshot.task_states {
+                    panel = panel.child(
+                        div()
+                            .id(SharedString::from(format!(
+                                "agents-task-{}",
+                                task.task_id.as_str()
+                            )))
+                            .role(Role::Status)
+                            .accessibility_id(SharedString::from(format!(
+                                "capri.agents.task.{}",
+                                task.task_id.as_str()
+                            )))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child(task.task_id.as_str().to_owned()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                    .child(format!("{:?}", task.state)),
+                            ),
+                    );
+                }
+                panel
+            }
+            Err(OrchestrationSessionHandleFailure::Busy) => panel.child(Self::info_card(
+                "RUNTIME DE ORQUESTRAÇÃO",
+                "Ocupado",
+                "A sessão está atualizando seu estado durável. A renderização não bloqueou a interface nem inferiu um estado.",
+                design_tokens::WARNING,
+            )),
+            Err(OrchestrationSessionHandleFailure::Unavailable) => panel.child(Self::info_card(
+                "RUNTIME DE ORQUESTRAÇÃO",
+                "Indisponível",
+                "Não foi possível obter um snapshot consistente da sessão.",
+                design_tokens::ERROR,
+            )),
+        }
+    }
+
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
@@ -3619,6 +5445,22 @@ impl CapriRootView {
                 )
                 .child(self.provider_profile_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
+        } else if self.active_route == AppRoute::Agents {
+            page = page
+                .child(Self::page_heading(
+                    "ORQUESTRAÇÃO",
+                    "Agentes",
+                    "Progresso observado diretamente da sessão do orquestrador. A tela não dispara tarefas nem presume aprovações.",
+                ))
+                .child(self.agents_workspace(cx));
+        } else if self.active_route == AppRoute::Skills {
+            page = page
+                .child(Self::page_heading(
+                    "CAPACIDADES DECLARATIVAS",
+                    "Skills",
+                    "Inspecione origem, manifesto, risco e permissões antes de ativar.",
+                ))
+                .child(self.skills_workspace(cx));
         } else if self.active_route == AppRoute::Conversations {
             page = page
                 .child(Self::page_heading(
@@ -3874,7 +5716,15 @@ pub fn run(runtime: ApplicationRuntime) {
             bind_shell_keys(cx);
 
             let runtime = runtime.clone();
-            let initial_bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
+            #[cfg(feature = "ci-skill-review-smoke")]
+            let initial_size = if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
+                size(px(1600.0), px(1000.0))
+            } else {
+                size(px(1200.0), px(800.0))
+            };
+            #[cfg(not(feature = "ci-skill-review-smoke"))]
+            let initial_size = size(px(1200.0), px(800.0));
+            let initial_bounds = Bounds::centered(None, initial_size, cx);
             let window_options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(initial_bounds)),
                 window_min_size: Some(size(
@@ -3909,6 +5759,215 @@ mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
+
+    fn sample_skill_review() -> SkillActivationReview {
+        SkillActivationReview {
+            skill_id: "document-summary".to_owned(),
+            version: "1.0.0".to_owned(),
+            name: "Document Summary".to_owned(),
+            description: "Summarizes selected documents.".to_owned(),
+            author: "Capri".to_owned(),
+            license: "MIT".to_owned(),
+            origin: "Importação local".to_owned(),
+            content_hash: format!("sha256:{}", "a".repeat(64)),
+            capabilities: Vec::new(),
+            dependencies: Vec::new(),
+            script_execution: "Bloqueada: Skills 1.0 aceitam apenas Markdown declarativo.",
+        }
+    }
+
+    #[test]
+    fn ui_skill_approval_is_exact_one_time_and_fails_closed() {
+        let port = UiSkillApprovalPort::default();
+        let review = sample_skill_review();
+        assert_eq!(
+            port.request_activation(&review),
+            Err(SkillServiceFailure::ApprovalUnavailable)
+        );
+        assert!(port.authorize_once(review.clone()));
+        assert_eq!(
+            port.request_activation(&review),
+            Ok(SkillApprovalDecision::Approved)
+        );
+        assert_eq!(
+            port.request_activation(&review),
+            Err(SkillServiceFailure::ApprovalUnavailable)
+        );
+
+        assert!(port.authorize_once(review.clone()));
+        let mut changed = review.clone();
+        changed.content_hash = format!("sha256:{}", "b".repeat(64));
+        assert_eq!(
+            port.request_activation(&changed),
+            Err(SkillServiceFailure::ApprovalDenied)
+        );
+        assert_eq!(
+            port.request_activation(&review),
+            Err(SkillServiceFailure::ApprovalUnavailable)
+        );
+    }
+
+    #[gpui::test]
+    fn skills_activation_review_and_approval_are_reachable_through_real_ui_clicks(
+        cx: &mut TestAppContext,
+    ) {
+        let runtime = capri_application::test_support::runtime_with_reviewable_skill();
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        // The Skills workspace places review actions below several catalog sections.
+        // Make the test viewport tall enough that simulated clicks target visible controls.
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::Skills;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let status_before_review = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("imported Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_before_review, SkillStatus::ImportedInactive);
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should expose the Skills catalog");
+        assert!(initial_tree.contains("Document Summary"));
+        assert!(
+            cx.debug_bounds("skills-import-directory").is_some(),
+            "the visible import control should be rendered and clickable"
+        );
+        assert!(!initial_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+
+        let review_button = cx
+            .debug_bounds("skills-review-button-document-summary")
+            .expect("rendered inactive Skill should expose its review button");
+        cx.simulate_click(review_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let review_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("GPUI should render the actual activation review");
+        assert!(review_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+        assert!(review_tree.contains("text-metrics v1.0.0"));
+        assert!(review_tree.contains("Nível de risco: ReadOnly"));
+        assert!(review_tree.contains("Permissões requeridas: ReadConversation"));
+        assert!(review_tree.contains("Aprovar ativação"));
+        assert!(review_tree.contains("Negar"));
+
+        let status_before_approval = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("reviewed Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_before_approval, SkillStatus::ImportedInactive);
+
+        let approve_button = cx
+            .debug_bounds("skills-activation-approve")
+            .expect("review panel should expose its approval button");
+        cx.simulate_click(approve_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let status_after_approval = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("approved Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status_after_approval, SkillStatus::Active);
+        assert!(
+            view.read_with(cx, |view, _cx| view
+                .pending_skill_activation_review
+                .is_none()),
+            "approval should consume and close the pending review"
+        );
+    }
+
+    #[gpui::test]
+    fn skills_activation_review_can_be_denied_through_real_ui_clicks(cx: &mut TestAppContext) {
+        let runtime = capri_application::test_support::runtime_with_reviewable_skill();
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        // The Skills workspace places review actions below several catalog sections.
+        // Make the test viewport tall enough that simulated clicks target visible controls.
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::Skills;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let review_button = cx
+            .debug_bounds("skills-review-button-document-summary")
+            .expect("inactive Skill should expose its review action");
+        cx.simulate_click(review_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let review_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("actual review panel should be rendered");
+        assert!(review_tree.contains("REVISÃO HUMANA OBRIGATÓRIA"));
+        assert!(review_tree.contains("Permissões requeridas: ReadConversation"));
+
+        let deny_button = cx
+            .debug_bounds("skills-activation-deny")
+            .expect("review panel should expose a deny action");
+        let viewport = cx.update(|window, _| window.bounds());
+        assert!(deny_button.size.width > px(0.0));
+        assert!(deny_button.size.height > px(0.0));
+        assert!(
+            deny_button.origin.y >= viewport.origin.y
+                && deny_button.origin.y + deny_button.size.height
+                    <= viewport.origin.y + viewport.size.height,
+            "deny action must be inside the visible viewport before simulating a click"
+        );
+        cx.simulate_click(deny_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let status = view.read_with(cx, |view, _cx| {
+            view.runtime
+                .skill_service()
+                .expect("Skill service should remain connected")
+                .inspect_version("document-summary", "1.0.0")
+                .expect("denied Skill should remain catalogued")
+                .status
+        });
+        assert_eq!(status, SkillStatus::ImportedInactive);
+        assert!(
+            view.read_with(cx, |view, _cx| view
+                .pending_skill_activation_review
+                .is_none()),
+            "denial should close the review without activating the Skill"
+        );
+        let denial_notice = view.read_with(cx, |view, _cx| view.skill_activation_notice.clone());
+        assert!(
+            denial_notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("Ativação negada"))
+        );
+    }
 
     #[test]
     fn composer_utf16_and_utf8_offsets_round_trip_for_portuguese_and_emoji() {
@@ -4659,5 +6718,67 @@ mod tests {
 
         window.simulate_keystrokes("space enter");
         assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
+    }
+}
+
+#[cfg(test)]
+mod ui_tool_approval_cancellation_tests {
+    use super::*;
+    use capri_application::tools::{ToolApprovalPort, ToolCancellation};
+    use capri_application::tools::{
+        ToolId, ToolInvocation, ToolManifest, ToolOrigin, ToolRisk, ToolSchema, ToolVersion,
+    };
+    use std::collections::BTreeSet;
+    use std::thread;
+
+    fn request() -> ToolApprovalRequest {
+        let manifest = ToolManifest::new(
+            ToolId::new("approval-cancel-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            "Cancellation-aware approval test",
+            ToolOrigin::BuiltIn,
+            ToolRisk::Sensitive,
+            BTreeSet::from([ToolPermission::WriteWorkspace]),
+            ToolSchema::String { max_length: 64 },
+            ToolSchema::Boolean,
+            1_000,
+            128,
+            128,
+            true,
+        )
+        .unwrap();
+        let invocation = ToolInvocation::new(
+            ToolId::new("approval-cancel-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            Some("workspace:item".to_owned()),
+            ToolValue::String("test".to_owned()),
+        )
+        .unwrap();
+        ToolApprovalRequest {
+            manifest,
+            invocation,
+        }
+    }
+
+    #[test]
+    fn cancelling_waiting_human_approval_removes_prompt_without_issuing_grant() {
+        let port = UiToolApprovalPort::default();
+        let cancellation = ToolCancellation::new();
+        let request = request();
+        let worker_port = port.clone();
+        let worker_cancellation = cancellation.clone();
+        let worker = thread::spawn(move || {
+            worker_port.request_approval_with_cancellation(&request, &worker_cancellation)
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while port.pending_summaries().is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(port.pending_summaries().len(), 1);
+
+        cancellation.request();
+        assert_eq!(worker.join().unwrap(), Err(ToolApprovalFailure::Cancelled));
+        assert!(port.pending_summaries().is_empty());
     }
 }
