@@ -9,8 +9,49 @@ use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
     McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
+use capri_domain::tools::{ToolId, ToolSchema};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+
+/// Immutable snapshot of a locally reviewed MCP tool contract.
+///
+/// This is not a ToolManifest, does not declare capabilities, and cannot be
+/// dispatched by itself. Consumers must call validate_reviewed_contract again
+/// at their own final registration/execution boundary to close stale-review gaps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewedMcpToolContract {
+    server_id: McpServerId,
+    server_revision: u64,
+    remote_name: String,
+    entry_revision: u64,
+    content_fingerprint: String,
+    tool_id: ToolId,
+    input_schema: ToolSchema,
+}
+
+impl ReviewedMcpToolContract {
+    pub fn server_id(&self) -> &McpServerId {
+        &self.server_id
+    }
+    pub const fn server_revision(&self) -> u64 {
+        self.server_revision
+    }
+    pub fn remote_name(&self) -> &str {
+        &self.remote_name
+    }
+    pub const fn entry_revision(&self) -> u64 {
+        self.entry_revision
+    }
+    pub fn content_fingerprint(&self) -> &str {
+        &self.content_fingerprint
+    }
+    pub fn tool_id(&self) -> &ToolId {
+        &self.tool_id
+    }
+    pub fn input_schema(&self) -> &ToolSchema {
+        &self.input_schema
+    }
+}
 
 pub const MAX_DISCOVERED_TOOLS_PER_SERVER: usize = 128;
 
@@ -176,6 +217,108 @@ impl McpToolCatalogService {
         server_id: &McpServerId,
     ) -> Result<Vec<McpDiscoveredTool>, McpToolCatalogFailure> {
         self.store.list_for_server(server_id).map_err(Into::into)
+    }
+
+    /// Builds a local, non-executable contract from an explicitly reviewed
+    /// entry. Remote metadata is not converted into risk, permissions, or a
+    /// ToolManifest. The returned snapshot must be revalidated before use.
+    pub fn reviewed_contract(
+        &self,
+        server_id: &McpServerId,
+        remote_name: &str,
+    ) -> Result<ReviewedMcpToolContract, McpToolCatalogFailure> {
+        let server = self
+            .servers
+            .get_server(server_id)?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if server.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+
+        let entries = self.store.list_for_server(server_id)?;
+        let entry = entries
+            .iter()
+            .find(|entry| entry.remote_name() == remote_name)
+            .ok_or(McpToolCatalogFailure::ToolNotFound)?;
+
+        let tool_id = entry
+            .reviewed_local_tool_id(&server)
+            .map_err(McpToolCatalogFailure::InvalidTool)?;
+        let input_schema = entry
+            .reviewed_input_schema(&server)
+            .map_err(McpToolCatalogFailure::InvalidTool)?;
+
+        let latest = self
+            .servers
+            .get_server(server_id)?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if latest.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        if latest.revision() != server.revision() {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+
+        Ok(ReviewedMcpToolContract {
+            server_id: server_id.clone(),
+            server_revision: server.revision(),
+            remote_name: entry.remote_name().to_owned(),
+            entry_revision: entry.revision(),
+            content_fingerprint: entry.content_fingerprint().to_owned(),
+            tool_id,
+            input_schema,
+        })
+    }
+
+    /// Re-reads server and catalog state to reject stale reviewed snapshots.
+    /// The caller must still revalidate at the final dispatcher boundary.
+    pub fn validate_reviewed_contract(
+        &self,
+        contract: &ReviewedMcpToolContract,
+    ) -> Result<(), McpToolCatalogFailure> {
+        let server = self
+            .servers
+            .get_server(contract.server_id())?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if server.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        if server.revision() != contract.server_revision() {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+
+        let entries = self.store.list_for_server(contract.server_id())?;
+        let current = entries
+            .iter()
+            .find(|entry| entry.remote_name() == contract.remote_name())
+            .ok_or(McpToolCatalogFailure::ToolNotFound)?;
+        if current.revision() != contract.entry_revision()
+            || current.content_fingerprint() != contract.content_fingerprint()
+        {
+            return Err(McpToolCatalogFailure::Conflict);
+        }
+
+        let tool_id = current
+            .reviewed_local_tool_id(&server)
+            .map_err(McpToolCatalogFailure::InvalidTool)?;
+        let input_schema = current
+            .reviewed_input_schema(&server)
+            .map_err(McpToolCatalogFailure::InvalidTool)?;
+        if tool_id != *contract.tool_id() || input_schema != *contract.input_schema() {
+            return Err(McpToolCatalogFailure::InvalidSnapshot);
+        }
+
+        let latest = self
+            .servers
+            .get_server(contract.server_id())?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if latest.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        if latest.revision() != contract.server_revision() {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+        Ok(())
     }
 
     /// Records an explicit local human decision. This does not grant a
@@ -410,6 +553,85 @@ mod tests {
             .unwrap();
         let server = servers.get_server(&id).unwrap().unwrap();
         assert!(approved.is_approved_for(&server));
+    }
+
+    #[test]
+    fn reviewed_contract_is_unavailable_until_approved_and_is_revalidated() {
+        let (catalog, _servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+
+        assert_eq!(
+            catalog.reviewed_contract(&id, "search"),
+            Err(McpToolCatalogFailure::InvalidTool(
+                McpDiscoveredToolFailure::ReviewRequired
+            ))
+        );
+
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+        assert!(contract.tool_id().as_str().starts_with("mcp-research-"));
+        assert_eq!(contract.server_revision(), 1);
+        assert_eq!(contract.entry_revision(), 2);
+        assert!(catalog.validate_reviewed_contract(&contract).is_ok());
+    }
+
+    #[test]
+    fn reviewed_contract_is_invalidated_by_content_refresh_or_server_edit() {
+        let (catalog, servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+
+        let refreshed = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search v2", "search")])
+            .unwrap();
+        assert_eq!(refreshed[0].review_state(), McpToolReviewState::Pending);
+        assert_eq!(
+            catalog.validate_reviewed_contract(&contract),
+            Err(McpToolCatalogFailure::Conflict)
+        );
+
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                refreshed[0].revision(),
+                refreshed[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let second_contract = catalog.reviewed_contract(&id, "search").unwrap();
+        servers
+            .edit_disabled(
+                &id,
+                "Research",
+                McpServerEndpoint::parse("https://new.example.com/rpc").unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            catalog.validate_reviewed_contract(&second_contract),
+            Err(McpToolCatalogFailure::ServerRevisionMismatch)
+        );
     }
 
     #[test]
