@@ -252,3 +252,17 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints mantêm apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos continuam excluídos. |
 
 **Regra vigente:** AC-M0011-01..07 = 7/7 PASS, revalidados no CI #1203. M0011 permanece IN_REVIEW até revisão formal independente e decisão humana da PR #13. Cancelamento cooperativo e stores SQLite separados permanecem riscos residuais explícitos. B-008 continua GATED.
+
+
+## M0011 — estado após CI #1220 e inspeção visual (2026-12-24)
+
+| ID | Estado atual | Evidência / risco residual |
+|---|---|---|
+| M0011-R1 | **MITIGATED — RESIDUAL FAIL-CLOSED** | Audit e checkpoint seguem stores SQLite separados. A sessão persiste audit antes do checkpoint; replay do audit tail é idempotente e restore rejeita lacunas/estados inválidos. Atomicidade entre arquivos permanece residual documentado. |
+| M0011-R2 | **CLOSED — EVIDENCE COMPLETE** | Restore, registro persistente, fingerprints, audit tail e side effects validados. Nenhum worker/permissão é restaurado automaticamente; captura #1220 inspecionada. |
+| M0011-R3 | **MITIGATED FOR ENABLED CAPABILITIES; B-008 GATED** | Tool calls permanecem no ToolDispatcher/Policy Engine e broker humano. UI expõe aprovação/negação individual após restart. Nenhum grant Sensitive/Destructive foi criado. |
+| M0011-R4 | **ACCEPTED WITH RESIDUAL RISK** | Watchdog agora aplica deadline e sinaliza cancelamento; cancelamento do worker ainda é cooperativo. Estado Cancelling só termina após confirmação do executor; após crash vira OutcomeUnknown. Não há kill forçado. |
+| M0011-R5 | **CLOSED — VALIDATION PASS** | CI #1220 / run 51604853499 terminou 2/2 SUCCESS no HEAD de código 5638c50; Rustfmt, Clippy, 286 testes por target, Release build, Ollama real e captura Agents Windows 11 inspecionada. |
+| M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints mantêm apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos continuam excluídos. |
+
+**Regra vigente:** AC-M0011-01..07 = 7/7 PASS revalidados no CI #1220. M0011 permanece IN_REVIEW até revisão formal independente e decisão humana da PR #13. B-008 continua GATED.

@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — implementação, execução paralela segura, testes, CI e captura Windows 11 concluídos. AC-M0011-01..07 = **7/7 PASS**, revalidados no código `a50d44d01bf554cf2af881ad9f3beb3847e155c8`, CI PR #1203 2/2 SUCCESS. PR #13 continua Draft; revisão formal independente e decisão humana pendentes.  
+**Estado atual:** `IN_REVIEW` — implementação, execução paralela segura, hierarquia pai-filho, deadline real, testes, CI e captura Windows 11 concluídos. AC-M0011-01..07 = **7/7 PASS**, revalidados no CI PR #1220 (2/2 SUCCESS) no código `5638c50e8d18983f0640762a092e268dd3ec243b`; 286/286 testes por target. PR #13 continua Draft; revisão formal independente e decisão humana pendentes.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -220,3 +220,18 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - Captura Windows 11 artifact [17771744892](https://github.com/lmacrifilho-prog/Capri/actions/runs/51597484907/artifacts/17771744892), visualmente inspecionada. Aprovar/Negar por tarefa e Retomar execução recuperada permanecem controles separados; nenhum foi acionado.
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51597484907-2026-12-24.md`; fichas AC-M0011-01..07 reancoradas no run #1203.
 - M0011 segue `IN_REVIEW`, não `DONE`: revisão formal independente e decisão humana sobre a PR #13 ainda pendentes. PR continua Draft; `main` inalterada; M0012 não iniciada.
+
+
+## Revalidação final pós-correções — CI PR #1220 (2026-12-24)
+
+- CI [run #1220 / ID 51604853499](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499) terminou **2/2 SUCCESS** no commit `5638c50e8d18983f0640762a092e268dd3ec243b`.
+- Windows x64 MSVC e Windows 11 Enterprise (host ARM64 / target x64) passaram Rustfmt, Clippy `-D warnings`, testes workspace e Release build.
+- Suítes por target: Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90 e `skill_catalog_import` 1 — **286/286**.
+- Quatro novos testes passaram nos dois ambientes: elegibilidade hierárquica após sucesso do pai, bloqueio do filho após falha do pai, execução hierárquica pelo runner e watchdog de deadline durante worker ativo.
+- A correção de hierarchy readiness evita bloquear uma filha quando o pai conclui entre ondas de agendamento. O watchdog aplica o runtime budget durante execução e retorna timeout depois de o executor cooperativo confirmar encerramento.
+- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming real `/api/chat`: 1/1 PASS no x64. Build Release e ciclo de janela nativa passaram.
+- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316), 21 arquivos. ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`. Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; aprovação/negação individuais e retomada separada visíveis, nenhum controle acionado.
+- Evidência central: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado no novo comportamento.
+- **AC-M0011-01..07 permanecem 7/7 PASS.** M0011 continua `IN_REVIEW`, não `DONE`, até revisão independente formal da PR #13 e decisão humana.
+- Limites residuais: cancelamento cooperativo e audit/checkpoint em stores SQLite separados; replay idempotente e restore fail-closed permanecem mitigadores. B-008 GATED; nenhum grant Sensitive/Destructive.
+- PR #13 continua Draft e não mesclada; `main` permanece inalterada; M0012 não iniciada.
