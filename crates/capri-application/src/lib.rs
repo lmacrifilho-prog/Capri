@@ -1957,6 +1957,77 @@ mod tests {
     }
 
     #[test]
+    fn application_runtime_can_deny_a_recovered_task_without_starting_workers() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let run_id = "pending-denial-run";
+        let objective = "Review a task that was awaiting approval";
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
+        let task_id = TaskId::new("task-review").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id.clone(),
+                None,
+                Vec::new(),
+                objective.to_owned(),
+                permissions.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new_with_graph(
+                    run_id,
+                    objective,
+                    "profile-to-reselect",
+                    permissions,
+                    budget,
+                    graph.clone(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut interrupted_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
+        interrupted_session.refresh_ready().unwrap();
+        interrupted_session.start_task(&task_id).unwrap();
+        interrupted_session.wait_for_approval(&task_id).unwrap();
+        drop(interrupted_session);
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(audit, checkpoints)
+            .with_agent_run_definition_store(definitions);
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(true));
+        runtime
+            .deny_agent_recovered_task_by_id("task-review")
+            .expect("the user should be able to deny this recovered approval explicitly");
+
+        let snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert_eq!(snapshot.task_states[0].state, TaskState::Blocked);
+        assert!(snapshot.waiting_approval_task_ids().is_empty());
+        assert!(
+            runtime.agent_orchestration_runner().is_none(),
+            "denying a recovered approval must not start workers"
+        );
+        assert!(matches!(
+            runtime.deny_agent_recovered_task_by_id("task-review"),
+            Err(AgentRunStartFailure::InvalidTask)
+        ));
+    }
+
+    #[test]
     fn restore_archives_a_terminal_run_without_provider_or_worker() {
         use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
         use capri_domain::tools::ToolPermission;
