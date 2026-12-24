@@ -47,6 +47,38 @@ pub enum McpServerRegistryFailure {
     ConnectionPermitExpired,
 }
 
+/// Presentation-safe, local summary of one MCP server registration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpServerDisplayState {
+    Disabled,
+    Revoked,
+}
+
+/// Stable UI contract. It exposes validated endpoint metadata, never credentials.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpServerSummary {
+    pub server_id: String,
+    pub display_name: String,
+    pub endpoint: String,
+    pub state: McpServerDisplayState,
+    pub revision: u64,
+}
+
+impl From<McpServerRegistration> for McpServerSummary {
+    fn from(server: McpServerRegistration) -> Self {
+        Self {
+            server_id: server.id().as_str().to_owned(),
+            display_name: server.display_name().to_owned(),
+            endpoint: server.endpoint().as_str().to_owned(),
+            state: match server.state() {
+                McpServerState::Disabled => McpServerDisplayState::Disabled,
+                McpServerState::Revoked => McpServerDisplayState::Revoked,
+            },
+            revision: server.revision(),
+        }
+    }
+}
+
 impl From<McpServerStoreFailure> for McpServerRegistryFailure {
     fn from(value: McpServerStoreFailure) -> Self {
         match value {
@@ -114,11 +146,41 @@ impl McpServerRegistryService {
         self.store.list_servers().map_err(Into::into)
     }
 
+    pub fn list_server_summaries(&self) -> Result<Vec<McpServerSummary>, McpServerRegistryFailure> {
+        self.list_servers()
+            .map(|servers| servers.into_iter().map(McpServerSummary::from).collect())
+    }
+
     pub fn get_server(
         &self,
         id: &McpServerId,
     ) -> Result<Option<McpServerRegistration>, McpServerRegistryFailure> {
         self.store.find_by_id(id).map_err(Into::into)
+    }
+
+    pub fn get_server_summary(
+        &self,
+        id: &str,
+    ) -> Result<Option<McpServerSummary>, McpServerRegistryFailure> {
+        let id = McpServerId::new(id)
+            .map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        self.get_server(&id)
+            .map(|server| server.map(McpServerSummary::from))
+    }
+
+    /// Parses UI text at the application boundary; the presentation layer never imports Domain.
+    pub fn register_disabled_from_values(
+        &self,
+        id: &str,
+        display_name: &str,
+        endpoint: &str,
+    ) -> Result<McpServerSummary, McpServerRegistryFailure> {
+        let id =
+            McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        let endpoint = McpServerEndpoint::parse(endpoint)
+            .map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        self.register_disabled(id, display_name.to_owned(), endpoint)
+            .map(McpServerSummary::from)
     }
 
     pub fn edit_disabled(
@@ -206,6 +268,12 @@ impl McpServerRegistryService {
         self.store
             .revoke_disabled(id, current.revision())
             .map_err(Into::into)
+    }
+
+    pub fn revoke_by_id(&self, id: &str) -> Result<bool, McpServerRegistryFailure> {
+        let id =
+            McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        self.revoke(&id)
     }
 }
 
