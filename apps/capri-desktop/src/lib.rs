@@ -7437,6 +7437,109 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn mcp_remote_tool_review_requires_human_decision_and_never_enables_execution(
+        cx: &mut TestAppContext,
+    ) {
+        let (runtime, server_id) =
+            capri_application::test_support::runtime_with_reviewable_mcp_tools();
+        let registry = runtime
+            .mcp_server_registry()
+            .expect("fixture should compose an MCP server registry")
+            .clone();
+        let catalog = runtime
+            .mcp_tool_catalog()
+            .expect("fixture should compose an MCP tool catalogue")
+            .clone();
+        assert!(runtime.skill_service().is_none());
+
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let open_catalog = cx
+            .debug_bounds("mcp-server-tools-mcp-review-ui")
+            .expect("disabled MCP server should expose its local catalog action");
+        cx.simulate_click(open_catalog.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("MCP catalog should render");
+        assert!(initial_tree.contains("CATÁLOGO REMOTO"));
+        assert!(initial_tree.contains("search"));
+        assert!(initial_tree.contains("lookup"));
+        assert!(initial_tree.contains("Pendente de revisão"));
+        assert!(initial_tree.contains("Aprovar revisão"));
+        assert!(initial_tree.contains("Rejeitar"));
+        assert!(initial_tree.contains("schema"));
+
+        let approve = cx
+            .debug_bounds("mcp-tool-approve-mcp-review-ui-search")
+            .expect("pending remote tool should expose a review approval action");
+        cx.simulate_click(approve.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let after_approval = catalog
+            .list_tool_summaries_by_server_id(&server_id)
+            .expect("catalog should remain available");
+        let approved = after_approval
+            .iter()
+            .find(|tool| tool.remote_name == "search")
+            .expect("search tool should remain catalogued");
+        let pending = after_approval
+            .iter()
+            .find(|tool| tool.remote_name == "lookup")
+            .expect("lookup tool should remain catalogued");
+        assert_eq!(approved.review_state, McpToolReviewDisplayState::Approved);
+        assert_eq!(pending.review_state, McpToolReviewDisplayState::Pending);
+
+        let reject = cx
+            .debug_bounds("mcp-tool-reject-mcp-review-ui-lookup")
+            .expect("pending remote tool should expose a rejection action");
+        cx.simulate_click(reject.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let after_rejection = catalog
+            .list_tool_summaries_by_server_id(&server_id)
+            .expect("catalog should remain available");
+        assert_eq!(
+            after_rejection
+                .iter()
+                .find(|tool| tool.remote_name == "lookup")
+                .unwrap()
+                .review_state,
+            McpToolReviewDisplayState::Rejected
+        );
+        assert!(
+            view.read_with(cx, |view, _cx| view.mcp_tool_notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("Revisão rejeitada")))
+        );
+        assert_eq!(
+            registry
+                .get_server_summary(&server_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            McpServerDisplayState::Disabled,
+            "catalog review must not enable or connect the server"
+        );
+        assert!(
+            runtime.skill_service().is_none(),
+            "catalog review must not compose or register a dispatcher"
+        );
+    }
+
     #[test]
     fn gpui_can_create_the_capri_shell_root_view() {
         let mut app = TestApp::new();
