@@ -336,6 +336,41 @@ mod tests {
     }
 
     #[test]
+    fn revoked_server_probe_is_rejected_before_dns_resolution() {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::sync::Arc;
+
+        let store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(store));
+        let id = McpServerId::new("revoked-server").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Revoked server",
+                endpoint("https://mcp.example.com/rpc"),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+
+        assert!(registry.revoke(&id).unwrap());
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let failure = runtime
+            .block_on(prepare_streamable_http_transport(registry, permit))
+            .err();
+
+        assert_eq!(failure, Some(McpStreamableHttpFailure::ServerRevoked));
+    }
+
+    #[test]
     fn loopback_http_is_limited_to_loopback_resolution() {
         let endpoint = endpoint("http://127.0.0.1:3000/mcp");
         let loopback = ["127.0.0.1:3000".parse::<SocketAddr>().unwrap()];
