@@ -226,3 +226,16 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoint persistem apenas IDs/estados/timestamps/tentativas/tokens/fingerprints e metadados de side effect. Prompts, outputs, credenciais e argumentos brutos permanecem excluídos. |
 
 **Regra de encerramento:** AC-M0011-01..07 ficam NOT_VERIFIED até CI 2/2 no HEAD de código final, inspeção de logs e captura Windows 11 e revisão individual de cada evidência. B-008 continua GATED; sua ativação não faz parte desta missão.
+
+## M0011 — reconciliação após CI final (2026-12-24)
+
+| ID | Estado | Evidência / risco residual |
+|---|---|---|
+| M0011-R1 | **MITIGATED — RESIDUAL FAIL-CLOSED** | Audit e checkpoint são stores SQLite separados. A sessão persiste audit antes do checkpoint; o restore reproduz o audit tail sequencial com replay idempotente e rejeita lacunas/estados inválidos. Risco residual transacional documentado. |
+| M0011-R2 | **CLOSED — EVIDENCE COMPLETE** | CI PR #1188 / run 51588540255 2/2 SUCCESS no código d0f2270; logs e artefato Windows 11 17768923162 inspecionados; 7 fichas AC atualizadas para PASS. |
+| M0011-R3 | **MITIGATED FOR ENABLED CAPABILITIES; B-008 GATED** | Tool calls passam pelo ToolDispatcher/Policy Engine; UI apresenta decisões humanas. Após restart, cada WaitingApproval tem Aprovar/Negar separados, sem iniciar workers. Nenhum grant Sensitive/Destructive foi criado. |
+| M0011-R4 | **ACCEPTED WITH RESIDUAL RISK** | Cancelamento dos workers é cooperativo; estado Cancelling persiste até confirmação do executor. Não alegar interrupção forçada. |
+| M0011-R5 | **CLOSED — VALIDATION PASS** | CI #1188 2/2 SUCCESS; Rustfmt, Clippy, workspace tests, Release build e captura Agents Windows 11 concluídos e inspecionados. |
+| M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints persistem apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos permanecem excluídos. |
+
+**Regra vigente:** AC-M0011-01..07 = 7/7 PASS na CI PR #1188. M0011 permanece IN_REVIEW até revisão formal e decisão humana sobre a PR #13. B-008 permanece GATED.
