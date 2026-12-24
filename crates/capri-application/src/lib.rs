@@ -1120,13 +1120,8 @@ impl ApplicationRuntime {
         )
         .map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
-        let runner = AgentOrchestrationRunner::new(
-            handle,
-            graph,
-            definition.budget(),
-            profile,
-            executor,
-        );
+        let runner =
+            AgentOrchestrationRunner::new(handle, graph, definition.budget(), profile, executor);
 
         self.set_agent_permissions(permissions)
             .map_err(AgentRunStartFailure::Policy)?;
@@ -1519,14 +1514,9 @@ mod tests {
             )
             .unwrap();
 
-        let mut interrupted_session = OrchestrationSession::new(
-            run_id,
-            graph,
-            budget,
-            audit.clone(),
-            checkpoints.clone(),
-        )
-        .unwrap();
+        let mut interrupted_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
         interrupted_session.refresh_ready().unwrap();
         drop(interrupted_session);
 
