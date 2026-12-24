@@ -2314,6 +2314,18 @@ impl OrchestrationSessionHandle {
         self.lock_session()?.save_checkpoint(effects)
     }
 
+    /// Retries an outcome-unknown task only after an explicit human decision.
+    pub fn confirm_outcome_unknown_retry(
+        &self,
+        task_id: &TaskId,
+        effects: &BTreeMap<TaskId, (SideEffectState, RetrySafety)>,
+    ) -> Result<(), OrchestrationSessionFailure> {
+        let mut session = self.lock_session()?;
+        session.confirm_outcome_unknown_retry(task_id)?;
+        session.save_checkpoint(effects)?;
+        Ok(())
+    }
+
     pub fn snapshot(
         &self,
     ) -> Result<OrchestrationSessionSnapshot, OrchestrationSessionHandleFailure> {
