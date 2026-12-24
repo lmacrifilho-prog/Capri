@@ -160,6 +160,22 @@ fn build_pinned_http_client(
     host_to_pin: Option<&str>,
     addresses: &[SocketAddr],
 ) -> Result<reqwest::Client, McpStreamableHttpFailure> {
+    build_pinned_http_client_with_timeouts(
+        endpoint,
+        host_to_pin,
+        addresses,
+        CONNECT_TIMEOUT,
+        READ_IDLE_TIMEOUT,
+    )
+}
+
+fn build_pinned_http_client_with_timeouts(
+    endpoint: &McpServerEndpoint,
+    host_to_pin: Option<&str>,
+    addresses: &[SocketAddr],
+    connect_timeout: Duration,
+    read_idle_timeout: Duration,
+) -> Result<reqwest::Client, McpStreamableHttpFailure> {
     validate_resolved_addresses(endpoint, addresses)?;
 
     let mut builder = reqwest::Client::builder()
@@ -171,8 +187,8 @@ fn build_pinned_http_client(
         .retry(reqwest::retry::never())
         .no_proxy()
         .referer(false)
-        .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_IDLE_TIMEOUT)
+        .connect_timeout(connect_timeout)
+        .read_timeout(read_idle_timeout)
         .pool_max_idle_per_host(1)
         .http1_max_headers(64);
 
@@ -269,6 +285,55 @@ mod tests {
         });
 
         assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn reqwest_client_enforces_read_inactivity_timeout() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\na",
+                )
+                .unwrap();
+            thread::sleep(Duration::from_millis(500));
+        });
+
+        let uri = format!("http://127.0.0.1:{}/mcp", address.port());
+        let parsed_endpoint = endpoint(&uri);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let body_result = runtime.block_on(async {
+            let client = build_pinned_http_client_with_timeouts(
+                &parsed_endpoint,
+                None,
+                &[address],
+                Duration::from_secs(1),
+                Duration::from_millis(150),
+            )
+            .unwrap();
+            let response = client.get(uri).send().await.unwrap();
+            response.bytes().await
+        });
+
+        assert!(
+            body_result.is_err(),
+            "an incomplete response body must fail after the configured read-idle timeout"
+        );
         server.join().unwrap();
     }
 
