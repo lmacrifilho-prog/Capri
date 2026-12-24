@@ -2235,14 +2235,14 @@ impl AgentOrchestrationRunner {
                 ));
             }
         }
-        if let Some(parent) = task.parent_id() {
-            if let Some(output) = results.get(parent) {
-                context.push_str(&format!(
-                    "\n\nResultado da tarefa pai {}:\n{}",
-                    parent.as_str(),
-                    output
-                ));
-            }
+        if let Some(parent) = task.parent_id()
+            && let Some(output) = results.get(parent)
+        {
+            context.push_str(&format!(
+                "\n\nResultado da tarefa pai {}:\n{}",
+                parent.as_str(),
+                output
+            ));
         }
         if context.len() > self.budget.max_context_bytes() {
             return Err(AgentRunFailure::InvalidScope);
