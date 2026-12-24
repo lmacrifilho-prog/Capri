@@ -742,7 +742,11 @@ fn summarize_tool_value(value: &ToolValue, depth: usize) -> (String, bool) {
                 (
                     format!(
                         "{{{}}}",
-                        parts.into_iter().map(|(part, _)| part).collect::<Vec<_>>().join(", ")
+                        parts
+                            .into_iter()
+                            .map(|(part, _)| part)
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     ),
                     complete,
                 )

@@ -1627,21 +1627,13 @@ mod tests {
         let operation = invocation(ToolValue::String("bounded".to_owned()));
 
         assert_eq!(
-            dispatcher.dispatch(
-                operation.clone(),
-                None,
-                &ToolCancellation::new(),
-            ),
+            dispatcher.dispatch(operation.clone(), None, &ToolCancellation::new(),),
             Err(ToolDispatchFailure::PermissionDenied(
                 ToolPolicyFailure::NoPermissionsGranted
             ))
         );
         assert_eq!(
-            dispatcher.dispatch_for_agent(
-                operation,
-                None,
-                &ToolCancellation::new(),
-            ),
+            dispatcher.dispatch_for_agent(operation, None, &ToolCancellation::new(),),
             Ok(ToolValue::Boolean(true))
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
