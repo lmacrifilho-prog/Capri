@@ -451,7 +451,7 @@ mod tests {
                 request.extend_from_slice(&buffer[..count]);
 
                 if header_end.is_none()
-                    && let Some(position) = request.windows(4).position(|window| window == b"\\r\\n\\r\\n")
+                    && let Some(position) = request.windows(4).position(|window| window == b"\r\n\r\n")
                 {
                     let headers = String::from_utf8_lossy(&request[..position]);
                     content_length = headers
@@ -482,7 +482,7 @@ mod tests {
             let request = read_http_request(&mut stream);
             let header_end = request
                 .windows(4)
-                .position(|window| window == b"\\r\\n\\r\\n")
+                .position(|window| window == b"\r\n\r\n")
                 .unwrap()
                 + 4;
             let request_json: serde_json::Value =
@@ -502,7 +502,7 @@ mod tests {
             });
             let response_body = response_json.to_string();
             let response = format!(
-                "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 response_body.len(),
                 response_body
             );
