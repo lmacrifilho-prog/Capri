@@ -212,3 +212,13 @@
 - Estado de aceitação: AC-M0011-01..07 continuam `NOT_VERIFIED` até CI 2/2 no HEAD final e inspeção dos resultados. Não declarar PASS por código ou testes escritos.
 - Gaps restantes: interface GPUI de progresso ainda não recebe uma sessão/runtime de agente; broker visual de aprovação humana ainda não conectado; executor/runtime real de agente ainda não ligado. B-008 permanece GATED.
 - A branch M0011 e PR #13 continuam em Draft, base M0009. `main` permanece inalterada.
+## M0011 — preparação de encerramento (2026-12-24)
+
+- Estado: IN_PROGRESS; PR #13 Draft e aberta; branch mission/M0011-agent-orchestration. No início desta atualização, o HEAD documental era 8326a863feda74aee0fceb4e1f64a05d8dc68acb; o último commit com alterações de código/testes é 05d0e4e361c8d114dac5e97314ce35983a8116e9 e o snapshot de evidência AC-07 subsequente é 0d66e80f8bf32bb897d56388899c678572e6b778.
+- Implementação integrada: task graph/budgets, scheduler e delegação restrita; gateway exclusivamente via ToolDispatcher; cancelamento cooperativo e resultados parciais; audit trail e checkpoints SQLite; restore por journal + checkpoint e fingerprints; registro persistente de definição da execução; retomada explícita após restart.
+- Ações humanas recuperadas: aprovar e negar cada tarefa WaitingApproval individualmente, com eventos auditados, sem iniciar worker ou habilitar permissões; retomar execução é ação separada. OutcomeUnknown mantém confirmação específica de retry.
+- Correção de CI aplicada: removido Role::Alert de gpui::Div, API não suportada pela versão pinada. Teste novo cobre negação individual após restart. AC-M0011-07 continua NOT_VERIFIED até validação.
+- CI PR #1166 / run 51583259371 foi disparada no commit de código/evidência 0d66e80; resultado e artefatos precisam ser consultados antes de promover qualquer AC. O run anterior #1155 falhou na compilação por Role::Alert; a correção está no commit posterior.
+- Estado dos critérios: AC-M0011-01..07 = 0/7 PASS, 7/7 NOT_VERIFIED. Próximos gates: confirmar Windows x64 e Windows 11 2/2; inspecionar captura GUI; revisar logs, migrations/checksums e cobertura de cada AC; registrar riscos residuais.
+- Riscos: R1/R2 mitigados em código por audit-tail replay e restore fail-closed, validação pendente; R3 possui broker UI do ToolDispatcher e ações individuais de aprovação/negação pós-restart; R4 cancelamento continua cooperativo e aceito com risco residual; R6 minimização de dados aceita. B-008 permanece GATED.
+- Governança: main 4940282a88f95b113654cf379df26d96cdd484f2 inalterada. Não fechar missão como DONE, não converter PR para Ready e não mesclar até todos os gates e autorização humana.
