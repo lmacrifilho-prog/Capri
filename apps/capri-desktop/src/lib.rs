@@ -5041,7 +5041,6 @@ impl CapriRootView {
             if !request.input_preview_complete {
                 approval_card = approval_card.child(
                     div()
-                        .role(Role::Alert)
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::WARNING))
                         .child("Prévia incompleta ou com campos sensíveis ocultos. A aprovação foi desabilitada; negue esta solicitação."),
