@@ -194,8 +194,8 @@ fn is_public_ipv6(address: std::net::Ipv6Addr) -> bool {
     // loopback, link-local, unique-local, multicast, NAT64, and other scopes.
     let global_unicast = first & 0xe000 == 0x2000;
     let ietf_protocol_assignment = first == 0x2001 && second <= 0x01ff;
-    let documentation = (first == 0x2001 && second == 0x0db8)
-        || (first == 0x3fff && second <= 0x0fff);
+    let documentation =
+        (first == 0x2001 && second == 0x0db8) || (first == 0x3fff && second <= 0x0fff);
     let six_to_four = first == 0x2002;
 
     global_unicast && !ietf_protocol_assignment && !documentation && !six_to_four
