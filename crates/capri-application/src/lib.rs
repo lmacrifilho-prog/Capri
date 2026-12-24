@@ -6,6 +6,7 @@
 
 pub mod agent_orchestration;
 pub mod conversation;
+pub mod mcp_servers;
 pub mod provider_connection;
 pub mod provider_gateway;
 pub mod skills;
@@ -558,6 +559,7 @@ pub struct ApplicationRuntime {
     agent_run_restored: bool,
     agent_task_executor: Option<Arc<AgentTaskExecutor>>,
     orchestration_runner: Option<AgentOrchestrationRunner>,
+    mcp_server_registry: Option<mcp_servers::McpServerRegistryService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -598,6 +600,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.agent_run_definition_store.is_some(),
             )
             .field("agent_run_restored", &self.agent_run_restored)
+            .field("mcp_server_registry_configured", &self.mcp_server_registry.is_some())
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
@@ -627,6 +630,7 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
     }
 
@@ -652,6 +656,7 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
     }
 
@@ -675,6 +680,7 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
     }
 
@@ -709,6 +715,7 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
     }
 
@@ -748,6 +755,7 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
     }
 
@@ -782,7 +790,22 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
         }
+    }
+
+    /// Attaches the local MCP server registry. This service only stores
+    /// Disabled/Revoked configuration; it has no transport or activation path.
+    pub fn with_mcp_server_registry_store(
+        mut self,
+        store: Arc<dyn mcp_servers::McpServerRegistryStore>,
+    ) -> Self {
+        self.mcp_server_registry = Some(mcp_servers::McpServerRegistryService::new(store));
+        self
+    }
+
+    pub fn mcp_server_registry(&self) -> Option<&mcp_servers::McpServerRegistryService> {
+        self.mcp_server_registry.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
