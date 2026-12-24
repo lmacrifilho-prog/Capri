@@ -290,3 +290,8 @@ Fonte inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. 
 - M0012-R3 permanece OPEN: OAuth/segredos ainda não implementados; nenhum token é armazenado ou enviado.
 - M0012-R6 permanece OPEN: browser/isolated profile não implementados.
 - R1/R7 permanecem OPEN: não há catálogo remoto, snapshot de capabilities/schema nem mecanismo de invalidar approvals por mudança remota.
+
+
+## M0012 — validação CI #1228 (2026-12-24)
+
+A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185a94e1cd94e35c0c317a58`; logs e artefato gráfico foram inspecionados. Isso valida o primeiro slice de registry local e o smoke geral da aplicação, não os riscos de conexão remota. **M0012-R1, R2, R3, R5, R6 e R7 permanecem OPEN; R4 permanece MITIGATED BY SCOPE.** Não alterar severidade/estado apenas por CI verde. Relatório: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
