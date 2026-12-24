@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — entrega inicial Domain/Application/Infrastructure implementada na branch `mission/M0011-agent-orchestration`; PR #13 Draft aberta. Fichas AC-M0011-01..07 criadas; todos os ACs continuam `NOT_VERIFIED` até CI 2/2 no HEAD atual, inspeção e revisão.  
+**Estado atual:** `IN_PROGRESS` — Domain/Application/Infrastructure e integração de runtime/desktop para persistência e recuperação implementadas na branch `mission/M0011-agent-orchestration`; PR #13 Draft aberta. HEAD atual registrado no último relatório operacional. Fichas AC-M0011-01..07 mantidas; todos os ACs continuam `NOT_VERIFIED` até CI 2/2 no HEAD final, inspeção e revisão.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -187,3 +187,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - O teste de restore SQLite simula queda após `Running` + reserva de tokens; reabre audit/checkpoint, confirma `OutcomeUnknown`, exige confirmação humana, salva um novo checkpoint e reabre novamente para validar fingerprint, tokens e sequência.
 - O grafo também rejeita ciclos hierarquia-dependência (pai depende de uma cadeia que contém descendente), evitando deadlock de readiness.
 - Estado de aceitação permanece `NOT_VERIFIED` até CI 2/2 no HEAD final e inspeção dos logs/artefatos. Não declarar restore como PASS apenas por testes escritos.
+
+## Atualização operacional — integração de runtime e recuperação (2026-12-23)
+
+- PR #13 permanece Draft, aberta e baseada em `mission/M0009-controlled-tool-execution`; `main` permanece inalterada.
+- A composição Windows abre `SqliteAgentRunDefinitionStore` ao lado do journal/checkpoint, registra definições ativas e chama restore na inicialização sem iniciar workers nem restaurar permissões automaticamente.
+- O runtime reconstrói a sessão pelo audit/checkpoint. Se a sessão já está terminal, marca a definição como terminal e libera nova execução sem exigir provider antigo; se ainda há trabalho, exige perfil pronto e ação explícita de retomada.
+- A tela Agents mostra retomada explícita e separa confirmação de retry para `OutcomeUnknown`. A execução pela UI passa por `ApplicationRuntime::run_agent_tasks`, que também persiste o estado terminal.
+- A camada de apresentação foi mantida dentro da fronteira arquitetural: `ToolPermission` e `ToolValue` são expostos pela API Application, sem import direto de Domain na view.
+- Testes novos: `active_run_definition_survives_database_reopen_and_terminal_archive` (SQLite em arquivo, fechar/reabrir e arquivar) e `restore_archives_a_terminal_run_without_provider_or_worker` (restore no ApplicationRuntime sem provider/worker para execução concluída).
+- CI: runs de commits anteriores foram canceladas ou falharam por gates identificados de Rustfmt/fronteira arquitetural; as correções foram aplicadas. O HEAD final precisa completar Windows x64 e Windows 11 2/2, incluindo build/teste desktop e captura; ainda não declarar sucesso.
+- Estado de aceitação: **0/7 PASS; 7/7 NOT_VERIFIED**. Nenhum AC foi promovido. B-008 continua GATED; nenhuma permissão Sensitive/Destructive concedida.
