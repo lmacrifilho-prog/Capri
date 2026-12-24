@@ -1199,7 +1199,12 @@ mod tests {
         let service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let approved_invocation = invocation(ToolValue::String("approved-content".to_owned()));
         let approval = service
-            .request(&registry, &policy, ToolPrincipal::Model, &approved_invocation)
+            .request(
+                &registry,
+                &policy,
+                ToolPrincipal::Model,
+                &approved_invocation,
+            )
             .unwrap();
         assert!(
             ledger
