@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent_orchestration;
 pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
@@ -13,6 +14,16 @@ pub mod tools;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 
+use agent_orchestration::{
+    AgentOrchestrationRunner, AgentRunDefinition, AgentRunDefinitionFailure,
+    AgentRunDefinitionStore, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
+    OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
+};
+use capri_domain::tasks::{
+    RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId,
+    TaskState, TaskValueFailure,
+};
+use capri_domain::tools::ToolPermission;
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
@@ -33,10 +44,12 @@ use provider_gateway::{
     SecretStoreFailure,
 };
 use skills::SkillService;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tools::{
-    ToolApprovalId, ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation,
+    ToolApprovalId, ToolApprovalPort, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
+    ToolInvocation, ToolPolicyFailure,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -512,6 +525,20 @@ impl ProviderGatewayRuntime {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRunStartFailure {
+    StorageUnavailable,
+    ExecutorUnavailable,
+    InvalidProfile,
+    ProviderRepository(RepositoryFailure),
+    InvalidTask,
+    InvalidBudget,
+    TaskGraph(TaskGraphFailure),
+    Session(OrchestrationSessionFailure),
+    Policy(ToolPolicyFailure),
+    DefinitionStore(AgentRunDefinitionFailure),
+}
+
 #[derive(Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
@@ -523,6 +550,14 @@ pub struct ApplicationRuntime {
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
     skill_service: Option<SkillService>,
+    orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
+    orchestration_audit_sink: Option<Arc<dyn TaskAuditSink>>,
+    orchestration_checkpoint_store: Option<Arc<dyn TaskCheckpointStore>>,
+    agent_run_definition_store: Option<Arc<dyn AgentRunDefinitionStore>>,
+    agent_run_recovery_notice: Option<String>,
+    agent_run_restored: bool,
+    agent_task_executor: Option<Arc<AgentTaskExecutor>>,
+    orchestration_runner: Option<AgentOrchestrationRunner>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -558,6 +593,15 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.tool_dispatcher.is_some(),
             )
             .field("skill_service_configured", &self.skill_service.is_some())
+            .field(
+                "agent_run_definition_store_configured",
+                &self.agent_run_definition_store.is_some(),
+            )
+            .field("agent_run_restored", &self.agent_run_restored)
+            .field(
+                "orchestration_session_configured",
+                &self.orchestration_session.is_some(),
+            )
             .finish()
     }
 }
@@ -575,6 +619,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -592,6 +644,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -607,6 +667,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -633,6 +701,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -664,6 +740,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: Some(chat_generation),
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -690,6 +774,14 @@ impl ApplicationRuntime {
             chat_generation_adapter: None,
             tool_dispatcher: None,
             skill_service: None,
+            orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -698,6 +790,12 @@ impl ApplicationRuntime {
     pub fn with_tool_dispatcher(mut self, dispatcher: ToolDispatcher) -> Self {
         let dispatcher = Arc::new(dispatcher);
         self.skill_service = Some(SkillService::new(Arc::clone(&dispatcher)));
+        self.agent_task_executor = self.chat_generation_adapter.as_ref().map(|chat| {
+            let gateway: Arc<dyn agent_orchestration::AgentToolGateway> = Arc::new(
+                agent_orchestration::DispatcherBackedAgentToolGateway::new(Arc::clone(&dispatcher)),
+            );
+            Arc::new(AgentTaskExecutor::new(Arc::clone(chat), Some(gateway)))
+        });
         self.tool_dispatcher = Some(dispatcher);
         self
     }
@@ -712,6 +810,12 @@ impl ApplicationRuntime {
         let dispatcher = Arc::new(dispatcher);
         let skill_service = SkillService::new(Arc::clone(&dispatcher)).with_catalog_store(store)?;
         self.skill_service = Some(skill_service);
+        self.agent_task_executor = self.chat_generation_adapter.as_ref().map(|chat| {
+            let gateway: Arc<dyn agent_orchestration::AgentToolGateway> = Arc::new(
+                agent_orchestration::DispatcherBackedAgentToolGateway::new(Arc::clone(&dispatcher)),
+            );
+            Arc::new(AgentTaskExecutor::new(Arc::clone(chat), Some(gateway)))
+        });
         self.tool_dispatcher = Some(dispatcher);
         Ok(self)
     }
@@ -743,6 +847,520 @@ impl ApplicationRuntime {
 
     pub fn skill_service(&self) -> Option<&SkillService> {
         self.skill_service.as_ref()
+    }
+
+    /// Attaches a live orchestration session for read-only desktop progress projection.
+    pub fn with_orchestration_session(
+        mut self,
+        session: agent_orchestration::OrchestrationSession,
+    ) -> Self {
+        self.orchestration_session = Some(agent_orchestration::OrchestrationSessionHandle::new(
+            session,
+        ));
+        self
+    }
+
+    pub fn with_orchestration_storage(
+        mut self,
+        audit_sink: Arc<dyn TaskAuditSink>,
+        checkpoint_store: Arc<dyn TaskCheckpointStore>,
+    ) -> Self {
+        self.orchestration_audit_sink = Some(audit_sink);
+        self.orchestration_checkpoint_store = Some(checkpoint_store);
+        self
+    }
+
+    pub fn with_agent_run_definition_store(
+        mut self,
+        store: Arc<dyn AgentRunDefinitionStore>,
+    ) -> Self {
+        self.agent_run_definition_store = Some(store);
+        self
+    }
+
+    /// Restores a persisted run without starting workers or re-granting Agent permissions.
+    pub fn restore_agent_run_if_present(&mut self) -> Result<bool, AgentRunStartFailure> {
+        let Some(store) = self.agent_run_definition_store.clone() else {
+            return Ok(false);
+        };
+        let Some(definition) = store
+            .load_active()
+            .map_err(AgentRunStartFailure::DefinitionStore)?
+        else {
+            return Ok(false);
+        };
+        let audit_sink = self
+            .orchestration_audit_sink
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let checkpoint_store = self
+            .orchestration_checkpoint_store
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+
+        // A crash may happen after the active definition is committed but before
+        // OrchestrationSession::new has persisted its initial audit event. In that
+        // narrow window no worker could have received a start token, so archive the
+        // definition instead of leaving a permanently un-restorable active run.
+        let latest_audit_sequence =
+            audit_sink
+                .latest_sequence(definition.run_id())
+                .map_err(|error| {
+                    AgentRunStartFailure::Session(OrchestrationSessionFailure::Audit(error))
+                })?;
+        let checkpoint = checkpoint_store
+            .load_latest(definition.run_id())
+            .map_err(|error| {
+                AgentRunStartFailure::Session(OrchestrationSessionFailure::Checkpoint(error))
+            })?;
+        if latest_audit_sequence == 0 && checkpoint.is_none() {
+            let marked_terminal = store
+                .mark_terminal(definition.run_id())
+                .map_err(AgentRunStartFailure::DefinitionStore)?;
+            if !marked_terminal {
+                return Err(AgentRunStartFailure::DefinitionStore(
+                    AgentRunDefinitionFailure::NotFound,
+                ));
+            }
+            self.agent_run_recovery_notice = Some(
+                "Uma execução foi interrompida antes da inicialização do journal. Nenhuma tarefa foi iniciada; o registro foi arquivado e uma nova execução está liberada.".to_owned(),
+            );
+            return Ok(false);
+        }
+
+        let graph = definition.graph().clone();
+        let budget = definition.budget();
+        let session = OrchestrationSession::restore(
+            definition.run_id().to_owned(),
+            graph.clone(),
+            budget,
+            audit_sink,
+            checkpoint_store,
+        )
+        .map_err(AgentRunStartFailure::Session)?;
+        let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        self.orchestration_session = Some(handle.clone());
+
+        if !snapshot.has_unresolved_tasks() {
+            let marked_terminal = store
+                .mark_terminal(definition.run_id())
+                .map_err(AgentRunStartFailure::DefinitionStore)?;
+            if !marked_terminal {
+                return Err(AgentRunStartFailure::DefinitionStore(
+                    AgentRunDefinitionFailure::NotFound,
+                ));
+            }
+            self.agent_run_recovery_notice = Some(
+                "A execução anterior já estava em estado terminal. Ela foi arquivada sem repetir tarefas; uma nova execução está liberada.".to_owned(),
+            );
+            return Ok(true);
+        }
+
+        // Recovery is visible even when the original provider is currently unavailable.
+        // The runner and permissions are composed only after an explicit user resume.
+        self.agent_run_restored = true;
+        self.agent_run_recovery_notice = Some(
+            "Uma execução anterior foi recuperada. Nenhuma tarefa foi reiniciada; selecione o perfil original e autorize a retomada para continuar.".to_owned(),
+        );
+        Ok(true)
+    }
+
+    pub fn agent_run_recovery_notice(&self) -> Option<&str> {
+        self.agent_run_recovery_notice.as_deref()
+    }
+
+    pub const fn agent_run_is_restored(&self) -> bool {
+        self.agent_run_restored
+    }
+
+    pub fn with_tool_approval_port(
+        &self,
+        port: Arc<dyn ToolApprovalPort>,
+    ) -> Result<(), ToolDispatchFailure> {
+        self.tool_dispatcher
+            .as_ref()
+            .ok_or(ToolDispatchFailure::ExecutorUnavailable)?
+            .set_approval_port(port)
+            .map_err(ToolDispatchFailure::ApprovalInvalid)
+    }
+
+    pub fn set_agent_permissions(
+        &self,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        self.tool_dispatcher
+            .as_ref()
+            .ok_or(ToolPolicyFailure::Unavailable)?
+            .replace_agent_permissions(permissions)
+    }
+
+    /// Starts the original single-task form using the same durable DAG path.
+    pub fn start_agent_run(
+        &mut self,
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), AgentRunStartFailure> {
+        let objective = objective.into();
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let task = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            objective.clone(),
+            permissions.clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
+            .and_then(|budget| budget.with_model_token_budget(8_192))
+            .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
+        self.start_agent_run_with_graph(run_id, objective, profile_id, permissions, graph, budget)
+    }
+
+    /// Starts a bounded, validated task DAG and persists the exact graph for restart recovery.
+    pub fn start_agent_run_with_graph(
+        &mut self,
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+        graph: TaskGraph,
+        budget: TaskBudget,
+    ) -> Result<(), AgentRunStartFailure> {
+        let audit_sink = self
+            .orchestration_audit_sink
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let checkpoint_store = self
+            .orchestration_checkpoint_store
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let executor = self
+            .agent_task_executor
+            .clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let repository = self
+            .profile_repository
+            .as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let profile = repository
+            .find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+
+        let run_id = run_id.into();
+        let objective = objective.into();
+        let run_store = self
+            .agent_run_definition_store
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let run_definition = AgentRunDefinition::new_with_graph(
+            run_id.clone(),
+            objective,
+            profile_id.as_str(),
+            permissions.clone(),
+            budget,
+            graph.clone(),
+        )
+        .map_err(AgentRunStartFailure::DefinitionStore)?;
+        run_store
+            .create_active(&run_definition)
+            .map_err(AgentRunStartFailure::DefinitionStore)?;
+        let session = match OrchestrationSession::new(
+            run_id.clone(),
+            graph.clone(),
+            budget,
+            audit_sink,
+            checkpoint_store,
+        ) {
+            Ok(session) => session,
+            Err(error) => {
+                let _ = run_store.mark_terminal(&run_id);
+                return Err(AgentRunStartFailure::Session(error));
+            }
+        };
+        let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
+        if let Err(error) = handle.refresh_ready() {
+            let _ = run_store.mark_terminal(&run_id);
+            return Err(AgentRunStartFailure::Session(error));
+        }
+        if let Err(error) = self.set_agent_permissions(permissions) {
+            let _ = run_store.mark_terminal(&run_id);
+            return Err(AgentRunStartFailure::Policy(error));
+        }
+        self.orchestration_runner = Some(AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget,
+            profile,
+            executor,
+        ));
+        self.orchestration_session = Some(handle);
+        self.agent_run_restored = false;
+        self.agent_run_recovery_notice = None;
+        Ok(())
+    }
+
+    /// Re-enables only the saved delegated permissions after explicit user resume.
+    pub fn resume_agent_run(
+        &mut self,
+        selected_profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let definition = self
+            .agent_run_definition_store
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?
+            .load_active()
+            .map_err(AgentRunStartFailure::DefinitionStore)?
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        if definition.profile_id() != selected_profile_id
+            || !permissions.is_subset(definition.permissions())
+        {
+            return Err(AgentRunStartFailure::InvalidProfile);
+        }
+
+        let repository = self
+            .profile_repository
+            .as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(selected_profile_id.to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let profile = repository
+            .find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let executor = self
+            .agent_task_executor
+            .clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let handle = self
+            .orchestration_session
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let graph = definition.graph().clone();
+        let runner =
+            AgentOrchestrationRunner::new(handle, graph, definition.budget(), profile, executor);
+
+        self.set_agent_permissions(permissions)
+            .map_err(AgentRunStartFailure::Policy)?;
+        self.orchestration_runner = Some(runner);
+        Ok(())
+    }
+
+    /// Records a separate human decision for one task whose approval was pending at restart.
+    /// This does not re-enable Agent permissions or start the recovered worker.
+    pub fn approve_agent_recovered_task_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| task.task_id == task_id && task.state == TaskState::WaitingApproval)
+        {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        handle
+            .approve_recovered_task(&task_id)
+            .map_err(AgentRunStartFailure::Session)
+    }
+
+    /// Records a separate human denial for one approval pending at restart.
+    /// The task becomes Blocked; this neither resumes workers nor grants permissions.
+    pub fn deny_agent_recovered_task_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| task.task_id == task_id && task.state == TaskState::WaitingApproval)
+        {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        handle
+            .deny_recovered_task(&task_id)
+            .map_err(AgentRunStartFailure::Session)
+    }
+
+    /// A retry after a process crash/unknown side effect is a separate human decision.
+    /// The explicit task ID prevents one approval from silently retrying multiple effects.
+    pub fn confirm_agent_task_outcome_unknown_retry(
+        &self,
+        task_id: &TaskId,
+    ) -> Result<(), AgentRunStartFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| &task.task_id == task_id && task.state == TaskState::OutcomeUnknown)
+        {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+
+        // A checkpoint is a complete scheduler snapshot. Preserve unresolved side
+        // effects for all other tasks; only the explicitly confirmed task becomes retryable.
+        let effects = snapshot
+            .task_states
+            .iter()
+            .map(|task| {
+                let effect = if &task.task_id == task_id {
+                    SideEffectState::NotStarted
+                } else {
+                    match task.state {
+                        TaskState::Succeeded => SideEffectState::Completed,
+                        TaskState::Running | TaskState::Cancelling | TaskState::OutcomeUnknown => {
+                            SideEffectState::OutcomeUnknown
+                        }
+                        _ => SideEffectState::NotStarted,
+                    }
+                };
+                (task.task_id.clone(), (effect, RetrySafety::NonIdempotent))
+            })
+            .collect::<BTreeMap<_, _>>();
+
+        handle
+            .confirm_outcome_unknown_retry(task_id, &effects)
+            .map_err(AgentRunStartFailure::Session)
+    }
+
+    /// Parses a task identifier at the Application boundary for UI callers.
+    pub fn confirm_agent_task_outcome_unknown_retry_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        self.confirm_agent_task_outcome_unknown_retry(&task_id)
+    }
+
+    /// Backwards-compatible single-task command. Refuses ambiguous DAGs.
+    pub fn confirm_agent_outcome_unknown_retry(&self) -> Result<(), AgentRunStartFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        let mut uncertain = snapshot
+            .task_states
+            .iter()
+            .filter(|task| task.state == TaskState::OutcomeUnknown);
+        let task_id = uncertain
+            .next()
+            .map(|task| task.task_id.clone())
+            .ok_or(AgentRunStartFailure::InvalidTask)?;
+        if uncertain.next().is_some() {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        self.confirm_agent_task_outcome_unknown_retry(&task_id)
+    }
+
+    pub fn agent_orchestration_runner(&self) -> Option<AgentOrchestrationRunner> {
+        self.orchestration_runner.clone()
+    }
+
+    /// Requests cancellation for every task in the active/recovered run.
+    /// Running workers remain Cancelling until their executor confirms termination.
+    pub fn cancel_agent_run(&self) -> Result<(), AgentRunFailure> {
+        self.orchestration_session
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?
+            .cancel_run()
+            .map_err(AgentRunFailure::Session)
+    }
+
+    pub fn run_agent_tasks(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
+        let result = self
+            .orchestration_runner
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?
+            .run_ready_tasks();
+        self.mark_agent_run_terminal_if_safe()?;
+        result
+    }
+
+    fn mark_agent_run_terminal_if_safe(&self) -> Result<(), AgentRunFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?;
+        let snapshot = handle
+            .snapshot()
+            .map_err(|_| AgentRunFailure::InvalidScope)?;
+        let unresolved = snapshot.task_states.iter().any(|task| {
+            matches!(
+                task.state,
+                TaskState::Queued
+                    | TaskState::Ready
+                    | TaskState::Running
+                    | TaskState::WaitingApproval
+                    | TaskState::Cancelling
+                    | TaskState::OutcomeUnknown
+            )
+        });
+        if !unresolved {
+            self.agent_run_definition_store
+                .as_ref()
+                .ok_or(AgentRunFailure::InvalidScope)?
+                .mark_terminal(&snapshot.run_id)
+                .map_err(|_| AgentRunFailure::InvalidScope)?;
+        }
+        Ok(())
+    }
+
+    pub fn clear_agent_permissions(&self) -> Result<(), ToolPolicyFailure> {
+        self.set_agent_permissions(BTreeSet::new())
+    }
+
+    pub fn orchestration_session(
+        &self,
+    ) -> Option<&agent_orchestration::OrchestrationSessionHandle> {
+        self.orchestration_session.as_ref()
     }
 
     /// Dispatches a model-originated tool invocation through backend policy.
@@ -892,6 +1510,587 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct RuntimeTaskAudit(std::sync::Mutex<Vec<agent_orchestration::TaskStateTransitionEvent>>);
+
+    impl TaskAuditSink for RuntimeTaskAudit {
+        fn append_events(
+            &self,
+            _run_id: &str,
+            events: &[agent_orchestration::TaskStateTransitionEvent],
+        ) -> Result<(), agent_orchestration::TaskAuditFailure> {
+            let mut stored = self.0.lock().unwrap();
+            let first_expected = stored.last().map_or(1, |event| event.sequence + 1);
+            for (offset, event) in events.iter().enumerate() {
+                let expected = first_expected
+                    .checked_add(
+                        u64::try_from(offset)
+                            .map_err(|_| agent_orchestration::TaskAuditFailure::CorruptData)?,
+                    )
+                    .ok_or(agent_orchestration::TaskAuditFailure::CorruptData)?;
+                if event.sequence != expected {
+                    return Err(agent_orchestration::TaskAuditFailure::StaleSequence);
+                }
+            }
+            stored.extend_from_slice(events);
+            Ok(())
+        }
+
+        fn load_events_after(
+            &self,
+            _run_id: &str,
+            sequence: u64,
+        ) -> Result<
+            Vec<agent_orchestration::TaskStateTransitionEvent>,
+            agent_orchestration::TaskAuditFailure,
+        > {
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| agent_orchestration::TaskAuditFailure::Unavailable)?
+                .iter()
+                .filter(|event| event.sequence > sequence)
+                .cloned()
+                .collect())
+        }
+
+        fn latest_sequence(
+            &self,
+            _run_id: &str,
+        ) -> Result<u64, agent_orchestration::TaskAuditFailure> {
+            Ok(self
+                .0
+                .lock()
+                .map_err(|_| agent_orchestration::TaskAuditFailure::Unavailable)?
+                .last()
+                .map_or(0, |event| event.sequence))
+        }
+    }
+
+    struct EmptyRuntimeCheckpointStore;
+
+    impl TaskCheckpointStore for EmptyRuntimeCheckpointStore {
+        fn save_checkpoint(
+            &self,
+            _checkpoint: &agent_orchestration::TaskCheckpoint,
+        ) -> Result<(), agent_orchestration::CheckpointFailure> {
+            Err(agent_orchestration::CheckpointFailure::Unavailable)
+        }
+
+        fn load_latest(
+            &self,
+            _run_id: &str,
+        ) -> Result<
+            Option<agent_orchestration::TaskCheckpoint>,
+            agent_orchestration::CheckpointFailure,
+        > {
+            Ok(None)
+        }
+    }
+
+    #[derive(Default)]
+    struct MemoryRuntimeCheckpointStore(
+        std::sync::Mutex<Option<agent_orchestration::TaskCheckpoint>>,
+    );
+
+    impl TaskCheckpointStore for MemoryRuntimeCheckpointStore {
+        fn save_checkpoint(
+            &self,
+            checkpoint: &agent_orchestration::TaskCheckpoint,
+        ) -> Result<(), agent_orchestration::CheckpointFailure> {
+            let mut stored = self
+                .0
+                .lock()
+                .map_err(|_| agent_orchestration::CheckpointFailure::Unavailable)?;
+            if stored
+                .as_ref()
+                .is_some_and(|previous| previous.sequence() >= checkpoint.sequence())
+            {
+                return Err(agent_orchestration::CheckpointFailure::StaleSequence);
+            }
+            *stored = Some(checkpoint.clone());
+            Ok(())
+        }
+
+        fn load_latest(
+            &self,
+            _run_id: &str,
+        ) -> Result<
+            Option<agent_orchestration::TaskCheckpoint>,
+            agent_orchestration::CheckpointFailure,
+        > {
+            self.0
+                .lock()
+                .map(|stored| stored.clone())
+                .map_err(|_| agent_orchestration::CheckpointFailure::Unavailable)
+        }
+    }
+
+    #[derive(Default)]
+    struct RuntimeAgentRunDefinitions(std::sync::Mutex<Option<AgentRunDefinition>>);
+
+    impl AgentRunDefinitionStore for RuntimeAgentRunDefinitions {
+        fn create_active(
+            &self,
+            definition: &AgentRunDefinition,
+        ) -> Result<(), AgentRunDefinitionFailure> {
+            let mut stored = self
+                .0
+                .lock()
+                .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+            if stored.is_some() {
+                return Err(AgentRunDefinitionFailure::AlreadyActive);
+            }
+            *stored = Some(definition.clone());
+            Ok(())
+        }
+
+        fn load_active(&self) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
+            self.0
+                .lock()
+                .map(|stored| stored.clone())
+                .map_err(|_| AgentRunDefinitionFailure::Unavailable)
+        }
+
+        fn mark_terminal(&self, run_id: &str) -> Result<bool, AgentRunDefinitionFailure> {
+            let mut stored = self
+                .0
+                .lock()
+                .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+            if stored
+                .as_ref()
+                .is_some_and(|definition| definition.run_id() == run_id)
+            {
+                *stored = None;
+                Ok(true)
+            } else {
+                Ok(false)
+            }
+        }
+    }
+
+    #[test]
+    fn application_runtime_cancel_keeps_running_task_active_until_worker_finishes() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let task_id = TaskId::new("task-main").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id.clone(),
+                None,
+                Vec::new(),
+                "A running task that receives cancellation",
+                BTreeSet::<ToolPermission>::new(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let budget = TaskBudget::new(0, 1, 2, 60_000, 4096, 16_384).unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let mut session =
+            OrchestrationSession::new("cancel-run-test", graph, budget, audit, checkpoints)
+                .unwrap();
+        session.refresh_ready().unwrap();
+        session.start_task(&task_id).unwrap();
+
+        let runtime = ApplicationRuntime::start().with_orchestration_session(session);
+        runtime.cancel_agent_run().unwrap();
+
+        let handle = runtime.orchestration_session().unwrap();
+        let cancelling = handle.snapshot().unwrap();
+        assert_eq!(cancelling.progress.active_tasks, 1);
+        assert_eq!(cancelling.task_states[0].state, TaskState::Cancelling);
+
+        handle.finish_task(&task_id, TaskState::Cancelled).unwrap();
+        let finished = handle.snapshot().unwrap();
+        assert_eq!(finished.progress.active_tasks, 0);
+        assert_eq!(finished.task_states[0].state, TaskState::Cancelled);
+    }
+
+    #[test]
+    fn unknown_outcome_retry_is_scoped_to_one_task_and_checkpoints_entire_dag() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let first = TaskId::new("task-effect-a").unwrap();
+        let second = TaskId::new("task-effect-b").unwrap();
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                first.clone(),
+                None,
+                Vec::new(),
+                "First side effect",
+                permissions.clone(),
+            )
+            .unwrap(),
+            TaskDefinition::new(
+                second.clone(),
+                None,
+                Vec::new(),
+                "Second side effect",
+                permissions,
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let budget = TaskBudget::new(0, 2, 4, 60_000, 4096, 16_384).unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(MemoryRuntimeCheckpointStore::default());
+        let mut session = OrchestrationSession::new(
+            "task-scoped-outcome-unknown",
+            graph,
+            budget,
+            audit,
+            checkpoints.clone(),
+        )
+        .unwrap();
+        session.refresh_ready().unwrap();
+        session.start_task(&first).unwrap();
+        session
+            .finish_task(&first, TaskState::OutcomeUnknown)
+            .unwrap();
+        session.start_task(&second).unwrap();
+        session
+            .finish_task(&second, TaskState::OutcomeUnknown)
+            .unwrap();
+
+        let runtime = ApplicationRuntime::start().with_orchestration_session(session);
+        assert_eq!(
+            runtime.confirm_agent_outcome_unknown_retry(),
+            Err(AgentRunStartFailure::InvalidTask)
+        );
+        assert_eq!(
+            runtime.confirm_agent_task_outcome_unknown_retry_by_id(first.as_str()),
+            Ok(())
+        );
+
+        let snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == first && task.state == TaskState::Ready })
+        );
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == second && task.state == TaskState::OutcomeUnknown })
+        );
+
+        let checkpoint = checkpoints
+            .load_latest("task-scoped-outcome-unknown")
+            .unwrap()
+            .unwrap();
+        assert_eq!(checkpoint.snapshots().len(), 2);
+        assert!(checkpoint.snapshots().iter().any(|task| {
+            task.task_id == second
+                && task.state == TaskState::OutcomeUnknown
+                && task.side_effect_state == SideEffectState::OutcomeUnknown
+        }));
+    }
+
+    #[test]
+    fn restore_archives_definition_if_crash_precedes_initial_journal_event() {
+        use capri_domain::tasks::TaskBudget;
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new(
+                    "orphan-definition",
+                    "An execution interrupted before scheduler creation",
+                    "profile-not-needed",
+                    BTreeSet::<ToolPermission>::new(),
+                    TaskBudget::new(0, 1, 1, 60_000, 4096, 16_384).unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(
+                std::sync::Arc::new(RuntimeTaskAudit::default()),
+                std::sync::Arc::new(EmptyRuntimeCheckpointStore),
+            )
+            .with_agent_run_definition_store(definitions.clone());
+
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(false));
+        assert!(!runtime.agent_run_is_restored());
+        assert!(runtime.orchestration_session().is_none());
+        assert!(definitions.load_active().unwrap().is_none());
+        assert!(
+            runtime
+                .agent_run_recovery_notice()
+                .unwrap()
+                .contains("antes da inicialização do journal")
+        );
+    }
+
+    #[test]
+    fn restore_keeps_unresolved_run_visible_without_provider_or_executor() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let run_id = "pending-run";
+        let objective = "Resume a bounded task";
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
+        let root_id = TaskId::new("task-research").unwrap();
+        let child_id = TaskId::new("task-summary").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                child_id.clone(),
+                None,
+                vec![root_id.clone()],
+                "Summarize the research task result",
+                permissions.clone(),
+            )
+            .unwrap(),
+            TaskDefinition::new(
+                root_id.clone(),
+                None,
+                Vec::new(),
+                objective.to_owned(),
+                permissions.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new_with_graph(
+                    run_id,
+                    objective,
+                    "profile-to-reselect",
+                    permissions,
+                    budget,
+                    graph.clone(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut interrupted_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
+        assert_eq!(
+            interrupted_session.refresh_ready().unwrap(),
+            vec![root_id.clone()]
+        );
+        interrupted_session.start_task(&root_id).unwrap();
+        interrupted_session.wait_for_approval(&root_id).unwrap();
+        drop(interrupted_session);
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(audit, checkpoints)
+            .with_agent_run_definition_store(definitions.clone());
+
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(true));
+        assert!(runtime.agent_run_is_restored());
+        assert!(runtime.agent_orchestration_runner().is_none());
+        assert!(definitions.load_active().unwrap().is_some());
+        let restored_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(restored_snapshot.has_unresolved_tasks());
+        assert_eq!(restored_snapshot.task_states.len(), 2);
+        assert!(
+            restored_snapshot.task_states.iter().any(|task| {
+                task.task_id == root_id && task.state == TaskState::WaitingApproval
+            })
+        );
+        assert_eq!(
+            restored_snapshot.waiting_approval_task_ids(),
+            vec!["task-research".to_owned()]
+        );
+        assert!(
+            restored_snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == child_id && task.state == TaskState::Queued })
+        );
+        assert!(
+            runtime
+                .agent_run_recovery_notice()
+                .unwrap()
+                .contains("selecione o perfil original")
+        );
+
+        runtime
+            .approve_agent_recovered_task_by_id("task-research")
+            .expect("a separate human decision should approve only the selected recovered task");
+        let approved_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(
+            approved_snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == root_id && task.state == TaskState::Ready })
+        );
+        assert!(approved_snapshot.waiting_approval_task_ids().is_empty());
+        assert!(
+            runtime.agent_orchestration_runner().is_none(),
+            "approving a recovered task must not start workers"
+        );
+        assert!(matches!(
+            runtime.approve_agent_recovered_task_by_id("task-research"),
+            Err(AgentRunStartFailure::InvalidTask)
+        ));
+    }
+
+    #[test]
+    fn application_runtime_can_deny_a_recovered_task_without_starting_workers() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let run_id = "pending-denial-run";
+        let objective = "Review a task that was awaiting approval";
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
+        let task_id = TaskId::new("task-review").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id.clone(),
+                None,
+                Vec::new(),
+                objective.to_owned(),
+                permissions.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new_with_graph(
+                    run_id,
+                    objective,
+                    "profile-to-reselect",
+                    permissions,
+                    budget,
+                    graph.clone(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut interrupted_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
+        interrupted_session.refresh_ready().unwrap();
+        interrupted_session.start_task(&task_id).unwrap();
+        interrupted_session.wait_for_approval(&task_id).unwrap();
+        drop(interrupted_session);
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(audit, checkpoints)
+            .with_agent_run_definition_store(definitions);
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(true));
+        runtime
+            .deny_agent_recovered_task_by_id("task-review")
+            .expect("the user should be able to deny this recovered approval explicitly");
+
+        let snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert_eq!(snapshot.task_states[0].state, TaskState::Blocked);
+        assert!(snapshot.waiting_approval_task_ids().is_empty());
+        assert!(
+            runtime.agent_orchestration_runner().is_none(),
+            "denying a recovered approval must not start workers"
+        );
+        assert!(matches!(
+            runtime.deny_agent_recovered_task_by_id("task-review"),
+            Err(AgentRunStartFailure::InvalidTask)
+        ));
+    }
+
+    #[test]
+    fn restore_archives_a_terminal_run_without_provider_or_worker() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let run_id = "completed-run";
+        let objective = "Complete a bounded task";
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
+        let task_id = TaskId::new("task-main").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id.clone(),
+                None,
+                Vec::new(),
+                objective.to_owned(),
+                permissions.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new(
+                    run_id,
+                    objective,
+                    "profile-no-longer-needed",
+                    permissions,
+                    budget,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut completed_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
+        completed_session.refresh_ready().unwrap();
+        completed_session.start_task(&task_id).unwrap();
+        completed_session
+            .finish_task(&task_id, TaskState::Succeeded)
+            .unwrap();
+        drop(completed_session);
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(audit, checkpoints)
+            .with_agent_run_definition_store(definitions.clone());
+
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(true));
+        assert!(!runtime.agent_run_is_restored());
+        assert!(runtime.agent_orchestration_runner().is_none());
+        assert!(definitions.load_active().unwrap().is_none());
+        assert!(
+            runtime
+                .agent_run_recovery_notice()
+                .unwrap()
+                .contains("estado terminal")
+        );
+    }
+
     #[test]
     fn application_runtime_dispatches_only_through_composed_backend() {
         use capri_domain::tools::{
@@ -957,6 +2156,7 @@ mod tests {
             ProviderProfileStorageStatus::NotConfigured
         );
         assert!(runtime.provider_profile_repository().is_none());
+        assert!(runtime.orchestration_session().is_none());
     }
 
     #[test]

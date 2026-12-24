@@ -1,59 +1,44 @@
-# PROMPT DE CONTINUIDADE — CAPRI / M0010
+# PROMPT DE CONTINUIDADE — CAPRI / REVISÃO FORMAL M0011
 
-Este é um chat novo. Não dependa do histórico da conversa anterior; reconcilie o repositório antes de escrever.
+Reconcilie o estado real no GitHub antes de qualquer edição; outros agentes podem atuar simultaneamente. Preserve toda alteração concorrente e use SHA esperado ao atualizar refs.
 
-## Produto e decisões
-- Capri 1.0 desktop em Rust + GPUI; playbook 2.1.0 em Markdown.
-- Repositório observado: https://github.com/lmacrifilho-prog/Capri.
-- Branches por missão; PR Draft; merge, publicação, grants e alterações de acesso exigem aprovação humana específica.
-- DEC-004/playbook registram repositório privado; GitHub API retornou `private=false` e `visibility=public` em 2026-12-23. Não alterar visibilidade sem confirmação do responsável.
-- Segurança deny-by-default. Skills são conteúdo declarativo; import/list não executa scripts. B-008 permanece GATED.
+## Snapshot validado em 2026-12-24
 
-## Snapshot da sessão anterior
-- Main observada: `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Branch M0010: `mission/M0010-skill-system`; HEAD observado antes desta gravação: `47b7d9126b8cc8aba13dece6941f6c8075e50593` (releia ref no início).
-- Código integrado de captura/viewport: commit `d35764db7df9d098eccaf7d7222caaf89e03b39f`.
-- PR #9 aberta, Draft e não mesclada; PR #10/#12 também abertas Draft, mas suas mudanças foram integradas na branch M0010. Nenhuma PR foi mesclada.
-- Estado local/working tree do usuário: NOT_VERIFIED.
+- Repositório: https://github.com/lmacrifilho-prog/Capri
+- Branch: `mission/M0011-agent-orchestration`.
+- Commit de código validado: `5638c50e8d18983f0640762a092e268dd3ec243b`.
+- CI PR #13 / run #1220 / ID `51604853499`: **2/2 SUCCESS** (Windows x64 e Windows 11 Enterprise ARM64 host / x64 target), Rust/Cargo 1.100.1.
+- Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90, skill_catalog_import 1 — **286/286 testes por target**.
+- Rustfmt, Clippy `-D warnings`, workspace tests e Release build passaram nos dois ambientes.
+- Quatro testes novos passaram: três de hierarquia pai-filho e um de watchdog/deadline real do runner.
+- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming `/api/chat`: 1/1 PASS no x64.
+- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316); ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`.
+- Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar individuais e Retomar separados, nenhum acionado.
+- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-01..07 **7/7 PASS**, com AC-02 reancorado no CI #1220.
+- Main: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #13: aberta, Draft, não mesclada, base `mission/M0009-controlled-tool-execution`.
+- M0011: **IN_REVIEW**, não DONE. B-008 continua GATED. M0012 não iniciada.
 
-## Missão autorizada
-Retomar exclusivamente M0010 — Sistema de Skills. Não iniciar M0011.
+## Próximo gate obrigatório
 
-## Evidências existentes
-- AC-M0010-01..07: PASS histórico; verificar novamente no HEAD atual.
-- B-009 PASS pela integração diretório real→FileSystem reader→SkillService→SQLite→reopen→ImportedInactive; executor 0; CI PR #713 2/2 no HEAD a5834c3.
-- PR #10/CI #716 2/2 validou testes GPUI e guarda geométrica do botão Negar.
-- PR #12/CI #730 2/2 validou captura dedicada; artefato #17692207633 inspecionado, PNG 1044×788, painel completo e botões Aprovar/Negar visíveis; fixture manteve ImportedInactive.
-- Commit d35764d integrou workflow/fixture/captura/layout e guarda geométrica do botão Negar à branch M0010.
-- CI #741 run `51410780750` (pull_request no HEAD `47b7d9126b8cc8aba13dece6941f6c8075e50593`) estava em execução na última observação; Windows x64 + Windows 11 GUI são exigidos. CI #740 push do mesmo HEAD também em andamento. Não assumir sucesso; consultar estado atual.
-- Documento final da revisão do DoD: `07_STATE/EVIDENCE/M0010/FINAL-DOD-REVIEW-2026-12-23.md`.
-- Handoff: `07_STATE/HANDOFFS/HANDOFF_M0010_DOD_REVIEW_2026-12-23.md`.
+Fazer revisão formal independente do diff/PR #13 e reconciliar comentários/findings. A CI #1220 valida o código até `5638c50`; se houver qualquer commit de código posterior, executar nova CI 2/2 antes de preservar os PASS afetados. Documentação Markdown posterior não invalida a CI de código.
 
-## Estado técnico vigente — B-012 concluído
+Antes de editar:
+1. Consultar PR #13, HEAD da branch, base, main, reviews, comentários e CI atual.
+2. Conferir se todos os commits posteriores ao código validado são exclusivamente Markdown.
+3. Se outro agente moveu a branch, reconciliar o diff antes de qualquer escrita.
 
-A CI PR #51429298118 terminou 2/2 SUCCESS no HEAD `8ff51caf297c1dd12580e220d85225abfbebd47d`; push #51429280224 também SUCCESS. Gates técnicos M0010 concluídos: AC-M0010-01..07, B-009, B-010, B-012 e M0010-R2 PASS. Migrações SQLite V1/V2 preservadas e V3 implementa `files_json` até 1 MiB; checksums runtime e regressões V1→V3, V2→V3 e round-trip JSON aprovadas.
+## Limites técnicos e riscos residuais
 
-Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`; screenshot de revisão no artifact #17704905129 inspecionado.
+- O runner usa paralelismo limitado para tarefas independentes de leitura; capacidades mutáveis/rede/desktop são exclusivas.
+- Scheduler mantém tarefas-filhas elegíveis após o sucesso do pai e bloqueia após falha; deadline é aplicado por watchdog durante execução.
+- Cancelamento é cooperativo. Worker ativo só é terminalizado quando o executor confirma encerramento; sem kill forçado.
+- Journal e checkpoint são stores SQLite separados; audit-before-checkpoint, replay idempotente e restore fail-closed mitigam, mas não removem completamente o risco de atomicidade entre arquivos.
+- B-008 permanece GATED; não criar grants Sensitive/Destructive nem ativar capacidades sensíveis.
 
-### Próximo objetivo
-1. Revalidar HEAD, main e PR #9 antes de qualquer escrita; agentes paralelos podem ter alterado o repositório.
-2. Fazer revisão final independente do diff e dos comentários da PR #9; documentar findings sem aprovar em nome do responsável.
-3. PR #9 permanece Draft e não mesclada. A decisão de marcar Ready for Review pertence ao responsável; não merge sem autorização expressa.
-4. B-008 segue GATED; não criar grants Sensitive/Destructive nem ativar tools sensíveis.
-5. DEC-019 encerra B-011/R-011; a visibilidade pública está aceita. Não alterar configuração.
-6. Main permanece inalterada; não iniciar M0011 sem decisão formal após a revisão da PR.
+## Governança
 
-## Outros limites
-- B-008 GATED: não criar grants Sensitive/Destructive, nem ativar ferramentas sensíveis.
-- Fixture de CI permanece ImportedInactive; não clicar Aprovar/Negar durante captura.
-- Não fazer merge, não alterar main, não alterar visibilidade sem aprovação e não iniciar M0011.
-- Working tree local do usuário permanece NOT_VERIFIED até inspeção com acesso ao ambiente.
-- Ao concluir M0010, gerar handoff e prompt autocontido para o chat seguinte conforme CHAT_HANDOFF_PROTOCOL.md.
-
-## Snapshot mais recente — 2026-12-23
-
-- CI PR #51429298118 e push #51429280224 SUCCESS; PR CI 2/2.
-- HEAD de código validado: `8ff51caf297c1dd12580e220d85225abfbebd47d`; main `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Suítes por target: Application 78, Desktop/GPUI 28, Startup 2, Domain 30, Infrastructure 71, skill_catalog_import 1.
-- B-012 RESOLVED/PASS; ACs 01–07, B-009, B-010 e R2 PASS.
-- PR #9 Draft/aberta/sem merge; revisão formal independente não registrada. M0010 IN_REVIEW somente até decisão formal da PR.
+- Não converter a PR #13 de Draft para Ready.
+- Não fazer merge, não alterar main, base da PR ou visibilidade do repositório sem autorização humana explícita.
+- Não iniciar M0012 automaticamente. O próximo gate é revisão independente formal e decisão humana da PR #13.
+- Findings devem registrar gravidade, arquivo/linha, reprodução, impacto e correção mínima. Não enfraquecer controles para obter PASS.

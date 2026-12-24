@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const SCHEMA_V1_CHECKSUM: &str = "ab56125e76876c82b8da4c97b0db9834361dab38eb026d25fe0e26b25d874079";
+const SCHEMA_V2_CHECKSUM: &str = "58cd5da3650241ae2f2247c409dfaf6d5acaedefc6f8a44320088bdb1361dbed";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
@@ -22,6 +23,41 @@ CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
     checksum TEXT NOT NULL
 );
 ";
+
+// V2 adds the Agent principal while preserving every existing audit row and event ID.
+const MIGRATION_V2_SQL: &str = r#"CREATE TABLE tool_audit_events_v2 (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp_unix_ms INTEGER NOT NULL CHECK (timestamp_unix_ms > 0),
+    tool_id TEXT NOT NULL CHECK (length(tool_id) BETWEEN 1 AND 96),
+    tool_version_major INTEGER NOT NULL CHECK (tool_version_major BETWEEN 0 AND 65535),
+    tool_version_minor INTEGER NOT NULL CHECK (tool_version_minor BETWEEN 0 AND 65535),
+    tool_version_patch INTEGER NOT NULL CHECK (tool_version_patch BETWEEN 0 AND 65535),
+    principal TEXT NOT NULL CHECK (principal IN ('system', 'human', 'model', 'agent')),
+    risk TEXT NOT NULL CHECK (risk IN ('read_only', 'low_risk', 'sensitive', 'destructive')),
+    outcome TEXT NOT NULL CHECK (outcome IN (
+        'started', 'succeeded', 'rejected', 'timed_out_outcome_unknown',
+        'cancelled', 'failed', 'invalid_output', 'output_too_large'
+    )),
+    input_bytes INTEGER NOT NULL CHECK (input_bytes BETWEEN 0 AND 1048576),
+    output_bytes INTEGER NOT NULL CHECK (output_bytes BETWEEN 0 AND 1048576),
+    elapsed_ms INTEGER NOT NULL CHECK (elapsed_ms >= 0)
+);
+INSERT INTO tool_audit_events_v2 (
+    event_id, timestamp_unix_ms, tool_id,
+    tool_version_major, tool_version_minor, tool_version_patch,
+    principal, risk, outcome, input_bytes, output_bytes, elapsed_ms
+)
+SELECT
+    event_id, timestamp_unix_ms, tool_id,
+    tool_version_major, tool_version_minor, tool_version_patch,
+    principal, risk, outcome, input_bytes, output_bytes, elapsed_ms
+FROM tool_audit_events;
+DROP TABLE tool_audit_events;
+ALTER TABLE tool_audit_events_v2 RENAME TO tool_audit_events;
+CREATE INDEX tool_audit_events_by_time
+    ON tool_audit_events(timestamp_unix_ms, event_id);
+CREATE INDEX tool_audit_events_by_tool
+    ON tool_audit_events(tool_id, timestamp_unix_ms);"#;
 
 const MIGRATION_V1_SQL: &str = "
 CREATE TABLE tool_audit_events (
@@ -50,6 +86,19 @@ CREATE INDEX tool_audit_events_by_tool
 #[derive(Debug)]
 pub struct SqliteToolAuditSink {
     connection: Mutex<Connection>,
+}
+
+fn apply_v2_migration(transaction: &rusqlite::Transaction<'_>) -> Result<(), ToolAuditFailure> {
+    transaction
+        .execute_batch(MIGRATION_V2_SQL)
+        .map_err(|_| ToolAuditFailure::Unavailable)?;
+    transaction
+        .execute(
+            "INSERT INTO capri_tool_audit_migrations(version, checksum) VALUES (2, ?1)",
+            [SCHEMA_V2_CHECKSUM],
+        )
+        .map_err(|_| ToolAuditFailure::Unavailable)?;
+    Ok(())
 }
 
 impl SqliteToolAuditSink {
@@ -112,6 +161,7 @@ impl SqliteToolAuditSink {
                         [SCHEMA_V1_CHECKSUM],
                     )
                     .map_err(|_| ToolAuditFailure::Unavailable)?;
+                apply_v2_migration(&transaction)?;
             }
             1 => {
                 let checksum: String = transaction
@@ -122,6 +172,34 @@ impl SqliteToolAuditSink {
                     )
                     .map_err(|_| ToolAuditFailure::Unavailable)?;
                 if checksum != SCHEMA_V1_CHECKSUM {
+                    return Err(ToolAuditFailure::Unavailable);
+                }
+                let table_exists: bool = transaction
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM sqlite_master
+                            WHERE type='table' AND name='tool_audit_events'
+                        )",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| ToolAuditFailure::Unavailable)?;
+                if !table_exists {
+                    return Err(ToolAuditFailure::Unavailable);
+                }
+                apply_v2_migration(&transaction)?;
+            }
+            2 => {
+                let checksums: (String, String) = transaction
+                    .query_row(
+                        "SELECT
+                            (SELECT checksum FROM capri_tool_audit_migrations WHERE version=1),
+                            (SELECT checksum FROM capri_tool_audit_migrations WHERE version=2)",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .map_err(|_| ToolAuditFailure::Unavailable)?;
+                if checksums != (SCHEMA_V1_CHECKSUM.to_owned(), SCHEMA_V2_CHECKSUM.to_owned()) {
                     return Err(ToolAuditFailure::Unavailable);
                 }
                 let table_exists: bool = transaction
@@ -219,6 +297,7 @@ fn principal_text(principal: ToolPrincipal) -> &'static str {
         ToolPrincipal::System => "system",
         ToolPrincipal::Human => "human",
         ToolPrincipal::Model => "model",
+        ToolPrincipal::Agent => "agent",
     }
 }
 
@@ -329,6 +408,68 @@ mod tests {
         }
 
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn v1_audit_database_migrates_to_agent_principal_without_losing_history() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(MIGRATIONS_SQL).unwrap();
+        connection.execute_batch(MIGRATION_V1_SQL).unwrap();
+        connection
+            .execute(
+                "INSERT INTO capri_tool_audit_migrations(version, checksum) VALUES (1, ?1)",
+                [SCHEMA_V1_CHECKSUM],
+            )
+            .unwrap();
+        let original = event();
+        connection
+            .execute(
+                "INSERT INTO tool_audit_events (
+                    timestamp_unix_ms, tool_id,
+                    tool_version_major, tool_version_minor, tool_version_patch,
+                    principal, risk, outcome, input_bytes, output_bytes, elapsed_ms
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                rusqlite::params![
+                    original.timestamp_unix_ms,
+                    original.tool_id,
+                    i64::from(original.version.major()),
+                    i64::from(original.version.minor()),
+                    i64::from(original.version.patch()),
+                    "model",
+                    "read_only",
+                    "succeeded",
+                    128_i64,
+                    64_i64,
+                    9_i64
+                ],
+            )
+            .unwrap();
+
+        let sink = SqliteToolAuditSink::new(connection).unwrap();
+        let mut agent_event = event();
+        agent_event.principal = ToolPrincipal::Agent;
+        sink.record(agent_event).unwrap();
+
+        let connection = sink.connection.lock().unwrap();
+        let rows: Vec<(i64, String)> = {
+            let mut statement = connection
+                .prepare("SELECT event_id, principal FROM tool_audit_events ORDER BY event_id")
+                .unwrap();
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        assert_eq!(rows, vec![(1, "model".to_owned()), (2, "agent".to_owned())]);
+        let migrations: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM capri_tool_audit_migrations WHERE version IN (1, 2)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(migrations, 2);
     }
 
     #[test]

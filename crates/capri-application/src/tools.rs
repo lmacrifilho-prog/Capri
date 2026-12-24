@@ -5,8 +5,9 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::tools::{
-    ToolId, ToolManifest, ToolPermission, ToolRisk, ToolSchemaFailure, ToolValue, ToolVersion,
+use capri_domain::tools::ToolSchemaFailure;
+pub use capri_domain::tools::{
+    ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -25,6 +26,7 @@ pub enum ToolPrincipal {
     System,
     Human,
     Model,
+    Agent,
 }
 
 /// Policy starts empty. Grants are explicit and are held by the backend.
@@ -69,6 +71,23 @@ impl ToolPolicyEngine {
         Ok(grants
             .get_mut(&principal)
             .is_some_and(|permissions| permissions.remove(&permission)))
+    }
+
+    pub fn replace_permissions(
+        &self,
+        principal: ToolPrincipal,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        let mut grants = self
+            .grants
+            .write()
+            .map_err(|_| ToolPolicyFailure::Unavailable)?;
+        if permissions.is_empty() {
+            grants.remove(&principal);
+        } else {
+            grants.insert(principal, permissions);
+        }
+        Ok(())
     }
 
     pub fn authorize(
@@ -142,6 +161,10 @@ impl ToolRegistry {
 
     pub fn get(&self, id: &ToolId) -> Option<&ToolManifest> {
         self.entries.get(id)
+    }
+
+    pub fn manifests(&self) -> Vec<ToolManifest> {
+        self.entries.values().cloned().collect()
     }
 
     pub fn len(&self) -> usize {
@@ -270,6 +293,27 @@ pub trait ToolApprovalPort: Send + Sync {
         &self,
         request: &ToolApprovalRequest,
     ) -> Result<ToolApprovalDecision, ToolApprovalFailure>;
+
+    /// Requests approval while observing the task's cancellation token.
+    ///
+    /// Implementations with blocking human prompts should override this method
+    /// and interrupt the wait when cancellation is requested. The default
+    /// preserves compatibility with nonblocking/legacy ports and checks both
+    /// before and after their approval request.
+    fn request_approval_with_cancellation(
+        &self,
+        request: &ToolApprovalRequest,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        if cancellation.is_requested() {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        let decision = self.request_approval(request)?;
+        if cancellation.is_requested() {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        Ok(decision)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +326,7 @@ pub enum ToolApprovalFailure {
     Missing,
     Expired,
     OperationMismatch,
+    Cancelled,
 }
 
 #[derive(Clone)]
@@ -369,6 +414,7 @@ impl Default for ToolApprovalLedger {
     }
 }
 
+#[derive(Clone)]
 pub struct ToolApprovalService {
     port: Arc<dyn ToolApprovalPort>,
     ledger: ToolApprovalLedger,
@@ -389,10 +435,34 @@ impl ToolApprovalService {
         &self,
         registry: &ToolRegistry,
         policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
         invocation: &ToolInvocation,
     ) -> Result<ToolApprovalId, ToolApprovalFailure> {
-        // The requester is always the model; the human acts only as approver.
-        let principal = ToolPrincipal::Model;
+        self.request_inner(registry, policy, principal, invocation, None)
+    }
+
+    pub fn request_with_cancellation(
+        &self,
+        registry: &ToolRegistry,
+        policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
+        invocation: &ToolInvocation,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        self.request_inner(registry, policy, principal, invocation, Some(cancellation))
+    }
+
+    fn request_inner(
+        &self,
+        registry: &ToolRegistry,
+        policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
+        invocation: &ToolInvocation,
+        cancellation: Option<&ToolCancellation>,
+    ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
         let manifest = registry
             .get(invocation.tool_id())
             .ok_or(ToolApprovalFailure::Missing)?;
@@ -415,7 +485,17 @@ impl ToolApprovalService {
             manifest: manifest.clone(),
             invocation: invocation.clone(),
         };
-        match self.port.request_approval(&request)? {
+        let decision = match cancellation {
+            Some(cancellation) => self
+                .port
+                .request_approval_with_cancellation(&request, cancellation)?,
+            None => self.port.request_approval(&request)?,
+        };
+        // Do not mint a short-lived grant if cancellation raced with approval.
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        match decision {
             ToolApprovalDecision::Denied => Err(ToolApprovalFailure::Denied),
             ToolApprovalDecision::Approved {
                 approval_id,
@@ -441,6 +521,10 @@ pub struct ToolCancellation {
 impl ToolCancellation {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn from_shared_flag(requested: Arc<AtomicBool>) -> Self {
+        Self { requested }
     }
 
     pub fn request(&self) -> bool {
@@ -535,6 +619,7 @@ pub enum ToolDispatchFailure {
     PermissionDenied(ToolPolicyFailure),
     ApprovalRequired,
     ApprovalInvalid(ToolApprovalFailure),
+    CancelledBeforeExecution,
     Cancelled,
     ExecutorUnavailable,
     ConcurrencyLimitReached,
@@ -558,7 +643,7 @@ pub struct ToolDispatcher {
     registry: Arc<ToolRegistry>,
     policy: ToolPolicyEngine,
     approvals: ToolApprovalLedger,
-    approval_service: Option<ToolApprovalService>,
+    approval_service: Arc<Mutex<Option<ToolApprovalService>>>,
     executor: Arc<dyn ToolExecutor>,
     audit: Arc<dyn ToolAuditSink>,
     active_workers: Arc<AtomicUsize>,
@@ -582,7 +667,7 @@ impl ToolDispatcher {
             registry: Arc::new(registry),
             policy,
             approvals,
-            approval_service: None,
+            approval_service: Arc::new(Mutex::new(None)),
             executor,
             audit,
             active_workers: Arc::new(AtomicUsize::new(0)),
@@ -594,10 +679,38 @@ impl ToolDispatcher {
         self.registry.get(id).cloned()
     }
 
+    pub fn manifests(&self) -> Vec<ToolManifest> {
+        self.registry.manifests()
+    }
+
+    /// Replaces Model grants explicitly. Task scopes still narrow these grants,
+    /// and sensitive/destructive operations still require the human approval port.
+    pub fn replace_agent_permissions(
+        &self,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        self.policy
+            .replace_permissions(ToolPrincipal::Agent, permissions)
+    }
+
+    /// Installs the UI approval boundary on the shared dispatcher. The catalog and
+    /// backend policy remain unchanged; absent ports keep sensitive actions closed.
+    pub fn set_approval_port(
+        &self,
+        port: Arc<dyn ToolApprovalPort>,
+    ) -> Result<(), ToolApprovalFailure> {
+        let mut approval_service = self
+            .approval_service
+            .lock()
+            .map_err(|_| ToolApprovalFailure::Unavailable)?;
+        *approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
+        Ok(())
+    }
+
     /// Connects the approval boundary to a port that requires an explicit human decision.
     /// Sensitive tools remain unavailable when no approval port is configured.
-    pub fn with_approval_port(mut self, port: Arc<dyn ToolApprovalPort>) -> Self {
-        self.approval_service = Some(ToolApprovalService::new(port, self.approvals.clone()));
+    pub fn with_approval_port(self, port: Arc<dyn ToolApprovalPort>) -> Self {
+        let _ = self.set_approval_port(port);
         self
     }
 
@@ -607,8 +720,28 @@ impl ToolDispatcher {
         approval_id: Option<&ToolApprovalId>,
         cancellation: &ToolCancellation,
     ) -> Result<ToolValue, ToolDispatchFailure> {
-        // This entry point accepts model-originated requests only.
-        let principal = ToolPrincipal::Model;
+        self.dispatch_as(ToolPrincipal::Model, invocation, approval_id, cancellation)
+    }
+
+    pub(crate) fn dispatch_for_agent(
+        &self,
+        invocation: ToolInvocation,
+        approval_id: Option<&ToolApprovalId>,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure> {
+        self.dispatch_as(ToolPrincipal::Agent, invocation, approval_id, cancellation)
+    }
+
+    fn dispatch_as(
+        &self,
+        principal: ToolPrincipal,
+        invocation: ToolInvocation,
+        approval_id: Option<&ToolApprovalId>,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure> {
+        if cancellation.is_requested() {
+            return Err(ToolDispatchFailure::CancelledBeforeExecution);
+        }
         let manifest = self
             .registry
             .get(invocation.tool_id())
@@ -637,11 +770,27 @@ impl ToolDispatcher {
                 None => {
                     let service = self
                         .approval_service
-                        .as_ref()
+                        .lock()
+                        .map_err(|_| {
+                            ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Unavailable)
+                        })?
+                        .clone()
                         .ok_or(ToolDispatchFailure::ApprovalRequired)?;
-                    service
-                        .request(&self.registry, &self.policy, &invocation)
-                        .map_err(ToolDispatchFailure::ApprovalInvalid)?
+                    match service.request_with_cancellation(
+                        &self.registry,
+                        &self.policy,
+                        principal,
+                        &invocation,
+                        cancellation,
+                    ) {
+                        Ok(approval_id) => approval_id,
+                        Err(ToolApprovalFailure::Cancelled) => {
+                            return Err(ToolDispatchFailure::CancelledBeforeExecution);
+                        }
+                        Err(error) => {
+                            return Err(ToolDispatchFailure::ApprovalInvalid(error));
+                        }
+                    }
                 }
             };
             self.approvals
@@ -655,7 +804,7 @@ impl ToolDispatcher {
             .map_err(ToolDispatchFailure::PermissionDenied)?;
 
         if cancellation.is_requested() {
-            return Err(ToolDispatchFailure::Cancelled);
+            return Err(ToolDispatchFailure::CancelledBeforeExecution);
         }
 
         let started = Instant::now();
@@ -1022,6 +1171,33 @@ mod tests {
         }
     }
 
+    struct CancellationAwareApprovalPort {
+        started: mpsc::Sender<()>,
+    }
+
+    impl ToolApprovalPort for CancellationAwareApprovalPort {
+        fn request_approval(
+            &self,
+            _request: &ToolApprovalRequest,
+        ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+            Err(ToolApprovalFailure::Unavailable)
+        }
+
+        fn request_approval_with_cancellation(
+            &self,
+            _request: &ToolApprovalRequest,
+            cancellation: &ToolCancellation,
+        ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+            self.started
+                .send(())
+                .expect("the test must keep the approval start receiver alive");
+            while !cancellation.is_requested() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(ToolApprovalFailure::Cancelled)
+        }
+    }
+
     #[test]
     fn registry_is_deterministic_and_rejects_duplicate_ids() {
         let definition = manifest(
@@ -1125,7 +1301,12 @@ mod tests {
         let service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let approved_invocation = invocation(ToolValue::String("approved-content".to_owned()));
         let approval = service
-            .request(&registry, &policy, &approved_invocation)
+            .request(
+                &registry,
+                &policy,
+                ToolPrincipal::Model,
+                &approved_invocation,
+            )
             .unwrap();
         assert!(
             ledger
@@ -1227,6 +1408,60 @@ mod tests {
         ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
             Ok(ToolApprovalDecision::Denied)
         }
+    }
+
+    #[test]
+    fn cancelling_a_pending_approval_aborts_dispatch_without_grant_or_execution() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 32 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Agent, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let (started_tx, started_rx) = mpsc::channel();
+        let dispatcher = Arc::new(
+            ToolDispatcher::new(
+                registry,
+                policy,
+                ToolApprovalLedger::new(),
+                executor.clone(),
+                Arc::new(RecordingAudit::default()),
+            )
+            .with_approval_port(Arc::new(CancellationAwareApprovalPort {
+                started: started_tx,
+            })),
+        );
+        let cancellation = ToolCancellation::new();
+        let worker_dispatcher = Arc::clone(&dispatcher);
+        let worker_cancellation = cancellation.clone();
+        let operation = invocation(ToolValue::String("pending-cancel-test".to_owned()));
+        let worker = thread::spawn(move || {
+            worker_dispatcher.dispatch_for_agent(operation, None, &worker_cancellation)
+        });
+
+        started_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("approval request should start");
+        cancellation.request();
+
+        assert_eq!(
+            worker.join().unwrap(),
+            Err(ToolDispatchFailure::CancelledBeforeExecution)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -1522,6 +1757,49 @@ mod tests {
     }
 
     #[test]
+    fn agent_dispatch_grants_do_not_expand_model_principal_permissions() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                ToolSchema::String { max_length: 16 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Agent, ToolPermission::ReadWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        );
+        let operation = invocation(ToolValue::String("bounded".to_owned()));
+
+        assert_eq!(
+            dispatcher.dispatch(operation.clone(), None, &ToolCancellation::new(),),
+            Err(ToolDispatchFailure::PermissionDenied(
+                ToolPolicyFailure::NoPermissionsGranted
+            ))
+        );
+        assert_eq!(
+            dispatcher.dispatch_for_agent(operation, None, &ToolCancellation::new(),),
+            Ok(ToolValue::Boolean(true))
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn approval_is_bound_to_exact_input_and_mismatch_burns_the_grant() {
         let ledger = ToolApprovalLedger::new();
         let approved = invocation(ToolValue::String("approved".to_owned()));
@@ -1566,7 +1844,7 @@ mod tests {
         let approval_service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let operation = invocation(ToolValue::String("change".to_owned()));
         let approval_id = approval_service
-            .request(&registry, &policy, &operation)
+            .request(&registry, &policy, ToolPrincipal::Model, &operation)
             .unwrap();
         policy
             .revoke(ToolPrincipal::Model, ToolPermission::WriteWorkspace)
