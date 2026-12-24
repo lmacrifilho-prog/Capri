@@ -9,13 +9,16 @@
 use capri_application::agent_orchestration::{
     AgentRunDefinition, AgentRunDefinitionFailure, AgentRunDefinitionStore,
 };
-use capri_domain::tasks::TaskBudget;
+use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
 use capri_domain::tools::ToolPermission;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
+
+const MAX_PERSISTED_GRAPH_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PERSISTED_GRAPH_TASKS: usize = 128;
 
 const MIGRATION_V1_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_agent_run_definitions (
@@ -37,6 +40,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS capri_single_active_agent_run
     ON capri_agent_run_definitions(status) WHERE status = 'active';
 ";
 
+const MIGRATION_V2_SQL: &str = "
+ALTER TABLE capri_agent_run_definitions
+    ADD COLUMN graph TEXT NOT NULL DEFAULT ''
+    CHECK (length(graph) <= 4194304);
+";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SqliteAgentRunStoreFailure {
     Unavailable,
@@ -55,13 +64,36 @@ impl SqliteAgentRunDefinitionStore {
         Self::new(connection)
     }
 
-    pub fn new(connection: Connection) -> Result<Self, SqliteAgentRunStoreFailure> {
+    pub fn new(mut connection: Connection) -> Result<Self, SqliteAgentRunStoreFailure> {
         connection
             .busy_timeout(Duration::from_secs(5))
             .map_err(|_| SqliteAgentRunStoreFailure::Unavailable)?;
         connection
             .execute_batch(MIGRATION_V1_SQL)
             .map_err(|_| SqliteAgentRunStoreFailure::CorruptData)?;
+
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| SqliteAgentRunStoreFailure::Unavailable)?;
+        let has_graph_column: bool = transaction
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pragma_table_info('capri_agent_run_definitions')
+                    WHERE name='graph'
+                )",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| SqliteAgentRunStoreFailure::CorruptData)?;
+        if !has_graph_column {
+            transaction
+                .execute_batch(MIGRATION_V2_SQL)
+                .map_err(|_| SqliteAgentRunStoreFailure::CorruptData)?;
+        }
+        transaction
+            .commit()
+            .map_err(|_| SqliteAgentRunStoreFailure::Unavailable)?;
+
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -119,6 +151,99 @@ fn decode_permissions(
     Ok(permissions)
 }
 
+fn encode_graph(graph: &TaskGraph) -> Result<String, AgentRunDefinitionFailure> {
+    let tasks: Vec<_> = graph
+        .tasks()
+        .map(|task| {
+            serde_json::json!({
+                "id": task.id().as_str(),
+                "parent_id": task.parent_id().map(TaskId::as_str),
+                "dependencies": task
+                    .dependencies()
+                    .iter()
+                    .map(TaskId::as_str)
+                    .collect::<Vec<_>>(),
+                "objective": task.objective(),
+                "permissions": encode_permissions(task.declared_permissions()),
+            })
+        })
+        .collect();
+    let encoded =
+        serde_json::to_string(&tasks).map_err(|_| AgentRunDefinitionFailure::InvalidData)?;
+    if encoded.len() > MAX_PERSISTED_GRAPH_BYTES {
+        return Err(AgentRunDefinitionFailure::InvalidData);
+    }
+    Ok(encoded)
+}
+
+fn decode_graph(encoded: &str) -> Result<TaskGraph, AgentRunDefinitionFailure> {
+    if encoded.is_empty() || encoded.len() > MAX_PERSISTED_GRAPH_BYTES {
+        return Err(AgentRunDefinitionFailure::CorruptData);
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(encoded).map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+    let tasks = value
+        .as_array()
+        .filter(|tasks| !tasks.is_empty() && tasks.len() <= MAX_PERSISTED_GRAPH_TASKS)
+        .ok_or(AgentRunDefinitionFailure::CorruptData)?;
+
+    let mut definitions = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        let id = TaskId::new(
+            task.get("id")
+                .and_then(serde_json::Value::as_str)
+                .ok_or(AgentRunDefinitionFailure::CorruptData)?
+                .to_owned(),
+        )
+        .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+        let parent_id = match task
+            .get("parent_id")
+            .ok_or(AgentRunDefinitionFailure::CorruptData)?
+        {
+            serde_json::Value::Null => None,
+            value => Some(
+                TaskId::new(
+                    value
+                        .as_str()
+                        .ok_or(AgentRunDefinitionFailure::CorruptData)?
+                        .to_owned(),
+                )
+                .map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            ),
+        };
+        let dependencies_value = task
+            .get("dependencies")
+            .and_then(serde_json::Value::as_array)
+            .ok_or(AgentRunDefinitionFailure::CorruptData)?;
+        let mut dependencies = Vec::with_capacity(dependencies_value.len());
+        for dependency in dependencies_value {
+            dependencies.push(
+                TaskId::new(
+                    dependency
+                        .as_str()
+                        .ok_or(AgentRunDefinitionFailure::CorruptData)?
+                        .to_owned(),
+                )
+                .map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            );
+        }
+        let objective = task
+            .get("objective")
+            .and_then(serde_json::Value::as_str)
+            .ok_or(AgentRunDefinitionFailure::CorruptData)?;
+        let permissions = decode_permissions(
+            task.get("permissions")
+                .and_then(serde_json::Value::as_str)
+                .ok_or(AgentRunDefinitionFailure::CorruptData)?,
+        )?;
+        definitions.push(
+            TaskDefinition::new(id, parent_id, dependencies, objective.to_owned(), permissions)
+                .map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+        );
+    }
+    TaskGraph::new(definitions).map_err(|_| AgentRunDefinitionFailure::CorruptData)
+}
+
 impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
     fn create_active(
         &self,
@@ -139,6 +264,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             return Err(AgentRunDefinitionFailure::AlreadyActive);
         }
         let budget = definition.budget();
+        let graph = encode_graph(definition.graph())?;
         let now = i64::try_from(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -154,8 +280,8 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
                 "INSERT INTO capri_agent_run_definitions(
                     run_id, objective, profile_id, permissions, max_depth,
                     max_concurrency, max_iterations, max_model_tokens, max_runtime_ms,
-                    max_context_bytes, max_output_bytes, status, created_at_unix_ms
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'active', ?12)",
+                    max_context_bytes, max_output_bytes, status, created_at_unix_ms, graph
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'active', ?12, ?13)",
                 params![
                     definition.run_id(),
                     definition.objective(),
@@ -171,7 +297,8 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
                         .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
                     i64::try_from(budget.max_output_bytes())
                         .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
-                    now
+                    now,
+                    graph
                 ],
             )
             .map_err(|error| {
@@ -192,7 +319,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             .query_row(
                 "SELECT run_id, objective, profile_id, permissions, max_depth,
                         max_concurrency, max_iterations, max_model_tokens, max_runtime_ms,
-                        max_context_bytes, max_output_bytes
+                        max_context_bytes, max_output_bytes, graph
                  FROM capri_agent_run_definitions
                  WHERE status='active'
                  ORDER BY created_at_unix_ms DESC
@@ -211,6 +338,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
                         row.get::<_, i64>(8)?,
                         row.get::<_, i64>(9)?,
                         row.get::<_, i64>(10)?,
+                        row.get::<_, String>(11)?,
                     ))
                 },
             )
@@ -228,6 +356,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             runtime,
             context,
             output,
+            encoded_graph,
         )) = row
         else {
             return Ok(None);
@@ -247,14 +376,22 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             )
         })
         .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
-        AgentRunDefinition::new(
-            run_id,
-            objective,
-            profile_id,
-            decode_permissions(&permissions)?,
-            budget,
-        )
-        .map(Some)
+        let permissions = decode_permissions(&permissions)?;
+        let definition = if encoded_graph.is_empty() {
+            AgentRunDefinition::new(run_id, objective, profile_id, permissions, budget)
+        } else {
+            let graph = decode_graph(&encoded_graph)?;
+            AgentRunDefinition::new_with_graph(
+                run_id,
+                objective,
+                profile_id,
+                permissions,
+                budget,
+                graph,
+            )
+        }
+        .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+        Ok(Some(definition))
     }
 
     fn mark_terminal(&self, run_id: &str) -> Result<bool, AgentRunDefinitionFailure> {
