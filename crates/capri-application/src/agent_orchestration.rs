@@ -2311,10 +2311,12 @@ impl AgentOrchestrationRunner {
                             None,
                             None,
                         ),
-                        Ok(Err(AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
-                            failure,
-                            side_effect_state,
-                        })) => (
+                        Ok(Err(
+                            AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
+                                failure,
+                                side_effect_state,
+                            },
+                        )) => (
                             TaskState::Failed,
                             side_effect_state,
                             None,
@@ -2653,8 +2655,8 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
 mod tests {
     use super::*;
     use capri_domain::tasks::TaskDefinition;
-    use std::sync::atomic::AtomicUsize;
     use std::sync::Condvar;
+    use std::sync::atomic::AtomicUsize;
 
     fn id(value: &str) -> TaskId {
         TaskId::new(value).unwrap()
