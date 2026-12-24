@@ -1,14 +1,15 @@
 ## Snapshot operacional atual — M0012 (2026-12-24)
 
-- PR #14: Draft, aberta, base mission/M0009-controlled-tool-execution; branch mission/M0012-external-browser-mcp.
-- HEAD observado: 206a02d2c1c37c5758eca0a52cbc9ac826350b24. Commit funcional da política DNS/IP: 8dd9b8dc59809fa2522fb703260f858066613fba; correção Rustfmt: 6890b60aab9f7d9e144df391eb85b978a3f647d5; decisão de transporte: 206a02d2c1c37c5758eca0a52cbc9ac826350b24.
-- Primeiro registry local MCP (Domain/Application/SQLite/Windows) continua validado pelo CI PR #1228 / run 51631009468, 2/2 SUCCESS.
-- CI #1237 / run 51639227178 falhou somente no Rustfmt; formatação foi corrigida em 6890b60. CI #1240 / run 51639691545 foi cancelada quando o próximo commit documental entrou.
-- CI PR #1241 / run 51640285937, HEAD 206a02d, foi enfileirada. O snapshot documental seguinte também deverá receber CI própria após atualização dos handoffs.
-- Política DNS/IP em McpServerEndpoint::validate_resolved_addresses existe, mas ainda não está conectada a socket/conector; não afirmar mitigação SSRF/DNS rebinding ponta a ponta.
-- Decisão registrada em 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md: RMCP 3.17.0, feature set restrito, Streamable HTTP, reqwest customizado, DNS pinning, redirects/proxy desativados, limites/timeouts e sem OAuth/STDIO no primeiro slice.
-- Nenhuma dependência RMCP/reqwest adicionada; Cargo.lock inalterado. Runtime Tokio ainda depende de protótipo/testes de ciclo de vida no desktop.
-- M0012: 0/7 AC PASS; 7/7 NOT_VERIFIED. B-008 GATED. Nenhum servidor/credencial/perfil browser conectado. main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, estado `IN_PROGRESS`.
+- Repositório `lmacrifilho-prog/Capri`; branch principal da missão `mission/M0012-external-browser-mcp`; PR #14 Draft, base `mission/M0009-controlled-tool-execution`.
+- HEAD documental observado: `ff39136d259fd7c348378a4c0e896c19f27d430d`. O core de código `e9dfbec7bccd48e84116b528655d4403dc6db9ac` foi validado pelo CI PR #1349 / run `51686290280`: **Windows x64 + Windows 11 ARM64 = 2/2 SUCCESS**. O commit documental atual ainda deverá passar por sua própria revalidação.
+- Evidência visual do shell: artefato #17809299583, captura Windows 11 ARM64 inspecionada. A captura é do shell geral, não da tela MCP.
+- **AC-M0012-05 = PASS**, restrito à fronteira do catálogo/revisão humana; ficha `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`. Estado global: **1/7 PASS; 6 NOT_VERIFIED**.
+- PR #16 (inventário/revogação GPUI), PR #17 (probe MCP fechado com handshake e revalidação pós-handshake) e PR #18 (descoberta limitada de tools em `Pending`) estão abertas, Draft e empilhadas. Não mescladas.
+- PR #18 impõe limite de 4 páginas, 15 s, 128 tools e 64 KiB/schema; catálogo mantém conteúdo como dado não confiável e não cria manifestos, grants ou registros no dispatcher. Sua CI mais recente ainda está em validação.
+- Ainda sem resources/prompts remotos, `tools/call`, execução remota, OAuth/credenciais externas ou browser profile. B-008 permanece GATED; nenhum grant Sensitive/Destructive foi concedido.
+- **Main permanece inalterada:** `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge/publicação autorizado.
+
 
 ---
 ## Snapshot mais recente — M0012 primeiro slice validado (2026-12-24)
