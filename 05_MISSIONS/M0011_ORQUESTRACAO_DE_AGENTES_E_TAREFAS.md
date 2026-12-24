@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — Domain/Application/Infrastructure e integração de runtime/desktop para persistência e recuperação implementadas na branch `mission/M0011-agent-orchestration`; PR #13 Draft aberta. HEAD atual registrado no último relatório operacional. Fichas AC-M0011-01..07 mantidas; todos os ACs continuam `NOT_VERIFIED` até CI 2/2 no HEAD final, inspeção e revisão.  
+**Estado atual:** `IN_PROGRESS` — implementação de Domain/Application/Infrastructure e recuperação persistente integrada ao runtime/desktop. PR #13 Draft; HEAD `0d66e80f8bf32bb897d56388899c678572e6b778`; CI PR #1166 pendente. AC-M0011-01..07 = 7/7 `NOT_VERIFIED` até CI 2/2, inspeção dos artefatos e revisão final.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -198,3 +198,16 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - Testes novos: `active_run_definition_survives_database_reopen_and_terminal_archive` (SQLite em arquivo, fechar/reabrir e arquivar) e `restore_archives_a_terminal_run_without_provider_or_worker` (restore no ApplicationRuntime sem provider/worker para execução concluída).
 - CI: runs de commits anteriores foram canceladas ou falharam por gates identificados de Rustfmt/fronteira arquitetural; as correções foram aplicadas. O HEAD final precisa completar Windows x64 e Windows 11 2/2, incluindo build/teste desktop e captura; ainda não declarar sucesso.
 - Estado de aceitação: **0/7 PASS; 7/7 NOT_VERIFIED**. Nenhum AC foi promovido. B-008 continua GATED; nenhuma permissão Sensitive/Destructive concedida.
+
+
+## Preparação de encerramento — 2026-12-24
+
+- **Escopo implementado:** DAG e budgets no Domain; scheduler, delegação restrita, cancelamento, resultado parcial, approval lifecycle, executor de agente, journal e recuperação no Application; stores SQLite de definição da execução, checkpoints e audit trail na Infrastructure; composição Windows e ações de recuperação na tela Agents.
+- **Recuperação segura:** bootstrap reabre journal/checkpoint/definição e reconstrói sessão sem iniciar workers nem conceder permissões. Execução retomada exige perfil original e reautorização explícita.
+- **Decisão humana pós-restart:** tarefas WaitingApproval agora têm ações individuais de aprovar ou negar. Ambas gravam a transição no journal sem iniciar workers ou conceder permissões. Retomar a execução é uma terceira ação separada. OutcomeUnknown permanece com confirmação específica de retry e aviso de possível duplicação.
+- **Testes novos de recuperação:** restore_keeps_unresolved_run_visible_without_provider_or_executor, recovered_waiting_approval_is_requeued_only_by_explicit_resume, recovered_waiting_approval_can_be_denied_explicitly_without_starting_a_worker e restore_archives_a_terminal_run_without_provider_or_worker.
+- **Correção de compatibilidade GPUI:** removido o modifier Role::Alert não suportado pela versão pinada de GPUI; o aviso continua apresentado visualmente no cartão de aprovação.
+- **CI mais recente:** PR run #1166 no HEAD acima pendente na última consulta. Runs anteriores no HEAD 847bda4 falharam por Role::Alert não suportado; a configuração do cross-linker Windows 11 passou. A nova CI precisa concluir Windows x64 + Windows 11 2/2, incluindo captura GUI.
+- **Critérios:** AC-M0011-01..07 permanecem NOT_VERIFIED (0/7 PASS, 7/7 não verificados). Não promover por mera presença de código/testes; promover somente após CI, inspeção dos logs e captura e revisão da evidência de cada AC.
+- **Riscos:** R1/R2 mitigados por reconciliação do audit tail e restore fail-closed, ainda sujeitos à validação final; R3 coberto por ações humanas explícitas no ToolDispatcher e na recuperação por tarefa; B-008 permanece GATED e nenhuma permissão Sensitive/Destructive foi concedida; cancelamento do worker continua cooperativo (R4).
+- **Governança:** PR #13 permanece Draft, base mission/M0009-controlled-tool-execution; main permanece inalterada. Não marcar missão DONE, não converter PR para Ready e não mesclar antes da conclusão de todos os gates e autorização de merge.
