@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 10  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_REVIEW` — implementação, testes, CI e captura Windows 11 concluídos. AC-M0011-01..07 = **7/7 PASS** no código `d0f22708136a5f56b064daf10dc39b239a065374`, CI PR #1188 2/2 SUCCESS. PR #13 continua Draft; revisão formal e autorização de merge pendentes.  
+**Estado atual:** `IN_REVIEW` — implementação, execução paralela segura, testes, CI e captura Windows 11 concluídos. AC-M0011-01..07 = **7/7 PASS**, revalidados no código `a50d44d01bf554cf2af881ad9f3beb3847e155c8`, CI PR #1203 2/2 SUCCESS. PR #13 continua Draft; revisão formal independente e decisão humana pendentes.  
 **Dependências:** M0009, M0010  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -108,7 +108,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Validações: Rustfmt, Clippy `-D warnings`, build Release e 280/280 testes por target; smoke Ollama real 1/1 no x64; smoke da janela nativa e captura Agents no Windows 11. CI PR #1188 / run 51588540255 = 2/2 SUCCESS.
 - Captura: artifact 17768923162, PNG 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar e Retomar separados visíveis; nenhum botão acionado.
 - Critérios aprovados: **7/7**. Reprovados: **0**. Não verificados: **0**.
-- Riscos residuais: cancelamento cooperativo; audit e checkpoint em stores SQLite separados, mitigados por replay idempotente e restore fail-closed; runner sequencial, sem fan-out paralelo nesta implementação. B-008 continua GATED; nenhum grant Sensitive/Destructive.
+- Riscos residuais: cancelamento cooperativo; audit e checkpoint em stores SQLite separados, mitigados por replay idempotente e restore fail-closed. O runner executa em paralelo somente tarefas prontas com escopos de leitura; tarefas com permissões mutáveis/de rede/desktop são exclusivas. B-008 continua GATED; nenhum grant Sensitive/Destructive.
 - Decisões/CRs: nenhum grant sensível; sem merge ou alteração de main. PR #13 Draft, aguardando revisão formal e autorização humana específica de merge.
 - Estado final proposto: **IN_REVIEW** — gates técnicos concluídos; governança da PR pendente.
 ## 12. Encerramento
@@ -208,3 +208,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0010) est�
 - **Critérios:** AC-M0011-01..07 permanecem NOT_VERIFIED (0/7 PASS, 7/7 não verificados). Não promover por mera presença de código/testes; promover somente após CI, inspeção dos logs e captura e revisão da evidência de cada AC.
 - **Riscos:** R1/R2 mitigados por reconciliação do audit tail e restore fail-closed, ainda sujeitos à validação final; R3 coberto por ações humanas explícitas no ToolDispatcher e na recuperação por tarefa; B-008 permanece GATED e nenhuma permissão Sensitive/Destructive foi concedida; cancelamento do worker continua cooperativo (R4).
 - **Governança:** PR #13 permanece Draft, base mission/M0009-controlled-tool-execution; main permanece inalterada. Não marcar missão DONE, não converter PR para Ready e não mesclar antes da conclusão de todos os gates e autorização de merge.
+
+
+## Revalidação final do executor — CI PR #1203 (2026-12-24)
+
+- HEAD de código validado: `a50d44d01bf554cf2af881ad9f3beb3847e155c8`; CI [run 51597484907](https://github.com/lmacrifilho-prog/Capri/actions/runs/51597484907) terminou **2/2 SUCCESS** (Windows x64 e Windows 11 ARM64 host / x64 target).
+- Resultado por target: Application 119, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90 e skill_catalog_import 1 — **282/282 testes**, zero falhas.
+- O runner passou a executar tarefas prontas de leitura em paralelo até `max_concurrency`. Permissões WriteWorkspace, NetworkAccess, ClipboardWrite e DesktopInteract tornam a tarefa exclusiva. Transições, reservas de tokens, journal e checkpoint permanecem serializados.
+- Testes novos: `runner_executes_independent_ready_tasks_concurrently_within_budget` e `runner_serializes_tasks_with_mutating_or_shared_resource_permissions`; ambos passaram nos dois targets.
+- Ollama real: distribuição Windows oficial, modelo `qwen2.5:0.5b`, identidade verificada e streaming `/api/chat` pela Capri — 1/1 PASS no x64.
+- Captura Windows 11 artifact [17771744892](https://github.com/lmacrifilho-prog/Capri/actions/runs/51597484907/artifacts/17771744892), visualmente inspecionada. Aprovar/Negar por tarefa e Retomar execução recuperada permanecem controles separados; nenhum foi acionado.
+- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51597484907-2026-12-24.md`; fichas AC-M0011-01..07 reancoradas no run #1203.
+- M0011 segue `IN_REVIEW`, não `DONE`: revisão formal independente e decisão humana sobre a PR #13 ainda pendentes. PR continua Draft; `main` inalterada; M0012 não iniciada.
