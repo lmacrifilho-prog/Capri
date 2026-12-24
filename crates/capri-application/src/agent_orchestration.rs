@@ -3234,10 +3234,21 @@ mod tests {
             handle.snapshot().unwrap().task_states[0].state,
             TaskState::WaitingApproval
         );
+        assert_eq!(
+            handle.snapshot().unwrap().waiting_approval_task_ids(),
+            vec!["task-a".to_owned()]
+        );
         handle.approve_recovered_task(&id("task-a")).unwrap();
         assert_eq!(
             handle.snapshot().unwrap().task_states[0].state,
             TaskState::Ready
+        );
+        assert!(
+            handle
+                .snapshot()
+                .unwrap()
+                .waiting_approval_task_ids()
+                .is_empty()
         );
     }
 
