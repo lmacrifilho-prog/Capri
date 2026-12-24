@@ -3966,6 +3966,32 @@ impl CapriRootView {
                 .is_some_and(|snapshot| snapshot.has_unresolved_tasks())
     }
 
+    fn cancel_agent_run(&mut self, cx: &mut Context<Self>) {
+        if !self.agent_run_active {
+            return;
+        }
+        match self.runtime.cancel_agent_run() {
+            Ok(()) => {
+                self.agent_run_notice = Some(
+                    "Cancelamento solicitado. Workers ativos permanecerão em estado Cancelling até confirmarem o término."
+                        .to_owned(),
+                );
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+            }
+            Err(error) => {
+                self.agent_run_notice =
+                    Some(format!("Não foi possível solicitar o cancelamento: {error:?}"));
+            }
+        }
+        cx.notify();
+    }
+
     fn resume_recovered_agent_run(&mut self, confirm_unknown_retry: bool, cx: &mut Context<Self>) {
         if self.agent_run_active {
             return;
@@ -4674,6 +4700,25 @@ impl CapriRootView {
                         "Sem permissões de ferramentas (recomendado)"
                     }),
             );
+        if self.agent_run_active {
+            panel = panel.child(
+                div()
+                    .id("agents-run-cancel")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.cancel-run")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.cancel_agent_run(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::WARNING))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child("Cancelar execução"),
+            );
+        }
         if self.has_pending_agent_recovery() {
             let outcome_unknown = self
                 .agent_snapshot

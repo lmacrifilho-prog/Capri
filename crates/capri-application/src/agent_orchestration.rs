@@ -1131,6 +1131,24 @@ impl TaskScheduler {
         Ok(())
     }
 
+    /// Cancels every root task tree in this run.
+    ///
+    /// Queued/ready work becomes Cancelled immediately. Running work receives
+    /// a cancellation signal and remains Cancelling until its worker confirms
+    /// a terminal result through finish_task.
+    pub fn cancel_run(&mut self) -> Result<(), OrchestrationFailure> {
+        let roots: Vec<TaskId> = self
+            .graph
+            .tasks()
+            .filter(|task| task.parent_id().is_none())
+            .map(|task| task.id().clone())
+            .collect();
+        for root in roots {
+            self.cancel_tree(&root)?;
+        }
+        Ok(())
+    }
+
     fn is_descendant_or_self(&self, candidate: &TaskId, ancestor: &TaskId) -> bool {
         let mut current = Some(candidate);
         while let Some(id) = current {
@@ -1615,6 +1633,11 @@ impl OrchestrationSession {
 
     pub fn cancel_tree(&mut self, root: &TaskId) -> Result<(), OrchestrationSessionFailure> {
         self.scheduler.cancel_tree(root)?;
+        self.flush_events()
+    }
+
+    pub fn cancel_run(&mut self) -> Result<(), OrchestrationSessionFailure> {
+        self.scheduler.cancel_run()?;
         self.flush_events()
     }
 
@@ -2328,6 +2351,10 @@ impl OrchestrationSessionHandle {
         self.lock_session()?.refresh_ready()
     }
 
+    pub fn cancel_run(&self) -> Result<(), OrchestrationSessionFailure> {
+        self.lock_session()?.cancel_run()
+    }
+
     pub fn start_task(
         &self,
         task_id: &TaskId,
@@ -2593,6 +2620,47 @@ mod tests {
         assert!(root.is_requested());
         assert!(child.is_requested());
         assert!(grandchild.is_requested());
+    }
+
+    #[test]
+    fn cancelling_run_signals_all_roots_and_preserves_running_worker_slots() {
+        let graph = TaskGraph::new(vec![
+            definition("task-parent", None, &[]),
+            definition("task-child", Some("task-parent"), &[]),
+            definition("task-independent", None, &[]),
+        ])
+        .unwrap();
+        let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
+        scheduler.refresh_ready();
+        let parent_token = scheduler.start_task(&id("task-parent")).unwrap();
+        let independent_token = scheduler.start_task(&id("task-independent")).unwrap();
+        assert_eq!(scheduler.refresh_ready(), vec![id("task-child")]);
+
+        scheduler.cancel_run().unwrap();
+
+        assert!(parent_token.is_requested());
+        assert!(independent_token.is_requested());
+        assert_eq!(
+            scheduler.task_state(&id("task-parent")),
+            Some(TaskState::Cancelling)
+        );
+        assert_eq!(
+            scheduler.task_state(&id("task-independent")),
+            Some(TaskState::Cancelling)
+        );
+        assert_eq!(
+            scheduler.task_state(&id("task-child")),
+            Some(TaskState::Cancelled)
+        );
+        assert_eq!(scheduler.active_tasks(), 2);
+
+        scheduler
+            .finish_task(&id("task-parent"), TaskState::Cancelled)
+            .unwrap();
+        scheduler
+            .finish_task(&id("task-independent"), TaskState::Cancelled)
+            .unwrap();
+        assert_eq!(scheduler.active_tasks(), 0);
     }
 
     #[test]

@@ -88,9 +88,7 @@ pub struct SqliteToolAuditSink {
     connection: Mutex<Connection>,
 }
 
-fn apply_v2_migration(
-    transaction: &rusqlite::Transaction<'_>,
-) -> Result<(), ToolAuditFailure> {
+fn apply_v2_migration(transaction: &rusqlite::Transaction<'_>) -> Result<(), ToolAuditFailure> {
     transaction
         .execute_batch(MIGRATION_V2_SQL)
         .map_err(|_| ToolAuditFailure::Unavailable)?;

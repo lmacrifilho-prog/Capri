@@ -1202,6 +1202,16 @@ impl ApplicationRuntime {
         self.orchestration_runner.clone()
     }
 
+    /// Requests cancellation for every task in the active/recovered run.
+    /// Running workers remain Cancelling until their executor confirms termination.
+    pub fn cancel_agent_run(&self) -> Result<(), AgentRunFailure> {
+        self.orchestration_session
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?
+            .cancel_run()
+            .map_err(AgentRunFailure::Session)
+    }
+
     pub fn run_agent_tasks(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
         let result = self
             .orchestration_runner
@@ -1517,6 +1527,52 @@ mod tests {
                 Ok(false)
             }
         }
+    }
+
+    #[test]
+    fn application_runtime_cancel_keeps_running_task_active_until_worker_finishes() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let task_id = TaskId::new("task-main").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id.clone(),
+                None,
+                Vec::new(),
+                "A running task that receives cancellation",
+                BTreeSet::<ToolPermission>::new(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let budget = TaskBudget::new(0, 1, 2, 60_000, 4096, 16_384).unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let mut session = OrchestrationSession::new(
+            "cancel-run-test",
+            graph,
+            budget,
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        session.refresh_ready().unwrap();
+        session.start_task(&task_id).unwrap();
+
+        let runtime = ApplicationRuntime::start().with_orchestration_session(session);
+        runtime.cancel_agent_run().unwrap();
+
+        let handle = runtime.orchestration_session().unwrap();
+        let cancelling = handle.snapshot().unwrap();
+        assert_eq!(cancelling.progress.active_tasks, 1);
+        assert_eq!(cancelling.task_states[0].state, TaskState::Cancelling);
+
+        handle.finish_task(&task_id, TaskState::Cancelled).unwrap();
+        let finished = handle.snapshot().unwrap();
+        assert_eq!(finished.progress.active_tasks, 0);
+        assert_eq!(finished.task_states[0].state, TaskState::Cancelled);
     }
 
     #[test]
