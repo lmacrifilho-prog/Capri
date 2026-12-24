@@ -1352,9 +1352,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct RuntimeTaskAudit(
-        std::sync::Mutex<Vec<agent_orchestration::TaskStateTransitionEvent>>,
-    );
+    struct RuntimeTaskAudit(std::sync::Mutex<Vec<agent_orchestration::TaskStateTransitionEvent>>);
 
     impl TaskAuditSink for RuntimeTaskAudit {
         fn append_events(
@@ -1432,9 +1430,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct RuntimeAgentRunDefinitions(
-        std::sync::Mutex<Option<AgentRunDefinition>>,
-    );
+    struct RuntimeAgentRunDefinitions(std::sync::Mutex<Option<AgentRunDefinition>>);
 
     impl AgentRunDefinitionStore for RuntimeAgentRunDefinitions {
         fn create_active(
@@ -1452,9 +1448,7 @@ mod tests {
             Ok(())
         }
 
-        fn load_active(
-            &self,
-        ) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
+        fn load_active(&self) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
             self.0
                 .lock()
                 .map(|stored| stored.clone())
@@ -1466,7 +1460,10 @@ mod tests {
                 .0
                 .lock()
                 .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
-            if stored.as_ref().is_some_and(|definition| definition.run_id() == run_id) {
+            if stored
+                .as_ref()
+                .is_some_and(|definition| definition.run_id() == run_id)
+            {
                 *stored = None;
                 Ok(true)
             } else {
@@ -1513,14 +1510,9 @@ mod tests {
             )
             .unwrap();
 
-        let mut completed_session = OrchestrationSession::new(
-            run_id,
-            graph,
-            budget,
-            audit.clone(),
-            checkpoints.clone(),
-        )
-        .unwrap();
+        let mut completed_session =
+            OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
+                .unwrap();
         completed_session.refresh_ready().unwrap();
         completed_session.start_task(&task_id).unwrap();
         completed_session
