@@ -251,7 +251,7 @@ mod tests {
         let addresses = [address];
         let client = build_pinned_http_client(&parsed_endpoint, None, &addresses).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_time()
+            .enable_all()
             .build()
             .unwrap();
         let response = runtime.block_on(client.get(uri).send()).unwrap();
