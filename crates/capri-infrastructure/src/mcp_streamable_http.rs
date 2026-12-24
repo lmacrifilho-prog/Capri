@@ -26,6 +26,7 @@ const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpStreamableHttpFailure {
+    ServerDisabled,
     ServerRevoked,
     InvalidEndpoint,
     DnsResolutionFailed,
@@ -45,8 +46,9 @@ pub enum McpStreamableHttpFailure {
 pub async fn prepare_streamable_http_transport(
     server: McpServerRegistration,
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    if server.state() == McpServerState::Revoked {
-        return Err(McpStreamableHttpFailure::ServerRevoked);
+    match server.state() {
+        McpServerState::Disabled => return Err(McpStreamableHttpFailure::ServerDisabled),
+        McpServerState::Revoked => return Err(McpStreamableHttpFailure::ServerRevoked),
     }
 
     tokio::task::spawn_blocking(move || prepare_transport_blocking(server))
@@ -57,8 +59,9 @@ pub async fn prepare_streamable_http_transport(
 fn prepare_transport_blocking(
     server: McpServerRegistration,
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    if server.state() == McpServerState::Revoked {
-        return Err(McpStreamableHttpFailure::ServerRevoked);
+    match server.state() {
+        McpServerState::Disabled => return Err(McpStreamableHttpFailure::ServerDisabled),
+        McpServerState::Revoked => return Err(McpStreamableHttpFailure::ServerRevoked),
     }
 
     let endpoint = server.endpoint().clone();
@@ -198,6 +201,25 @@ mod tests {
             build_pinned_http_client(&endpoint, None, &private).err(),
             Some(McpStreamableHttpFailure::UnsafeResolvedAddress)
         );
+    }
+
+    #[test]
+    fn disabled_server_is_rejected_before_transport_preparation() {
+        let server = McpServerRegistration::new_disabled(
+            capri_domain::mcp::McpServerId::new("remote").unwrap(),
+            "Remote MCP",
+            endpoint("https://mcp.example.com/rpc"),
+        )
+        .unwrap();
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(prepare_streamable_http_transport(server));
+        assert!(matches!(
+            result,
+            Err(McpStreamableHttpFailure::ServerDisabled)
+        ));
     }
 
     #[test]
