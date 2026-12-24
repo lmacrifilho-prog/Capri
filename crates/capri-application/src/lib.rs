@@ -1190,13 +1190,44 @@ impl ApplicationRuntime {
         {
             return Err(AgentRunStartFailure::InvalidTask);
         }
-        let effects = BTreeMap::from([(
-            task_id.clone(),
-            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
-        )]);
+
+        // A checkpoint is a complete scheduler snapshot. Preserve unresolved side
+        // effects for all other tasks; only the explicitly confirmed task becomes retryable.
+        let effects = snapshot
+            .task_states
+            .iter()
+            .map(|task| {
+                let effect = if &task.task_id == task_id {
+                    SideEffectState::NotStarted
+                } else {
+                    match task.state {
+                        TaskState::Succeeded => SideEffectState::Completed,
+                        TaskState::Running
+                        | TaskState::Cancelling
+                        | TaskState::OutcomeUnknown => SideEffectState::OutcomeUnknown,
+                        _ => SideEffectState::NotStarted,
+                    }
+                };
+                (
+                    task.task_id.clone(),
+                    (effect, RetrySafety::NonIdempotent),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+
         handle
             .confirm_outcome_unknown_retry(task_id, &effects)
             .map_err(AgentRunStartFailure::Session)
+    }
+
+    /// Parses a task identifier at the Application boundary for UI callers.
+    pub fn confirm_agent_task_outcome_unknown_retry_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        self.confirm_agent_task_outcome_unknown_retry(&task_id)
     }
 
     /// Backwards-compatible single-task command. Refuses ambiguous DAGs.
@@ -1511,6 +1542,44 @@ mod tests {
     }
 
     #[derive(Default)]
+    struct MemoryRuntimeCheckpointStore(
+        std::sync::Mutex<Option<agent_orchestration::TaskCheckpoint>>,
+    );
+
+    impl TaskCheckpointStore for MemoryRuntimeCheckpointStore {
+        fn save_checkpoint(
+            &self,
+            checkpoint: &agent_orchestration::TaskCheckpoint,
+        ) -> Result<(), agent_orchestration::CheckpointFailure> {
+            let mut stored = self
+                .0
+                .lock()
+                .map_err(|_| agent_orchestration::CheckpointFailure::Unavailable)?;
+            if stored
+                .as_ref()
+                .is_some_and(|previous| previous.sequence() >= checkpoint.sequence())
+            {
+                return Err(agent_orchestration::CheckpointFailure::StaleSequence);
+            }
+            *stored = Some(checkpoint.clone());
+            Ok(())
+        }
+
+        fn load_latest(
+            &self,
+            _run_id: &str,
+        ) -> Result<
+            Option<agent_orchestration::TaskCheckpoint>,
+            agent_orchestration::CheckpointFailure,
+        > {
+            self.0
+                .lock()
+                .map(|stored| stored.clone())
+                .map_err(|_| agent_orchestration::CheckpointFailure::Unavailable)
+        }
+    }
+
+    #[derive(Default)]
     struct RuntimeAgentRunDefinitions(std::sync::Mutex<Option<AgentRunDefinition>>);
 
     impl AgentRunDefinitionStore for RuntimeAgentRunDefinitions {
@@ -1592,6 +1661,84 @@ mod tests {
         let finished = handle.snapshot().unwrap();
         assert_eq!(finished.progress.active_tasks, 0);
         assert_eq!(finished.task_states[0].state, TaskState::Cancelled);
+    }
+
+    #[test]
+    fn unknown_outcome_retry_is_scoped_to_one_task_and_checkpoints_entire_dag() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId, TaskState};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let first = TaskId::new("task-effect-a").unwrap();
+        let second = TaskId::new("task-effect-b").unwrap();
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                first.clone(),
+                None,
+                Vec::new(),
+                "First side effect",
+                permissions.clone(),
+            )
+            .unwrap(),
+            TaskDefinition::new(
+                second.clone(),
+                None,
+                Vec::new(),
+                "Second side effect",
+                permissions,
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let budget = TaskBudget::new(0, 2, 4, 60_000, 4096, 16_384).unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(MemoryRuntimeCheckpointStore::default());
+        let mut session = OrchestrationSession::new(
+            "task-scoped-outcome-unknown",
+            graph,
+            budget,
+            audit,
+            checkpoints.clone(),
+        )
+        .unwrap();
+        session.refresh_ready().unwrap();
+        session.start_task(&first).unwrap();
+        session.finish_task(&first, TaskState::OutcomeUnknown).unwrap();
+        session.start_task(&second).unwrap();
+        session.finish_task(&second, TaskState::OutcomeUnknown).unwrap();
+
+        let runtime = ApplicationRuntime::start().with_orchestration_session(session);
+        assert_eq!(
+            runtime.confirm_agent_outcome_unknown_retry(),
+            Err(AgentRunStartFailure::InvalidTask)
+        );
+        assert_eq!(
+            runtime.confirm_agent_task_outcome_unknown_retry_by_id(first.as_str()),
+            Ok(())
+        );
+
+        let snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(snapshot.task_states.iter().any(|task| {
+            task.task_id == first && task.state == TaskState::Ready
+        }));
+        assert!(snapshot.task_states.iter().any(|task| {
+            task.task_id == second && task.state == TaskState::OutcomeUnknown
+        }));
+
+        let checkpoint = checkpoints
+            .load_latest("task-scoped-outcome-unknown")
+            .unwrap()
+            .unwrap();
+        assert_eq!(checkpoint.snapshots().len(), 2);
+        assert!(checkpoint.snapshots().iter().any(|task| {
+            task.task_id == second
+                && task.state == TaskState::OutcomeUnknown
+                && task.side_effect_state == SideEffectState::OutcomeUnknown
+        }));
     }
 
     #[test]
