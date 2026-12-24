@@ -418,11 +418,7 @@ mod tests {
     fn changed_description_or_schema_invalidates_previous_review() {
         let (catalog, _servers, id) = setup();
         let initial = catalog
-            .replace_discovery_snapshot(
-                &id,
-                1,
-                vec![discovered(&id, "Search", "search")],
-            )
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
             .unwrap();
         catalog
             .review_tool(
@@ -449,11 +445,7 @@ mod tests {
     fn endpoint_edit_invalidates_review_and_blocks_review_of_stale_entry() {
         let (catalog, servers, id) = setup();
         let entries = catalog
-            .replace_discovery_snapshot(
-                &id,
-                1,
-                vec![discovered(&id, "Search", "search")],
-            )
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
             .unwrap();
         catalog
             .review_tool(
@@ -487,11 +479,7 @@ mod tests {
     fn revoked_server_cannot_receive_new_inventory_or_reviews() {
         let (catalog, servers, id) = setup();
         let entries = catalog
-            .replace_discovery_snapshot(
-                &id,
-                1,
-                vec![discovered(&id, "Search", "search")],
-            )
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
             .unwrap();
         servers.revoke(&id).unwrap();
         assert_eq!(
