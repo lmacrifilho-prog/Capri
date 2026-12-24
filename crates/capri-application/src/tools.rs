@@ -1597,6 +1597,57 @@ mod tests {
     }
 
     #[test]
+    fn agent_dispatch_grants_do_not_expand_model_principal_permissions() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+                ToolSchema::String { max_length: 16 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Agent, ToolPermission::ReadWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let dispatcher = ToolDispatcher::new(
+            registry,
+            policy,
+            ToolApprovalLedger::new(),
+            executor.clone(),
+            Arc::new(RecordingAudit::default()),
+        );
+        let operation = invocation(ToolValue::String("bounded".to_owned()));
+
+        assert_eq!(
+            dispatcher.dispatch(
+                operation.clone(),
+                None,
+                &ToolCancellation::new(),
+            ),
+            Err(ToolDispatchFailure::PermissionDenied(
+                ToolPolicyFailure::NoPermissionsGranted
+            ))
+        );
+        assert_eq!(
+            dispatcher.dispatch_for_agent(
+                operation,
+                None,
+                &ToolCancellation::new(),
+            ),
+            Ok(ToolValue::Boolean(true))
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn approval_is_bound_to_exact_input_and_mismatch_burns_the_grant() {
         let ledger = ToolApprovalLedger::new();
         let approved = invocation(ToolValue::String("approved".to_owned()));

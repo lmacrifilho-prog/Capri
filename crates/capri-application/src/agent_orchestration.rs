@@ -2531,7 +2531,7 @@ mod tests {
         let policy = crate::tools::ToolPolicyEngine::new();
         policy
             .grant(
-                crate::tools::ToolPrincipal::Model,
+                crate::tools::ToolPrincipal::Agent,
                 ToolPermission::ReadWorkspace,
             )
             .unwrap();
