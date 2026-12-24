@@ -229,15 +229,25 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
         let mut entries = Vec::new();
         for row in rows {
+            let (
+                server_id,
+                server_revision,
+                remote_name,
+                description,
+                input_schema_json,
+                fingerprint,
+                revision,
+                review_state,
+            ) = row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
             entries.push(Self::decode_row(
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.0,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.1,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.2,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.3,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.4,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.5,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.6,
-                row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?.7,
+                server_id,
+                server_revision,
+                remote_name,
+                description,
+                input_schema_json,
+                fingerprint,
+                revision,
+                review_state,
             )?);
         }
         Ok(entries)
