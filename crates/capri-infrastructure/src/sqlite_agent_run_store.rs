@@ -237,8 +237,14 @@ fn decode_graph(encoded: &str) -> Result<TaskGraph, AgentRunDefinitionFailure> {
                 .ok_or(AgentRunDefinitionFailure::CorruptData)?,
         )?;
         definitions.push(
-            TaskDefinition::new(id, parent_id, dependencies, objective.to_owned(), permissions)
-                .map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            TaskDefinition::new(
+                id,
+                parent_id,
+                dependencies,
+                objective.to_owned(),
+                permissions,
+            )
+            .map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
         );
     }
     TaskGraph::new(definitions).map_err(|_| AgentRunDefinitionFailure::CorruptData)
@@ -428,8 +434,10 @@ mod tests {
 
     fn dag_definition() -> AgentRunDefinition {
         let root_id = TaskId::new("task-research").unwrap();
-        let graph_permissions =
-            BTreeSet::from([ToolPermission::ReadConversation, ToolPermission::ReadWorkspace]);
+        let graph_permissions = BTreeSet::from([
+            ToolPermission::ReadConversation,
+            ToolPermission::ReadWorkspace,
+        ]);
         let root = TaskDefinition::new(
             root_id.clone(),
             None,

@@ -1019,14 +1019,7 @@ impl ApplicationRuntime {
         let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
             .and_then(|budget| budget.with_model_token_budget(8_192))
             .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
-        self.start_agent_run_with_graph(
-            run_id,
-            objective,
-            profile_id,
-            permissions,
-            graph,
-            budget,
-        )
+        self.start_agent_run_with_graph(run_id, objective, profile_id, permissions, graph, budget)
     }
 
     /// Starts a bounded, validated task DAG and persists the exact graph for restart recovery.
