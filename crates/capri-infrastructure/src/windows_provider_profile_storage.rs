@@ -11,9 +11,6 @@ use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
 use crate::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
 use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
-use capri_application::agent_orchestration::{
-    TaskAuditFailure, TaskAuditSink, TaskCheckpointStore,
-};
 use capri_application::conversation::ConversationRepository;
 use capri_application::provider_gateway::ProviderProfileRepository;
 use capri_application::skills::SkillCatalogStore;

@@ -139,12 +139,16 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
             return Err(AgentRunDefinitionFailure::AlreadyActive);
         }
         let budget = definition.budget();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?
-            .as_millis()
-            .try_into()
-            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+        let now = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|_| AgentRunDefinitionFailure::Unavailable)?
+                .as_millis(),
+        )
+        .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+        if now <= 0 {
+            return Err(AgentRunDefinitionFailure::InvalidData);
+        }
         transaction
             .execute(
                 "INSERT INTO capri_agent_run_definitions(
@@ -167,7 +171,7 @@ impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
                         .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
                     i64::try_from(budget.max_output_bytes())
                         .map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
-                    i64::try_from(now).map_err(|_| AgentRunDefinitionFailure::InvalidData)?
+                    now
                 ],
             )
             .map_err(|error| {
