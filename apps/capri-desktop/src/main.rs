@@ -1,3 +1,7 @@
+//! Composition root e entry point do binário desktop Capri.
+
+#![forbid(unsafe_code)]
+
 use capri_application::ApplicationRuntime;
 #[cfg(feature = "ci-agent-recovery-smoke")]
 use capri_application::agent_orchestration::{
