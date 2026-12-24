@@ -17,8 +17,7 @@ use rmcp::transport::streamable_http_client::{
 use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const READ_TIMEOUT: Duration = Duration::from_secs(5);
-const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
@@ -164,8 +163,7 @@ fn build_pinned_http_client(
         .no_proxy()
         .referer(false)
         .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_TIMEOUT)
-        .timeout(TOTAL_TIMEOUT)
+        .read_timeout(READ_IDLE_TIMEOUT)
         .pool_max_idle_per_host(1)
         .http1_max_headers(64);
 
