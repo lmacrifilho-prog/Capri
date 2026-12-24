@@ -5,16 +5,12 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
-use crate::mcp_servers::{
-    McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure,
-};
+use crate::mcp_servers::{McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure};
 use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
-use capri_domain::mcp::{
-    McpServerEndpoint, McpServerId, McpServerRegistration, McpServerState,
-};
+use capri_domain::mcp::{McpServerEndpoint, McpServerId, McpServerRegistration, McpServerState};
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
@@ -28,10 +24,7 @@ struct InMemoryMcpServerRegistryStore {
 }
 
 impl McpServerRegistryStore for InMemoryMcpServerRegistryStore {
-    fn create_disabled(
-        &self,
-        server: &McpServerRegistration,
-    ) -> Result<(), McpServerStoreFailure> {
+    fn create_disabled(&self, server: &McpServerRegistration) -> Result<(), McpServerStoreFailure> {
         let mut servers = self
             .servers
             .lock()
