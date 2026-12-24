@@ -19,6 +19,7 @@ use capri_application::conversation::{
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
     ConversationSummary,
 };
+use capri_application::mcp_catalog::{McpDiscoveredToolSummary, McpToolReviewDisplayState};
 use capri_application::mcp_servers::{McpServerDisplayState, McpServerSummary};
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::skills::{
@@ -453,6 +454,22 @@ enum McpServerInventory {
 }
 
 #[derive(Debug, Clone)]
+enum McpToolInventory {
+    NotConfigured,
+    NotRequested,
+    Loading {
+        server_id: String,
+    },
+    Loaded {
+        server_id: String,
+        tools: Vec<McpDiscoveredToolSummary>,
+    },
+    Unavailable {
+        server_id: String,
+    },
+}
+
+#[derive(Debug, Clone)]
 enum ProviderProfileInventory {
     NotConfigured,
     Loading,
@@ -876,6 +893,8 @@ struct CapriRootView {
     skill_activation_notice: Option<String>,
     provider_profile_inventory: ProviderProfileInventory,
     mcp_server_inventory: McpServerInventory,
+    mcp_tool_inventory: McpToolInventory,
+    mcp_tool_notice: Option<String>,
     pending_mcp_revocation: Option<String>,
     mcp_server_notice: Option<String>,
     provider_model_discovery: ProviderModelDiscoveryState,
@@ -920,6 +939,11 @@ impl CapriRootView {
         } else {
             McpServerInventory::NotConfigured
         };
+        let mcp_tool_inventory = if runtime.mcp_tool_catalog().is_some() {
+            McpToolInventory::NotRequested
+        } else {
+            McpToolInventory::NotConfigured
+        };
         let provider_profile_inventory = if repository.is_some() {
             ProviderProfileInventory::Loading
         } else {
@@ -955,6 +979,8 @@ impl CapriRootView {
             skill_activation_notice: None,
             provider_profile_inventory,
             mcp_server_inventory,
+            mcp_tool_inventory,
+            mcp_tool_notice: None,
             pending_mcp_revocation: None,
             mcp_server_notice: None,
             provider_model_discovery,
@@ -3089,6 +3115,342 @@ impl CapriRootView {
         .detach();
     }
 
+    fn load_mcp_tool_inventory(&mut self, server_id: String, cx: &mut Context<Self>) {
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_tool_inventory = McpToolInventory::NotConfigured;
+            self.mcp_tool_notice =
+                Some("O catálogo local de tools MCP não está configurado.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.mcp_tool_inventory = McpToolInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            catalog.list_tool_summaries_by_server_id(&server_id)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.mcp_tool_inventory = match result {
+                    Ok(tools) => McpToolInventory::Loaded {
+                        server_id: match &view.mcp_tool_inventory {
+                            McpToolInventory::Loading { server_id } => server_id.clone(),
+                            _ => String::new(),
+                        },
+                        tools,
+                    },
+                    Err(_) => {
+                        let server_id = match &view.mcp_tool_inventory {
+                            McpToolInventory::Loading { server_id } => server_id.clone(),
+                            _ => String::new(),
+                        };
+                        McpToolInventory::Unavailable { server_id }
+                    }
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn review_mcp_tool(
+        &mut self,
+        server_id: String,
+        remote_name: String,
+        entry_revision: u64,
+        fingerprint: String,
+        approve: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_tool_notice =
+                Some("O catálogo MCP está indisponível; nenhuma decisão foi registrada.".to_owned());
+            cx.notify();
+            return;
+        };
+        self.mcp_tool_inventory = McpToolInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            let decision = catalog.review_tool_by_values(
+                &server_id,
+                &remote_name,
+                entry_revision,
+                &fingerprint,
+                approve,
+            );
+            let tools = catalog.list_tool_summaries_by_server_id(&server_id);
+            (decision, tools)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (decision, tools) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.mcp_tool_inventory = match tools {
+                    Ok(tools) => McpToolInventory::Loaded {
+                        server_id: server_id.clone(),
+                        tools,
+                    },
+                    Err(_) => McpToolInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_tool_notice = Some(match decision {
+                    Ok(summary) if approve && summary.review_state == McpToolReviewDisplayState::Approved => {
+                        "Revisão aprovada localmente. A ferramenta continua sem manifesto, permissões ou registro no dispatcher.".to_owned()
+                    }
+                    Ok(summary) if !approve && summary.review_state == McpToolReviewDisplayState::Rejected => {
+                        "Revisão rejeitada. Nenhuma capacidade de execução foi criada.".to_owned()
+                    }
+                    Ok(_) => "A decisão não alterou o estado esperado; atualize o catálogo e tente novamente.".to_owned(),
+                    Err(_) => "A revisão não foi registrada; o catálogo permanece sem alteração autorizada.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn mcp_discovered_tool_row(
+        &self,
+        server_id: &str,
+        tool: &McpDiscoveredToolSummary,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let state_label = match tool.review_state {
+            McpToolReviewDisplayState::Pending => "Pendente de revisão",
+            McpToolReviewDisplayState::Approved => "Revisada — ainda não executável",
+            McpToolReviewDisplayState::Rejected => "Rejeitada",
+        };
+        let mut row = div()
+            .id(SharedString::from(format!("mcp-tool-row-{}-{}", server_id, tool.remote_name)))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Ferramenta remota {}. Estado {}. Revisão de catálogo; não executável.",
+                tool.remote_name, state_label
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(tool.remote_name.clone()),
+            )
+            .child(
+                div()
+                    .role(Role::Group)
+                    .aria_label(tool.description.clone().unwrap_or_else(|| "Sem descrição remota.".to_owned()))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(tool.description.clone().unwrap_or_else(|| "Sem descrição remota.".to_owned())),
+            )
+            .child(
+                div()
+                    .role(Role::Group)
+                    .aria_label(format!("Schema JSON completo: {}", tool.input_schema_json))
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!("Schema JSON: {}", tool.input_schema_json)),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!(
+                        "Fingerprint {} · servidor rev. {} · item rev. {}",
+                        tool.content_fingerprint, tool.server_revision, tool.entry_revision
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::WARNING))
+                    .child(state_label),
+            );
+
+        if tool.review_state == McpToolReviewDisplayState::Pending {
+            let approve_server = server_id.to_owned();
+            let approve_name = tool.remote_name.clone();
+            let approve_fingerprint = tool.content_fingerprint.clone();
+            let approve_revision = tool.entry_revision;
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("mcp-tool-approve-{}-{}", server_id, tool.remote_name)))
+                    .debug_selector({
+                        let selector = format!("mcp-tool-approve-{}-{}", server_id, tool.remote_name);
+                        move || selector.clone()
+                    })
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Aprovar revisão de {}", tool.remote_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.review_mcp_tool(
+                            approve_server.clone(),
+                            approve_name.clone(),
+                            approve_revision,
+                            approve_fingerprint.clone(),
+                            true,
+                            cx,
+                        );
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Aprovar revisão"),
+            );
+
+            let reject_server = server_id.to_owned();
+            let reject_name = tool.remote_name.clone();
+            let reject_fingerprint = tool.content_fingerprint.clone();
+            let reject_revision = tool.entry_revision;
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!("mcp-tool-reject-{}-{}", server_id, tool.remote_name)))
+                    .debug_selector({
+                        let selector = format!("mcp-tool-reject-{}-{}", server_id, tool.remote_name);
+                        move || selector.clone()
+                    })
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Rejeitar revisão de {}", tool.remote_name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.review_mcp_tool(
+                            reject_server.clone(),
+                            reject_name.clone(),
+                            reject_revision,
+                            reject_fingerprint.clone(),
+                            false,
+                            cx,
+                        );
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Rejeitar"),
+            );
+        }
+        row
+    }
+
+    fn mcp_tool_catalog_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .id("mcp-tool-catalog")
+            .role(Role::Group)
+            .accessibility_id("capri.mcp-servers.tool-catalog")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("CATÁLOGO REMOTO — DADOS NÃO CONFIÁVEIS"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Aprovar registra somente uma revisão local do conteúdo. Não cria manifesto, permissão, registro no dispatcher nem capacidade de execução."),
+            );
+
+        match &self.mcp_tool_inventory {
+            McpToolInventory::NotConfigured => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Catálogo MCP não configurado neste runtime."),
+                );
+            }
+            McpToolInventory::NotRequested => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Use “Ver ferramentas” em um servidor desativado para carregar seu inventário local."),
+                );
+            }
+            McpToolInventory::Loading { server_id } => {
+                panel = panel.child(
+                    div()
+                        .role(Role::Group)
+                        .aria_label(format!("Carregando catálogo MCP do servidor {server_id}."))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Carregando catálogo de {server_id}...")),
+                );
+            }
+            McpToolInventory::Unavailable { server_id } => {
+                panel = panel.child(
+                    div()
+                        .role(Role::Group)
+                        .aria_label(format!("Catálogo MCP indisponível para {server_id}."))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("Não foi possível carregar o catálogo. Nenhuma decisão de revisão foi alterada."),
+                );
+            }
+            McpToolInventory::Loaded { server_id, tools } if tools.is_empty() => {
+                panel = panel.child(
+                    div()
+                        .role(Role::Group)
+                        .aria_label(format!("Nenhuma ferramenta encontrada para {server_id}."))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Nenhuma ferramenta catalogada para {server_id}.")),
+                );
+            }
+            McpToolInventory::Loaded { server_id, tools } => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::CARD_META))
+                        .child(format!("Servidor selecionado: {server_id} · {} ferramenta(s)", tools.len())),
+                );
+                for tool in tools {
+                    panel = panel.child(self.mcp_discovered_tool_row(server_id, tool, cx));
+                }
+            }
+        }
+
+        if let Some(notice) = &self.mcp_tool_notice {
+            panel = panel.child(
+                div()
+                    .id("mcp-tool-review-notice")
+                    .role(Role::Group)
+                    .aria_label(notice.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice.clone()),
+            );
+        }
+        panel
+    }
+
     fn mcp_server_row(
         &self,
         server: &McpServerSummary,
@@ -3138,6 +3500,31 @@ impl CapriRootView {
             );
 
         if server.state == McpServerDisplayState::Disabled {
+            if self.runtime.mcp_tool_catalog().is_some() {
+                let catalog_server_id = server_id.clone();
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!("mcp-server-tools-{server_id}")))
+                        .debug_selector({
+                            let selector = format!("mcp-server-tools-{server_id}");
+                            move || selector.clone()
+                        })
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!("Ver ferramentas descobertas do servidor {}", server.display_name))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.load_mcp_tool_inventory(catalog_server_id.clone(), cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Ver ferramentas"),
+                );
+            }
             if revoke_pending {
                 let confirm_id = server_id.clone();
                 row = row
@@ -3304,6 +3691,7 @@ impl CapriRootView {
                     .child(notice.clone()),
             );
         }
+        panel = panel.child(self.mcp_tool_catalog_panel(cx));
         panel
     }
 
@@ -5770,7 +6158,7 @@ impl CapriRootView {
                 .child(Self::page_heading(
                     "INTEGRAÇÕES",
                     "Servidores MCP",
-                    "Gerencie o inventário local. Servidores começam desativados; revogação exige confirmação e é permanente.",
+                    "Gerencie o inventário local, inspecione ferramentas remotas como dados não confiáveis e registre revisões humanas. Revogação é permanente; revisão não habilita execução.",
                 ))
                 .child(self.mcp_server_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
