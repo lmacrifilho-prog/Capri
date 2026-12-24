@@ -13,6 +13,7 @@ pub mod skill_package_directory_reader;
 
 pub mod sqlite_agent_run_store;
 pub mod sqlite_conversation_repository;
+pub mod mcp_streamable_http;
 pub mod sqlite_mcp_server_registry;
 pub mod sqlite_mcp_tool_catalog;
 pub mod sqlite_skill_catalog_store;
