@@ -2654,6 +2654,7 @@ mod tests {
     use super::*;
     use capri_domain::tasks::TaskDefinition;
     use std::sync::atomic::AtomicUsize;
+    use std::sync::Condvar;
 
     fn id(value: &str) -> TaskId {
         TaskId::new(value).unwrap()
@@ -3138,6 +3139,128 @@ mod tests {
                 .max_by_key(|checkpoint| checkpoint.sequence())
                 .cloned())
         }
+    }
+
+    struct ParallelChatGenerationAdapter {
+        active: AtomicUsize,
+        max_active: AtomicUsize,
+        arrivals: Mutex<usize>,
+        arrived: Condvar,
+    }
+
+    impl ParallelChatGenerationAdapter {
+        fn new() -> Self {
+            Self {
+                active: AtomicUsize::new(0),
+                max_active: AtomicUsize::new(0),
+                arrivals: Mutex::new(0),
+                arrived: Condvar::new(),
+            }
+        }
+    }
+
+    impl ChatGenerationAdapter for ParallelChatGenerationAdapter {
+        fn generate_stream(
+            &self,
+            _profile: &ProviderProfile,
+            _context: &ContextSnapshot,
+            _cancellation: &ConversationCancellation,
+            on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
+        ) -> Result<crate::conversation::ChatCompletionMetadata, ChatGenerationFailure> {
+            let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_active.fetch_max(active, Ordering::SeqCst);
+
+            let mut arrivals = self
+                .arrivals
+                .lock()
+                .map_err(|_| ChatGenerationFailure::IncompleteStream)?;
+            *arrivals += 1;
+            self.arrived.notify_all();
+            let (arrivals, timeout) = self
+                .arrived
+                .wait_timeout_while(arrivals, std::time::Duration::from_secs(3), |count| {
+                    *count < 2
+                })
+                .map_err(|_| ChatGenerationFailure::IncompleteStream)?;
+            let both_workers_started = *arrivals >= 2;
+            drop(arrivals);
+            if !both_workers_started {
+                self.active.fetch_sub(1, Ordering::SeqCst);
+                return Err(ChatGenerationFailure::IncompleteStream);
+            }
+            let emitted = on_delta("parallel result");
+            self.active.fetch_sub(1, Ordering::SeqCst);
+            if timeout.timed_out() && !both_workers_started {
+                return Err(ChatGenerationFailure::IncompleteStream);
+            }
+            emitted?;
+            Ok(crate::conversation::ChatCompletionMetadata {
+                model: "parallel-fixture".to_owned(),
+                done_reason: Some("stop".to_owned()),
+            })
+        }
+    }
+
+    fn ready_agent_profile() -> ProviderProfile {
+        let mut profile = ProviderProfile::new_awaiting_connection_test(
+            capri_domain::ProfileId::new("agent-profile").unwrap(),
+            "Agent fixture",
+            capri_domain::ProviderModelKey::new(
+                capri_domain::ProviderId::new("ollama").unwrap(),
+                capri_domain::ModelId::new("fixture-model").unwrap(),
+            ),
+            capri_domain::ProviderEndpoint::parse("http://127.0.0.1:11434").unwrap(),
+            None,
+            30,
+        )
+        .unwrap()
+        .with_model_digest(Some(format!("sha256:{}", "a".repeat(64))))
+        .unwrap();
+        profile.mark_ready_after_verified_connection().unwrap();
+        profile
+    }
+
+    #[test]
+    fn runner_executes_independent_ready_tasks_concurrently_within_budget() {
+        let graph = TaskGraph::new(vec![
+            definition("task-a", None, &[]),
+            definition("task-b", None, &[]),
+        ])
+        .unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let session = OrchestrationSession::new(
+            "run-concurrent-01",
+            graph.clone(),
+            budget(),
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(session);
+        let chat = Arc::new(ParallelChatGenerationAdapter::new());
+        let executor = Arc::new(AgentTaskExecutor::new(chat.clone(), None));
+        let runner = AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget(),
+            ready_agent_profile(),
+            executor,
+        );
+
+        let results = runner.run_ready_tasks().unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(chat.max_active.load(Ordering::SeqCst), 2);
+        let snapshot = handle.snapshot().unwrap();
+        assert_eq!(snapshot.progress.succeeded, 2);
+        assert_eq!(snapshot.progress.active_tasks, 0);
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .all(|task| task.state == TaskState::Succeeded)
+        );
     }
 
     #[test]
