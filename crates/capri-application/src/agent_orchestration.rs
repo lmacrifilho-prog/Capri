@@ -1925,7 +1925,12 @@ impl AgentTaskExecutor {
                     Ok(())
                 },
             )
-            .map_err(AgentTaskExecutionFailure::Model)?;
+            .map_err(|failure| match failure {
+                ChatGenerationFailure::Cancelled if cancellation.is_requested() => {
+                    AgentTaskExecutionFailure::Cancelled
+                }
+                failure => AgentTaskExecutionFailure::Model(failure),
+            })?;
         if cancellation.is_requested() {
             return Err(AgentTaskExecutionFailure::Cancelled);
         }
@@ -2206,6 +2211,38 @@ impl AgentOrchestrationRunner {
     }
 
     pub fn run_ready_tasks(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
+        let stop_watchdog = Arc::new(AtomicBool::new(false));
+        let deadline_reached = Arc::new(AtomicBool::new(false));
+        let watchdog_stop = Arc::clone(&stop_watchdog);
+        let watchdog_deadline = Arc::clone(&deadline_reached);
+        let watchdog_session = self.session.clone();
+        let watchdog = std::thread::spawn(move || -> Result<(), OrchestrationSessionFailure> {
+            while !watchdog_stop.load(Ordering::Acquire) {
+                if watchdog_session.expire_runtime()? {
+                    watchdog_deadline.store(true, Ordering::Release);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Ok(())
+        });
+
+        let execution = self.run_ready_tasks_inner();
+        stop_watchdog.store(true, Ordering::Release);
+        watchdog
+            .join()
+            .map_err(|_| AgentRunFailure::WorkerPanicked)?
+            .map_err(AgentRunFailure::Session)?;
+
+        if deadline_reached.load(Ordering::Acquire) {
+            return Err(AgentRunFailure::Session(
+                OrchestrationFailure::RuntimeBudgetExceeded.into(),
+            ));
+        }
+        execution
+    }
+
+    fn run_ready_tasks_inner(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
         let mut completed = Vec::new();
         let mut effects: BTreeMap<_, _> = self
             .graph
@@ -2534,6 +2571,11 @@ impl OrchestrationSessionHandle {
 
     pub fn refresh_ready(&self) -> Result<Vec<TaskId>, OrchestrationSessionFailure> {
         self.lock_session()?.refresh_ready()
+    }
+
+    /// Applies the run deadline and durably records cancellation/timeout transitions.
+    pub fn expire_runtime(&self) -> Result<bool, OrchestrationSessionFailure> {
+        self.lock_session()?.expire_runtime()
     }
 
     pub fn cancel_run(&self) -> Result<(), OrchestrationSessionFailure> {
@@ -3405,6 +3447,74 @@ mod tests {
         assert!(snapshot.task_states.iter().all(|task| {
             task.state == TaskState::Succeeded
         }));
+    }
+
+    struct DelayedChatGenerationAdapter {
+        started: Arc<AtomicBool>,
+    }
+
+    impl ChatGenerationAdapter for DelayedChatGenerationAdapter {
+        fn generate_stream(
+            &self,
+            _profile: &ProviderProfile,
+            _context: &ContextSnapshot,
+            _cancellation: &ConversationCancellation,
+            on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
+        ) -> Result<crate::conversation::ChatCompletionMetadata, ChatGenerationFailure> {
+            self.started.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            on_delta("late result")?;
+            Ok(crate::conversation::ChatCompletionMetadata {
+                model: "delayed-fixture".to_owned(),
+                done_reason: Some("stop".to_owned()),
+            })
+        }
+    }
+
+    #[test]
+    fn runner_enforces_runtime_deadline_and_reports_timeout_after_active_worker_stops() {
+        let graph = TaskGraph::new(vec![definition("task-slow", None, &[])]).unwrap();
+        let budget = TaskBudget::new(0, 1, 1, 150, 4096, 16_384).unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let session = OrchestrationSession::new(
+            "run-runtime-deadline-01",
+            graph.clone(),
+            budget,
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(session);
+        let started = Arc::new(AtomicBool::new(false));
+        let executor = Arc::new(AgentTaskExecutor::new(
+            Arc::new(DelayedChatGenerationAdapter {
+                started: Arc::clone(&started),
+            }),
+            None,
+        ));
+        let runner = AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget,
+            ready_agent_profile(),
+            executor,
+        );
+
+        let result = runner.run_ready_tasks();
+
+        assert!(started.load(Ordering::SeqCst));
+        assert!(matches!(
+            result,
+            Err(AgentRunFailure::Session(
+                OrchestrationSessionFailure::Scheduler(
+                    OrchestrationFailure::RuntimeBudgetExceeded
+                )
+            ))
+        ));
+        let snapshot = handle.snapshot().unwrap();
+        assert_eq!(snapshot.progress.active_tasks, 0);
+        assert_eq!(snapshot.task_states[0].state, TaskState::Cancelled);
     }
 
     struct MeasuringChatGenerationAdapter {
