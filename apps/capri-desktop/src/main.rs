@@ -1,10 +1,10 @@
 use capri_application::ApplicationRuntime;
-#[cfg(test)]
-use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(feature = "ci-agent-recovery-smoke")]
 use capri_application::agent_orchestration::{
     AgentRunDefinition, AgentRunDefinitionStore, OrchestrationSession,
 };
+#[cfg(test)]
+use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(windows)]
 use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
 #[cfg(feature = "ci-skill-review-smoke")]
