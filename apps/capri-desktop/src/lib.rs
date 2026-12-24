@@ -4113,12 +4113,14 @@ impl CapriRootView {
                 {
                     self.agent_snapshot = Some(snapshot);
                 }
-                self.agent_run_notice =
-                    Some(format!("Aprovação da tarefa {task_id} negada. A tarefa foi bloqueada."));
+                self.agent_run_notice = Some(format!(
+                    "Aprovação da tarefa {task_id} negada. A tarefa foi bloqueada."
+                ));
             }
             Err(error) => {
-                self.agent_run_notice =
-                    Some(format!("Não foi possível negar a tarefa {task_id}: {error:?}"));
+                self.agent_run_notice = Some(format!(
+                    "Não foi possível negar a tarefa {task_id}: {error:?}"
+                ));
             }
         }
         cx.notify();
@@ -4863,9 +4865,7 @@ impl CapriRootView {
                             .role(Role::Button)
                             .focusable()
                             .tab_stop(true)
-                            .accessibility_id(format!(
-                                "capri.agents.deny-recovered-task.{task_id}"
-                            ))
+                            .accessibility_id(format!("capri.agents.deny-recovered-task.{task_id}"))
                             .on_click(cx.listener(move |view, _event, _window, cx| {
                                 view.deny_recovered_agent_task(denied_task_id.clone(), cx);
                             }))
