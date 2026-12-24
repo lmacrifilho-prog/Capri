@@ -1104,6 +1104,8 @@ impl ApplicationRuntime {
             executor,
         ));
         self.orchestration_session = Some(handle);
+        self.agent_run_restored = false;
+        self.agent_run_recovery_notice = None;
         Ok(())
     }
 
@@ -1878,9 +1880,11 @@ mod tests {
             .unwrap();
         assert!(restored_snapshot.has_unresolved_tasks());
         assert_eq!(restored_snapshot.task_states.len(), 2);
-        assert!(restored_snapshot.task_states.iter().any(|task| {
-            task.task_id == root_id && task.state == TaskState::WaitingApproval
-        }));
+        assert!(
+            restored_snapshot.task_states.iter().any(|task| {
+                task.task_id == root_id && task.state == TaskState::WaitingApproval
+            })
+        );
         assert_eq!(
             restored_snapshot.waiting_approval_task_ids(),
             vec!["task-research".to_owned()]
