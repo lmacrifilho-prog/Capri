@@ -7,6 +7,7 @@
 pub mod agent_orchestration;
 pub mod conversation;
 pub mod mcp_servers;
+pub mod mcp_catalog;
 pub mod provider_connection;
 pub mod provider_gateway;
 pub mod skills;
