@@ -1858,6 +1858,8 @@ mod tests {
             interrupted_session.refresh_ready().unwrap(),
             vec![root_id.clone()]
         );
+        interrupted_session.start_task(&root_id).unwrap();
+        interrupted_session.wait_for_approval(&root_id).unwrap();
         drop(interrupted_session);
 
         let mut runtime = ApplicationRuntime::start()
@@ -1878,7 +1880,11 @@ mod tests {
             restored_snapshot
                 .task_states
                 .iter()
-                .any(|task| { task.task_id == root_id && task.state == TaskState::Ready })
+                .any(|task| { task.task_id == root_id && task.state == TaskState::WaitingApproval })
+        );
+        assert_eq!(
+            restored_snapshot.waiting_approval_task_ids(),
+            vec!["task-research".to_owned()]
         );
         assert!(
             restored_snapshot
@@ -1892,6 +1898,29 @@ mod tests {
                 .unwrap()
                 .contains("selecione o perfil original")
         );
+
+        runtime
+            .approve_agent_recovered_task_by_id("task-research")
+            .expect("a separate human decision should approve only the selected recovered task");
+        let approved_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(
+            approved_snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == root_id && task.state == TaskState::Ready })
+        );
+        assert!(approved_snapshot.waiting_approval_task_ids().is_empty());
+        assert!(
+            runtime.agent_orchestration_runner().is_none(),
+            "approving a recovered task must not start workers"
+        );
+        assert!(matches!(
+            runtime.approve_agent_recovered_task_by_id("task-research"),
+            Err(AgentRunStartFailure::InvalidTask)
+        ));
     }
 
     #[test]
