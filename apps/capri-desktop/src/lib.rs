@@ -636,6 +636,8 @@ impl ToolApprovalPort for UiToolApprovalPort {
         let (sender, receiver) = mpsc::sync_channel(1);
         let manifest = &request.manifest;
         let target = request.invocation.target().map(sanitize_approval_target);
+        let (input_summary, input_preview_complete) =
+            summarize_tool_value(request.invocation.input(), 0);
         let display = PendingToolApprovalDisplay {
             id: request_id.clone(),
             tool_id: manifest.id().as_str().to_owned(),
@@ -653,11 +655,8 @@ impl ToolApprovalPort for UiToolApprovalPort {
                 .map(|permission| format!("{permission:?}"))
                 .collect(),
             target,
-            input_summary: {
-                let (preview, complete) = summarize_tool_value(request.invocation.input(), 0);
-                preview
-            },
-            input_preview_complete: summarize_tool_value(request.invocation.input(), 0).1,
+            input_summary,
+            input_preview_complete,
         };
         self.pending
             .lock()

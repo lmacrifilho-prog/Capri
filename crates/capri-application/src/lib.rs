@@ -859,7 +859,7 @@ impl ApplicationRuntime {
         self.tool_dispatcher
             .as_ref()
             .ok_or(ToolPolicyFailure::Unavailable)?
-            .replace_model_permissions(permissions)
+            .replace_agent_permissions(permissions)
     }
 
     pub fn start_agent_run(

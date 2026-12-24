@@ -25,6 +25,7 @@ pub enum ToolPrincipal {
     System,
     Human,
     Model,
+    Agent,
 }
 
 /// Policy starts empty. Grants are explicit and are held by the backend.
@@ -411,10 +412,9 @@ impl ToolApprovalService {
         &self,
         registry: &ToolRegistry,
         policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
         invocation: &ToolInvocation,
     ) -> Result<ToolApprovalId, ToolApprovalFailure> {
-        // The requester is always the model; the human acts only as approver.
-        let principal = ToolPrincipal::Model;
         let manifest = registry
             .get(invocation.tool_id())
             .ok_or(ToolApprovalFailure::Missing)?;
@@ -626,12 +626,12 @@ impl ToolDispatcher {
 
     /// Replaces Model grants explicitly. Task scopes still narrow these grants,
     /// and sensitive/destructive operations still require the human approval port.
-    pub fn replace_model_permissions(
+    pub fn replace_agent_permissions(
         &self,
         permissions: BTreeSet<ToolPermission>,
     ) -> Result<(), ToolPolicyFailure> {
         self.policy
-            .replace_permissions(ToolPrincipal::Model, permissions)
+            .replace_permissions(ToolPrincipal::Agent, permissions)
     }
 
     /// Installs the UI approval boundary on the shared dispatcher. The catalog and
@@ -661,8 +661,25 @@ impl ToolDispatcher {
         approval_id: Option<&ToolApprovalId>,
         cancellation: &ToolCancellation,
     ) -> Result<ToolValue, ToolDispatchFailure> {
-        // This entry point accepts model-originated requests only.
-        let principal = ToolPrincipal::Model;
+        self.dispatch_as(ToolPrincipal::Model, invocation, approval_id, cancellation)
+    }
+
+    pub(crate) fn dispatch_for_agent(
+        &self,
+        invocation: ToolInvocation,
+        approval_id: Option<&ToolApprovalId>,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure> {
+        self.dispatch_as(ToolPrincipal::Agent, invocation, approval_id, cancellation)
+    }
+
+    fn dispatch_as(
+        &self,
+        principal: ToolPrincipal,
+        invocation: ToolInvocation,
+        approval_id: Option<&ToolApprovalId>,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolValue, ToolDispatchFailure> {
         let manifest = self
             .registry
             .get(invocation.tool_id())
@@ -698,7 +715,7 @@ impl ToolDispatcher {
                         .clone()
                         .ok_or(ToolDispatchFailure::ApprovalRequired)?;
                     service
-                        .request(&self.registry, &self.policy, &invocation)
+                        .request(&self.registry, &self.policy, principal, &invocation)
                         .map_err(ToolDispatchFailure::ApprovalInvalid)?
                 }
             };
@@ -1624,7 +1641,7 @@ mod tests {
         let approval_service = ToolApprovalService::new(Arc::new(ApprovePort), ledger.clone());
         let operation = invocation(ToolValue::String("change".to_owned()));
         let approval_id = approval_service
-            .request(&registry, &policy, &operation)
+            .request(&registry, &policy, ToolPrincipal::Model, &operation)
             .unwrap();
         policy
             .revoke(ToolPrincipal::Model, ToolPermission::WriteWorkspace)

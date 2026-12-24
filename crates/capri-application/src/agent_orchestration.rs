@@ -2274,7 +2274,7 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
         let dispatcher_cancellation =
             DispatcherCancellation::from_shared_flag(cancellation.shared_flag());
         self.dispatcher
-            .dispatch(invocation, None, &dispatcher_cancellation)
+            .dispatch_for_agent(invocation, None, &dispatcher_cancellation)
     }
 }
 
