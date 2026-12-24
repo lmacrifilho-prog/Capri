@@ -1,0 +1,300 @@
+//! Durable registry of the single recoverable agent-run definition.
+//!
+//! The objective and bounded permissions are stored only under the protected
+//! user-private Capri directory. Audit events and effect state remain in their
+//! dedicated append-only stores.
+
+#![forbid(unsafe_code)]
+
+use capri_application::agent_orchestration::{
+    AgentRunDefinition, AgentRunDefinitionFailure, AgentRunDefinitionStore,
+};
+use capri_domain::tasks::TaskBudget;
+use capri_domain::tools::ToolPermission;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+const MIGRATION_V1_SQL: &str = "
+CREATE TABLE capri_agent_run_definitions (
+    run_id TEXT NOT NULL PRIMARY KEY CHECK (length(run_id) BETWEEN 1 AND 96),
+    objective TEXT NOT NULL CHECK (length(objective) BETWEEN 1 AND 16384),
+    profile_id TEXT NOT NULL CHECK (length(profile_id) BETWEEN 1 AND 96),
+    permissions TEXT NOT NULL,
+    max_depth INTEGER NOT NULL CHECK (max_depth BETWEEN 0 AND 4),
+    max_concurrency INTEGER NOT NULL CHECK (max_concurrency BETWEEN 1 AND 4),
+    max_iterations INTEGER NOT NULL CHECK (max_iterations BETWEEN 1 AND 100),
+    max_model_tokens INTEGER NOT NULL CHECK (max_model_tokens BETWEEN 1 AND 65536),
+    max_runtime_ms INTEGER NOT NULL CHECK (max_runtime_ms BETWEEN 1 AND 600000),
+    max_context_bytes INTEGER NOT NULL CHECK (max_context_bytes BETWEEN 1 AND 262144),
+    max_output_bytes INTEGER NOT NULL CHECK (max_output_bytes BETWEEN 1 AND 1048576),
+    status TEXT NOT NULL CHECK (status IN ('active', 'terminal')),
+    created_at_unix_ms INTEGER NOT NULL CHECK (created_at_unix_ms > 0)
+);
+CREATE UNIQUE INDEX capri_single_active_agent_run
+    ON capri_agent_run_definitions(status) WHERE status = 'active';
+";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SqliteAgentRunStoreFailure {
+    Unavailable,
+    CorruptData,
+}
+
+#[derive(Debug)]
+pub struct SqliteAgentRunDefinitionStore {
+    connection: Mutex<Connection>,
+}
+
+impl SqliteAgentRunDefinitionStore {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, SqliteAgentRunStoreFailure> {
+        let connection =
+            Connection::open(path).map_err(|_| SqliteAgentRunStoreFailure::Unavailable)?;
+        Self::new(connection)
+    }
+
+    pub fn new(connection: Connection) -> Result<Self, SqliteAgentRunStoreFailure> {
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|_| SqliteAgentRunStoreFailure::Unavailable)?;
+        connection
+            .execute_batch(MIGRATION_V1_SQL)
+            .map_err(|_| SqliteAgentRunStoreFailure::CorruptData)?;
+        Ok(Self {
+            connection: Mutex::new(connection),
+        })
+    }
+
+    fn connection(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Connection>, AgentRunDefinitionFailure> {
+        self.connection
+            .lock()
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)
+    }
+}
+
+fn encode_permissions(permissions: &BTreeSet<ToolPermission>) -> String {
+    permissions
+        .iter()
+        .map(|permission| match permission {
+            ToolPermission::ReadConversation => "read_conversation",
+            ToolPermission::ReadWorkspace => "read_workspace",
+            ToolPermission::WriteWorkspace => "write_workspace",
+            ToolPermission::NetworkAccess => "network_access",
+            ToolPermission::ClipboardRead => "clipboard_read",
+            ToolPermission::ClipboardWrite => "clipboard_write",
+            ToolPermission::DesktopObserve => "desktop_observe",
+            ToolPermission::DesktopInteract => "desktop_interact",
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn decode_permissions(encoded: &str) -> Result<BTreeSet<ToolPermission>, AgentRunDefinitionFailure> {
+    let mut permissions = BTreeSet::new();
+    if encoded.is_empty() {
+        return Ok(permissions);
+    }
+    for value in encoded.split(',') {
+        let permission = match value {
+            "read_conversation" => ToolPermission::ReadConversation,
+            "read_workspace" => ToolPermission::ReadWorkspace,
+            "write_workspace" => ToolPermission::WriteWorkspace,
+            "network_access" => ToolPermission::NetworkAccess,
+            "clipboard_read" => ToolPermission::ClipboardRead,
+            "clipboard_write" => ToolPermission::ClipboardWrite,
+            "desktop_observe" => ToolPermission::DesktopObserve,
+            "desktop_interact" => ToolPermission::DesktopInteract,
+            _ => return Err(AgentRunDefinitionFailure::CorruptData),
+        };
+        if !permissions.insert(permission) {
+            return Err(AgentRunDefinitionFailure::CorruptData);
+        }
+    }
+    Ok(permissions)
+}
+
+impl AgentRunDefinitionStore for SqliteAgentRunDefinitionStore {
+    fn create_active(
+        &self,
+        definition: &AgentRunDefinition,
+    ) -> Result<(), AgentRunDefinitionFailure> {
+        let mut connection = self.connection()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+        let active: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM capri_agent_run_definitions WHERE status='active')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+        if active {
+            return Err(AgentRunDefinitionFailure::AlreadyActive);
+        }
+        let budget = definition.budget();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?
+            .as_millis()
+            .try_into()
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+        transaction
+            .execute(
+                "INSERT INTO capri_agent_run_definitions(
+                    run_id, objective, profile_id, permissions, max_depth,
+                    max_concurrency, max_iterations, max_model_tokens, max_runtime_ms,
+                    max_context_bytes, max_output_bytes, status, created_at_unix_ms
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'active', ?12)",
+                params![
+                    definition.run_id(),
+                    definition.objective(),
+                    definition.profile_id(),
+                    encode_permissions(definition.permissions()),
+                    i64::from(budget.max_depth()),
+                    i64::from(budget.max_concurrency()),
+                    i64::from(budget.max_iterations()),
+                    i64::from(budget.max_model_tokens()),
+                    i64::try_from(budget.max_runtime_ms()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(budget.max_context_bytes()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(budget.max_output_bytes()).map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+                    i64::try_from(now).map_err(|_| AgentRunDefinitionFailure::InvalidData)?
+                ],
+            )
+            .map_err(|error| {
+                if matches!(error, rusqlite::Error::SqliteFailure(_, _)) {
+                    AgentRunDefinitionFailure::AlreadyActive
+                } else {
+                    AgentRunDefinitionFailure::Unavailable
+                }
+            })?;
+        transaction
+            .commit()
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)
+    }
+
+    fn load_active(
+        &self,
+    ) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure> {
+        let connection = self.connection()?;
+        let row = connection
+            .query_row(
+                "SELECT run_id, objective, profile_id, permissions, max_depth,
+                        max_concurrency, max_iterations, max_model_tokens, max_runtime_ms,
+                        max_context_bytes, max_output_bytes
+                 FROM capri_agent_run_definitions
+                 WHERE status='active'
+                 ORDER BY created_at_unix_ms DESC
+                 LIMIT 1",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, i64>(5)?,
+                        row.get::<_, i64>(6)?,
+                        row.get::<_, i64>(7)?,
+                        row.get::<_, i64>(8)?,
+                        row.get::<_, i64>(9)?,
+                        row.get::<_, i64>(10)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+        let Some((run_id, objective, profile_id, permissions, depth, concurrency, iterations, tokens, runtime, context, output)) = row else {
+            return Ok(None);
+        };
+        let budget = TaskBudget::new(
+            u8::try_from(depth).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            u8::try_from(concurrency).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            u16::try_from(iterations).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            u64::try_from(runtime).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            usize::try_from(context).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+            usize::try_from(output).map_err(|_| AgentRunDefinitionFailure::CorruptData)?,
+        )
+        .and_then(|budget| {
+            budget.with_model_token_budget(
+                u32::try_from(tokens).map_err(|_| capri_domain::tasks::TaskValueFailure::InvalidBudget)?,
+            )
+        })
+        .map_err(|_| AgentRunDefinitionFailure::CorruptData)?;
+        AgentRunDefinition::new(
+            run_id,
+            objective,
+            profile_id,
+            decode_permissions(&permissions)?,
+            budget,
+        )
+        .map(Some)
+    }
+
+    fn mark_terminal(&self, run_id: &str) -> Result<bool, AgentRunDefinitionFailure> {
+        let connection = self.connection()?;
+        let changed = connection
+            .execute(
+                "UPDATE capri_agent_run_definitions SET status='terminal'
+                 WHERE run_id=?1 AND status='active'",
+                [run_id],
+            )
+            .map_err(|_| AgentRunDefinitionFailure::Unavailable)?;
+        Ok(changed == 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn definition() -> AgentRunDefinition {
+        AgentRunDefinition::new(
+            "run-restore-test",
+            "Summarize a bounded local task",
+            "profile-local",
+            BTreeSet::from([ToolPermission::ReadConversation]),
+            TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
+                .unwrap()
+                .with_model_token_budget(4096)
+                .unwrap(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn active_run_definition_round_trips_and_terminal_run_is_not_restored() {
+        let store = SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let original = definition();
+        store.create_active(&original).unwrap();
+        assert_eq!(store.load_active().unwrap(), Some(original.clone()));
+        assert_eq!(store.mark_terminal(original.run_id()).unwrap(), true);
+        assert_eq!(store.load_active().unwrap(), None);
+    }
+
+    #[test]
+    fn store_rejects_multiple_concurrent_active_runs() {
+        let store = SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        store.create_active(&definition()).unwrap();
+        let another = AgentRunDefinition::new(
+            "another-run",
+            "Another bounded task",
+            "profile-local",
+            BTreeSet::new(),
+            TaskBudget::new(0, 1, 1, 60_000, 4096, 16_384).unwrap(),
+        ).unwrap();
+        assert_eq!(store.create_active(&another), Err(AgentRunDefinitionFailure::AlreadyActive));
+    }
+
+    #[test]
+    fn permission_decoder_rejects_unknown_or_duplicate_entries() {
+        assert_eq!(decode_permissions("unknown"), Err(AgentRunDefinitionFailure::CorruptData));
+        assert_eq!(decode_permissions("read_conversation,read_conversation"), Err(AgentRunDefinitionFailure::CorruptData));
+    }
+}

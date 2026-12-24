@@ -9,6 +9,7 @@ use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
 use crate::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
+use crate::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
 use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::agent_orchestration::{
     TaskAuditFailure, TaskAuditSink, TaskCheckpointStore,
@@ -30,6 +31,7 @@ const TOOL_AUDIT_DATABASE_FILE: &str = "tool-audit.sqlite3";
 const SKILL_CATALOG_DATABASE_FILE: &str = "skill-catalog.sqlite3";
 const TASK_AUDIT_DATABASE_FILE: &str = "task-audit.sqlite3";
 const TASK_CHECKPOINT_DATABASE_FILE: &str = "task-checkpoints.sqlite3";
+const AGENT_RUN_DEFINITIONS_DATABASE_FILE: &str = "agent-run-definitions.sqlite3";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderProfileStorageError {
@@ -273,6 +275,35 @@ pub enum OrchestrationStorageError {
     DirectoryNotPrivate,
     DatabaseUnavailable,
     DatabaseCorrupt,
+}
+
+
+/// Opens the durable agent-run definition registry beside the task journal.
+/// Objectives are stored only beneath the same current-user private ACL.
+pub fn open_default_agent_run_definition_store(
+) -> Result<SqliteAgentRunDefinitionStore, OrchestrationStorageError> {
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| OrchestrationStorageError::LocalAppDataUnavailable)?;
+    if !application_directory.is_absolute()
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(OrchestrationStorageError::InvalidApplicationPath);
+    }
+    let user_sid = process_user()
+        .map_err(|_| OrchestrationStorageError::ProcessIdentityUnavailable)?
+        .ok_or(OrchestrationStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(&application_directory, &user_sid)
+        .map_err(map_orchestration_storage_error)?;
+    let store = SqliteAgentRunDefinitionStore::open(
+        application_directory.join(AGENT_RUN_DEFINITIONS_DATABASE_FILE),
+    )
+    .map_err(|_| OrchestrationStorageError::DatabaseUnavailable)?;
+    audit_private_directory(&application_directory, &user_sid)
+        .map_err(map_orchestration_storage_error)?;
+    Ok(store)
 }
 
 /// Opens the durable orchestration audit journal in the protected Capri directory.
