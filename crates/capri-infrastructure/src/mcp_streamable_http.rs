@@ -14,7 +14,10 @@ use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
-use rmcp::{ClientLifecycleMode, ClientServiceExt, model::{ClientConfig, ProtocolVersion}};
+use rmcp::{
+    ClientLifecycleMode, ClientServiceExt,
+    model::{ClientConfig, ProtocolVersion},
+};
 use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -118,9 +121,7 @@ pub async fn probe_streamable_http_server(
     }
 }
 
-fn map_registry_failure(
-    failure: McpServerRegistryFailure,
-) -> McpStreamableHttpFailure {
+fn map_registry_failure(failure: McpServerRegistryFailure) -> McpStreamableHttpFailure {
     match failure {
         McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
         McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
@@ -451,7 +452,8 @@ mod tests {
                 request.extend_from_slice(&buffer[..count]);
 
                 if header_end.is_none()
-                    && let Some(position) = request.windows(4).position(|window| window == b"\r\n\r\n")
+                    && let Some(position) =
+                        request.windows(4).position(|window| window == b"\r\n\r\n")
                 {
                     let headers = String::from_utf8_lossy(&request[..position]);
                     content_length = headers
@@ -534,7 +536,10 @@ mod tests {
         server_thread.join().unwrap();
 
         let still_disabled = registry.get_server(&id).unwrap().unwrap();
-        assert_eq!(still_disabled.state(), capri_domain::mcp::McpServerState::Disabled);
+        assert_eq!(
+            still_disabled.state(),
+            capri_domain::mcp::McpServerState::Disabled
+        );
         assert_eq!(still_disabled.revision(), server.revision());
     }
 
