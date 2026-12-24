@@ -3,6 +3,22 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_application::agent_orchestration::{
+    AgentRunDefinition, AgentRunDefinitionStore, OrchestrationSession,
+};
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_domain::tools::ToolPermission;
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_infrastructure::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_infrastructure::sqlite_task_audit_sink::SqliteTaskAuditSink;
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use capri_infrastructure::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
+#[cfg(feature = "ci-agent-recovery-smoke")]
+use std::collections::BTreeSet;
 #[cfg(test)]
 use capri_application::provider_gateway::ProviderProfileRepository;
 #[cfg(windows)]
@@ -11,7 +27,7 @@ use capri_application::tools::{ToolAuditSink, ToolPolicyEngine};
 use capri_domain::skills::SkillPackage;
 #[cfg(feature = "ci-skill-review-smoke")]
 use std::collections::BTreeMap;
-#[cfg(windows)]
+#[cfg(any(windows, feature = "ci-agent-recovery-smoke"))]
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -150,8 +166,123 @@ fn seed_ci_skill_review(runtime: &ApplicationRuntime) -> Result<(), String> {
         .map_err(|failure| failure.to_string())
 }
 
+
+#[cfg(feature = "ci-agent-recovery-smoke")]
+fn create_ci_agent_recovery_runtime() -> Result<ApplicationRuntime, String> {
+    let directory = std::env::var_os("CAPRI_CI_AGENT_RECOVERY_DIR")
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "CI recovery fixture directory was not configured.".to_owned())?;
+    if directory.exists() {
+        std::fs::remove_dir_all(&directory).map_err(|error| error.to_string())?;
+    }
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+
+    let run_id = "ci-agent-recovery-run";
+    let task_id = TaskId::new("task-review").map_err(|error| format!("{error:?}"))?;
+    let permissions = BTreeSet::<ToolPermission>::new();
+    let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
+        .map_err(|error| format!("{error:?}"))?;
+    let task = TaskDefinition::new(
+        task_id.clone(),
+        None,
+        Vec::new(),
+        "Review a task recovered after restart",
+        permissions.clone(),
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    let graph = TaskGraph::new(vec![task]).map_err(|error| format!("{error:?}"))?;
+
+    let audit = Arc::new(
+        SqliteTaskAuditSink::open(directory.join("task-audit.sqlite3"))
+            .map_err(|error| format!("Task audit SQLite: {error:?}"))?,
+    );
+    let checkpoints = Arc::new(
+        SqliteTaskCheckpointStore::open(directory.join("task-checkpoints.sqlite3"))
+            .map_err(|error| format!("Task checkpoint SQLite: {error:?}"))?,
+    );
+    let definitions = Arc::new(
+        SqliteAgentRunDefinitionStore::open(directory.join("agent-runs.sqlite3"))
+            .map_err(|error| format!("Agent run definition SQLite: {error:?}"))?,
+    );
+    let definition = AgentRunDefinition::new_with_graph(
+        run_id,
+        "Review a task recovered after restart",
+        "ci-profile-to-reselect",
+        permissions,
+        budget,
+        graph.clone(),
+    )
+    .map_err(|error| format!("Agent run definition: {error:?}"))?;
+    definitions
+        .create_active(&definition)
+        .map_err(|error| format!("Persist active agent run: {error:?}"))?;
+
+    let mut interrupted = OrchestrationSession::new(
+        run_id,
+        graph,
+        budget,
+        audit.clone(),
+        checkpoints.clone(),
+    )
+    .map_err(|error| format!("Create interrupted session: {error:?}"))?;
+    let ready = interrupted
+        .refresh_ready()
+        .map_err(|error| format!("Refresh task readiness: {error:?}"))?;
+    if ready != vec![task_id.clone()] {
+        return Err("CI recovery fixture did not produce exactly one ready task.".to_owned());
+    }
+    let _cancellation = interrupted
+        .start_task(&task_id)
+        .map_err(|error| format!("Start interrupted task: {error:?}"))?;
+    interrupted
+        .wait_for_approval(&task_id)
+        .map_err(|error| format!("Persist pending approval: {error:?}"))?;
+    drop(interrupted);
+
+    let mut runtime = ApplicationRuntime::start()
+        .with_orchestration_storage(audit, checkpoints)
+        .with_agent_run_definition_store(definitions);
+    if !runtime
+        .restore_agent_run_if_present()
+        .map_err(|error| format!("Restore CI agent run: {error:?}"))?
+    {
+        return Err("CI agent recovery fixture did not restore.".to_owned());
+    }
+    let snapshot = runtime
+        .orchestration_session()
+        .and_then(|handle| handle.snapshot().ok())
+        .ok_or_else(|| "Restored CI agent run has no presentation snapshot.".to_owned())?;
+    if snapshot.waiting_approval_task_ids() != vec![task_id.as_str().to_owned()]
+        || runtime.agent_orchestration_runner().is_some()
+    {
+        return Err("Restored CI fixture is not waiting for one human decision without a worker.".to_owned());
+    }
+
+    eprintln!(
+        "CI M0011 fixture ready: run={run_id}, task={}, state=WaitingApproval, workers=0.",
+        task_id.as_str()
+    );
+    Ok(runtime)
+}
+
 fn main() {
+    #[cfg(feature = "ci-agent-recovery-smoke")]
+    let runtime = if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
+        match create_ci_agent_recovery_runtime() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                eprintln!("Failed to prepare CI M0011 recovery screenshot: {error}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        create_application_runtime()
+    };
+    #[cfg(not(feature = "ci-agent-recovery-smoke"))]
     let runtime = create_application_runtime();
+    #[cfg(feature = "ci-agent-recovery-smoke")]
+    let recovery_fixture_directory = std::env::var_os("CAPRI_CI_AGENT_RECOVERY_DIR")
+        .map(std::path::PathBuf::from);
     #[cfg(feature = "ci-skill-review-smoke")]
     if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
         if let Err(error) = seed_ci_skill_review(&runtime) {
@@ -160,6 +291,10 @@ fn main() {
         }
     }
     capri_desktop::run(runtime);
+    #[cfg(feature = "ci-agent-recovery-smoke")]
+    if let Some(directory) = recovery_fixture_directory {
+        let _ = std::fs::remove_dir_all(directory);
+    }
 }
 
 #[cfg(test)]

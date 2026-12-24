@@ -6,6 +6,7 @@ publish = false
 
 [features]
 ci-skill-review-smoke = []
+ci-agent-recovery-smoke = []
 
 [lib]
 path = "src/lib.rs"

@@ -961,7 +961,10 @@ impl CapriRootView {
             focused_route: Some(AppRoute::Overview),
         };
 
-        #[cfg(feature = "ci-skill-review-smoke")]
+        #[cfg(any(
+            feature = "ci-skill-review-smoke",
+            feature = "ci-agent-recovery-smoke"
+        ))]
         let mut view = view;
         #[cfg(feature = "ci-skill-review-smoke")]
         if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
@@ -977,6 +980,11 @@ impl CapriRootView {
                     }
                 }
             }
+        }
+
+        #[cfg(feature = "ci-agent-recovery-smoke")]
+        if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
+            view.active_route = AppRoute::Agents;
         }
 
         let approval_port_for_poll = Arc::clone(&tool_approval_port);
