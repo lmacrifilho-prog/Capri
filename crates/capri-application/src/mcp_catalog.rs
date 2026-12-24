@@ -606,6 +606,20 @@ mod tests {
                     entry.clone(),
                 );
             }
+            let mut policies = self
+                .policies
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            policies.retain(|(policy_server_id, remote_name), policy| {
+                policy_server_id != server_id
+                    || entries.iter().any(|entry| {
+                        entry.remote_name() == remote_name
+                            && entry.review_state() == McpToolReviewState::Approved
+                            && policy.server_revision() == entry.server_revision()
+                            && policy.entry_revision() == entry.revision()
+                            && policy.content_fingerprint() == entry.content_fingerprint()
+                    })
+            });
             Ok(())
         }
 
@@ -999,7 +1013,7 @@ mod tests {
         let new_contract = catalog.reviewed_contract(&id, "search").unwrap();
         assert_eq!(
             catalog.local_execution_policy(&new_contract),
-            Err(McpToolCatalogFailure::PolicyStale)
+            Err(McpToolCatalogFailure::PolicyNotFound)
         );
         assert!(catalog.validate_local_execution_policy(&contract, &policy).is_err());
     }

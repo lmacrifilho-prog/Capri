@@ -491,6 +491,23 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
                 )
                 .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
         }
+        // Drop local policies when a tool was removed or its approval binding changed.
+        transaction
+            .execute(
+                "DELETE FROM capri_mcp_tool_execution_policies AS policy
+                 WHERE policy.server_id=?1
+                   AND NOT EXISTS (
+                       SELECT 1 FROM capri_mcp_tool_catalog AS catalog
+                       WHERE catalog.server_id=policy.server_id
+                         AND catalog.remote_name=policy.remote_name
+                         AND catalog.server_revision=policy.server_revision
+                         AND catalog.revision=policy.entry_revision
+                         AND catalog.content_fingerprint=policy.content_fingerprint
+                         AND catalog.review_state='approved'
+                   )",
+                [server_id.as_str()],
+            )
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
         transaction
             .commit()
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
@@ -814,7 +831,30 @@ mod tests {
                 [SCHEMA_V1_CHECKSUM],
             )
             .unwrap();
+        let candidate = entry();
+        connection
+            .execute(
+                "INSERT INTO capri_mcp_tool_catalog(
+                    server_id, server_revision, remote_name, description,
+                    input_schema_json, content_fingerprint, revision, review_state
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    candidate.server_id().as_str(),
+                    i64::try_from(candidate.server_revision()).unwrap(),
+                    candidate.remote_name(),
+                    candidate.description(),
+                    candidate.input_schema_json(),
+                    candidate.content_fingerprint(),
+                    i64::try_from(candidate.revision()).unwrap(),
+                    review_state_name(candidate.review_state()),
+                ],
+            )
+            .unwrap();
         let store = SqliteMcpToolCatalogStore::new(connection).unwrap();
+        assert_eq!(
+            store.list_for_server(candidate.server_id()).unwrap(),
+            vec![candidate]
+        );
         let connection = store.connection.lock().unwrap();
         let has_policy_table: bool = connection
             .query_row(
