@@ -523,10 +523,9 @@ pub fn open_default_mcp_tool_catalog_store()
         .ok_or(McpServerStorageError::ProcessIdentityUnavailable)?;
     ensure_private_application_directory(&application_directory, &user_sid)
         .map_err(map_mcp_server_storage_error)?;
-    let store = SqliteMcpToolCatalogStore::open(
-        application_directory.join(MCP_TOOL_CATALOG_DATABASE_FILE),
-    )
-    .map_err(|_| McpServerStorageError::DatabaseUnavailable)?;
+    let store =
+        SqliteMcpToolCatalogStore::open(application_directory.join(MCP_TOOL_CATALOG_DATABASE_FILE))
+            .map_err(|_| McpServerStorageError::DatabaseUnavailable)?;
     audit_private_directory(&application_directory, &user_sid)
         .map_err(map_mcp_server_storage_error)?;
     Ok(store)

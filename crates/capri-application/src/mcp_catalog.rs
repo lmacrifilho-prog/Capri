@@ -98,10 +98,7 @@ impl std::fmt::Debug for McpToolCatalogService {
 }
 
 impl McpToolCatalogService {
-    pub fn new(
-        store: Arc<dyn McpToolCatalogStore>,
-        servers: McpServerRegistryService,
-    ) -> Self {
+    pub fn new(store: Arc<dyn McpToolCatalogStore>, servers: McpServerRegistryService) -> Self {
         Self { store, servers }
     }
 
@@ -209,17 +206,12 @@ impl McpToolCatalogService {
             return Err(McpToolCatalogFailure::ServerRevisionMismatch);
         }
         let reviewed = current
-            .reviewed(
-                expected_entry_revision,
-                expected_fingerprint,
-                decision,
-            )
+            .reviewed(expected_entry_revision, expected_fingerprint, decision)
             .map_err(McpToolCatalogFailure::InvalidTool)?;
-        if !self.store.update_review(
-            &reviewed,
-            expected_entry_revision,
-            expected_fingerprint,
-        )? {
+        if !self
+            .store
+            .update_review(&reviewed, expected_entry_revision, expected_fingerprint)?
+        {
             return Err(McpToolCatalogFailure::Conflict);
         }
         Ok(reviewed)
@@ -390,11 +382,7 @@ mod tests {
         )
     }
 
-    fn discovered(
-        id: &McpServerId,
-        description: &str,
-        name: &str,
-    ) -> McpDiscoveredTool {
+    fn discovered(id: &McpServerId, description: &str, name: &str) -> McpDiscoveredTool {
         McpDiscoveredTool::new_pending(
             id.clone(),
             1,
@@ -409,11 +397,7 @@ mod tests {
     fn discovery_records_pending_inventory_and_requires_explicit_review() {
         let (catalog, servers, id) = setup();
         let entries = catalog
-            .replace_discovery_snapshot(
-                &id,
-                1,
-                vec![discovered(&id, "Search", "search")],
-            )
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
             .unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].review_state(), McpToolReviewState::Pending);
@@ -511,11 +495,7 @@ mod tests {
             .unwrap();
         servers.revoke(&id).unwrap();
         assert_eq!(
-            catalog.replace_discovery_snapshot(
-                &id,
-                1,
-                vec![discovered(&id, "Search", "search")]
-            ),
+            catalog.replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")]),
             Err(McpToolCatalogFailure::ServerRevoked)
         );
         assert_eq!(

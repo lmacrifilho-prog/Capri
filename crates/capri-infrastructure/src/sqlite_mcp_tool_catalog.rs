@@ -5,12 +5,10 @@
 //! usam compare-and-swap por revisão e fingerprint.
 
 use capri_application::mcp_catalog::{
-    McpToolCatalogStore, McpToolCatalogStoreFailure, MAX_DISCOVERED_TOOLS_PER_SERVER,
+    MAX_DISCOVERED_TOOLS_PER_SERVER, McpToolCatalogStore, McpToolCatalogStoreFailure,
 };
 use capri_domain::mcp::McpServerId;
-use capri_domain::mcp_catalog::{
-    McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState,
-};
+use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState};
 use rusqlite::{Connection, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -72,7 +70,8 @@ pub struct SqliteMcpToolCatalogStore {
 
 impl SqliteMcpToolCatalogStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, McpToolCatalogStoreFailure> {
-        let connection = Connection::open(path).map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let connection =
+            Connection::open(path).map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
         Self::new(connection)
     }
 
@@ -169,8 +168,8 @@ impl SqliteMcpToolCatalogStore {
     ) -> Result<McpDiscoveredTool, McpToolCatalogStoreFailure> {
         let server_id =
             McpServerId::new(server_id).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
-        let server_revision = u64::try_from(server_revision)
-            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let server_revision =
+            u64::try_from(server_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let revision =
             u64::try_from(revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let review_state = parse_review_state(&review_state)?;
@@ -192,9 +191,7 @@ impl SqliteMcpToolCatalogStore {
             | McpDiscoveredToolFailure::InvalidServerRevision
             | McpDiscoveredToolFailure::InvalidRevision
             | McpDiscoveredToolFailure::InvalidReviewState
-            | McpDiscoveredToolFailure::RevisionConflict => {
-                McpToolCatalogStoreFailure::CorruptData
-            }
+            | McpDiscoveredToolFailure::RevisionConflict => McpToolCatalogStoreFailure::CorruptData,
         })
     }
 }
@@ -327,8 +324,8 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
         {
             return Err(McpToolCatalogStoreFailure::CorruptData);
         }
-        let expected_revision =
-            i64::try_from(expected_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let expected_revision = i64::try_from(expected_revision)
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let next_revision =
             i64::try_from(next_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let connection = self
@@ -419,12 +416,16 @@ mod tests {
                 McpToolReviewDecision::Approve,
             )
             .unwrap();
-        assert!(store
-            .update_review(&approved, 1, candidate.content_fingerprint())
-            .unwrap());
-        assert!(!store
-            .update_review(&approved, 1, candidate.content_fingerprint())
-            .unwrap());
+        assert!(
+            store
+                .update_review(&approved, 1, candidate.content_fingerprint())
+                .unwrap()
+        );
+        assert!(
+            !store
+                .update_review(&approved, 1, candidate.content_fingerprint())
+                .unwrap()
+        );
         let loaded = store.list_for_server(candidate.server_id()).unwrap();
         assert_eq!(loaded[0].review_state(), McpToolReviewState::Approved);
     }

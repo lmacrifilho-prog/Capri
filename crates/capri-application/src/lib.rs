@@ -6,8 +6,8 @@
 
 pub mod agent_orchestration;
 pub mod conversation;
-pub mod mcp_servers;
 pub mod mcp_catalog;
+pub mod mcp_servers;
 pub mod provider_connection;
 pub mod provider_gateway;
 pub mod skills;
@@ -830,8 +830,7 @@ impl ApplicationRuntime {
         store: Arc<dyn mcp_catalog::McpToolCatalogStore>,
     ) -> Self {
         if let Some(servers) = self.mcp_server_registry.clone() {
-            self.mcp_tool_catalog =
-                Some(mcp_catalog::McpToolCatalogService::new(store, servers));
+            self.mcp_tool_catalog = Some(mcp_catalog::McpToolCatalogService::new(store, servers));
         }
         self
     }

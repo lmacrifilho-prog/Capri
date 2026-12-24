@@ -73,8 +73,7 @@ impl McpDiscoveredTool {
             return Err(McpDiscoveredToolFailure::InvalidRemoteName);
         }
         if description.as_ref().is_some_and(|value| {
-            value.len() > MAX_REMOTE_TOOL_DESCRIPTION_BYTES
-                || value.chars().any(char::is_control)
+            value.len() > MAX_REMOTE_TOOL_DESCRIPTION_BYTES || value.chars().any(char::is_control)
         }) {
             return Err(McpDiscoveredToolFailure::InvalidDescription);
         }
@@ -126,10 +125,7 @@ impl McpDiscoveredTool {
 
     /// Preserves a human decision only when server revision and remote content
     /// are byte-for-byte unchanged. Any difference returns to Pending.
-    pub fn refreshed(
-        &self,
-        candidate: Self,
-    ) -> Result<Self, McpDiscoveredToolFailure> {
+    pub fn refreshed(&self, candidate: Self) -> Result<Self, McpDiscoveredToolFailure> {
         if self.server_id != candidate.server_id || self.remote_name != candidate.remote_name {
             return Err(McpDiscoveredToolFailure::ContentMismatch);
         }
@@ -155,9 +151,7 @@ impl McpDiscoveredTool {
         expected_fingerprint: &str,
         decision: McpToolReviewDecision,
     ) -> Result<Self, McpDiscoveredToolFailure> {
-        if self.revision != expected_revision
-            || self.content_fingerprint != expected_fingerprint
-        {
+        if self.revision != expected_revision || self.content_fingerprint != expected_fingerprint {
             return Err(McpDiscoveredToolFailure::RevisionConflict);
         }
         if self.review_state != McpToolReviewState::Pending {
@@ -244,8 +238,7 @@ fn schema_value_is_bounded(value: &Value, depth: usize) -> bool {
                     .all(|value| schema_value_is_bounded(value, depth + 1))
         }
         Value::String(value) => {
-            value.len() <= MAX_SCHEMA_STRING_BYTES
-                && !value.chars().any(char::is_control)
+            value.len() <= MAX_SCHEMA_STRING_BYTES && !value.chars().any(char::is_control)
         }
         Value::Number(_) | Value::Bool(_) | Value::Null => true,
     }
@@ -253,7 +246,11 @@ fn schema_value_is_bounded(value: &Value, depth: usize) -> bool {
 
 fn content_fingerprint(name: &str, description: Option<&str>, schema: &str) -> String {
     let mut digest = Sha256::new();
-    for value in [name.as_bytes(), description.unwrap_or("").as_bytes(), schema.as_bytes()] {
+    for value in [
+        name.as_bytes(),
+        description.unwrap_or("").as_bytes(),
+        schema.as_bytes(),
+    ] {
         digest.update((value.len() as u64).to_be_bytes());
         digest.update(value);
     }
@@ -368,14 +365,16 @@ mod tests {
             )
             .unwrap();
         let refreshed = approved
-            .refreshed(McpDiscoveredTool::new_pending(
-                edited_server.id().clone(),
-                edited_server.revision(),
-                "search",
-                Some("Search the web".to_owned()),
-                r#"{"type":"object"}"#,
+            .refreshed(
+                McpDiscoveredTool::new_pending(
+                    edited_server.id().clone(),
+                    edited_server.revision(),
+                    "search",
+                    Some("Search the web".to_owned()),
+                    r#"{"type":"object"}"#,
+                )
+                .unwrap(),
             )
-            .unwrap())
             .unwrap();
         assert_eq!(refreshed.review_state(), McpToolReviewState::Pending);
         assert!(!refreshed.is_approved_for(&edited_server));
