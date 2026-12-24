@@ -3130,27 +3130,28 @@ impl CapriRootView {
         self.mcp_tool_notice = None;
         cx.notify();
 
+        let task_server_id = server_id.clone();
         let task = cx.background_executor().spawn(async move {
-            catalog.list_tool_summaries_by_server_id(&server_id)
+            catalog.list_tool_summaries_by_server_id(&task_server_id)
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
+                let is_current_request = matches!(
+                    &view.mcp_tool_inventory,
+                    McpToolInventory::Loading { server_id: current } if current == &server_id
+                );
+                if !is_current_request {
+                    return;
+                }
                 view.mcp_tool_inventory = match result {
                     Ok(tools) => McpToolInventory::Loaded {
-                        server_id: match &view.mcp_tool_inventory {
-                            McpToolInventory::Loading { server_id } => server_id.clone(),
-                            _ => String::new(),
-                        },
+                        server_id: server_id.clone(),
                         tools,
                     },
-                    Err(_) => {
-                        let server_id = match &view.mcp_tool_inventory {
-                            McpToolInventory::Loading { server_id } => server_id.clone(),
-                            _ => String::new(),
-                        };
-                        McpToolInventory::Unavailable { server_id }
-                    }
+                    Err(_) => McpToolInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
                 };
                 cx.notify();
             });
@@ -3179,21 +3180,29 @@ impl CapriRootView {
         self.mcp_tool_notice = None;
         cx.notify();
 
+        let task_server_id = server_id.clone();
         let task = cx.background_executor().spawn(async move {
             let decision = catalog.review_tool_by_values(
-                &server_id,
+                &task_server_id,
                 &remote_name,
                 entry_revision,
                 &fingerprint,
                 approve,
             );
-            let tools = catalog.list_tool_summaries_by_server_id(&server_id);
+            let tools = catalog.list_tool_summaries_by_server_id(&task_server_id);
             (decision, tools)
         });
 
         cx.spawn(async move |this, cx| {
             let (decision, tools) = task.await;
             let _ = this.update(cx, |view, cx| {
+                let is_current_request = matches!(
+                    &view.mcp_tool_inventory,
+                    McpToolInventory::Loading { server_id: current } if current == &server_id
+                );
+                if !is_current_request {
+                    return;
+                }
                 view.mcp_tool_inventory = match tools {
                     Ok(tools) => McpToolInventory::Loaded {
                         server_id: server_id.clone(),
