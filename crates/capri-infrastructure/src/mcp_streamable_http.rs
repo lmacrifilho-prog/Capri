@@ -15,7 +15,7 @@ use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
 use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
-use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure};
+use capri_domain::mcp_catalog::McpDiscoveredTool;
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -245,7 +245,7 @@ pub async fn discover_streamable_http_tools(
             schema,
         ) {
             Ok(entry) => entry,
-            Err(_failure: McpDiscoveredToolFailure) => {
+            Err(_) => {
                 let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
                 return Err(McpStreamableHttpFailure::InvalidRemoteToolSchema);
             }
