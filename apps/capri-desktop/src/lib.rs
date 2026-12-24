@@ -961,10 +961,7 @@ impl CapriRootView {
             focused_route: Some(AppRoute::Overview),
         };
 
-        #[cfg(any(
-            feature = "ci-skill-review-smoke",
-            feature = "ci-agent-recovery-smoke"
-        ))]
+        #[cfg(any(feature = "ci-skill-review-smoke", feature = "ci-agent-recovery-smoke"))]
         let mut view = view;
         #[cfg(feature = "ci-skill-review-smoke")]
         if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
