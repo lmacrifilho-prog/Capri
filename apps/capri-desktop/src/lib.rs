@@ -3129,7 +3129,7 @@ impl CapriRootView {
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(if server.state == McpServerState::Disabled {
+                    .text_color(rgb(if server.state == McpServerDisplayState::Disabled {
                         design_tokens::WARNING
                     } else {
                         design_tokens::MUTED
@@ -3137,7 +3137,7 @@ impl CapriRootView {
                     .child(state_label),
             );
 
-        if server.state == McpServerState::Disabled {
+        if server.state == McpServerDisplayState::Disabled {
             if revoke_pending {
                 let confirm_id = server_id.clone();
                 row = row
