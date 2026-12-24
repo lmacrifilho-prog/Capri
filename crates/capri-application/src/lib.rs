@@ -995,23 +995,58 @@ impl ApplicationRuntime {
             .filter(|profile| profile.state() == ProviderProfileState::Ready)
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
 
+        let run_id = run_id.into();
+        let objective = objective.into();
         let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let definition =
-            TaskDefinition::new(task_id, None, Vec::new(), objective, permissions.clone())
-                .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let definition = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            objective.clone(),
+            permissions.clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let graph = TaskGraph::new(vec![definition]).map_err(AgentRunStartFailure::TaskGraph)?;
         let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
             .and_then(|budget| budget.with_model_token_budget(8_192))
             .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
-        let session =
-            OrchestrationSession::new(run_id, graph.clone(), budget, audit_sink, checkpoint_store)
-                .map_err(AgentRunStartFailure::Session)?;
+        let run_store = self
+            .agent_run_definition_store
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let run_definition = AgentRunDefinition::new(
+            run_id.clone(),
+            objective,
+            profile_id.as_str(),
+            permissions.clone(),
+            budget,
+        )
+        .map_err(AgentRunStartFailure::DefinitionStore)?;
+        run_store
+            .create_active(&run_definition)
+            .map_err(AgentRunStartFailure::DefinitionStore)?;
+        let session = match OrchestrationSession::new(
+            run_id.clone(),
+            graph.clone(),
+            budget,
+            audit_sink,
+            checkpoint_store,
+        ) {
+            Ok(session) => session,
+            Err(error) => {
+                let _ = run_store.mark_terminal(&run_id);
+                return Err(AgentRunStartFailure::Session(error));
+            }
+        };
         let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
-        handle
-            .refresh_ready()
-            .map_err(AgentRunStartFailure::Session)?;
-        self.set_agent_permissions(permissions)
-            .map_err(AgentRunStartFailure::Policy)?;
+        if let Err(error) = handle.refresh_ready() {
+            let _ = run_store.mark_terminal(&run_id);
+            return Err(AgentRunStartFailure::Session(error));
+        }
+        if let Err(error) = self.set_agent_permissions(permissions) {
+            let _ = run_store.mark_terminal(&run_id);
+            return Err(AgentRunStartFailure::Policy(error));
+        }
         self.orchestration_runner = Some(AgentOrchestrationRunner::new(
             handle.clone(),
             graph,
@@ -1023,15 +1058,107 @@ impl ApplicationRuntime {
         Ok(())
     }
 
+    /// Re-enables only the saved delegated permissions after explicit user resume.
+    pub fn resume_agent_run(
+        &self,
+        selected_profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored || self.orchestration_runner.is_none() {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let definition = self
+            .agent_run_definition_store
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?
+            .load_active()
+            .map_err(AgentRunStartFailure::DefinitionStore)?
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        if definition.profile_id() != selected_profile_id
+            || !permissions.is_subset(definition.permissions())
+        {
+            return Err(AgentRunStartFailure::InvalidProfile);
+        }
+        let repository = self
+            .profile_repository
+            .as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(selected_profile_id.to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let ready = repository
+            .find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .is_some_and(|profile| profile.state() == ProviderProfileState::Ready);
+        if !ready {
+            return Err(AgentRunStartFailure::InvalidProfile);
+        }
+        self.set_agent_permissions(permissions)
+            .map_err(AgentRunStartFailure::Policy)
+    }
+
+    /// A retry after a process crash/unknown side effect is a separate human decision.
+    pub fn confirm_agent_outcome_unknown_retry(&self) -> Result<(), AgentRunStartFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot.task_states.iter().any(|task| {
+            task.task_id == task_id && task.state == TaskState::OutcomeUnknown
+        }) {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        let effects = BTreeMap::from([(
+            task_id.clone(),
+            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
+        )]);
+        handle
+            .confirm_outcome_unknown_retry(&task_id, &effects)
+            .map_err(AgentRunStartFailure::Session)
+    }
+
     pub fn agent_orchestration_runner(&self) -> Option<AgentOrchestrationRunner> {
         self.orchestration_runner.clone()
     }
 
     pub fn run_agent_tasks(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
-        self.orchestration_runner
+        let result = self
+            .orchestration_runner
             .as_ref()
             .ok_or(AgentRunFailure::InvalidScope)?
-            .run_ready_tasks()
+            .run_ready_tasks();
+        self.mark_agent_run_terminal_if_safe()?;
+        result
+    }
+
+    fn mark_agent_run_terminal_if_safe(&self) -> Result<(), AgentRunFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?;
+        let snapshot = handle.snapshot().map_err(|_| AgentRunFailure::InvalidScope)?;
+        let unresolved = snapshot.task_states.iter().any(|task| {
+            matches!(
+                task.state,
+                TaskState::Queued
+                    | TaskState::Ready
+                    | TaskState::Running
+                    | TaskState::WaitingApproval
+                    | TaskState::Cancelling
+                    | TaskState::OutcomeUnknown
+            )
+        });
+        if !unresolved {
+            self.agent_run_definition_store
+                .as_ref()
+                .ok_or(AgentRunFailure::InvalidScope)?
+                .mark_terminal(&snapshot.run_id)
+                .map_err(|_| AgentRunFailure::InvalidScope)?;
+        }
+        Ok(())
     }
 
     pub fn clear_agent_permissions(&self) -> Result<(), ToolPolicyFailure> {
