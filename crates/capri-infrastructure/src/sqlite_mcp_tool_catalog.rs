@@ -193,7 +193,8 @@ impl SqliteMcpToolCatalogStore {
             | McpDiscoveredToolFailure::InvalidReviewState
             | McpDiscoveredToolFailure::RevisionConflict
             | McpDiscoveredToolFailure::ReviewRequired
-            | McpDiscoveredToolFailure::UnsupportedInputSchema => {
+            | McpDiscoveredToolFailure::UnsupportedInputSchema
+            | McpDiscoveredToolFailure::InvalidLocalToolId => {
                 McpToolCatalogStoreFailure::CorruptData
             }
         })
