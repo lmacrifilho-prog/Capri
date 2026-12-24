@@ -5,7 +5,7 @@
 //! permissões nem autoriza execução.
 
 use crate::mcp::{McpServerId, McpServerRegistration, McpServerState};
-use crate::tools::ToolSchema;
+use crate::tools::{ToolId, ToolSchema};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -29,6 +29,7 @@ pub enum McpDiscoveredToolFailure {
     RevisionConflict,
     ReviewRequired,
     UnsupportedInputSchema,
+    InvalidLocalToolId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +203,40 @@ impl McpDiscoveredTool {
             return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
         }
         Ok(schema)
+    }
+
+    /// Returns a stable local identifier only for a tool approved against the
+    /// current server revision. Remote metadata never supplies permissions,
+    /// risk, a manifest, or an executor.
+    pub fn reviewed_local_tool_id(
+        &self,
+        server: &McpServerRegistration,
+    ) -> Result<ToolId, McpDiscoveredToolFailure> {
+        if !self.is_approved_for(server) {
+            return Err(McpDiscoveredToolFailure::ReviewRequired);
+        }
+
+        let server_id = self.server_id.as_str().as_bytes();
+        let remote_name = self.remote_name.as_bytes();
+        let mut hasher = Sha256::new();
+        hasher.update(b"capri:mcp-tool-id:v1\\0");
+        hasher.update((server_id.len() as u64).to_be_bytes());
+        hasher.update(server_id);
+        hasher.update((remote_name.len() as u64).to_be_bytes());
+        hasher.update(remote_name);
+        let digest = hasher.finalize();
+
+        let hex = b"0123456789abcdef";
+        let mut suffix = String::with_capacity(24);
+        for byte in digest.iter().take(12) {
+            suffix.push(hex[usize::from(byte >> 4)] as char);
+            suffix.push(hex[usize::from(byte & 0x0f)] as char);
+        }
+
+        // server ID is bounded to 64 ASCII bytes; with the 96-bit digest this
+        // remains below ToolId's 96-byte maximum.
+        let value = format!("mcp-{}-{suffix}", self.server_id.as_str());
+        ToolId::new(value).map_err(|_| McpDiscoveredToolFailure::InvalidLocalToolId)
     }
 
     pub fn server_id(&self) -> &McpServerId {
@@ -700,6 +735,93 @@ mod tests {
             .unwrap();
         assert_eq!(
             approved.reviewed_input_schema(&edited),
+            Err(McpDiscoveredToolFailure::ReviewRequired)
+        );
+    }
+
+    #[test]
+    fn reviewed_local_tool_id_is_namespaced_stable_and_bounded() {
+        let server = server();
+        let pending = candidate(&server, "Search the web");
+        assert_eq!(
+            pending.reviewed_local_tool_id(&server),
+            Err(McpDiscoveredToolFailure::ReviewRequired)
+        );
+        let approved = pending
+            .reviewed(
+                pending.revision(),
+                pending.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let id = approved.reviewed_local_tool_id(&server).unwrap();
+        assert!(id.as_str().starts_with("mcp-research-"));
+        assert!(id.as_str().len() <= 96);
+        assert_eq!(id, approved.reviewed_local_tool_id(&server).unwrap());
+
+        let other_server = McpServerRegistration::new_disabled(
+            McpServerId::new("other").unwrap(),
+            "Other",
+            McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
+        )
+        .unwrap();
+        let other_pending = McpDiscoveredTool::new_pending(
+            other_server.id().clone(),
+            other_server.revision(),
+            "search",
+            Some("Search the web".to_owned()),
+            r#"{\"type\":\"object\",\"additionalProperties\":false}"#,
+        )
+        .unwrap();
+        let other_approved = other_pending
+            .reviewed(
+                other_pending.revision(),
+                other_pending.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        assert_ne!(
+            id,
+            other_approved.reviewed_local_tool_id(&other_server).unwrap()
+        );
+
+        let different_name = McpDiscoveredTool::new_pending(
+            server.id().clone(),
+            server.revision(),
+            "lookup",
+            Some("Search the web".to_owned()),
+            r#"{\"type\":\"object\",\"additionalProperties\":false}"#,
+        )
+        .unwrap();
+        let different_name = different_name
+            .reviewed(
+                different_name.revision(),
+                different_name.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        assert_ne!(id, different_name.reviewed_local_tool_id(&server).unwrap());
+    }
+
+    #[test]
+    fn reviewed_local_tool_id_rejects_stale_server_revision() {
+        let server = server();
+        let pending = candidate(&server, "Search the web");
+        let approved = pending
+            .reviewed(
+                pending.revision(),
+                pending.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let edited_server = server
+            .edited_disabled(
+                "Research",
+                McpServerEndpoint::parse("https://other.example.com/rpc").unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            approved.reviewed_local_tool_id(&edited_server),
             Err(McpDiscoveredToolFailure::ReviewRequired)
         );
     }

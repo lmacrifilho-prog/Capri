@@ -389,7 +389,7 @@ mod tests {
             let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
             let candidate = entry();
             store
-                .replace_snapshot(candidate.server_id(), 1, &[candidate.clone()])
+                .replace_snapshot(candidate.server_id(), 1, std::slice::from_ref(&candidate))
                 .unwrap();
             let loaded = store.list_for_server(candidate.server_id()).unwrap();
             assert_eq!(loaded, vec![candidate]);
@@ -411,7 +411,7 @@ mod tests {
         let store = SqliteMcpToolCatalogStore::new(Connection::open_in_memory().unwrap()).unwrap();
         let candidate = entry();
         store
-            .replace_snapshot(candidate.server_id(), 1, &[candidate.clone()])
+            .replace_snapshot(candidate.server_id(), 1, std::slice::from_ref(&candidate))
             .unwrap();
         let approved = candidate
             .reviewed(
