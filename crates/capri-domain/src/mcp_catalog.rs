@@ -5,6 +5,7 @@
 //! permissões nem autoriza execução.
 
 use crate::mcp::{McpServerId, McpServerRegistration, McpServerState};
+use crate::tools::ToolSchema;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -26,6 +27,8 @@ pub enum McpDiscoveredToolFailure {
     InvalidReviewState,
     ContentMismatch,
     RevisionConflict,
+    ReviewRequired,
+    UnsupportedInputSchema,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +183,27 @@ impl McpDiscoveredTool {
             && server.state() != McpServerState::Revoked
     }
 
+    /// Converts the remote input schema only after a current local review.
+    ///
+    /// This intentionally supports a strict JSON Schema subset. Unknown
+    /// keywords and constructs the local ToolSchema cannot represent fail
+    /// closed; a review never grants permissions or enables execution.
+    pub fn reviewed_input_schema(
+        &self,
+        server: &McpServerRegistration,
+    ) -> Result<ToolSchema, McpDiscoveredToolFailure> {
+        if !self.is_approved_for(server) {
+            return Err(McpDiscoveredToolFailure::ReviewRequired);
+        }
+        let value: Value = serde_json::from_str(&self.input_schema_json)
+            .map_err(|_| McpDiscoveredToolFailure::InvalidInputSchema)?;
+        let schema = parse_supported_schema(&value, 0)?;
+        if !matches!(schema, ToolSchema::Object { .. }) {
+            return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+        }
+        Ok(schema)
+    }
+
     pub fn server_id(&self) -> &McpServerId {
         &self.server_id
     }
@@ -203,6 +227,174 @@ impl McpDiscoveredTool {
     }
     pub const fn review_state(&self) -> McpToolReviewState {
         self.review_state
+    }
+}
+
+
+fn parse_supported_schema(
+    value: &Value,
+    depth: usize,
+) -> Result<ToolSchema, McpDiscoveredToolFailure> {
+    if depth > MAX_SCHEMA_DEPTH {
+        return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+    }
+    let object = value
+        .as_object()
+        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?;
+
+    for key in ["description", "title"] {
+        if object.get(key).is_some_and(|value| {
+            value.as_str().is_none_or(|text| text.len() > MAX_REMOTE_TOOL_DESCRIPTION_BYTES)
+        }) {
+            return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+        }
+    }
+    if object.get("$schema").is_some_and(|value| {
+        value.as_str() != Some("https://json-schema.org/draft/2020-12/schema")
+    }) {
+        return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+    }
+
+    let kind = object
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?;
+
+    let common = ["type", "description", "title", "$schema"];
+    let allowed = |specific: &[&str]| {
+        object
+            .keys()
+            .all(|key| common.contains(&key.as_str()) || specific.contains(&key.as_str()))
+    };
+
+    match kind {
+        "object" => {
+            if !allowed(&["properties", "required", "additionalProperties"])
+                || object.get("additionalProperties") != Some(&Value::Bool(false))
+            {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+
+            let mut properties = std::collections::BTreeMap::new();
+            if let Some(raw_properties) = object.get("properties") {
+                let raw_properties = raw_properties
+                    .as_object()
+                    .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?;
+                if raw_properties.len() > MAX_SCHEMA_OBJECT_FIELDS {
+                    return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+                }
+                for (name, raw_schema) in raw_properties {
+                    let schema = parse_supported_schema(raw_schema, depth + 1)?;
+                    properties.insert(name.clone(), schema);
+                }
+            }
+
+            let mut required = std::collections::BTreeSet::new();
+            if let Some(raw_required) = object.get("required") {
+                let raw_required = raw_required
+                    .as_array()
+                    .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?;
+                if raw_required.len() > MAX_SCHEMA_OBJECT_FIELDS {
+                    return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+                }
+                for raw_name in raw_required {
+                    let name = raw_name
+                        .as_str()
+                        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?;
+                    if !properties.contains_key(name) || !required.insert(name.to_owned()) {
+                        return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+                    }
+                }
+            }
+            Ok(ToolSchema::Object {
+                properties,
+                required,
+                allow_additional_properties: false,
+            })
+        }
+        "array" => {
+            if !allowed(&["items", "maxItems"]) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            let items = parse_supported_schema(
+                object
+                    .get("items")
+                    .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                depth + 1,
+            )?;
+            let max_items = match object.get("maxItems") {
+                Some(value) => usize::try_from(
+                    value
+                        .as_u64()
+                        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                )
+                .map_err(|_| McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                None => MAX_SCHEMA_ARRAY_ITEMS,
+            };
+            if max_items > MAX_SCHEMA_ARRAY_ITEMS {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            Ok(ToolSchema::Array {
+                items: Box::new(items),
+                max_items,
+            })
+        }
+        "string" => {
+            if !allowed(&["maxLength"]) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            let max_length = match object.get("maxLength") {
+                Some(value) => usize::try_from(
+                    value
+                        .as_u64()
+                        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                )
+                .map_err(|_| McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                None => MAX_SCHEMA_STRING_BYTES,
+            };
+            if max_length > MAX_SCHEMA_STRING_BYTES {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            Ok(ToolSchema::String { max_length })
+        }
+        "integer" => {
+            if !allowed(&["minimum", "maximum"]) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            let minimum = match object.get("minimum") {
+                Some(value) => Some(
+                    value
+                        .as_i64()
+                        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                ),
+                None => None,
+            };
+            let maximum = match object.get("maximum") {
+                Some(value) => Some(
+                    value
+                        .as_i64()
+                        .ok_or(McpDiscoveredToolFailure::UnsupportedInputSchema)?,
+                ),
+                None => None,
+            };
+            if minimum.zip(maximum).is_some_and(|(min, max)| min > max) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            Ok(ToolSchema::Integer { minimum, maximum })
+        }
+        "boolean" => {
+            if !allowed(&[]) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            Ok(ToolSchema::Boolean)
+        }
+        "null" => {
+            if !allowed(&[]) {
+                return Err(McpDiscoveredToolFailure::UnsupportedInputSchema);
+            }
+            Ok(ToolSchema::Null)
+        }
+        _ => Err(McpDiscoveredToolFailure::UnsupportedInputSchema),
     }
 }
 
@@ -401,6 +593,97 @@ mod tests {
                 format!(r#"{{"description":"{}"}}"#, "x".repeat(70_000))
             ),
             Err(McpDiscoveredToolFailure::InvalidInputSchema)
+        );
+    }
+
+
+    #[test]
+    fn schema_conversion_requires_current_approval_and_accepts_only_bounded_subset() {
+        let server = server();
+        let pending = McpDiscoveredTool::new_pending(
+            server.id().clone(),
+            server.revision(),
+            "search",
+            Some("Search".to_owned()),
+            r#"{"type":"object","properties":{"query":{"type":"string","maxLength":200},"page":{"type":"integer","minimum":1,"maximum":10},"tags":{"type":"array","items":{"type":"string","maxLength":32},"maxItems":8}},"required":["query"],"additionalProperties":false}"#,
+        ).unwrap();
+        assert_eq!(
+            pending.reviewed_input_schema(&server),
+            Err(McpDiscoveredToolFailure::ReviewRequired)
+        );
+        let approved = pending.reviewed(
+            pending.revision(),
+            pending.content_fingerprint(),
+            McpToolReviewDecision::Approve,
+        ).unwrap();
+        let schema = approved.reviewed_input_schema(&server).unwrap();
+        assert_eq!(
+            schema,
+            ToolSchema::Object {
+                properties: std::collections::BTreeMap::from([
+                    ("query".to_owned(), ToolSchema::String { max_length: 200 }),
+                    ("page".to_owned(), ToolSchema::Integer {
+                        minimum: Some(1),
+                        maximum: Some(10)
+                    }),
+                    ("tags".to_owned(), ToolSchema::Array {
+                        items: Box::new(ToolSchema::String { max_length: 32 }),
+                        max_items: 8,
+                    }),
+                ]),
+                required: std::collections::BTreeSet::from(["query".to_owned()]),
+                allow_additional_properties: false,
+            }
+        );
+    }
+
+    #[test]
+    fn schema_conversion_rejects_unrepresentable_or_permissive_constructs() {
+        let server = server();
+        for schema in [
+            r#"{"type":"object","properties":{"value":{"type":"number"}},"additionalProperties":false}"#,
+            r#"{"type":"object","properties":{},"additionalProperties":true}"#,
+            r#"{"type":"object","properties":{"value":{"$ref":"#/definitions/value"}},"additionalProperties":false}"#,
+            r#"{"type":"object","properties":{"value":{"type":"string","pattern":"[a-z]+"}},"additionalProperties":false}"#,
+            r#"{"type":"object","properties":{"value":{"type":"string","maxLength":9000}},"additionalProperties":false}"#,
+            r#"{"type":"array","items":{"type":"string"}}"#,
+        ] {
+            let pending = McpDiscoveredTool::new_pending(
+                server.id().clone(),
+                server.revision(),
+                "search",
+                None,
+                schema,
+            ).unwrap();
+            let approved = pending.reviewed(
+                pending.revision(),
+                pending.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            ).unwrap();
+            assert_eq!(
+                approved.reviewed_input_schema(&server),
+                Err(McpDiscoveredToolFailure::UnsupportedInputSchema),
+                "accepted unsupported schema {schema}"
+            );
+        }
+    }
+
+    #[test]
+    fn schema_approval_is_invalidated_after_server_revision_changes() {
+        let server = server();
+        let pending = candidate(&server, "Search");
+        let approved = pending.reviewed(
+            pending.revision(),
+            pending.content_fingerprint(),
+            McpToolReviewDecision::Approve,
+        ).unwrap();
+        let edited = server.edited_disabled(
+            "Research",
+            crate::mcp::McpServerEndpoint::parse("https://other.example.com/rpc").unwrap(),
+        ).unwrap();
+        assert_eq!(
+            approved.reviewed_input_schema(&edited),
+            Err(McpDiscoveredToolFailure::ReviewRequired)
         );
     }
 
