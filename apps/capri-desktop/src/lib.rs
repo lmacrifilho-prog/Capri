@@ -26,7 +26,7 @@ use capri_application::skills::{
 };
 use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
-    ToolApprovalRequest, ToolPermission, ToolValue,
+    ToolApprovalRequest, ToolCancellation, ToolPermission, ToolValue,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -623,11 +623,15 @@ impl UiToolApprovalPort {
     }
 }
 
-impl ToolApprovalPort for UiToolApprovalPort {
-    fn request_approval(
+impl UiToolApprovalPort {
+    fn request_approval_inner(
         &self,
         request: &ToolApprovalRequest,
+        cancellation: Option<&ToolCancellation>,
     ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
         let sequence = self.next_id.fetch_add(1, Ordering::Relaxed);
         let request_id = format!("capri-tool-approval-{sequence:016x}");
         let approval_id =
@@ -665,17 +669,59 @@ impl ToolApprovalPort for UiToolApprovalPort {
                 response: sender,
             });
 
-        match receiver.recv_timeout(Duration::from_secs(120)) {
-            Ok(true) => Ok(ToolApprovalDecision::Approved {
-                approval_id,
-                valid_for: Duration::from_secs(30),
-            }),
-            Ok(false) => Ok(ToolApprovalDecision::Denied),
-            Err(_) => {
+        let max_wait = Duration::from_secs(120);
+        let poll_interval = Duration::from_millis(100);
+        let started = Instant::now();
+        loop {
+            if cancellation.is_some_and(ToolCancellation::is_requested) {
                 self.remove_pending(&request_id);
-                Err(ToolApprovalFailure::Unavailable)
+                return Err(ToolApprovalFailure::Cancelled);
+            }
+            let elapsed = started.elapsed();
+            if elapsed >= max_wait {
+                self.remove_pending(&request_id);
+                return Err(ToolApprovalFailure::Unavailable);
+            }
+            let remaining = max_wait - elapsed;
+            match receiver.recv_timeout(remaining.min(poll_interval)) {
+                Ok(approved) => {
+                    if cancellation.is_some_and(ToolCancellation::is_requested) {
+                        self.remove_pending(&request_id);
+                        return Err(ToolApprovalFailure::Cancelled);
+                    }
+                    return if approved {
+                        Ok(ToolApprovalDecision::Approved {
+                            approval_id,
+                            valid_for: Duration::from_secs(30),
+                        })
+                    } else {
+                        Ok(ToolApprovalDecision::Denied)
+                    };
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.remove_pending(&request_id);
+                    return Err(ToolApprovalFailure::Unavailable);
+                }
             }
         }
+    }
+}
+
+impl ToolApprovalPort for UiToolApprovalPort {
+    fn request_approval(
+        &self,
+        request: &ToolApprovalRequest,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        self.request_approval_inner(request, None)
+    }
+
+    fn request_approval_with_cancellation(
+        &self,
+        request: &ToolApprovalRequest,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        self.request_approval_inner(request, Some(cancellation))
     }
 }
 
@@ -6554,3 +6600,70 @@ mod tests {
         assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
     }
 }
+
+#[cfg(test)]
+mod ui_tool_approval_cancellation_tests {
+    use super::*;
+    use capri_application::tools::{ToolApprovalPort, ToolCancellation};
+    use capri_domain::tools::{
+        ToolId, ToolInvocation, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema,
+        ToolVersion,
+    };
+    use std::collections::BTreeSet;
+    use std::thread;
+
+    fn request() -> ToolApprovalRequest {
+        let manifest = ToolManifest::new(
+            ToolId::new("approval-cancel-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            "Cancellation-aware approval test",
+            ToolOrigin::BuiltIn,
+            ToolRisk::Sensitive,
+            BTreeSet::from([ToolPermission::WriteWorkspace]),
+            ToolSchema::String { max_length: 64 },
+            ToolSchema::Boolean,
+            1_000,
+            128,
+            128,
+            true,
+        )
+        .unwrap();
+        let invocation = ToolInvocation::new(
+            ToolId::new("approval-cancel-test").unwrap(),
+            ToolVersion::new(1, 0, 0),
+            Some("workspace:item".to_owned()),
+            ToolValue::String("test".to_owned()),
+        )
+        .unwrap();
+        ToolApprovalRequest {
+            manifest,
+            invocation,
+        }
+    }
+
+    #[test]
+    fn cancelling_waiting_human_approval_removes_prompt_without_issuing_grant() {
+        let port = UiToolApprovalPort::default();
+        let cancellation = ToolCancellation::new();
+        let request = request();
+        let worker_port = port.clone();
+        let worker_cancellation = cancellation.clone();
+        let worker = thread::spawn(move || {
+            worker_port.request_approval_with_cancellation(&request, &worker_cancellation)
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while port.pending_summaries().is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(port.pending_summaries().len(), 1);
+
+        cancellation.request();
+        assert_eq!(
+            worker.join().unwrap(),
+            Err(ToolApprovalFailure::Cancelled)
+        );
+        assert!(port.pending_summaries().is_empty());
+    }
+}
+

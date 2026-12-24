@@ -291,6 +291,27 @@ pub trait ToolApprovalPort: Send + Sync {
         &self,
         request: &ToolApprovalRequest,
     ) -> Result<ToolApprovalDecision, ToolApprovalFailure>;
+
+    /// Requests approval while observing the task's cancellation token.
+    ///
+    /// Implementations with blocking human prompts should override this method
+    /// and interrupt the wait when cancellation is requested. The default
+    /// preserves compatibility with nonblocking/legacy ports and checks both
+    /// before and after their approval request.
+    fn request_approval_with_cancellation(
+        &self,
+        request: &ToolApprovalRequest,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        if cancellation.is_requested() {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        let decision = self.request_approval(request)?;
+        if cancellation.is_requested() {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        Ok(decision)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +324,7 @@ pub enum ToolApprovalFailure {
     Missing,
     Expired,
     OperationMismatch,
+    Cancelled,
 }
 
 #[derive(Clone)]
@@ -414,6 +436,37 @@ impl ToolApprovalService {
         principal: ToolPrincipal,
         invocation: &ToolInvocation,
     ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        self.request_inner(registry, policy, principal, invocation, None)
+    }
+
+    pub fn request_with_cancellation(
+        &self,
+        registry: &ToolRegistry,
+        policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
+        invocation: &ToolInvocation,
+        cancellation: &ToolCancellation,
+    ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        self.request_inner(
+            registry,
+            policy,
+            principal,
+            invocation,
+            Some(cancellation),
+        )
+    }
+
+    fn request_inner(
+        &self,
+        registry: &ToolRegistry,
+        policy: &ToolPolicyEngine,
+        principal: ToolPrincipal,
+        invocation: &ToolInvocation,
+        cancellation: Option<&ToolCancellation>,
+    ) -> Result<ToolApprovalId, ToolApprovalFailure> {
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
         let manifest = registry
             .get(invocation.tool_id())
             .ok_or(ToolApprovalFailure::Missing)?;
@@ -436,7 +489,17 @@ impl ToolApprovalService {
             manifest: manifest.clone(),
             invocation: invocation.clone(),
         };
-        match self.port.request_approval(&request)? {
+        let decision = match cancellation {
+            Some(cancellation) => self
+                .port
+                .request_approval_with_cancellation(&request, cancellation)?,
+            None => self.port.request_approval(&request)?,
+        };
+        // Do not mint a short-lived grant if cancellation raced with approval.
+        if cancellation.is_some_and(ToolCancellation::is_requested) {
+            return Err(ToolApprovalFailure::Cancelled);
+        }
+        match decision {
             ToolApprovalDecision::Denied => Err(ToolApprovalFailure::Denied),
             ToolApprovalDecision::Approved {
                 approval_id,
@@ -679,6 +742,9 @@ impl ToolDispatcher {
         approval_id: Option<&ToolApprovalId>,
         cancellation: &ToolCancellation,
     ) -> Result<ToolValue, ToolDispatchFailure> {
+        if cancellation.is_requested() {
+            return Err(ToolDispatchFailure::Cancelled);
+        }
         let manifest = self
             .registry
             .get(invocation.tool_id())
@@ -713,9 +779,21 @@ impl ToolDispatcher {
                         })?
                         .clone()
                         .ok_or(ToolDispatchFailure::ApprovalRequired)?;
-                    service
-                        .request(&self.registry, &self.policy, principal, &invocation)
-                        .map_err(ToolDispatchFailure::ApprovalInvalid)?
+                    match service.request_with_cancellation(
+                        &self.registry,
+                        &self.policy,
+                        principal,
+                        &invocation,
+                        cancellation,
+                    ) {
+                        Ok(approval_id) => approval_id,
+                        Err(ToolApprovalFailure::Cancelled) => {
+                            return Err(ToolDispatchFailure::Cancelled);
+                        }
+                        Err(error) => {
+                            return Err(ToolDispatchFailure::ApprovalInvalid(error));
+                        }
+                    }
                 }
             };
             self.approvals
@@ -1096,6 +1174,33 @@ mod tests {
         }
     }
 
+    struct CancellationAwareApprovalPort {
+        started: mpsc::Sender<()>,
+    }
+
+    impl ToolApprovalPort for CancellationAwareApprovalPort {
+        fn request_approval(
+            &self,
+            _request: &ToolApprovalRequest,
+        ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+            Err(ToolApprovalFailure::Unavailable)
+        }
+
+        fn request_approval_with_cancellation(
+            &self,
+            _request: &ToolApprovalRequest,
+            cancellation: &ToolCancellation,
+        ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+            self.started
+                .send(())
+                .expect("the test must keep the approval start receiver alive");
+            while !cancellation.is_requested() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(ToolApprovalFailure::Cancelled)
+        }
+    }
+
     #[test]
     fn registry_is_deterministic_and_rejects_duplicate_ids() {
         let definition = manifest(
@@ -1306,6 +1411,64 @@ mod tests {
         ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
             Ok(ToolApprovalDecision::Denied)
         }
+    }
+
+    #[test]
+    fn cancelling_a_pending_approval_aborts_dispatch_without_grant_or_execution() {
+        let mut registry = ToolRegistry::new();
+        registry
+            .register(manifest(
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                ToolSchema::String { max_length: 32 },
+                ToolSchema::Boolean,
+                1_000,
+                128,
+            ))
+            .unwrap();
+        let policy = ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Agent, ToolPermission::WriteWorkspace)
+            .unwrap();
+        let executor = Arc::new(StaticExecutor {
+            output: ToolValue::Boolean(true),
+            calls: AtomicUsize::new(0),
+        });
+        let (started_tx, started_rx) = mpsc::channel();
+        let dispatcher = Arc::new(
+            ToolDispatcher::new(
+                registry,
+                policy,
+                ToolApprovalLedger::new(),
+                executor.clone(),
+                Arc::new(RecordingAudit::default()),
+            )
+            .with_approval_port(Arc::new(CancellationAwareApprovalPort {
+                started: started_tx,
+            })),
+        );
+        let cancellation = ToolCancellation::new();
+        let worker_dispatcher = Arc::clone(&dispatcher);
+        let worker_cancellation = cancellation.clone();
+        let operation = invocation(ToolValue::String("pending-cancel-test".to_owned()));
+        let worker = thread::spawn(move || {
+            worker_dispatcher.dispatch_for_agent(
+                operation,
+                None,
+                &worker_cancellation,
+            )
+        });
+
+        started_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("approval request should start");
+        cancellation.request();
+
+        assert_eq!(
+            worker.join().unwrap(),
+            Err(ToolDispatchFailure::Cancelled)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]
