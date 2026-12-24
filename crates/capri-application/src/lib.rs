@@ -897,6 +897,36 @@ impl ApplicationRuntime {
             .orchestration_checkpoint_store
             .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+
+        // A crash may happen after the active definition is committed but before
+        // OrchestrationSession::new has persisted its initial audit event. In that
+        // narrow window no worker could have received a start token, so archive the
+        // definition instead of leaving a permanently un-restorable active run.
+        let latest_audit_sequence = audit_sink
+            .latest_sequence(definition.run_id())
+            .map_err(|error| {
+                AgentRunStartFailure::Session(OrchestrationSessionFailure::Audit(error))
+            })?;
+        let checkpoint = checkpoint_store
+            .load_latest(definition.run_id())
+            .map_err(|error| {
+                AgentRunStartFailure::Session(OrchestrationSessionFailure::Checkpoint(error))
+            })?;
+        if latest_audit_sequence == 0 && checkpoint.is_none() {
+            let marked_terminal = store
+                .mark_terminal(definition.run_id())
+                .map_err(AgentRunStartFailure::DefinitionStore)?;
+            if !marked_terminal {
+                return Err(AgentRunStartFailure::DefinitionStore(
+                    AgentRunDefinitionFailure::NotFound,
+                ));
+            }
+            self.agent_run_recovery_notice = Some(
+                "Uma execução foi interrompida antes da inicialização do journal. Nenhuma tarefa foi iniciada; o registro foi arquivado e uma nova execução está liberada.".to_owned(),
+            );
+            return Ok(false);
+        }
+
         let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let task = TaskDefinition::new(
             task_id,
@@ -1486,6 +1516,45 @@ mod tests {
                 Ok(false)
             }
         }
+    }
+
+    #[test]
+    fn restore_archives_definition_if_crash_precedes_initial_journal_event() {
+        use capri_domain::tasks::TaskBudget;
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new(
+                    "orphan-definition",
+                    "An execution interrupted before scheduler creation",
+                    "profile-not-needed",
+                    BTreeSet::<ToolPermission>::new(),
+                    TaskBudget::new(0, 1, 1, 60_000, 4096, 16_384).unwrap(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(
+                std::sync::Arc::new(RuntimeTaskAudit::default()),
+                std::sync::Arc::new(EmptyRuntimeCheckpointStore),
+            )
+            .with_agent_run_definition_store(definitions.clone());
+
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(false));
+        assert!(!runtime.agent_run_is_restored());
+        assert!(runtime.orchestration_session().is_none());
+        assert!(definitions.load_active().unwrap().is_none());
+        assert!(
+            runtime
+                .agent_run_recovery_notice()
+                .unwrap()
+                .contains("antes da inicialização do journal")
+        );
     }
 
     #[test]
