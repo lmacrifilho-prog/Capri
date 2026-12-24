@@ -6,7 +6,6 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -29,6 +28,7 @@ use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
     ToolApprovalRequest, ToolCancellation, ToolPermission, ToolValue,
 };
+use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
@@ -428,7 +428,9 @@ impl AppRoute {
             Self::Overview => "Um ponto de partida claro para trabalhar com a Capri.",
             Self::Conversations => "Conversas, contexto e histórico local em um único espaço.",
             Self::Providers => "Configure e acompanhe os provedores de modelos suportados.",
-            Self::McpServers => "Inventarie servidores MCP e revogue integrações explicitamente; nenhuma conexão é iniciada nesta tela.",
+            Self::McpServers => {
+                "Inventarie servidores MCP e revogue integrações explicitamente; nenhuma conexão é iniciada nesta tela."
+            }
             Self::Tools => {
                 "Inspecione ferramentas, contratos e permissões antes de qualquer execução."
             }
@@ -6983,9 +6985,10 @@ mod tests {
             &self,
             server: &McpServerRegistration,
         ) -> Result<(), capri_application::mcp_servers::McpServerStoreFailure> {
-            let mut servers = self.servers.lock().map_err(|_| {
-                capri_application::mcp_servers::McpServerStoreFailure::Unavailable
-            })?;
+            let mut servers = self
+                .servers
+                .lock()
+                .map_err(|_| capri_application::mcp_servers::McpServerStoreFailure::Unavailable)?;
             if servers.contains_key(server.id()) {
                 return Err(capri_application::mcp_servers::McpServerStoreFailure::Conflict);
             }
@@ -6996,7 +6999,10 @@ mod tests {
         fn find_by_id(
             &self,
             id: &McpServerId,
-        ) -> Result<Option<McpServerRegistration>, capri_application::mcp_servers::McpServerStoreFailure> {
+        ) -> Result<
+            Option<McpServerRegistration>,
+            capri_application::mcp_servers::McpServerStoreFailure,
+        > {
             self.servers
                 .lock()
                 .map(|servers| servers.get(id).cloned())
@@ -7005,7 +7011,8 @@ mod tests {
 
         fn list_servers(
             &self,
-        ) -> Result<Vec<McpServerRegistration>, capri_application::mcp_servers::McpServerStoreFailure> {
+        ) -> Result<Vec<McpServerRegistration>, capri_application::mcp_servers::McpServerStoreFailure>
+        {
             self.servers
                 .lock()
                 .map(|servers| servers.values().cloned().collect())
@@ -7025,9 +7032,10 @@ mod tests {
             id: &McpServerId,
             expected_revision: u64,
         ) -> Result<bool, capri_application::mcp_servers::McpServerStoreFailure> {
-            let mut servers = self.servers.lock().map_err(|_| {
-                capri_application::mcp_servers::McpServerStoreFailure::Unavailable
-            })?;
+            let mut servers = self
+                .servers
+                .lock()
+                .map_err(|_| capri_application::mcp_servers::McpServerStoreFailure::Unavailable)?;
             let Some(current) = servers.get(id) else {
                 return Ok(false);
             };
@@ -7057,10 +7065,7 @@ mod tests {
             .register_disabled(
                 id.clone(),
                 "MCP UI server",
-                capri_domain::mcp::McpServerEndpoint::parse(
-                    "https://mcp.example.com/rpc",
-                )
-                .unwrap(),
+                capri_domain::mcp::McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
             )
             .unwrap();
         assert_eq!(server.state(), McpServerState::Disabled);
@@ -7194,6 +7199,7 @@ mod tests {
             AppRoute::Agents,
             AppRoute::Skills,
             AppRoute::Tools,
+            AppRoute::McpServers,
             AppRoute::Providers,
             AppRoute::Conversations,
             AppRoute::Overview,
