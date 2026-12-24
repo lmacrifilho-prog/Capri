@@ -441,6 +441,7 @@ fn build_pinned_http_client_with_timeouts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_domain::mcp_catalog::McpDiscoveredToolFailure;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
         McpServerEndpoint::parse(value).unwrap()
