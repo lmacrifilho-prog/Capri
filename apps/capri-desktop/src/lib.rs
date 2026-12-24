@@ -3985,7 +3985,9 @@ impl CapriRootView {
                 }
             }
             Err(error) => {
-                self.agent_run_notice = Some(format!("Não foi possível solicitar o cancelamento: {error:?}"));
+                self.agent_run_notice = Some(format!(
+                    "Não foi possível solicitar o cancelamento: {error:?}"
+                ));
             }
         }
         cx.notify();
