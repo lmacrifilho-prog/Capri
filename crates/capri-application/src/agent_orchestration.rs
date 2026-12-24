@@ -2362,6 +2362,15 @@ impl OrchestrationSessionSnapshot {
             .any(|task| task.state == TaskState::OutcomeUnknown)
     }
 
+    /// Presentation-safe identifiers for tasks that require a fresh approval after restart.
+    pub fn waiting_approval_task_ids(&self) -> Vec<String> {
+        self.task_states
+            .iter()
+            .filter(|task| task.state == TaskState::WaitingApproval)
+            .map(|task| task.task_id.as_str().to_owned())
+            .collect()
+    }
+
     /// Presentation-safe identifiers for tasks that require individual retry confirmation.
     pub fn outcome_unknown_task_ids(&self) -> Vec<String> {
         self.task_states
