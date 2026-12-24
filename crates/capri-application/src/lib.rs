@@ -1176,9 +1176,11 @@ impl ApplicationRuntime {
         let snapshot = handle.snapshot().map_err(|_| {
             AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
         })?;
-        if !snapshot.task_states.iter().any(|task| {
-            task.task_id == task_id && task.state == TaskState::WaitingApproval
-        }) {
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| task.task_id == task_id && task.state == TaskState::WaitingApproval)
+        {
             return Err(AgentRunStartFailure::InvalidTask);
         }
         handle
