@@ -2149,9 +2149,22 @@ pub enum AgentRunFailure {
     WorkerPanicked,
 }
 
-/// Executes only DAG-ready tasks in bounded concurrent batches. Task starts and
-/// token reservations are serialized through the session, while provider/tool I/O
-/// runs outside the session lock. A worker panic is recorded as OutcomeUnknown.
+fn task_requires_exclusive_execution(task: &TaskDefinition) -> bool {
+    task.declared_permissions().iter().any(|permission| {
+        matches!(
+            *permission,
+            ToolPermission::WriteWorkspace
+                | ToolPermission::NetworkAccess
+                | ToolPermission::ClipboardWrite
+                | ToolPermission::DesktopInteract
+        )
+    })
+}
+
+/// Executes only DAG-ready tasks in bounded concurrent batches. Mutable/shared
+/// resources are serialized conservatively; only read-only task scopes share a
+/// batch. Task transitions and token reservations are session-serialized, and a
+/// worker panic is recorded as OutcomeUnknown.
 #[derive(Clone)]
 pub struct AgentOrchestrationRunner {
     session: OrchestrationSessionHandle,
@@ -2213,15 +2226,44 @@ impl AgentOrchestrationRunner {
                 break;
             }
 
-            for batch in ready.chunks(concurrency_limit) {
+            let mut pending_ready = ready;
+            while !pending_ready.is_empty() {
+                // Unknown/shared mutable resources are exclusive. Only tasks
+                // declaring read-only capabilities may share a worker batch.
+                let first_id = pending_ready.remove(0);
+                let first_task = self
+                    .graph
+                    .task(&first_id)
+                    .cloned()
+                    .ok_or(AgentRunFailure::MissingTaskDefinition)?;
+                let first_is_exclusive = task_requires_exclusive_execution(&first_task);
+                let mut batch_ids = vec![first_id];
+                if !first_is_exclusive {
+                    let mut candidate_index = 0;
+                    while candidate_index < pending_ready.len()
+                        && batch_ids.len() < concurrency_limit
+                    {
+                        let candidate_id = &pending_ready[candidate_index];
+                        let candidate_task = self
+                            .graph
+                            .task(candidate_id)
+                            .ok_or(AgentRunFailure::MissingTaskDefinition)?;
+                        if task_requires_exclusive_execution(candidate_task) {
+                            candidate_index += 1;
+                        } else {
+                            batch_ids.push(pending_ready.remove(candidate_index));
+                        }
+                    }
+                }
+
                 // Prepare every scope before starting any worker in this batch.
-                // A dependency can only be in a later batch after its prerequisite
-                // has reached Succeeded and the scheduler releases it.
-                let mut prepared = Vec::with_capacity(batch.len());
-                for task_id in batch {
+                // A dependency can only be in a later readiness wave after its
+                // prerequisite has reached Succeeded and the scheduler releases it.
+                let mut prepared = Vec::with_capacity(batch_ids.len());
+                for task_id in batch_ids {
                     let task = self
                         .graph
-                        .task(task_id)
+                        .task(&task_id)
                         .cloned()
                         .ok_or(AgentRunFailure::MissingTaskDefinition)?;
                     let dependency_context = self.dependency_context(&task)?;
@@ -2231,7 +2273,7 @@ impl AgentOrchestrationRunner {
                         self.budget,
                     )
                     .map_err(|_| AgentRunFailure::InvalidScope)?;
-                    prepared.push((task_id.clone(), task, scope));
+                    prepared.push((task_id, task, scope));
                 }
 
                 // Reserve all scheduler slots before any provider/tool work starts.
@@ -2656,7 +2698,7 @@ mod tests {
     use super::*;
     use capri_domain::tasks::TaskDefinition;
     use std::sync::Condvar;
-    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn id(value: &str) -> TaskId {
         TaskId::new(value).unwrap()
@@ -3263,6 +3305,86 @@ mod tests {
                 .iter()
                 .all(|task| task.state == TaskState::Succeeded)
         );
+    }
+
+    struct MeasuringChatGenerationAdapter {
+        active: AtomicUsize,
+        max_active: AtomicUsize,
+    }
+
+    impl ChatGenerationAdapter for MeasuringChatGenerationAdapter {
+        fn generate_stream(
+            &self,
+            _profile: &ProviderProfile,
+            _context: &ContextSnapshot,
+            _cancellation: &ConversationCancellation,
+            on_delta: &mut dyn FnMut(&str) -> Result<(), ChatGenerationFailure>,
+        ) -> Result<crate::conversation::ChatCompletionMetadata, ChatGenerationFailure> {
+            let active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_active.fetch_max(active, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            let emitted = on_delta("serialized result");
+            self.active.fetch_sub(1, Ordering::SeqCst);
+            emitted?;
+            Ok(crate::conversation::ChatCompletionMetadata {
+                model: "serialized-fixture".to_owned(),
+                done_reason: Some("stop".to_owned()),
+            })
+        }
+    }
+
+    #[test]
+    fn runner_serializes_tasks_with_mutating_or_shared_resource_permissions() {
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                id("task-a-write"),
+                None,
+                Vec::new(),
+                "Write to the workspace",
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+            )
+            .unwrap(),
+            TaskDefinition::new(
+                id("task-b-read"),
+                None,
+                Vec::new(),
+                "Read from the workspace",
+                BTreeSet::from([ToolPermission::ReadWorkspace]),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let session = OrchestrationSession::new(
+            "run-exclusive-01",
+            graph.clone(),
+            budget(),
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(session);
+        let chat = Arc::new(MeasuringChatGenerationAdapter {
+            active: AtomicUsize::new(0),
+            max_active: AtomicUsize::new(0),
+        });
+        let executor = Arc::new(AgentTaskExecutor::new(chat.clone(), None));
+        let runner = AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget(),
+            ready_agent_profile(),
+            executor,
+        );
+
+        let results = runner.run_ready_tasks().unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(chat.max_active.load(Ordering::SeqCst), 1);
+        let snapshot = handle.snapshot().unwrap();
+        assert_eq!(snapshot.progress.succeeded, 2);
+        assert_eq!(snapshot.progress.active_tasks, 0);
     }
 
     #[test]
