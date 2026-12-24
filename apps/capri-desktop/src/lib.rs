@@ -3151,6 +3151,9 @@ impl CapriRootView {
                             .gap_2()
                             .child(
                                 div()
+                                    .id(SharedString::from(format!("mcp-server-revoke-warning-{server_id}")))
+                                    .role(Role::Group)
+                                    .aria_label("A revogação é permanente. Permissões de conexão pendentes serão rejeitadas e o servidor não poderá ser reativado.")
                                     .text_size(px(11.))
                                     .text_color(rgb(design_tokens::WARNING))
                                     .child("A revogação é permanente. Permissões de conexão pendentes serão rejeitadas e o servidor não poderá ser reativado."),
@@ -3176,6 +3179,10 @@ impl CapriRootView {
                             .child(
                                 div()
                                     .id(SharedString::from(format!("mcp-server-revoke-submit-{server_id}")))
+                                    .debug_selector({
+                                        let selector = format!("mcp-server-revoke-submit-{server_id}");
+                                        move || selector.clone()
+                                    })
                                     .role(Role::Button)
                                     .focusable()
                                     .tab_stop(true)
@@ -6997,7 +7004,15 @@ mod tests {
                 window.debug_a11y_tree_json()
             })
             .expect("confirmation panel should render");
-        assert!(confirmation_tree.contains("A revogação é permanente."));
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.pending_mcp_revocation.clone()),
+            Some("mcp-ui-server".to_owned()),
+            "the first click must place the server in an explicit pending-confirmation state"
+        );
+        assert!(
+            confirmation_tree.contains("A revogação é permanente."),
+            "the accessibility tree must expose the irreversible warning"
+        );
         assert!(confirmation_tree.contains("Confirmar revogação"));
 
         let confirm_button = cx
