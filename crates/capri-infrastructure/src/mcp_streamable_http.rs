@@ -7,10 +7,15 @@
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
+use capri_application::mcp_catalog::{
+    McpDiscoveredToolSummary, McpToolCatalogService, MAX_DISCOVERED_TOOLS_PER_SERVER,
+    MAX_MCP_INPUT_SCHEMA_BYTES,
+};
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
 use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
+use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -26,6 +31,8 @@ const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const TOOL_LIST_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_TOOL_LIST_PAGES: usize = 4;
 const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_SSE_EVENT_BYTES: usize = 64 * 1024;
 const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
@@ -44,6 +51,11 @@ pub enum McpStreamableHttpFailure {
     HttpClientBuildFailed,
     HandshakeTimeout,
     HandshakeFailed,
+    ToolListingTimeout,
+    ToolListingFailed,
+    TooManyDiscoveredTools,
+    InvalidRemoteToolSchema,
+    CatalogUpdateFailed,
     ServerChangedDuringProbe,
     SessionCloseTimeout,
     SessionCloseFailed,
@@ -120,6 +132,171 @@ pub async fn probe_streamable_http_server(
 
     match client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await {
         Ok(Some(_)) => Ok(()),
+        Ok(None) => Err(McpStreamableHttpFailure::SessionCloseTimeout),
+        Err(_) => Err(McpStreamableHttpFailure::SessionCloseFailed),
+    }
+}
+
+/// Connects only after explicit user authorization, retrieves a bounded tool
+/// inventory, stores every remote entry as Pending, and closes the session.
+///
+/// This does not create ToolManifest values, grants, dispatcher registrations,
+/// or execution capabilities. Human review and local policy remain separate.
+pub async fn discover_streamable_http_tools(
+    registry: McpServerRegistryService,
+    catalog: McpToolCatalogService,
+    permit: McpServerConnectionPermit,
+) -> Result<Vec<McpDiscoveredToolSummary>, McpStreamableHttpFailure> {
+    let server = registry
+        .validate_connection_probe(&permit)
+        .map_err(map_registry_failure)?;
+
+    let endpoint = server.endpoint().clone();
+    let endpoint_for_resolution = endpoint.clone();
+    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
+        resolve_and_validate_endpoint(&endpoint_for_resolution)
+    })
+    .await
+    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+
+    let transport =
+        build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
+
+    // Consume the single-use permit immediately before the handshake opens the
+    // network connection, not while DNS resolution or client construction runs.
+    registry
+        .consume_connection_probe(permit)
+        .map_err(map_registry_failure)?;
+
+    let mut client = tokio::time::timeout(
+        PROBE_HANDSHAKE_TIMEOUT,
+        ClientConfig::default().serve_with_lifecycle(
+            transport,
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+            },
+        ),
+    )
+    .await
+    .map_err(|_| McpStreamableHttpFailure::HandshakeTimeout)?
+    .map_err(|_| McpStreamableHttpFailure::HandshakeFailed)?;
+
+    // Do not send tools/list if the server was edited or revoked during
+    // connection setup.
+    let current = match registry.get_server(server.id()) {
+        Ok(current) => current,
+        Err(failure) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(map_registry_failure(failure));
+        }
+    };
+    if !current.as_ref().is_some_and(|current| {
+        current.state() == capri_domain::mcp::McpServerState::Disabled
+            && current.revision() == server.revision()
+    }) {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(match current {
+            Some(current) if current.revision() != server.revision() => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            _ => McpStreamableHttpFailure::ServerRevoked,
+        });
+    }
+
+    // RMCP enforces a page cap; the catalogue also enforces a hard item count.
+    // Each page is bounded by the Streamable HTTP JSON response size limit.
+    let listing = tokio::time::timeout(
+        TOOL_LIST_TIMEOUT,
+        client.peer().list_all_tools_with_max_pages(MAX_TOOL_LIST_PAGES),
+    )
+    .await;
+    let tools = match listing {
+        Err(_) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(McpStreamableHttpFailure::ToolListingTimeout);
+        }
+        Ok(Err(_)) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(McpStreamableHttpFailure::ToolListingFailed);
+        }
+        Ok(Ok(listing)) => listing.items,
+    };
+
+    if tools.len() > MAX_DISCOVERED_TOOLS_PER_SERVER {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(McpStreamableHttpFailure::TooManyDiscoveredTools);
+    }
+
+    let mut entries = Vec::with_capacity(tools.len());
+    for tool in tools {
+        let schema = match serde_json::to_string(tool.input_schema.as_ref()) {
+            Ok(schema) if schema.len() <= MAX_MCP_INPUT_SCHEMA_BYTES => schema,
+            _ => {
+                let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+                return Err(McpStreamableHttpFailure::InvalidRemoteToolSchema);
+            }
+        };
+
+        let entry = McpDiscoveredTool::new_pending(
+            server.id().clone(),
+            server.revision(),
+            tool.name.into_owned(),
+            tool.description.map(|description| description.into_owned()),
+            schema,
+        )
+        .map_err(|_failure: McpDiscoveredToolFailure| {
+            McpStreamableHttpFailure::InvalidRemoteToolSchema
+        });
+        match entry {
+            Ok(entry) => entries.push(entry),
+            Err(failure) => {
+                let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+                return Err(failure);
+            }
+        }
+    }
+
+    // The application catalog rechecks the current server revision before
+    // writing. A refresh preserves review only for byte-identical content;
+    // every changed entry returns to Pending.
+    if catalog
+        .replace_discovery_snapshot(server.id(), server.revision(), entries)
+        .is_err()
+    {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(McpStreamableHttpFailure::CatalogUpdateFailed);
+    }
+
+    let current = match registry.get_server(server.id()) {
+        Ok(current) => current,
+        Err(failure) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(map_registry_failure(failure));
+        }
+    };
+    if !current.as_ref().is_some_and(|current| {
+        current.state() == capri_domain::mcp::McpServerState::Disabled
+            && current.revision() == server.revision()
+    }) {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(match current {
+            Some(current) if current.revision() != server.revision() => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            _ => McpStreamableHttpFailure::ServerRevoked,
+        });
+    }
+
+    let summaries = match catalog.list_tool_summaries_by_server_id(server.id().as_str()) {
+        Ok(summaries) => summaries,
+        Err(_) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(McpStreamableHttpFailure::CatalogUpdateFailed);
+        }
+    };
+
+    match client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await {
+        Ok(Some(_)) => Ok(summaries),
         Ok(None) => Err(McpStreamableHttpFailure::SessionCloseTimeout),
         Err(_) => Err(McpStreamableHttpFailure::SessionCloseFailed),
     }
