@@ -15,11 +15,13 @@ pub mod tools;
 pub mod test_support;
 
 use agent_orchestration::{
-    AgentOrchestrationRunner, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
+    AgentOrchestrationRunner, AgentRunDefinition, AgentRunDefinitionFailure,
+    AgentRunDefinitionStore, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
     OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
 };
 use capri_domain::tasks::{
-    TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId, TaskValueFailure,
+    RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure,
+    TaskId, TaskState, TaskValueFailure,
 };
 use capri_domain::tools::ToolPermission;
 use capri_domain::{
@@ -42,7 +44,7 @@ use provider_gateway::{
     SecretStoreFailure,
 };
 use skills::SkillService;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tools::{
@@ -534,6 +536,7 @@ pub enum AgentRunStartFailure {
     TaskGraph(TaskGraphFailure),
     Session(OrchestrationSessionFailure),
     Policy(ToolPolicyFailure),
+    DefinitionStore(AgentRunDefinitionFailure),
 }
 
 #[derive(Clone)]
@@ -550,6 +553,9 @@ pub struct ApplicationRuntime {
     orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
     orchestration_audit_sink: Option<Arc<dyn TaskAuditSink>>,
     orchestration_checkpoint_store: Option<Arc<dyn TaskCheckpointStore>>,
+    agent_run_definition_store: Option<Arc<dyn AgentRunDefinitionStore>>,
+    agent_run_recovery_notice: Option<String>,
+    agent_run_restored: bool,
     agent_task_executor: Option<Arc<AgentTaskExecutor>>,
     orchestration_runner: Option<AgentOrchestrationRunner>,
 }
@@ -587,6 +593,8 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.tool_dispatcher.is_some(),
             )
             .field("skill_service_configured", &self.skill_service.is_some())
+            .field("agent_run_definition_store_configured", &self.agent_run_definition_store.is_some())
+            .field("agent_run_restored", &self.agent_run_restored)
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
@@ -611,6 +619,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -633,6 +644,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -653,6 +667,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -684,6 +701,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -720,6 +740,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -751,6 +774,9 @@ impl ApplicationRuntime {
             orchestration_session: None,
             orchestration_audit_sink: None,
             orchestration_checkpoint_store: None,
+            agent_run_definition_store: None,
+            agent_run_recovery_notice: None,
+            agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
         }
@@ -839,6 +865,82 @@ impl ApplicationRuntime {
         self.orchestration_audit_sink = Some(audit_sink);
         self.orchestration_checkpoint_store = Some(checkpoint_store);
         self
+    }
+
+    pub fn with_agent_run_definition_store(
+        mut self,
+        store: Arc<dyn AgentRunDefinitionStore>,
+    ) -> Self {
+        self.agent_run_definition_store = Some(store);
+        self
+    }
+
+    /// Restores a persisted run without starting workers or re-granting Agent permissions.
+    pub fn restore_agent_run_if_present(&mut self) -> Result<bool, AgentRunStartFailure> {
+        let Some(store) = self.agent_run_definition_store.clone() else {
+            return Ok(false);
+        };
+        let Some(definition) = store
+            .load_active()
+            .map_err(AgentRunStartFailure::DefinitionStore)?
+        else {
+            return Ok(false);
+        };
+        let audit_sink = self.orchestration_audit_sink.clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let checkpoint_store = self.orchestration_checkpoint_store.clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let executor = self.agent_task_executor.clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let repository = self.profile_repository.as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(definition.profile_id().to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let profile = repository.find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let task = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            definition.objective().to_owned(),
+            definition.permissions().clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let budget = definition.budget();
+        let session = OrchestrationSession::restore(
+            definition.run_id().to_owned(),
+            graph.clone(),
+            budget,
+            audit_sink,
+            checkpoint_store,
+        )
+        .map_err(AgentRunStartFailure::Session)?;
+        let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
+        self.orchestration_runner = Some(AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget,
+            profile,
+            executor,
+        ));
+        self.orchestration_session = Some(handle);
+        self.agent_run_restored = true;
+        self.agent_run_recovery_notice = Some(
+            "Uma execução anterior foi recuperada. Nenhuma tarefa foi reiniciada e as permissões do agente foram removidas até nova autorização.".to_owned(),
+        );
+        Ok(true)
+    }
+
+    pub fn agent_run_recovery_notice(&self) -> Option<&str> {
+        self.agent_run_recovery_notice.as_deref()
+    }
+
+    pub const fn agent_run_is_restored(&self) -> bool {
+        self.agent_run_restored
     }
 
     pub fn with_tool_approval_port(
