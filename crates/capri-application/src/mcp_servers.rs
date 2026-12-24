@@ -365,10 +365,10 @@ mod tests {
             service.consume_connection_probe(revoked_permit),
             Err(McpServerRegistryFailure::InvalidState)
         );
-        assert_eq!(
+        assert!(matches!(
             service.authorize_connection_probe(&id, current.revision()),
             Err(McpServerRegistryFailure::InvalidState)
-        );
+        ));
     }
 
     #[test]
