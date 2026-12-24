@@ -2800,24 +2800,15 @@ mod tests {
             AgentTaskExecutionFailure::Cancelled
         );
         assert_eq!(
-            classify_tool_dispatch_failure(
-                ToolDispatchFailure::Cancelled,
-                ToolRisk::ReadOnly,
-            ),
+            classify_tool_dispatch_failure(ToolDispatchFailure::Cancelled, ToolRisk::ReadOnly,),
             AgentTaskExecutionFailure::Cancelled
         );
         assert_eq!(
-            classify_tool_dispatch_failure(
-                ToolDispatchFailure::Cancelled,
-                ToolRisk::Sensitive,
-            ),
+            classify_tool_dispatch_failure(ToolDispatchFailure::Cancelled, ToolRisk::Sensitive,),
             AgentTaskExecutionFailure::OutcomeUnknown
         );
         assert_eq!(
-            classify_tool_dispatch_failure(
-                ToolDispatchFailure::Cancelled,
-                ToolRisk::Destructive,
-            ),
+            classify_tool_dispatch_failure(ToolDispatchFailure::Cancelled, ToolRisk::Destructive,),
             AgentTaskExecutionFailure::OutcomeUnknown
         );
     }
