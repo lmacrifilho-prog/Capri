@@ -95,6 +95,7 @@ impl McpDiscoveredTool {
     }
 
     /// Rehydrates persisted metadata and verifies the fingerprint before use.
+    #[allow(clippy::too_many_arguments)]
     pub fn from_persisted(
         server_id: McpServerId,
         server_revision: u64,
