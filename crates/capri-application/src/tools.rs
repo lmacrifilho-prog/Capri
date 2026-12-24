@@ -447,13 +447,7 @@ impl ToolApprovalService {
         invocation: &ToolInvocation,
         cancellation: &ToolCancellation,
     ) -> Result<ToolApprovalId, ToolApprovalFailure> {
-        self.request_inner(
-            registry,
-            policy,
-            principal,
-            invocation,
-            Some(cancellation),
-        )
+        self.request_inner(registry, policy, principal, invocation, Some(cancellation))
     }
 
     fn request_inner(
@@ -1452,11 +1446,7 @@ mod tests {
         let worker_cancellation = cancellation.clone();
         let operation = invocation(ToolValue::String("pending-cancel-test".to_owned()));
         let worker = thread::spawn(move || {
-            worker_dispatcher.dispatch_for_agent(
-                operation,
-                None,
-                &worker_cancellation,
-            )
+            worker_dispatcher.dispatch_for_agent(operation, None, &worker_cancellation)
         });
 
         started_rx
@@ -1464,10 +1454,7 @@ mod tests {
             .expect("approval request should start");
         cancellation.request();
 
-        assert_eq!(
-            worker.join().unwrap(),
-            Err(ToolDispatchFailure::Cancelled)
-        );
+        assert_eq!(worker.join().unwrap(), Err(ToolDispatchFailure::Cancelled));
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
     }
 

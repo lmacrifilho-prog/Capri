@@ -6659,11 +6659,7 @@ mod ui_tool_approval_cancellation_tests {
         assert_eq!(port.pending_summaries().len(), 1);
 
         cancellation.request();
-        assert_eq!(
-            worker.join().unwrap(),
-            Err(ToolApprovalFailure::Cancelled)
-        );
+        assert_eq!(worker.join().unwrap(), Err(ToolApprovalFailure::Cancelled));
         assert!(port.pending_summaries().is_empty());
     }
 }
-
