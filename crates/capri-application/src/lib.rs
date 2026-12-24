@@ -955,11 +955,7 @@ impl ApplicationRuntime {
             .filter(|profile| profile.state() == ProviderProfileState::Ready)
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
         self.orchestration_runner = Some(AgentOrchestrationRunner::new(
-            handle,
-            graph,
-            budget,
-            profile,
-            executor,
+            handle, graph, budget, profile, executor,
         ));
         self.agent_run_restored = true;
         self.agent_run_recovery_notice = Some(
