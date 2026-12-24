@@ -304,9 +304,7 @@ mod tests {
             let mut request = [0_u8; 2048];
             let _ = stream.read(&mut request).unwrap();
             stream
-                .write_all(
-                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na",
-                )
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
                 .unwrap();
             thread::sleep(Duration::from_millis(500));
         });
