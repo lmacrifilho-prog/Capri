@@ -1,14 +1,13 @@
 ## Snapshot operacional atual — M0012 (2026-12-24)
 
-- PR #14: Draft, aberta, base mission/M0009-controlled-tool-execution; branch mission/M0012-external-browser-mcp.
-- HEAD observado: 206a02d2c1c37c5758eca0a52cbc9ac826350b24. Commit funcional da política DNS/IP: 8dd9b8dc59809fa2522fb703260f858066613fba; correção Rustfmt: 6890b60aab9f7d9e144df391eb85b978a3f647d5; decisão de transporte: 206a02d2c1c37c5758eca0a52cbc9ac826350b24.
-- Primeiro registry local MCP (Domain/Application/SQLite/Windows) continua validado pelo CI PR #1228 / run 51631009468, 2/2 SUCCESS.
-- CI #1237 / run 51639227178 falhou somente no Rustfmt; formatação foi corrigida em 6890b60. CI #1240 / run 51639691545 foi cancelada quando o próximo commit documental entrou.
-- CI PR #1241 / run 51640285937, HEAD 206a02d, foi enfileirada. O snapshot documental seguinte também deverá receber CI própria após atualização dos handoffs.
-- Política DNS/IP em McpServerEndpoint::validate_resolved_addresses existe, mas ainda não está conectada a socket/conector; não afirmar mitigação SSRF/DNS rebinding ponta a ponta.
-- Decisão registrada em 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md: RMCP 3.17.0, feature set restrito, Streamable HTTP, reqwest customizado, DNS pinning, redirects/proxy desativados, limites/timeouts e sem OAuth/STDIO no primeiro slice.
-- Nenhuma dependência RMCP/reqwest adicionada; Cargo.lock inalterado. Runtime Tokio ainda depende de protótipo/testes de ciclo de vida no desktop.
-- M0012: 0/7 AC PASS; 7/7 NOT_VERIFIED. B-008 GATED. Nenhum servidor/credencial/perfil browser conectado. main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; branch `mission/M0012-external-browser-mcp`.
+- HEAD documental observado: `e540f6615e3b5e60a4c0d23ca35adfcf6d525582`. O core funcional `e9dfbec7bccd48e84116b528655d4403dc6db9ac` passou na CI PR #1349 / run `51686290280`: Windows x64 e Windows 11 ARM64, **2/2 SUCCESS**.
+- CI #1349 executou Rustfmt, Clippy `-D warnings`, testes completos do workspace, build Release, smoke real Ollama e ciclo de vida de janela nativa. A captura de shell ARM64 foi inspecionada; não demonstra ainda a tela MCP.
+- **AC-M0012-05 = PASS**, limitado à fronteira de catálogo e revisão humana. Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`. Estado da missão: **1/7 PASS; 6 NOT_VERIFIED**.
+- PR #16 (inventário/revogação GPUI), #17 (probe com handshake limitado e revalidação pós-handshake) e #18 (descoberta MCP limitada para catálogo Pending) permanecem Draft e empilhadas; suas CIs ainda estão em execução/revalidação.
+- PR #18 aplica limites: 4 páginas, 15 segundos, 128 tools e schema de 64 KiB. Nenhum manifesto, grant, registro no dispatcher ou chamada remota é produzido pela descoberta.
+- Recursos/prompts remotos, `tools/call`, execução remota, OAuth/credenciais externas e browser profile não foram habilitados. B-008 permanece GATED; nenhum grant Sensitive/Destructive foi concedido.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). Nenhuma PR foi mesclada.
 
 ---
 # Estado persistente do projeto Capri
