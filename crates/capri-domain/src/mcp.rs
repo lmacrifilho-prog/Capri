@@ -124,7 +124,7 @@ impl McpServerEndpoint {
             return Err(McpServerValueFailure::UnsafeResolvedAddress);
         }
 
-        if addresses.iter().all(is_publicly_routable_unicast) {
+        if addresses.iter().all(|address| is_publicly_routable_unicast(*address)) {
             Ok(())
         } else {
             Err(McpServerValueFailure::UnsafeResolvedAddress)
