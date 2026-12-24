@@ -5,9 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::tools::{
-    ToolId, ToolManifest, ToolRisk, ToolSchemaFailure, ToolVersion,
-};
+use capri_domain::tools::{ToolId, ToolManifest, ToolRisk, ToolSchemaFailure, ToolVersion};
 pub use capri_domain::tools::{ToolPermission, ToolValue};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
