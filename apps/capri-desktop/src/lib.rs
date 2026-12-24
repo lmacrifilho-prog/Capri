@@ -4096,9 +4096,8 @@ impl CapriRootView {
                 ));
             }
             Err(error) => {
-                self.agent_run_notice = Some(format!(
-                    "A tarefa {task_id} não foi aprovada: {error:?}"
-                ));
+                self.agent_run_notice =
+                    Some(format!("A tarefa {task_id} não foi aprovada: {error:?}"));
             }
         }
         cx.notify();
