@@ -4,9 +4,7 @@
 //! executa tools e não cria permissões. Um futuro adapter persistente deve
 //! implementar o port de store com operações transacionais e CAS.
 
-use crate::mcp_servers::{
-    McpServerRegistryFailure, McpServerRegistryService, McpServerStoreFailure,
-};
+use crate::mcp_servers::{McpServerRegistryFailure, McpServerRegistryService};
 use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
     McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
