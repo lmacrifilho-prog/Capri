@@ -9,7 +9,7 @@ Reconcilie o estado real no GitHub antes de editar. Há agentes paralelos; prese
 - Branch: `mission/M0012-external-browser-mcp`; criada a partir de `5284c50a5e525fe2db7d963769384f17390ed964`.
 - M0011: DONE, 7/7 AC PASS, review APPROVED, CI #1221 2/2 SUCCESS; PR #13 merged na branch M0009 pelo commit `5284c50a5e525fe2db7d963769384f17390ed964`.
 - M0009/M0011 estão integradas na branch `mission/M0009-controlled-tool-execution`; main continua `4940282a88f95b113654cf379df26d96cdd484f2`.
-- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; último commit de código conhecido `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; HEAD atual `5277ef69fd32baa4185a94e1cd94e35c0c317a58`; código do registry local `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
 - M0012: primeiro slice de registry Domain/Application/SQLite/Windows implementado; 0/7 AC PASS, 7 NOT_VERIFIED; nenhum servidor/credencial conectado.
 - Pesquisa inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`.
 - PD-M0002-05 permanece OPEN. FR-014 limita integrações a configuração explícita e desabilitada por padrão. Não mudar baseline sem CR e aprovação.
@@ -56,3 +56,8 @@ Executar exclusivamente M0012. Comece fechando o escopo dentro de FR-014, docume
 Não conceder B-008 Sensitive/Destructive, não herdar permissões, não ativar servidor automaticamente, não fazer merge nem alterar main. Nenhum AC vira PASS sem evidência. Se uma capability exceder a baseline, mantenha-a desligada e registre a decisão necessária.
 
 Após cada incremento, revise diff, execute CI nos targets Windows já existentes, atualize AC/evidências, board, estado, riscos, backlog/decisões e este prompt. No fim, informe realizado, não executado, findings, comandos, resultados e riscos.
+
+
+## Próximo gate M0012 — transporte seguro
+
+Inspecionar novamente o HEAD da branch e alterações de agentes concorrentes. Implementar incrementalmente Streamable HTTP sob FR-014, com cliente e allowlist por servidor, resolução DNS e bloqueio de loopback/private/link-local, proteção contra DNS rebinding por pinning/revalidação no transporte, TLS obrigatório fora do loopback explicitamente configurado, redirects desabilitados ou revalidados, timeouts/limites de body/concorrência/cancelamento e nenhum repasse automático de Authorization. Ainda não conectar credenciais reais nem ativar servidores por padrão. Cada tool/resource remoto deve continuar passando pelo ToolDispatcher/Policy Engine e por aprovação humana. Não iniciar STDIO/child process nem alterar browser pessoal. Atualizar evidências; ACs permanecem NOT_VERIFIED até validação de cada comportamento ponta a ponta.
