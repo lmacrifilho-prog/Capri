@@ -1,3 +1,18 @@
+## Snapshot mais recente — M0012 primeiro slice validado (2026-12-24)
+
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, estado `IN_PROGRESS`.
+- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-external-browser-mcp`; HEAD observado `5277ef69fd32baa4185a94e1cd94e35c0c317a58`.
+- PR #14 Draft e aberta, base `mission/M0009-controlled-tool-execution`. `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Primeiro slice: Domain/Application/SQLite/Windows para registro MCP local, Disabled por padrão, optimistic concurrency e revogação terminal. Código: `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+- CI PR #1228 / run `51631009468`: **2/2 SUCCESS**; logs e artefato #17787645354 inspecionados. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+- Grupos de testes do workspace: 125/29/2/47/93; Clippy `-D warnings`, Rustfmt, Release build, smoke Ollama real e smoke gráfico Windows 11 passaram.
+- O artefato gráfico não contém UI MCP. Não há transporte, conexão, catálogo remoto, auth/OAuth nem browser isolado.
+- **AC-M0012-01..07: 0/7 PASS; 7 NOT_VERIFIED.** CI do slice PASS não equivale a missão DONE.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive foi concedido. Nenhum servidor externo, token ou perfil pessoal de browser foi conectado.
+- Próximo gate: implementar um transporte Streamable HTTP isolado e validado (DNS/IP/SSRF, origin, TLS, redirects, limites e timeout) antes de qualquer descoberta/call remota. Manter STDIO fora do slice inicial.
+
+---
+
 ## Snapshot mais recente — M0011 concluída / M0012 iniciada (2026-12-24)
 
 Este snapshot substitui os handoffs históricos abaixo quando houver conflito.
