@@ -230,9 +230,7 @@ impl McpToolCatalogService {
 mod tests {
     use super::*;
     use crate::mcp_servers::{McpServerRegistryStore, McpServerStoreFailure};
-    use capri_domain::mcp::{
-        McpServerEndpoint, McpServerRegistration, McpServerValueFailure,
-    };
+    use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration};
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
