@@ -5,7 +5,7 @@
 **Branch:** `mission/M0012-external-browser-mcp`  
 **Missão:** M0012 — Integração externa, navegador e MCP  
 **Tipo:** decisão técnica / plano de implementação  
-**Estado:** selecionado para protótipo controlado; nenhuma dependência ou conexão externa ativada por este documento.
+**Estado:** protótipo de preparação do transporte implementado; ainda não inicia conexões nem chamadas MCP automaticamente.
 
 ## 1. Decisão
 
@@ -23,7 +23,7 @@ A escolha é compatível com o transporte Streamable HTTP da revisão MCP `2026-
 
 ## 2. Dependências e feature set
 
-Adicionar somente após atualizar e revisar `Cargo.lock` em ambiente com registry Cargo disponível:
+Dependências adicionadas ao `capri-infrastructure/Cargo.toml` e lockfile regenerado pelo Cargo na CI Windows; o lock resultante foi incorporado junto com o adaptador:
 
 ```toml
 rmcp = {
@@ -45,7 +45,7 @@ Justificativa:
 - `default-features = false`: evita ativar recursos padrão como servidor, macros, `chrono` e `skill-digest` sem necessidade.
 - Não ativar `auth`, `auth-enterprise-managed`, `transport-child-process`, `transport-io`, server, macros, subscriptions, elicitation, sampling, roots ou prompts nesta etapa.
 
-O RMCP depende de Tokio. A integração precisa declarar/selecionar explicitamente o runtime apropriado após validar as features transitivas e o ciclo de vida do desktop. A Capri usa atualmente o executor de background GPUI para trabalho assíncrono da interface, mas isso não prova que exista um runtime Tokio disponível no processo. O primeiro protótipo deve usar um runtime de backend gerenciado e reutilizável, com encerramento explícito; nunca criar runtime por chamada nem bloquear a thread GPUI. A composição exata do runtime é um gate de implementação, ainda não uma alegação de funcionamento.
+O crate de infraestrutura declara Tokio `=1.54.2` com `rt-multi-thread`, `sync` e `time`; o adaptador usa `spawn_blocking` para o resolvedor síncrono. Ele exige ser chamado a partir de um runtime Tokio já gerenciado: a composição, inicialização e parada do runtime no desktop GPUI ainda são um gate separado. Não criar runtime por chamada nem executar I/O na thread de renderização.
 
 ## 3. Política de endpoint e DNS
 
@@ -76,7 +76,7 @@ Configuração inicial proposta para o cliente reqwest:
 Configuração RMCP inicial proposta:
 
 - `max_concurrent_requests(1)`.
-- `allow_stateless(true)`, compatível com a revisão sem sessão protocol-level.
+- Manter o comportamento stateless padrão do RMCP; a configuração pública usada não expõe setter `allow_stateless`.
 - `reinit_on_expired_session(false)`: falha de sessão retorna erro observável, sem replay transparente.
 - `control_request_timeout(5s)` e `session_recovery_timeout(5s)`.
 - `max_json_response_size(1 MiB)`.
@@ -140,14 +140,15 @@ CI do workspace e Windows 11 continuam obrigatórios; testes locais mocks não s
 
 ## 10. Limitações e próximos gates
 
-1. CI #1240 ainda precisa terminar para validar o commit anterior. Este documento não altera nem substitui essa evidência.
-2. Nenhuma dependência RMCP/reqwest foi adicionada e nenhum transporte está implementado.
-3. O helper DNS/IP ainda não está ligado ao conector; AC-M0012-04 permanece `NOT_VERIFIED`.
-4. O ciclo de vida do runtime Tokio na aplicação GPUI ainda precisa de protótipo e teste de shutdown.
-5. OAuth, servidores STDIO/child-process, browser pessoal, recursos MCP, subscriptions e execução remota continuam fora do primeiro slice.
-6. Os sete critérios M0012 permanecem `NOT_VERIFIED` até evidência funcional por critério.
+1. O módulo `crates/capri-infrastructure/src/mcp_streamable_http.rs` prepara um `StreamableHttpClientTransport` com cliente reqwest customizado; ele ainda não inicializa sessão MCP, chama `tools/list` ou executa `tools/call`.
+2. RMCP `=3.17.0`, reqwest `=0.13.5` e Tokio `=1.54.2` estão fixados no manifest; `Cargo.lock` foi gerado pelo Cargo e a compilação de todos os targets de `capri-infrastructure` com lock foi concluída na CI auxiliar.
+3. O helper DNS está conectado ao fluxo de preparação: todas as respostas são verificadas pelo domínio e endereços aprovados são fixados com `resolve_to_addrs`, preservando o hostname original no URL. Ainda falta prova E2E no socket contra DNS rebinding; AC-M0012-04 permanece `NOT_VERIFIED`.
+4. O cliente usa TLS Rustls com validação de certificado/hostname, SNI, redirects e proxies desativados, retries automáticos desativados, sem referer ou autenticação, timeouts explícitos e limites RMCP de resposta JSON/SSE/erro.
+5. O adaptador exige runtime Tokio já ativo. A composição e o shutdown do runtime gerenciado no desktop GPUI ainda não foram implementados ou testados.
+6. CI auxiliar `51660188651` e `51660745916` concluiu SUCCESS para `cargo check -p capri-infrastructure --all-targets` (incluindo `--locked`); isso compila os testes, mas não os executa. A CI M0012 no commit anterior `c702af1` concluiu 2/2 SUCCESS (Windows x64 e Windows 11 ARM64) antes da inclusão do transporte.
+7. OAuth, STDIO/child-process, browser pessoal, resources, subscriptions e `tools/call` permanecem fora deste slice. Nenhum segredo ou servidor real foi conectado. Os sete ACs seguem `NOT_VERIFIED` até evidência funcional específica.
 
-**Próximo gate de implementação:** testar isoladamente o runtime Tokio/reqwest/RMCP 3.17.0 numa crate de infraestrutura, com servidor HTTP local de teste e Cargo.lock regenerado por Cargo. Só depois integrar o adapter ao runtime da aplicação e conectar o DNS/IP pinning. Não promover AC apenas por compilar o SDK.
+**Próximo gate:** conectar um caso de uso explícito de conexão e `tools/list` ao runtime backend gerenciado, com servidor MCP HTTP local controlado; provar pinning no socket, redirects, TLS, timeout, JSON/SSE e limites com testes negativos. Não registrar execução remota no ToolDispatcher e não promover AC apenas por compilar o SDK.
 
 ## 11. Referências oficiais consultadas
 
