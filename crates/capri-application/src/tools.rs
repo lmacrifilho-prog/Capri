@@ -636,7 +636,10 @@ impl ToolDispatcher {
 
     /// Installs the UI approval boundary on the shared dispatcher. The catalog and
     /// backend policy remain unchanged; absent ports keep sensitive actions closed.
-    pub fn set_approval_port(&self, port: Arc<dyn ToolApprovalPort>) -> Result<(), ToolApprovalFailure> {
+    pub fn set_approval_port(
+        &self,
+        port: Arc<dyn ToolApprovalPort>,
+    ) -> Result<(), ToolApprovalFailure> {
         let mut approval_service = self
             .approval_service
             .lock()
@@ -689,7 +692,9 @@ impl ToolDispatcher {
                     let service = self
                         .approval_service
                         .lock()
-                        .map_err(|_| ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Unavailable))?
+                        .map_err(|_| {
+                            ToolDispatchFailure::ApprovalInvalid(ToolApprovalFailure::Unavailable)
+                        })?
                         .clone()
                         .ok_or(ToolDispatchFailure::ApprovalRequired)?;
                     service

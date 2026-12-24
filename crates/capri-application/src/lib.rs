@@ -14,6 +14,14 @@ pub mod tools;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 
+use agent_orchestration::{
+    AgentOrchestrationRunner, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
+    OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
+};
+use capri_domain::tasks::{
+    TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId, TaskValueFailure,
+};
+use capri_domain::tools::ToolPermission;
 use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
@@ -40,14 +48,6 @@ use std::time::Duration;
 use tools::{
     ToolApprovalId, ToolApprovalPort, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
     ToolInvocation, ToolPolicyFailure,
-};
-use capri_domain::tasks::{
-    TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId, TaskValueFailure,
-};
-use capri_domain::tools::ToolPermission;
-use agent_orchestration::{
-    AgentOrchestrationRunner, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
-    OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -894,27 +894,16 @@ impl ApplicationRuntime {
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
 
         let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let definition = TaskDefinition::new(
-            task_id,
-            None,
-            Vec::new(),
-            objective,
-            permissions.clone(),
-        )
-        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
-        let graph = TaskGraph::new(vec![definition])
-            .map_err(AgentRunStartFailure::TaskGraph)?;
+        let definition =
+            TaskDefinition::new(task_id, None, Vec::new(), objective, permissions.clone())
+                .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![definition]).map_err(AgentRunStartFailure::TaskGraph)?;
         let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
             .and_then(|budget| budget.with_model_token_budget(8_192))
             .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
-        let session = OrchestrationSession::new(
-            run_id,
-            graph.clone(),
-            budget,
-            audit_sink,
-            checkpoint_store,
-        )
-        .map_err(AgentRunStartFailure::Session)?;
+        let session =
+            OrchestrationSession::new(run_id, graph.clone(), budget, audit_sink, checkpoint_store)
+                .map_err(AgentRunStartFailure::Session)?;
         let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
         handle
             .refresh_ready()

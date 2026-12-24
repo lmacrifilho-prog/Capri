@@ -12,11 +12,6 @@ use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use capri_application::agent_orchestration::OrchestrationSessionHandleFailure;
-use capri_application::tools::{
-    ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
-    ToolApprovalRequest,
-};
-use capri_domain::tools::{ToolPermission, ToolValue};
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
@@ -27,6 +22,11 @@ use capri_application::skills::{
     SkillActivationReview, SkillApprovalDecision, SkillApprovalPort, SkillCatalogEntry,
     SkillServiceFailure, SkillStatus,
 };
+use capri_application::tools::{
+    ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
+    ToolApprovalRequest,
+};
+use capri_domain::tools::{ToolPermission, ToolValue};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
@@ -575,7 +575,6 @@ struct PendingSkillActivationReview {
     review: SkillActivationReview,
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingToolApprovalDisplay {
     id: String,
@@ -633,10 +632,7 @@ impl ToolApprovalPort for UiToolApprovalPort {
             ToolApprovalId::new(request_id.clone()).map_err(|_| ToolApprovalFailure::InvalidId)?;
         let (sender, receiver) = mpsc::sync_channel(1);
         let manifest = &request.manifest;
-        let target = request
-            .invocation
-            .target()
-            .map(sanitize_approval_target);
+        let target = request.invocation.target().map(sanitize_approval_target);
         let display = PendingToolApprovalDisplay {
             id: request_id.clone(),
             tool_id: manifest.id().as_str().to_owned(),
@@ -697,7 +693,12 @@ fn summarize_tool_value(value: &ToolValue, depth: usize) -> String {
         ToolValue::String(value) => format!("texto oculto ({} bytes)", value.len()),
         ToolValue::Array(values) => format!("lista com {} item(ns)", values.len()),
         ToolValue::Object(values) => {
-            let keys = values.keys().take(12).cloned().collect::<Vec<_>>().join(", ");
+            let keys = values
+                .keys()
+                .take(12)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
             format!("objeto com {} campo(s): {keys}", values.len())
         }
     }
@@ -3824,7 +3825,6 @@ impl CapriRootView {
         cx.notify();
     }
 
-
     fn start_agent_run(&mut self, cx: &mut Context<Self>) {
         if self.agent_run_active {
             return;
@@ -3856,12 +3856,10 @@ impl CapriRootView {
             .map(|duration| duration.as_millis())
             .unwrap_or_default();
         let run_id = format!("agent-run-{run_timestamp}");
-        if let Err(error) = self.runtime.start_agent_run(
-            run_id,
-            objective,
-            &profile_id,
-            permissions,
-        ) {
+        if let Err(error) =
+            self.runtime
+                .start_agent_run(run_id, objective, &profile_id, permissions)
+        {
             let _ = self.runtime.clear_agent_permissions();
             self.agent_run_notice = Some(format!("Não foi possível iniciar a execução: {error:?}"));
             cx.notify();
@@ -3879,7 +3877,8 @@ impl CapriRootView {
         self.composer_marked_range = None;
         self.agent_run_active = true;
         self.agent_run_output = None;
-        self.agent_run_notice = Some("Executando a tarefa no perfil local selecionado...".to_owned());
+        self.agent_run_notice =
+            Some("Executando a tarefa no perfil local selecionado...".to_owned());
         cx.notify();
 
         let task = cx
@@ -3919,8 +3918,10 @@ impl CapriRootView {
         cx: &mut Context<Self>,
     ) {
         if !self.tool_approval_port.respond(request_id, approved) {
-            self.agent_run_notice =
-                Some("A solicitação expirou ou já foi consumida; a ferramenta não será executada.".to_owned());
+            self.agent_run_notice = Some(
+                "A solicitação expirou ou já foi consumida; a ferramenta não será executada."
+                    .to_owned(),
+            );
         } else {
             self.agent_run_notice = Some(if approved {
                 "Aprovação registrada para esta chamada específica.".to_owned()
@@ -4554,7 +4555,11 @@ impl CapriRootView {
         if let Some(notice) = self.agent_run_notice.as_ref() {
             panel = panel.child(Self::info_card(
                 "EXECUÇÃO",
-                if self.agent_run_active { "Ativa" } else { "Estado" },
+                if self.agent_run_active {
+                    "Ativa"
+                } else {
+                    "Estado"
+                },
                 notice.clone(),
                 design_tokens::ACCENT,
             ));
@@ -4590,9 +4595,7 @@ impl CapriRootView {
                 div()
                     .id(SharedString::from(format!("agents-approval-{id}")))
                     .role(Role::Group)
-                    .accessibility_id(SharedString::from(format!(
-                        "capri.agents.approval.{id}"
-                    )))
+                    .accessibility_id(SharedString::from(format!("capri.agents.approval.{id}")))
                     .flex()
                     .flex_col()
                     .gap_2()
@@ -4609,7 +4612,10 @@ impl CapriRootView {
                         div()
                             .text_size(px(13.))
                             .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                            .child(format!("{} v{} · risco {}", request.tool_id, request.version, request.risk)),
+                            .child(format!(
+                                "{} v{} · risco {}",
+                                request.tool_id, request.version, request.risk
+                            )),
                     )
                     .child(
                         div()
@@ -4627,7 +4633,10 @@ impl CapriRootView {
                         div()
                             .text_size(px(11.))
                             .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(format!("Alvo: {}", request.target.as_deref().unwrap_or("não especificado"))),
+                            .child(format!(
+                                "Alvo: {}",
+                                request.target.as_deref().unwrap_or("não especificado")
+                            )),
                     )
                     .child(
                         div()
@@ -4641,7 +4650,9 @@ impl CapriRootView {
                             .gap_2()
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("agents-approval-allow-{approve_id}")))
+                                    .id(SharedString::from(format!(
+                                        "agents-approval-allow-{approve_id}"
+                                    )))
                                     .role(Role::Button)
                                     .focusable()
                                     .tab_stop(true)
@@ -4658,7 +4669,9 @@ impl CapriRootView {
                             )
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("agents-approval-deny-{deny_id}")))
+                                    .id(SharedString::from(format!(
+                                        "agents-approval-deny-{deny_id}"
+                                    )))
                                     .role(Role::Button)
                                     .focusable()
                                     .tab_stop(true)
@@ -4679,21 +4692,21 @@ impl CapriRootView {
         panel = panel.child(
             div()
                 .id("agents-refresh-status")
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .accessibility_id("capri.agents.refresh-status")
-                    .aria_label("Atualizar o snapshot do runtime de orquestração.")
-                    .on_click(cx.listener(|_view, _event, _window, cx| {
-                        cx.notify();
-                    }))
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
-                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                    .child("Atualizar estado"),
-            );
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .accessibility_id("capri.agents.refresh-status")
+                .aria_label("Atualizar o snapshot do runtime de orquestração.")
+                .on_click(cx.listener(|_view, _event, _window, cx| {
+                    cx.notify();
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .child("Atualizar estado"),
+        );
 
         let Some(session) = self.runtime.orchestration_session() else {
             return panel.child(Self::info_card(

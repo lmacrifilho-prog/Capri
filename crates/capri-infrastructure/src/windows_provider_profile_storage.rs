@@ -7,9 +7,9 @@
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
-use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
 use crate::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
+use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::agent_orchestration::{
     TaskAuditFailure, TaskAuditSink, TaskCheckpointStore,
 };
@@ -264,7 +264,6 @@ fn map_skill_catalog_storage_error(error: ProviderProfileStorageError) -> SkillC
     }
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrchestrationStorageError {
     LocalAppDataUnavailable,
@@ -278,12 +277,13 @@ pub enum OrchestrationStorageError {
 
 /// Opens the durable orchestration audit journal in the protected Capri directory.
 /// The store is never exposed before the directory ACL is re-audited.
-pub fn open_default_task_audit_sink(
-) -> Result<SqliteTaskAuditSink, OrchestrationStorageError> {
+pub fn open_default_task_audit_sink() -> Result<SqliteTaskAuditSink, OrchestrationStorageError> {
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| OrchestrationStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str())
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
             != Some(APPLICATION_DIRECTORY)
     {
         return Err(OrchestrationStorageError::InvalidApplicationPath);
@@ -302,12 +302,14 @@ pub fn open_default_task_audit_sink(
 
 /// Opens the durable orchestration checkpoint store beside its audit journal.
 /// Both stores use the same protected, current-user-only Capri directory.
-pub fn open_default_task_checkpoint_store(
-) -> Result<SqliteTaskCheckpointStore, OrchestrationStorageError> {
+pub fn open_default_task_checkpoint_store()
+-> Result<SqliteTaskCheckpointStore, OrchestrationStorageError> {
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| OrchestrationStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str())
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
             != Some(APPLICATION_DIRECTORY)
     {
         return Err(OrchestrationStorageError::InvalidApplicationPath);

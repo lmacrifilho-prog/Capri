@@ -18,9 +18,7 @@ use capri_domain::tasks::{
     RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId,
     TaskState,
 };
-use capri_domain::tools::{
-    ToolId, ToolManifest, ToolPermission, ToolRisk, ToolValue, ToolVersion,
-};
+use capri_domain::tools::{ToolId, ToolManifest, ToolPermission, ToolRisk, ToolValue, ToolVersion};
 use capri_domain::{ProviderProfile, ProviderProfileState};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -1548,7 +1546,6 @@ impl OrchestrationSession {
     }
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentTaskExecutionFailure {
     Model(ChatGenerationFailure),
@@ -1605,7 +1602,9 @@ impl AgentTaskExecutor {
         reserve_tokens: &mut dyn FnMut(u32) -> Result<(), OrchestrationSessionFailure>,
     ) -> Result<AgentTaskResult, AgentTaskExecutionFailure> {
         if profile.state() != ProviderProfileState::Ready {
-            return Err(AgentTaskExecutionFailure::Model(ChatGenerationFailure::InvalidProfile));
+            return Err(AgentTaskExecutionFailure::Model(
+                ChatGenerationFailure::InvalidProfile,
+            ));
         }
         if cancellation.is_requested() {
             return Err(AgentTaskExecutionFailure::Cancelled);
@@ -1744,7 +1743,9 @@ impl AgentTaskExecutor {
             return Err(AgentTaskExecutionFailure::Cancelled);
         }
         if output.trim().is_empty() {
-            return Err(AgentTaskExecutionFailure::Model(ChatGenerationFailure::IncompleteStream));
+            return Err(AgentTaskExecutionFailure::Model(
+                ChatGenerationFailure::IncompleteStream,
+            ));
         }
         if output.len() > budget.max_output_bytes() {
             return Err(AgentTaskExecutionFailure::OutputTooLarge);
@@ -1835,9 +1836,15 @@ fn parse_agent_tool_call(
         .and_then(serde_json::Value::as_str)
         .ok_or(AgentTaskExecutionFailure::InvalidToolRequest)?;
     let mut version_parts = version_text.split('.');
-    let major = version_parts.next().and_then(|part| part.parse::<u16>().ok());
-    let minor = version_parts.next().and_then(|part| part.parse::<u16>().ok());
-    let patch = version_parts.next().and_then(|part| part.parse::<u16>().ok());
+    let major = version_parts
+        .next()
+        .and_then(|part| part.parse::<u16>().ok());
+    let minor = version_parts
+        .next()
+        .and_then(|part| part.parse::<u16>().ok());
+    let patch = version_parts
+        .next()
+        .and_then(|part| part.parse::<u16>().ok());
     if major.is_none() || minor.is_none() || patch.is_none() || version_parts.next().is_some() {
         return Err(AgentTaskExecutionFailure::InvalidToolRequest);
     }
@@ -1883,9 +1890,7 @@ fn json_to_tool_value(
             .map(ToolValue::Array),
         serde_json::Value::Object(values) => values
             .iter()
-            .map(|(key, value)| {
-                Ok((key.clone(), json_to_tool_value(value, depth + 1)?))
-            })
+            .map(|(key, value)| Ok((key.clone(), json_to_tool_value(value, depth + 1)?)))
             .collect::<Result<BTreeMap<_, _>, AgentTaskExecutionFailure>>()
             .map(ToolValue::Object),
     }
@@ -1896,10 +1901,16 @@ fn tool_value_to_json(value: &ToolValue) -> String {
         ToolValue::Null => "null".to_owned(),
         ToolValue::Boolean(value) => value.to_string(),
         ToolValue::Integer(value) => value.to_string(),
-        ToolValue::String(value) => serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned()),
+        ToolValue::String(value) => {
+            serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+        }
         ToolValue::Array(values) => format!(
             "[{}]",
-            values.iter().map(tool_value_to_json).collect::<Vec<_>>().join(",")
+            values
+                .iter()
+                .map(tool_value_to_json)
+                .collect::<Vec<_>>()
+                .join(",")
         ),
         ToolValue::Object(values) => format!(
             "{{{}}}",
@@ -2019,10 +2030,7 @@ impl AgentOrchestrationRunner {
                 let (state, effect_state) = match execution {
                     Ok(result) => {
                         let effect_state = result.side_effect_state;
-                        effects.insert(
-                            task_id.clone(),
-                            (effect_state, RetrySafety::NonIdempotent),
-                        );
+                        effects.insert(task_id.clone(), (effect_state, RetrySafety::NonIdempotent));
                         self.results
                             .lock()
                             .map_err(|_| AgentRunFailure::InvalidScope)?
@@ -2044,10 +2052,7 @@ impl AgentOrchestrationRunner {
                         return Err(AgentRunFailure::Execution(error));
                     }
                 };
-                effects.insert(
-                    task_id.clone(),
-                    (effect_state, RetrySafety::NonIdempotent),
-                );
+                effects.insert(task_id.clone(), (effect_state, RetrySafety::NonIdempotent));
                 self.session
                     .finish_task(&task_id, state)
                     .map_err(AgentRunFailure::Session)?;
@@ -2059,10 +2064,7 @@ impl AgentOrchestrationRunner {
         Ok(completed)
     }
 
-    fn dependency_context(
-        &self,
-        task: &TaskDefinition,
-    ) -> Result<String, AgentRunFailure> {
+    fn dependency_context(&self, task: &TaskDefinition) -> Result<String, AgentRunFailure> {
         let results = self
             .results
             .lock()
@@ -2245,9 +2247,7 @@ impl AgentToolGateway for DispatcherBackedAgentToolGateway {
             .manifests()
             .into_iter()
             .filter(|manifest| {
-                manifest
-                    .permissions()
-                    .is_subset(scope.permissions())
+                manifest.permissions().is_subset(scope.permissions())
                     && manifest.max_output_bytes() <= scope.budget().max_output_bytes()
             })
             .collect()
