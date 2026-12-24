@@ -7,9 +7,10 @@
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
-use capri_domain::mcp::{
-    McpServerEndpoint, McpServerRegistration, McpServerState, McpServerValueFailure,
+use capri_application::mcp_servers::{
+    McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
+use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration, McpServerValueFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -26,8 +27,11 @@ const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpStreamableHttpFailure {
-    ServerDisabled,
+    ServerNotFound,
     ServerRevoked,
+    ServerRevisionMismatch,
+    ConnectionPermitExpired,
+    RegistryUnavailable,
     InvalidEndpoint,
     DnsResolutionFailed,
     DnsReturnedNoAddresses,
@@ -44,12 +48,23 @@ pub enum McpStreamableHttpFailure {
 /// runtime; this function does not create or own a runtime. Constructing the
 /// transport does not open a socket or send an MCP request.
 pub async fn prepare_streamable_http_transport(
-    server: McpServerRegistration,
+    registry: McpServerRegistryService,
+    permit: McpServerConnectionPermit,
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    match server.state() {
-        McpServerState::Disabled => return Err(McpStreamableHttpFailure::ServerDisabled),
-        McpServerState::Revoked => return Err(McpStreamableHttpFailure::ServerRevoked),
-    }
+    let server = registry.consume_connection_probe(permit).map_err(|failure| match failure {
+        McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
+        McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
+        McpServerRegistryFailure::RevisionMismatch
+        | McpServerRegistryFailure::Conflict => McpStreamableHttpFailure::ServerRevisionMismatch,
+        McpServerRegistryFailure::ConnectionPermitExpired => {
+            McpStreamableHttpFailure::ConnectionPermitExpired
+        }
+        McpServerRegistryFailure::StoreUnavailable
+        | McpServerRegistryFailure::CorruptData
+        | McpServerRegistryFailure::InvalidRegistration(_) => {
+            McpStreamableHttpFailure::RegistryUnavailable
+        }
+    })?;
 
     tokio::task::spawn_blocking(move || prepare_transport_blocking(server))
         .await
@@ -59,11 +74,6 @@ pub async fn prepare_streamable_http_transport(
 fn prepare_transport_blocking(
     server: McpServerRegistration,
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    match server.state() {
-        McpServerState::Disabled => return Err(McpStreamableHttpFailure::ServerDisabled),
-        McpServerState::Revoked => return Err(McpStreamableHttpFailure::ServerRevoked),
-    }
-
     let endpoint = server.endpoint().clone();
     let (host_to_pin, resolved_addresses) = resolve_and_validate_endpoint(&endpoint)?;
     let client = build_pinned_http_client(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -203,43 +213,5 @@ mod tests {
         );
     }
 
-    #[test]
-    fn disabled_server_is_rejected_before_transport_preparation() {
-        let server = McpServerRegistration::new_disabled(
-            capri_domain::mcp::McpServerId::new("remote").unwrap(),
-            "Remote MCP",
-            endpoint("https://mcp.example.com/rpc"),
-        )
-        .unwrap();
 
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        let result = runtime.block_on(prepare_streamable_http_transport(server));
-        assert!(matches!(
-            result,
-            Err(McpStreamableHttpFailure::ServerDisabled)
-        ));
-    }
-
-    #[test]
-    fn revoked_server_is_rejected_before_transport_preparation() {
-        let server = McpServerRegistration::new_disabled(
-            capri_domain::mcp::McpServerId::new("remote").unwrap(),
-            "Remote MCP",
-            endpoint("https://mcp.example.com/rpc"),
-        )
-        .unwrap()
-        .revoked()
-        .unwrap();
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        let result = runtime.block_on(prepare_streamable_http_transport(server));
-        assert!(matches!(
-            result,
-            Err(McpStreamableHttpFailure::ServerRevoked)
-        ));
-    }
 }

@@ -7,6 +7,7 @@ use capri_domain::mcp::{
     McpServerEndpoint, McpServerId, McpServerRegistration, McpServerState, McpServerValueFailure,
 };
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpServerStoreFailure {
@@ -42,6 +43,8 @@ pub enum McpServerRegistryFailure {
     NotFound,
     InvalidRegistration(McpServerValueFailure),
     InvalidState,
+    RevisionMismatch,
+    ConnectionPermitExpired,
 }
 
 impl From<McpServerStoreFailure> for McpServerRegistryFailure {
@@ -53,6 +56,31 @@ impl From<McpServerStoreFailure> for McpServerRegistryFailure {
         }
     }
 }
+
+
+/// Short-lived, non-cloneable capability for one explicit connection probe.
+///
+/// The UI must request this value only in the direct handler for a user-initiated
+/// "Test connection" action. It is local, ephemeral, revision-bound and never
+/// grants discovery or tool execution. Ownership makes it consumable only once.
+pub struct McpServerConnectionPermit {
+    server_id: McpServerId,
+    server_revision: u64,
+    issued_at: Instant,
+}
+
+impl std::fmt::Debug for McpServerConnectionPermit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("McpServerConnectionPermit")
+            .field("server_id", &self.server_id)
+            .field("server_revision", &self.server_revision)
+            .field("issued_at", &"[monotonic timestamp]")
+            .finish()
+    }
+}
+
+const CONNECTION_PROBE_PERMIT_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct McpServerRegistryService {
@@ -114,6 +142,59 @@ impl McpServerRegistryService {
             return Err(McpServerRegistryFailure::Conflict);
         }
         Ok(updated)
+    }
+
+
+    /// Issues a one-shot, 30-second permit for a connection probe.
+    ///
+    /// Call only from a direct user-initiated UI action. This does not enable
+    /// the persisted server, modify its revision, discover remote capabilities
+    /// or authorize tool calls.
+    pub fn authorize_connection_probe(
+        &self,
+        id: &McpServerId,
+        expected_revision: u64,
+    ) -> Result<McpServerConnectionPermit, McpServerRegistryFailure> {
+        let server = self
+            .store
+            .find_by_id(id)?
+            .ok_or(McpServerRegistryFailure::NotFound)?;
+        if server.state() != McpServerState::Disabled {
+            return Err(McpServerRegistryFailure::InvalidState);
+        }
+        if server.revision() != expected_revision {
+            return Err(McpServerRegistryFailure::RevisionMismatch);
+        }
+
+        Ok(McpServerConnectionPermit {
+            server_id: id.clone(),
+            server_revision: expected_revision,
+            issued_at: Instant::now(),
+        })
+    }
+
+    /// Consumes a probe permit and re-reads the registry immediately before
+    /// preparing transport. Revocation or edits invalidate outstanding permits.
+    pub fn consume_connection_probe(
+        &self,
+        permit: McpServerConnectionPermit,
+    ) -> Result<McpServerRegistration, McpServerRegistryFailure> {
+        if permit.issued_at.elapsed() > CONNECTION_PROBE_PERMIT_TTL {
+            return Err(McpServerRegistryFailure::ConnectionPermitExpired);
+        }
+
+        let server = self
+            .store
+            .find_by_id(&permit.server_id)?
+            .ok_or(McpServerRegistryFailure::NotFound)?;
+        if server.state() != McpServerState::Disabled {
+            return Err(McpServerRegistryFailure::InvalidState);
+        }
+        if server.revision() != permit.server_revision {
+            return Err(McpServerRegistryFailure::RevisionMismatch);
+        }
+
+        Ok(server)
     }
 
     pub fn revoke(&self, id: &McpServerId) -> Result<bool, McpServerRegistryFailure> {
@@ -229,6 +310,68 @@ mod tests {
             .unwrap();
         assert_eq!(registered.state(), McpServerState::Disabled);
         assert_eq!(service.list_servers().unwrap(), vec![registered]);
+    }
+
+ 
+    #[test]
+    fn connection_probe_permit_is_short_lived_one_shot_and_revision_bound() {
+        let service = McpServerRegistryService::new(Arc::new(MemoryRegistry::default()));
+        let id = McpServerId::new("probe-server").unwrap();
+        let registered = service
+            .register_disabled(
+                id.clone(),
+                "Probe server",
+                McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
+            )
+            .unwrap();
+
+        let permit = service
+            .authorize_connection_probe(&id, registered.revision())
+            .unwrap();
+        let consumed = service.consume_connection_probe(permit).unwrap();
+        assert_eq!(consumed, registered);
+    }
+
+    #[test]
+    fn connection_probe_permit_is_invalidated_by_edit_or_revocation() {
+        let service = McpServerRegistryService::new(Arc::new(MemoryRegistry::default()));
+        let id = McpServerId::new("probe-server").unwrap();
+        let registered = service
+            .register_disabled(
+                id.clone(),
+                "Probe server",
+                McpServerEndpoint::parse("https://mcp.example.com/rpc").unwrap(),
+            )
+            .unwrap();
+
+        let stale = service
+            .authorize_connection_probe(&id, registered.revision())
+            .unwrap();
+        service
+            .edit_disabled(
+                &id,
+                "Probe server revised",
+                McpServerEndpoint::parse("https://mcp.example.com/v2").unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            service.consume_connection_probe(stale),
+            Err(McpServerRegistryFailure::RevisionMismatch)
+        );
+
+        let current = service.get_server(&id).unwrap().unwrap();
+        let revoked_permit = service
+            .authorize_connection_probe(&id, current.revision())
+            .unwrap();
+        service.revoke(&id).unwrap();
+        assert_eq!(
+            service.consume_connection_probe(revoked_permit),
+            Err(McpServerRegistryFailure::InvalidState)
+        );
+        assert_eq!(
+            service.authorize_connection_probe(&id, current.revision()),
+            Err(McpServerRegistryFailure::InvalidState)
+        );
     }
 
     #[test]
