@@ -26,9 +26,8 @@ use capri_application::skills::{
 };
 use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
-    ToolApprovalRequest,
+    ToolApprovalRequest, ToolPermission, ToolValue,
 };
-use capri_domain::tools::{ToolPermission, ToolValue};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
