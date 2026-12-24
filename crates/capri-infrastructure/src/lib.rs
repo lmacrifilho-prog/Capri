@@ -14,6 +14,7 @@ pub mod skill_package_directory_reader;
 pub mod sqlite_agent_run_store;
 pub mod sqlite_conversation_repository;
 pub mod sqlite_mcp_server_registry;
+pub mod sqlite_mcp_tool_catalog;
 pub mod sqlite_skill_catalog_store;
 pub mod sqlite_task_audit_sink;
 pub mod sqlite_task_checkpoint_store;
