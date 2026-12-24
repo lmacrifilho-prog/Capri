@@ -232,7 +232,11 @@ mod tests {
         .unwrap();
         assert_eq!(policy.server_id(), &server_id);
         assert_eq!(policy.risk(), ToolRisk::ReadOnly);
-        assert!(policy.permissions().contains(&ToolPermission::NetworkAccess));
+        assert!(
+            policy
+                .permissions()
+                .contains(&ToolPermission::NetworkAccess)
+        );
     }
 
     #[test]

@@ -9,9 +9,7 @@ use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
     McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
-use capri_domain::mcp_policy::{
-    McpToolExecutionPolicy, McpToolExecutionPolicyFailure,
-};
+use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk, ToolSchema};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -857,7 +855,11 @@ mod tests {
             &BTreeSet::from([ToolPermission::NetworkAccess])
         );
         assert_eq!(catalog.local_execution_policy(&contract).unwrap(), policy);
-        assert!(catalog.validate_local_execution_policy(&contract, &policy).is_ok());
+        assert!(
+            catalog
+                .validate_local_execution_policy(&contract, &policy)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1015,7 +1017,11 @@ mod tests {
             catalog.local_execution_policy(&new_contract),
             Err(McpToolCatalogFailure::PolicyNotFound)
         );
-        assert!(catalog.validate_local_execution_policy(&contract, &policy).is_err());
+        assert!(
+            catalog
+                .validate_local_execution_policy(&contract, &policy)
+                .is_err()
+        );
     }
 
     #[test]

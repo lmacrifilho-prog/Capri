@@ -355,10 +355,10 @@ impl SqliteMcpToolCatalogStore {
             u64::try_from(policy_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let timeout_ms =
             u32::try_from(timeout_ms).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
-        let max_input_bytes =
-            usize::try_from(max_input_bytes).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
-        let max_output_bytes =
-            usize::try_from(max_output_bytes).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let max_input_bytes = usize::try_from(max_input_bytes)
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let max_output_bytes = usize::try_from(max_output_bytes)
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
         let supports_cancellation = match supports_cancellation {
             0 => false,
             1 => true,
@@ -703,14 +703,18 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
                             i64::from(policy.timeout_ms()),
                             max_input_bytes,
                             max_output_bytes,
-                            if policy.supports_cancellation() { 1_i64 } else { 0_i64 },
+                            if policy.supports_cancellation() {
+                                1_i64
+                            } else {
+                                0_i64
+                            },
                         ],
                     )
                     .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
             }
             Some(expected) => {
-                let expected = i64::try_from(expected)
-                    .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+                let expected =
+                    i64::try_from(expected).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
                 transaction
                     .execute(
                         "UPDATE capri_mcp_tool_execution_policies
@@ -730,7 +734,11 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
                             i64::from(policy.timeout_ms()),
                             max_input_bytes,
                             max_output_bytes,
-                            if policy.supports_cancellation() { 1_i64 } else { 0_i64 },
+                            if policy.supports_cancellation() {
+                                1_i64
+                            } else {
+                                0_i64
+                            },
                             policy.server_id().as_str(),
                             policy.remote_name(),
                             expected,
