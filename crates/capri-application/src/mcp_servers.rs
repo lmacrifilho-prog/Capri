@@ -162,8 +162,7 @@ impl McpServerRegistryService {
         &self,
         id: &str,
     ) -> Result<Option<McpServerSummary>, McpServerRegistryFailure> {
-        let id = McpServerId::new(id)
-            .map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        let id = McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
         self.get_server(&id)
             .map(|server| server.map(McpServerSummary::from))
     }
@@ -175,8 +174,7 @@ impl McpServerRegistryService {
         display_name: &str,
         endpoint: &str,
     ) -> Result<McpServerSummary, McpServerRegistryFailure> {
-        let id =
-            McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
+        let id = McpServerId::new(id).map_err(McpServerRegistryFailure::InvalidRegistration)?;
         let endpoint = McpServerEndpoint::parse(endpoint)
             .map_err(McpServerRegistryFailure::InvalidRegistration)?;
         self.register_disabled(id, display_name.to_owned(), endpoint)
