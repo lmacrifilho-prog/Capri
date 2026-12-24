@@ -10,7 +10,7 @@ use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
-use capri_domain::mcp::{McpServerEndpoint, McpServerId, McpServerRegistration, McpServerState};
+use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
