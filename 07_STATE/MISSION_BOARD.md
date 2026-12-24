@@ -1,8 +1,8 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-24  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`.  
-**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch M0012:** `mission/M0012-external-browser-mcp`.  
+**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** merged na branch M0009 em 2026-12-24. **PR M0012:** pendente de abertura após primeiro commit documental.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -16,7 +16,8 @@
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
-| **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
+| **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
+| **M0012** | **P03** | **IN_PROGRESS** | **início; 0/7 AC PASS; 7 NOT_VERIFIED; escopo/ameaças registrados** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
@@ -267,3 +268,17 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316) inspecionado; Aprovar/Negar por tarefa e Retomar execução recuperada visíveis e separados. Nenhuma decisão foi acionada.
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado. **7/7 AC PASS**.
 - M0011 permanece **IN_REVIEW** até revisão formal independente e decisão humana. PR #13 Draft, sem merge; main inalterada; B-008 GATED; M0012 não iniciada.
+
+
+## M0011 — encerramento formal (2026-12-24)
+
+- AC-M0011-01..07: **7/7 PASS**. CI #1221 (run 51618731401) 2/2 SUCCESS no HEAD documental final `21a1a265281c8c63082b4bedebd2bf11fb19a952`.
+- Review `APPROVED` pela identidade GitHub `macrifilho13-netizen`.
+- PR #13 merged em `mission/M0009-controlled-tool-execution`; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Riscos residuais cooperativos/SQLite documentados; B-008 GATED. `main` não foi alterada.
+
+## M0012 — início (2026-12-24)
+
+- Branch `mission/M0012-external-browser-mcp`, base `mission/M0009-controlled-tool-execution`, commit de partida `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; FR-014 e PD-M0002-05 são baseline/decisão governante.
+- 7 ACs `NOT_VERIFIED`; nenhuma implementação nem conexão externa declarada.

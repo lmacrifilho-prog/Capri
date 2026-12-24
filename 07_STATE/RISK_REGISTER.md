@@ -266,3 +266,18 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints mantêm apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos continuam excluídos. |
 
 **Regra vigente:** AC-M0011-01..07 = 7/7 PASS revalidados no CI #1220. M0011 permanece IN_REVIEW até revisão formal independente e decisão humana da PR #13. B-008 continua GATED.
+
+
+## M0012 — riscos iniciais de integração externa (2026-12-24)
+
+| ID | Risco | Prob. | Impacto | Mitigação/controle inicial | Estado |
+|---|---|---|---|---|---|
+| M0012-R1 | Prompt injection/tool poisoning de servidor ou página remota | Alta | Crítico | Conteúdo externo como dado; tool/schema snapshot revisável; policy backend obrigatória | OPEN |
+| M0012-R2 | SSRF, DNS rebinding, redirects e validação TLS insuficiente | Média | Crítico | HTTPS, origin allowlist, bloqueio de IP privado por padrão, redirects desabilitados, timeout e limite de corpo | OPEN |
+| M0012-R3 | Roubo/pass-through de token ou confused deputy OAuth | Média | Crítico | Token por servidor/audience, validação resource/issuer, sem token passthrough, credencial no SO | OPEN |
+| M0012-R4 | STDIO inicia executável local com privilégios Capri | Média | Crítico | Fora do primeiro slice; comando exato, proveniência, consentimento e sandbox exigidos | MITIGATED BY SCOPE |
+| M0012-R5 | Dependência MCP amplia runtime ou introduz crate não mantido | Média | Alto | Auditar rmcp feature graph, Tokio, chrono/OAuth, MSRV, licenças e advisories | OPEN |
+| M0012-R6 | Integração herda cookies/sessão do browser pessoal | Média | Crítico | Perfil dedicado e vazio; sem senha/extensão/cookies/downloads por padrão | OPEN |
+| M0012-R7 | Mudança remota de schema reaproveita approval antigo | Média | Alto | Snapshot hash/schema/version; invalidar catálogo e approvals na mudança | OPEN |
+
+Fonte inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. Os riscos ainda não foram validados por implementação/testes.

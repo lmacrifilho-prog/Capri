@@ -1,8 +1,8 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-23 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-24 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0011-agent-orchestration`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0012-external-browser-mcp`.  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -257,3 +257,14 @@
 - Windows 11: release build, smoke da janela e captura Agents Recovery concluídos. Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316), ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`; PNG Agents 1044×788 SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`. Aprovar/Negar e Retomar aparecem separados; nenhum controle foi acionado.
 - AC-M0011-01..07 permanecem **7/7 PASS**; AC-M0011-02 reancorado no run #1220. Limites residuais: cancelamento cooperativo e stores SQLite separados. B-008 GATED.
 - Governança: M0011 **IN_REVIEW**, não DONE; PR #13 Draft, aberta e sem merge; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; revisão independente pendente; M0012 não iniciada.
+
+
+## Snapshot operacional vigente — fechamento M0011 / início M0012 (2026-12-24)
+
+- M0011: **DONE**, 7/7 AC PASS. PR #13 merged na branch `mission/M0009-controlled-tool-execution` em 2026-12-24; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- PR #13 review APPROVED por `macrifilho13-netizen`; CI #1221 / run 51618731401 = 2/2 SUCCESS.
+- M0009 branch atual: `5284c50a5e525fe2db7d963769384f17390ed964`. `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- M0012 ativa: branch `mission/M0012-external-browser-mcp`, iniciada no merge M0011. PR Draft será criada após o primeiro commit documental.
+- M0012 baseline: FR-014 Must limitado; PD-M0002-05 permanece OPEN. Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; nenhum AC M0012 aprovado, nenhum servidor/credencial/integração ativado.
+- Candidate SDK: official `rmcp` 3.17.0; features/transitive dependencies, OAuth/chrono and full security review remain pending. No dependency was added.
+- B-008 remains GATED. No Sensitive/Destructive grant. No change to main.

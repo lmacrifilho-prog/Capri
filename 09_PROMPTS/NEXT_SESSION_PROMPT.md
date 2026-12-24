@@ -1,44 +1,51 @@
-# PROMPT DE CONTINUIDADE — CAPRI / REVISÃO FORMAL M0011
+# PROMPT DE CONTINUIDADE — CAPRI / M0012
 
-Reconcilie o estado real no GitHub antes de qualquer edição; outros agentes podem atuar simultaneamente. Preserve toda alteração concorrente e use SHA esperado ao atualizar refs.
+Reconcilie o estado real no GitHub antes de editar. Há agentes paralelos; preserve todas as alterações concorrentes. Confirme HEAD, base, PRs e CI usando SHA esperado.
 
-## Snapshot validado em 2026-12-24
+## Snapshot em 2026-12-24
 
-- Repositório: https://github.com/lmacrifilho-prog/Capri
-- Branch: `mission/M0011-agent-orchestration`.
-- Commit de código validado: `5638c50e8d18983f0640762a092e268dd3ec243b`.
-- CI PR #13 / run #1220 / ID `51604853499`: **2/2 SUCCESS** (Windows x64 e Windows 11 Enterprise ARM64 host / x64 target), Rust/Cargo 1.100.1.
-- Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90, skill_catalog_import 1 — **286/286 testes por target**.
-- Rustfmt, Clippy `-D warnings`, workspace tests e Release build passaram nos dois ambientes.
-- Quatro testes novos passaram: três de hierarquia pai-filho e um de watchdog/deadline real do runner.
-- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming `/api/chat`: 1/1 PASS no x64.
-- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316); ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`.
-- Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar individuais e Retomar separados, nenhum acionado.
-- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-01..07 **7/7 PASS**, com AC-02 reancorado no CI #1220.
-- Main: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- PR #13: aberta, Draft, não mesclada, base `mission/M0009-controlled-tool-execution`.
-- M0011: **IN_REVIEW**, não DONE. B-008 continua GATED. M0012 não iniciada.
+- Repositório: lmacrifilho-prog/Capri
+- Missão ativa: M0012 — Integração externa, navegador e MCP.
+- Branch: `mission/M0012-external-browser-mcp`; criada a partir de `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0011: DONE, 7/7 AC PASS, review APPROVED, CI #1221 2/2 SUCCESS; PR #13 merged na branch M0009 pelo commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0009/M0011 estão integradas na branch `mission/M0009-controlled-tool-execution`; main continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012: 0/7 AC PASS, 7 NOT_VERIFIED; ainda sem implementação, sem servidores/credenciais conectados.
+- Pesquisa inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`.
+- PD-M0002-05 permanece OPEN. FR-014 limita integrações a configuração explícita e desabilitada por padrão. Não mudar baseline sem CR e aprovação.
 
-## Próximo gate obrigatório
+## Primeiro gate: confirmar escopo e arquitetura real
 
-Fazer revisão formal independente do diff/PR #13 e reconciliar comentários/findings. A CI #1220 valida o código até `5638c50`; se houver qualquer commit de código posterior, executar nova CI 2/2 antes de preservar os PASS afetados. Documentação Markdown posterior não invalida a CI de código.
+Leia README, AGENTS, AI_RULES, QUICK_REFERENCE, Operating Contract, Definition of Done, Security Rules, Human Approvals, Decision Log, Product Vision, V1 Scope, Requirements, Acceptance Traceability, Architecture Principles, MCP_AND_BROWSER_INTEGRATION, Tool Execution Model, Provider Contract, Windows Integration, Roadmap, Phase Gates, Project State, Mission Board, Risk Register e a missão M0012.
 
-Antes de editar:
-1. Consultar PR #13, HEAD da branch, base, main, reviews, comentários e CI atual.
-2. Conferir se todos os commits posteriores ao código validado são exclusivamente Markdown.
-3. Se outro agente moveu a branch, reconciliar o diff antes de qualquer escrita.
+Investigue no código:
+- ToolRegistry/ToolManifest/ToolDispatcher/ToolPolicyEngine/approval ledger e audit existentes.
+- Composição de ApplicationRuntime e ciclo de vida async/GPUI/threads.
+- Persistência SQLite, ACL privada e integração Windows Credential Manager já existente.
+- HTTP/TLS/URL libraries e dependency graph atuais; não presumir que existem.
+- Como invalidar approvals e futuras chamadas de um servidor revogado.
 
-## Limites técnicos e riscos residuais
+## Proposta inicial (não é decisão já aprovada)
 
-- O runner usa paralelismo limitado para tarefas independentes de leitura; capacidades mutáveis/rede/desktop são exclusivas.
-- Scheduler mantém tarefas-filhas elegíveis após o sucesso do pai e bloqueia após falha; deadline é aplicado por watchdog durante execução.
-- Cancelamento é cooperativo. Worker ativo só é terminalizado quando o executor confirma encerramento; sem kill forçado.
-- Journal e checkpoint são stores SQLite separados; audit-before-checkpoint, replay idempotente e restore fail-closed mitigam, mas não removem completamente o risco de atomicidade entre arquivos.
-- B-008 permanece GATED; não criar grants Sensitive/Destructive nem ativar capacidades sensíveis.
+- Cliente MCP, não servidor. Avaliar Streamable HTTP como primeiro transporte.
+- `tools/list` e `tools/call`; `resources/list/read` somente leitura. Sem prompts/sampling/elicitation/subscriptions inicialmente.
+- Não ativar STDIO/child-process antes de comando e argumentos exatos, publisher/proveniência, consentimento, sandbox e shutdown verificável.
+- HTTP: HTTPS, origin allowlist, bloqueio DNS/IP privado por padrão, redirects off ou revalidados, TLS, timeouts e limites de corpo/concorrência.
+- Auth: segredo vinculado ao servidor e guardado no SO. Nunca repassar tokens de provider/Browser. OAuth só com resource/audience/issuer validation e sem token passthrough.
+- Browser: perfil dedicado isolado; nunca compartilhar automaticamente cookies, senhas, extensões ou sessão do browser pessoal.
+- Toda tool remota precisa de revisão de schema/capabilities e passa pelo ToolDispatcher/Policy Engine; alterações de versão/schema invalidam approval.
+- SDK candidato: official `rmcp` 3.17.0. Não adicionar até auditar features e dependências; a feature `auth` traz `chrono`, marcado unmaintained por RUSTSEC-2026-0543.
 
-## Governança
+## Execução autorizada
 
-- Não converter a PR #13 de Draft para Ready.
-- Não fazer merge, não alterar main, base da PR ou visibilidade do repositório sem autorização humana explícita.
-- Não iniciar M0012 automaticamente. O próximo gate é revisão independente formal e decisão humana da PR #13.
-- Findings devem registrar gravidade, arquivo/linha, reprodução, impacto e correção mínima. Não enfraquecer controles para obter PASS.
+Executar exclusivamente M0012. Comece fechando o escopo dentro de FR-014, documente CR/ADR se necessário, e então implemente em increments:
+1. Registry/configuração persistente de servidor no estado Disabled.
+2. Conectar sem side effects e inspecionar capabilities/schema.
+3. Revisão humana, enable/disable/revoke e invalidação de approval.
+4. Transporte com TLS/redirect/SSRF/timeout/output bounds.
+5. Integração com ToolDispatcher e resources read-only.
+6. Testes negativos e smoke em servidor MCP local/isolado.
+7. Browser profile controlado na extensão permitida pela baseline.
+
+Não conceder B-008 Sensitive/Destructive, não herdar permissões, não ativar servidor automaticamente, não fazer merge nem alterar main. Nenhum AC vira PASS sem evidência. Se uma capability exceder a baseline, mantenha-a desligada e registre a decisão necessária.
+
+Após cada incremento, revise diff, execute CI nos targets Windows já existentes, atualize AC/evidências, board, estado, riscos, backlog/decisões e este prompt. No fim, informe realizado, não executado, findings, comandos, resultados e riscos.

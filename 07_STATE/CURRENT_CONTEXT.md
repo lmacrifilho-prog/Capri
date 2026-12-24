@@ -1,11 +1,26 @@
+## Snapshot mais recente — M0011 concluída / M0012 iniciada (2026-12-24)
+
+Este snapshot substitui os handoffs históricos abaixo quando houver conflito.
+
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, `IN_PROGRESS`.
+- Repo: `lmacrifilho-prog/Capri`; branch: `mission/M0012-external-browser-mcp`; ponto de partida: `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0011: **DONE**, AC 7/7 PASS; review APPROVED; CI #1221 2/2 SUCCESS; PR #13 merged em M0009 com commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0009 base branch atual: `mission/M0009-controlled-tool-execution` no SHA `5284c50a5e525fe2db7d963769384f17390ed964`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012 scope/threat review: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. AC-M0012-01..07: **7 NOT_VERIFIED**, código de integração 0 arquivos modificados, nenhuma conexão externa ativada.
+- PD-M0002-05 ainda OPEN; FR-014 delimita integrações explicitamente configuradas e desligadas por padrão.
+- Candidate `rmcp` 3.17.0; não adicionado. Avaliar Tokio, Streamable HTTP, auth feature, transitive dependencies e `chrono` advisory antes de escolher.
+- Primeiro transporte em avaliação: Streamable HTTP; STDIO/child process fora do primeiro slice até consentimento do comando e sandbox. Browser deve usar perfil dedicado; nunca perfil pessoal.
+- B-008 permanece GATED; não conceder Sensitive/Destructive. Não alterar main. Outros agentes podem atuar: verificar branch HEAD antes de qualquer escrita.
+
 # Contexto atual da Capri
 
 Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
 
 ## Snapshot operacional vigente
-- Missão ativa: **M0011 — Orquestração de agentes e tarefas** (`IN_PROGRESS`).
+- Missão ativa: **M0012 — Integração externa, navegador e MCP** (`IN_PROGRESS`).
 - M0010: **DONE — 100%, 7/7 AC PASS**; PR #9 merged no destino `mission/M0009-controlled-tool-execution` em 2026-12-23; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
-- M0011 branch: `mission/M0011-agent-orchestration`; PR #13 Draft, base `mission/M0009-controlled-tool-execution`.
+- M0011: DONE, PR #13 merged; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0012 branch: `mission/M0012-external-browser-mcp`, criada a partir do merge M0011.
 - HEAD M0011 confirmado no início desta consolidação: f72b3dcef6679ac3950748e0d7f914c451689e72; branch atual e blob SHAs devem ser reconferidos antes de qualquer escrita concorrente.
 - M0009 branch atual inclui M0010 pelo merge commit acima; PR #8 permanece Draft/não mesclada. PR #7 (M0008) também permanece Draft/não mesclada.
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
