@@ -6605,9 +6605,8 @@ mod tests {
 mod ui_tool_approval_cancellation_tests {
     use super::*;
     use capri_application::tools::{ToolApprovalPort, ToolCancellation};
-    use capri_domain::tools::{
-        ToolId, ToolInvocation, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema,
-        ToolVersion,
+    use capri_application::tools::{
+        ToolId, ToolInvocation, ToolManifest, ToolOrigin, ToolRisk, ToolSchema, ToolVersion,
     };
     use std::collections::BTreeSet;
     use std::thread;

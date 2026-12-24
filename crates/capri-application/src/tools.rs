@@ -5,8 +5,10 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::tools::{ToolId, ToolManifest, ToolRisk, ToolSchemaFailure, ToolVersion};
-pub use capri_domain::tools::{ToolPermission, ToolValue};
+pub use capri_domain::tools::{
+    ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
+};
+use capri_domain::tools::ToolSchemaFailure;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
