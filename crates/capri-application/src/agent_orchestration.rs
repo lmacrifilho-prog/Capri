@@ -475,6 +475,93 @@ pub trait TaskCheckpointStore: Send + Sync {
     fn load_latest(&self, run_id: &str) -> Result<Option<TaskCheckpoint>, CheckpointFailure>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRunDefinitionFailure {
+    InvalidData,
+    AlreadyActive,
+    Unavailable,
+    CorruptData,
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentRunDefinition {
+    run_id: String,
+    objective: String,
+    profile_id: String,
+    permissions: BTreeSet<ToolPermission>,
+    budget: TaskBudget,
+}
+
+impl AgentRunDefinition {
+    pub fn new(
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: impl Into<String>,
+        permissions: BTreeSet<ToolPermission>,
+        budget: TaskBudget,
+    ) -> Result<Self, AgentRunDefinitionFailure> {
+        let run_id = run_id.into();
+        let objective = objective.into();
+        let profile_id = profile_id.into();
+        if run_id.is_empty()
+            || run_id.len() > 96
+            || !run_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+            || objective.trim().is_empty()
+            || objective.trim() != objective
+            || objective.len() > 16 * 1024
+            || objective.chars().any(char::is_control)
+            || profile_id.trim().is_empty()
+            || profile_id.len() > 96
+            || profile_id.chars().any(char::is_control)
+        {
+            return Err(AgentRunDefinitionFailure::InvalidData);
+        }
+        Ok(Self {
+            run_id,
+            objective,
+            profile_id,
+            permissions,
+            budget,
+        })
+    }
+
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
+    pub fn objective(&self) -> &str {
+        &self.objective
+    }
+
+    pub fn profile_id(&self) -> &str {
+        &self.profile_id
+    }
+
+    pub fn permissions(&self) -> &BTreeSet<ToolPermission> {
+        &self.permissions
+    }
+
+    pub const fn budget(&self) -> TaskBudget {
+        self.budget
+    }
+}
+
+/// Stores only the bounded definition needed to reconstruct a single task graph.
+/// The caller must keep the store under a user-private data directory.
+pub trait AgentRunDefinitionStore: Send + Sync {
+    fn create_active(
+        &self,
+        definition: &AgentRunDefinition,
+    ) -> Result<(), AgentRunDefinitionFailure>;
+    fn load_active(
+        &self,
+    ) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure>;
+    fn mark_terminal(&self, run_id: &str) -> Result<bool, AgentRunDefinitionFailure>;
+}
+
 /// Sanitized, append-only transition event. No objective, prompt, output,
 /// credential, approval token or raw tool arguments are recorded.
 #[derive(Debug, Clone, PartialEq, Eq)]
