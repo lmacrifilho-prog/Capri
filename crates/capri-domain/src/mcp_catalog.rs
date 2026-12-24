@@ -770,7 +770,7 @@ mod tests {
             other_server.revision(),
             "search",
             Some("Search the web".to_owned()),
-            r#"{\"type\":\"object\",\"additionalProperties\":false}"#,
+            r#"{"type":"object","additionalProperties":false}"#,
         )
         .unwrap();
         let other_approved = other_pending
@@ -792,7 +792,7 @@ mod tests {
             server.revision(),
             "lookup",
             Some("Search the web".to_owned()),
-            r#"{\"type\":\"object\",\"additionalProperties\":false}"#,
+            r#"{"type":"object","additionalProperties":false}"#,
         )
         .unwrap();
         let different_name = different_name
