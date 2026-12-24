@@ -1,8 +1,8 @@
-//! Probe Streamable HTTP MCP com DNS validado e pinning de endereço.
+//! Transporte Streamable HTTP MCP com DNS validado e pinning de endereço.
 //!
-//! O único caminho público executa uma descoberta explícita e fecha a sessão
-//! dentro do próprio caso de uso. Não expõe um transporte reutilizável, não
-//! lista/chama tools e não concede permissões de execução.
+//! Os casos de uso expõem somente probes limitados e inventário de tools em
+//! estado Pending. Eles fecham a sessão e não criam manifestos, permissões,
+//! registros no dispatcher ou capacidades de execução remota.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
@@ -237,23 +237,20 @@ pub async fn discover_streamable_http_tools(
             }
         };
 
-        let entry = McpDiscoveredTool::new_pending(
+        let entry = match McpDiscoveredTool::new_pending(
             server.id().clone(),
             server.revision(),
             tool.name.into_owned(),
             tool.description.map(|description| description.into_owned()),
             schema,
-        )
-        .map_err(|_failure: McpDiscoveredToolFailure| {
-            McpStreamableHttpFailure::InvalidRemoteToolSchema
-        });
-        match entry {
-            Ok(entry) => entries.push(entry),
-            Err(failure) => {
+        ) {
+            Ok(entry) => entry,
+            Err(_failure: McpDiscoveredToolFailure) => {
                 let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
-                return Err(failure);
+                return Err(McpStreamableHttpFailure::InvalidRemoteToolSchema);
             }
-        }
+        };
+        entries.push(entry);
     }
 
     // The application catalog rechecks the current server revision before
