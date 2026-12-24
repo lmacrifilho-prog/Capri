@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado e validado pela CI #1228 (2/2 SUCCESS); 0/7 AC PASS; transporte/UI externos ainda não implementados.  
+**Estado atual:** `IN_PROGRESS` — registro, política DNS/IP e transporte Streamable HTTP do core validados pela CI #1349 (2/2 SUCCESS); AC-M0012-05 = PASS (1/7); tela de inventário/revogação, probe fechado e descoberta limitada estão em PRs empilhadas #16–#18, ainda em validação.  
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -73,9 +73,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [ ] **AC-M0012-04:** Redirects, TLS e timeouts são tratados corretamente.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-04.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável.
-  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+- [x] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável — **PASS**, restrito à fronteira de catálogo/revisão.
+  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`; CI PR #14 / run #1349, 2/2 SUCCESS.
+  - Limite: descoberta MCP via rede e armazenamento real do inventário ainda aguardam CI na PR #18.
 - [ ] **AC-M0012-06:** Integração pode ser desativada/revogada.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-06.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
@@ -107,9 +107,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Resumo: pendente
 - Arquivos/artefatos alterados: pendente
 - Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
+- Critérios aprovados: 1/7
 - Critérios reprovados: 0
-- Critérios não verificados: 7
+- Critérios não verificados: 6
 - Riscos residuais: pendente
 - Decisões/CRs: pendente
 - Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
@@ -172,3 +172,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - RMCP/reqwest não foram adicionados ao workspace; Cargo.lock não foi alterado. Próximo gate é protótipo isolado com Cargo.lock, runtime Tokio gerenciado fora do thread GPUI, servidor MCP local e testes negativos de pinning, redirects, TLS, timeout e limites.
 - Último snapshot documental: 206a02d2c1c37c5758eca0a52cbc9ac826350b24; o novo commit de handoff deve ser revalidado pela CI antes de qualquer promoção.
 - Estado: M0012 IN_PROGRESS; AC 0/7 PASS, 7/7 NOT_VERIFIED; B-008 GATED; PR #14 Draft; main inalterada.
+
+
+## Atualização operacional — AC-M0012-05 e CI do core (2026-12-24)
+
+- **AC-M0012-05: PASS**, limitado ao tratamento de metadados remotos como dados inertes e à revisão humana vinculada à revisão/fingerprint. Evidência individual: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`.
+- CI PR #14 / run #1349 (`51686290280`): **2/2 SUCCESS** — Windows x64 e Windows 11 ARM64. Formatação, Clippy `-D warnings`, testes do workspace, build Release, smoke Ollama real e ciclo de vida da janela passaram.
+- A suíte inclui teste de prompt injection em descrição remota, schema fail-closed, fingerprint, invalidação por alteração de conteúdo e bloqueio de inventário/revisão após revogação.
+- **Estado de aceitação: 1/7 PASS; 6 NOT_VERIFIED.** Não inferir que o sucesso do core prova a integração completa.
+- PR #16 (tela de inventário/revogação), #17 (probe com handshake limitado e revalidação pós-handshake) e #18 (descoberta limitada de tools em `Pending`) permanecem Draft e empilhadas; nenhuma foi mesclada.
+- Sem recursos/prompts remotos, sem `tools/call`, sem grants de execução, sem OAuth/credenciais e sem browser profile externo. B-008 permanece GATED; `main` inalterada.
