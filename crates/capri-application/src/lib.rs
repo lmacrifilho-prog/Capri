@@ -937,29 +937,11 @@ impl ApplicationRuntime {
             return Ok(true);
         }
 
-        // Provider credentials/profile validation is required only when a human
-        // chooses to resume work that is still unresolved.
-        let executor = self
-            .agent_task_executor
-            .clone()
-            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
-        let repository = self
-            .profile_repository
-            .as_ref()
-            .ok_or(AgentRunStartFailure::InvalidProfile)?;
-        let profile_id = ProfileId::new(definition.profile_id().to_owned())
-            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
-        let profile = repository
-            .find_by_id(&profile_id)
-            .map_err(AgentRunStartFailure::ProviderRepository)?
-            .filter(|profile| profile.state() == ProviderProfileState::Ready)
-            .ok_or(AgentRunStartFailure::InvalidProfile)?;
-        self.orchestration_runner = Some(AgentOrchestrationRunner::new(
-            handle, graph, budget, profile, executor,
-        ));
+        // Recovery is visible even when the original provider is currently unavailable.
+        // The runner and permissions are composed only after an explicit user resume.
         self.agent_run_restored = true;
         self.agent_run_recovery_notice = Some(
-            "Uma execução anterior foi recuperada. Nenhuma tarefa foi reiniciada e as permissões do agente foram removidas até nova autorização.".to_owned(),
+            "Uma execução anterior foi recuperada. Nenhuma tarefa foi reiniciada; selecione o perfil original e autorize a retomada para continuar.".to_owned(),
         );
         Ok(true)
     }
@@ -1089,11 +1071,11 @@ impl ApplicationRuntime {
 
     /// Re-enables only the saved delegated permissions after explicit user resume.
     pub fn resume_agent_run(
-        &self,
+        &mut self,
         selected_profile_id: &str,
         permissions: BTreeSet<ToolPermission>,
     ) -> Result<(), AgentRunStartFailure> {
-        if !self.agent_run_restored || self.orchestration_runner.is_none() {
+        if !self.agent_run_restored {
             return Err(AgentRunStartFailure::StorageUnavailable);
         }
         let definition = self
@@ -1108,21 +1090,48 @@ impl ApplicationRuntime {
         {
             return Err(AgentRunStartFailure::InvalidProfile);
         }
+
         let repository = self
             .profile_repository
             .as_ref()
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
         let profile_id = ProfileId::new(selected_profile_id.to_owned())
             .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
-        let ready = repository
+        let profile = repository
             .find_by_id(&profile_id)
             .map_err(AgentRunStartFailure::ProviderRepository)?
-            .is_some_and(|profile| profile.state() == ProviderProfileState::Ready);
-        if !ready {
-            return Err(AgentRunStartFailure::InvalidProfile);
-        }
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let executor = self
+            .agent_task_executor
+            .clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let handle = self
+            .orchestration_session
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let task = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            definition.objective().to_owned(),
+            definition.permissions().clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![task]).map_err(AgentRunStartFailure::TaskGraph)?;
+        let runner = AgentOrchestrationRunner::new(
+            handle,
+            graph,
+            definition.budget(),
+            profile,
+            executor,
+        );
+
         self.set_agent_permissions(permissions)
-            .map_err(AgentRunStartFailure::Policy)
+            .map_err(AgentRunStartFailure::Policy)?;
+        self.orchestration_runner = Some(runner);
+        Ok(())
     }
 
     /// A retry after a process crash/unknown side effect is a separate human decision.
@@ -1470,6 +1479,77 @@ mod tests {
                 Ok(false)
             }
         }
+    }
+
+    #[test]
+    fn restore_keeps_unresolved_run_visible_without_provider_or_executor() {
+        use capri_domain::tasks::{TaskBudget, TaskDefinition, TaskGraph, TaskId};
+        use capri_domain::tools::ToolPermission;
+        use std::collections::BTreeSet;
+
+        let run_id = "pending-run";
+        let objective = "Resume a bounded task";
+        let permissions = BTreeSet::<ToolPermission>::new();
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
+        let task_id = TaskId::new("task-main").unwrap();
+        let graph = TaskGraph::new(vec![
+            TaskDefinition::new(
+                task_id,
+                None,
+                Vec::new(),
+                objective.to_owned(),
+                permissions.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
+        let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
+        let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
+        definitions
+            .create_active(
+                &AgentRunDefinition::new(
+                    run_id,
+                    objective,
+                    "profile-to-reselect",
+                    permissions,
+                    budget,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut interrupted_session = OrchestrationSession::new(
+            run_id,
+            graph,
+            budget,
+            audit.clone(),
+            checkpoints.clone(),
+        )
+        .unwrap();
+        interrupted_session.refresh_ready().unwrap();
+        drop(interrupted_session);
+
+        let mut runtime = ApplicationRuntime::start()
+            .with_orchestration_storage(audit, checkpoints)
+            .with_agent_run_definition_store(definitions.clone());
+
+        assert_eq!(runtime.restore_agent_run_if_present(), Ok(true));
+        assert!(runtime.agent_run_is_restored());
+        assert!(runtime.agent_orchestration_runner().is_none());
+        assert!(definitions.load_active().unwrap().is_some());
+        assert!(
+            runtime
+                .orchestration_session()
+                .and_then(|handle| handle.snapshot().ok())
+                .is_some_and(|snapshot| snapshot.has_unresolved_tasks())
+        );
+        assert!(
+            runtime
+                .agent_run_recovery_notice()
+                .unwrap()
+                .contains("selecione o perfil original")
+        );
     }
 
     #[test]
