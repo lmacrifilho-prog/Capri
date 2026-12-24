@@ -491,15 +491,41 @@ pub struct AgentRunDefinition {
     profile_id: String,
     permissions: BTreeSet<ToolPermission>,
     budget: TaskBudget,
+    graph: TaskGraph,
 }
 
 impl AgentRunDefinition {
+    /// Backwards-compatible constructor for the original single-task run.
     pub fn new(
         run_id: impl Into<String>,
         objective: impl Into<String>,
         profile_id: impl Into<String>,
         permissions: BTreeSet<ToolPermission>,
         budget: TaskBudget,
+    ) -> Result<Self, AgentRunDefinitionFailure> {
+        let objective = objective.into();
+        let task = TaskDefinition::new(
+            TaskId::new("task-main").map_err(|_| AgentRunDefinitionFailure::InvalidData)?,
+            None,
+            Vec::new(),
+            objective.clone(),
+            permissions.clone(),
+        )
+        .map_err(|_| AgentRunDefinitionFailure::InvalidData)?;
+        let graph =
+            TaskGraph::new(vec![task]).map_err(|_| AgentRunDefinitionFailure::InvalidData)?;
+        Self::new_with_graph(run_id, objective, profile_id, permissions, budget, graph)
+    }
+
+    /// Creates a durable run definition for a previously validated DAG.
+    /// Every task's declared permissions must fit inside the run-level grant.
+    pub fn new_with_graph(
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: impl Into<String>,
+        permissions: BTreeSet<ToolPermission>,
+        budget: TaskBudget,
+        graph: TaskGraph,
     ) -> Result<Self, AgentRunDefinitionFailure> {
         let run_id = run_id.into();
         let objective = objective.into();
@@ -516,6 +542,10 @@ impl AgentRunDefinition {
             || profile_id.trim().is_empty()
             || profile_id.len() > 96
             || profile_id.chars().any(char::is_control)
+            || graph.is_empty()
+            || graph
+                .tasks()
+                .any(|task| !task.declared_permissions().is_subset(&permissions))
         {
             return Err(AgentRunDefinitionFailure::InvalidData);
         }
@@ -525,6 +555,7 @@ impl AgentRunDefinition {
             profile_id,
             permissions,
             budget,
+            graph,
         })
     }
 
@@ -546,6 +577,10 @@ impl AgentRunDefinition {
 
     pub const fn budget(&self) -> TaskBudget {
         self.budget
+    }
+
+    pub fn graph(&self) -> &TaskGraph {
+        &self.graph
     }
 }
 
