@@ -1550,14 +1550,9 @@ mod tests {
         let budget = TaskBudget::new(0, 1, 2, 60_000, 4096, 16_384).unwrap();
         let audit = std::sync::Arc::new(RuntimeTaskAudit::default());
         let checkpoints = std::sync::Arc::new(EmptyRuntimeCheckpointStore);
-        let mut session = OrchestrationSession::new(
-            "cancel-run-test",
-            graph,
-            budget,
-            audit,
-            checkpoints,
-        )
-        .unwrap();
+        let mut session =
+            OrchestrationSession::new("cancel-run-test", graph, budget, audit, checkpoints)
+                .unwrap();
         session.refresh_ready().unwrap();
         session.start_task(&task_id).unwrap();
 
