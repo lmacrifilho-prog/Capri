@@ -4081,6 +4081,29 @@ impl CapriRootView {
         self.launch_agent_execution(cx);
     }
 
+    fn approve_recovered_agent_task(&mut self, task_id: String, cx: &mut Context<Self>) {
+        match self.runtime.approve_agent_recovered_task_by_id(&task_id) {
+            Ok(()) => {
+                if let Some(snapshot) = self
+                    .runtime
+                    .orchestration_session()
+                    .and_then(|handle| handle.snapshot().ok())
+                {
+                    self.agent_snapshot = Some(snapshot);
+                }
+                self.agent_run_notice = Some(format!(
+                    "Aprovação humana registrada para {task_id}. Retome a execução separadamente para continuar."
+                ));
+            }
+            Err(error) => {
+                self.agent_run_notice = Some(format!(
+                    "A tarefa {task_id} não foi aprovada: {error:?}"
+                ));
+            }
+        }
+        cx.notify();
+    }
+
     fn launch_agent_execution(&mut self, cx: &mut Context<Self>) {
         if self.runtime.agent_orchestration_runner().is_none() {
             let _ = self.runtime.clear_agent_permissions();
@@ -4776,6 +4799,41 @@ impl CapriRootView {
             );
         }
         if self.has_pending_agent_recovery() {
+            let waiting_approval_tasks = self
+                .agent_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.waiting_approval_task_ids())
+                .unwrap_or_default();
+            if !waiting_approval_tasks.is_empty() {
+                panel = panel.child(Self::info_card(
+                    "DECISÃO HUMANA PENDENTE",
+                    "Aprovação por tarefa",
+                    "Retomar a execução não aprova tarefas pendentes. Cada tarefa precisa de uma decisão humana específica antes de poder continuar.",
+                    design_tokens::WARNING,
+                ));
+                for task_id in waiting_approval_tasks {
+                    let approved_task_id = task_id.clone();
+                    panel = panel.child(
+                        div()
+                            .id(format!("agents-run-approve-recovered-{task_id}"))
+                            .role(Role::Button)
+                            .focusable()
+                            .tab_stop(true)
+                            .accessibility_id(format!(
+                                "capri.agents.approve-recovered-task.{task_id}"
+                            ))
+                            .on_click(cx.listener(move |view, _event, _window, cx| {
+                                view.approve_recovered_agent_task(approved_task_id.clone(), cx);
+                            }))
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgb(design_tokens::WARNING))
+                            .text_color(rgb(design_tokens::CANVAS))
+                            .child(format!("Aprovar tarefa recuperada: {task_id}")),
+                    );
+                }
+            }
             let outcome_unknown_tasks = self
                 .agent_snapshot
                 .as_ref()
