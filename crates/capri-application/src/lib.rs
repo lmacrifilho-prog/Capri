@@ -1202,16 +1202,13 @@ impl ApplicationRuntime {
                 } else {
                     match task.state {
                         TaskState::Succeeded => SideEffectState::Completed,
-                        TaskState::Running
-                        | TaskState::Cancelling
-                        | TaskState::OutcomeUnknown => SideEffectState::OutcomeUnknown,
+                        TaskState::Running | TaskState::Cancelling | TaskState::OutcomeUnknown => {
+                            SideEffectState::OutcomeUnknown
+                        }
                         _ => SideEffectState::NotStarted,
                     }
                 };
-                (
-                    task.task_id.clone(),
-                    (effect, RetrySafety::NonIdempotent),
-                )
+                (task.task_id.clone(), (effect, RetrySafety::NonIdempotent))
             })
             .collect::<BTreeMap<_, _>>();
 
@@ -1704,9 +1701,13 @@ mod tests {
         .unwrap();
         session.refresh_ready().unwrap();
         session.start_task(&first).unwrap();
-        session.finish_task(&first, TaskState::OutcomeUnknown).unwrap();
+        session
+            .finish_task(&first, TaskState::OutcomeUnknown)
+            .unwrap();
         session.start_task(&second).unwrap();
-        session.finish_task(&second, TaskState::OutcomeUnknown).unwrap();
+        session
+            .finish_task(&second, TaskState::OutcomeUnknown)
+            .unwrap();
 
         let runtime = ApplicationRuntime::start().with_orchestration_session(session);
         assert_eq!(
@@ -1722,12 +1723,18 @@ mod tests {
             .orchestration_session()
             .and_then(|handle| handle.snapshot().ok())
             .unwrap();
-        assert!(snapshot.task_states.iter().any(|task| {
-            task.task_id == first && task.state == TaskState::Ready
-        }));
-        assert!(snapshot.task_states.iter().any(|task| {
-            task.task_id == second && task.state == TaskState::OutcomeUnknown
-        }));
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == first && task.state == TaskState::Ready })
+        );
+        assert!(
+            snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == second && task.state == TaskState::OutcomeUnknown })
+        );
 
         let checkpoint = checkpoints
             .load_latest("task-scoped-outcome-unknown")
@@ -1851,12 +1858,18 @@ mod tests {
             .unwrap();
         assert!(restored_snapshot.has_unresolved_tasks());
         assert_eq!(restored_snapshot.task_states.len(), 2);
-        assert!(restored_snapshot.task_states.iter().any(|task| {
-            task.task_id == root_id && task.state == TaskState::Ready
-        }));
-        assert!(restored_snapshot.task_states.iter().any(|task| {
-            task.task_id == child_id && task.state == TaskState::Queued
-        }));
+        assert!(
+            restored_snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == root_id && task.state == TaskState::Ready })
+        );
+        assert!(
+            restored_snapshot
+                .task_states
+                .iter()
+                .any(|task| { task.task_id == child_id && task.state == TaskState::Queued })
+        );
         assert!(
             runtime
                 .agent_run_recovery_notice()

@@ -4800,10 +4800,7 @@ impl CapriRootView {
                                 "capri.agents.confirm-unknown-retry.{task_id}"
                             ))
                             .on_click(cx.listener(move |view, _event, _window, cx| {
-                                view.resume_recovered_agent_run(
-                                    Some(retry_task_id.clone()),
-                                    cx,
-                                );
+                                view.resume_recovered_agent_run(Some(retry_task_id.clone()), cx);
                             }))
                             .px_3()
                             .py_2()
