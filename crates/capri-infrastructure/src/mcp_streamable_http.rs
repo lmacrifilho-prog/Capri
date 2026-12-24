@@ -70,10 +70,11 @@ pub async fn prepare_streamable_http_transport(
 
     let endpoint = server.endpoint().clone();
     let endpoint_for_resolution = endpoint.clone();
-    let (host_to_pin, resolved_addresses) =
-        tokio::task::spawn_blocking(move || resolve_and_validate_endpoint(&endpoint_for_resolution))
-            .await
-            .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
+        resolve_and_validate_endpoint(&endpoint_for_resolution)
+    })
+    .await
+    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
 
     // Reqwest and RMCP initialize Tokio-backed workers while building their
     // clients/transports. Keep this work on the managed async runtime; only
@@ -223,8 +224,7 @@ mod tests {
             .unwrap();
 
         runtime.block_on(async {
-            let _transport =
-                build_streamable_http_transport(&endpoint, None, &[address]).unwrap();
+            let _transport = build_streamable_http_transport(&endpoint, None, &[address]).unwrap();
         });
 
         assert_eq!(
