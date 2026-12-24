@@ -240,7 +240,7 @@ mod tests {
             let mut request = [0_u8; 2048];
             let _ = stream.read(&mut request).unwrap();
             let response = format!(
-                "HTTP/1.1 302 Found\\r\\nLocation: http://127.0.0.1:{}/redirected\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n",
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{}/redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 address.port()
             );
             stream.write_all(response.as_bytes()).unwrap();
