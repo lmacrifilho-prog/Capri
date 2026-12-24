@@ -11,7 +11,7 @@ use capri_domain::mcp::McpServerId;
 use capri_domain::mcp_catalog::{
     McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -156,6 +156,7 @@ impl SqliteMcpToolCatalogStore {
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn decode_row(
         server_id: String,
         server_revision: i64,
