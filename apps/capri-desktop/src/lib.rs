@@ -11,7 +11,9 @@ use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
-use capri_application::agent_orchestration::OrchestrationSessionHandleFailure;
+use capri_application::agent_orchestration::{
+    OrchestrationSessionHandleFailure, OrchestrationSessionSnapshot,
+};
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
@@ -585,6 +587,7 @@ struct PendingToolApprovalDisplay {
     permissions: Vec<String>,
     target: Option<String>,
     input_summary: String,
+    input_preview_complete: bool,
 }
 
 struct PendingToolApproval {
@@ -650,7 +653,11 @@ impl ToolApprovalPort for UiToolApprovalPort {
                 .map(|permission| format!("{permission:?}"))
                 .collect(),
             target,
-            input_summary: summarize_tool_value(request.invocation.input(), 0),
+            input_summary: {
+                let (preview, complete) = summarize_tool_value(request.invocation.input(), 0);
+                preview
+            },
+            input_preview_complete: summarize_tool_value(request.invocation.input(), 0).1,
         };
         self.pending
             .lock()
@@ -682,25 +689,74 @@ fn sanitize_approval_target(target: &str) -> String {
     }
 }
 
-fn summarize_tool_value(value: &ToolValue, depth: usize) -> String {
-    if depth > 4 {
-        return "estrutura aninhada".to_owned();
-    }
-    match value {
-        ToolValue::Null => "null".to_owned(),
-        ToolValue::Boolean(_) => "booleano".to_owned(),
-        ToolValue::Integer(_) => "número inteiro".to_owned(),
-        ToolValue::String(value) => format!("texto oculto ({} bytes)", value.len()),
-        ToolValue::Array(values) => format!("lista com {} item(ns)", values.len()),
-        ToolValue::Object(values) => {
-            let keys = values
-                .keys()
-                .take(12)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("objeto com {} campo(s): {keys}", values.len())
+fn summarize_tool_value(value: &ToolValue, depth: usize) -> (String, bool) {
+    const MAX_PREVIEW_CHARS: usize = 16_384;
+    fn render(value: &ToolValue, depth: usize) -> (String, bool) {
+        if depth > 16 {
+            return ("[profundidade excedida]".to_owned(), false);
         }
+        match value {
+            ToolValue::Null => ("null".to_owned(), true),
+            ToolValue::Boolean(value) => (value.to_string(), true),
+            ToolValue::Integer(value) => (value.to_string(), true),
+            ToolValue::String(value) => (format!("{value:?}"), true),
+            ToolValue::Array(values) => {
+                let mut complete = true;
+                let parts = values
+                    .iter()
+                    .map(|item| {
+                        let (preview, item_complete) = render(item, depth + 1);
+                        complete &= item_complete;
+                        preview
+                    })
+                    .collect::<Vec<_>>();
+                (format!("[{}]", parts.join(", ")), complete)
+            }
+            ToolValue::Object(values) => {
+                let mut complete = true;
+                let parts = values
+                    .iter()
+                    .map(|(key, item)| {
+                        let normalized = key.to_ascii_lowercase().replace('-', "_");
+                        let sensitive = [
+                            "password",
+                            "passwd",
+                            "secret",
+                            "token",
+                            "api_key",
+                            "apikey",
+                            "authorization",
+                            "cookie",
+                            "credential",
+                        ]
+                        .iter()
+                        .any(|marker| normalized.contains(marker));
+                        let (preview, item_complete) = if sensitive {
+                            ("[valor ocultado]".to_owned(), false)
+                        } else {
+                            render(item, depth + 1)
+                        };
+                        complete &= item_complete;
+                        (format!("{key:?}: {preview}"), item_complete)
+                    })
+                    .collect::<Vec<_>>();
+                (
+                    format!(
+                        "{{{}}}",
+                        parts.into_iter().map(|(part, _)| part).collect::<Vec<_>>().join(", ")
+                    ),
+                    complete,
+                )
+            }
+        }
+    }
+
+    let (preview, complete) = render(value, depth);
+    if preview.chars().count() > MAX_PREVIEW_CHARS {
+        let clipped = preview.chars().take(MAX_PREVIEW_CHARS).collect::<String>();
+        (format!("{clipped}… [prévia truncada]"), false)
+    } else {
+        (preview, complete)
     }
 }
 
@@ -743,6 +799,7 @@ struct CapriRootView {
     skill_approval_port: Arc<UiSkillApprovalPort>,
     tool_approval_port: Arc<UiToolApprovalPort>,
     pending_tool_approvals: Vec<PendingToolApprovalDisplay>,
+    agent_snapshot: Option<OrchestrationSessionSnapshot>,
     agent_run_active: bool,
     agent_run_notice: Option<String>,
     agent_run_output: Option<String>,
@@ -808,6 +865,7 @@ impl CapriRootView {
             skill_approval_port,
             tool_approval_port: Arc::clone(&tool_approval_port),
             pending_tool_approvals: Vec::new(),
+            agent_snapshot: None,
             agent_run_active: false,
             agent_run_notice: None,
             agent_run_output: None,
@@ -873,13 +931,27 @@ impl CapriRootView {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(80))
+                    .timer(Duration::from_millis(150))
                     .await;
                 let pending = approval_port_for_poll.pending_summaries();
                 if this
                     .update(cx, |view, cx| {
+                        let mut changed = false;
                         if view.pending_tool_approvals != pending {
                             view.pending_tool_approvals = pending;
+                            changed = true;
+                        }
+                        if let Some(snapshot) = view
+                            .runtime
+                            .orchestration_session()
+                            .and_then(|handle| handle.snapshot().ok())
+                        {
+                            if view.agent_snapshot.as_ref() != Some(&snapshot) {
+                                view.agent_snapshot = Some(snapshot);
+                                changed = true;
+                            }
+                        }
+                        if changed {
                             cx.notify();
                         }
                     })
@@ -4589,105 +4661,112 @@ impl CapriRootView {
         }
         for request in &self.pending_tool_approvals {
             let id = request.id.clone();
-            let approve_id = id.clone();
             let deny_id = id.clone();
-            panel = panel.child(
+            let mut decisions = div().flex().gap_2();
+            if request.input_preview_complete {
+                let approve_id = id.clone();
+                decisions = decisions.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "agents-approval-allow-{approve_id}"
+                        )))
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label("Aprovar esta chamada de ferramenta")
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.respond_to_tool_approval(&approve_id, true, cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::ACCENT))
+                        .text_color(rgb(design_tokens::CANVAS))
+                        .child("Aprovar chamada"),
+                );
+            }
+            decisions = decisions.child(
                 div()
-                    .id(SharedString::from(format!("agents-approval-{id}")))
-                    .role(Role::Group)
-                    .accessibility_id(SharedString::from(format!("capri.agents.approval.{id}")))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::WARNING))
-                            .child("APROVAÇÃO HUMANA OBRIGATÓRIA"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                            .child(format!(
-                                "{} v{} · risco {}",
-                                request.tool_id, request.version, request.risk
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(request.description.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(format!("Permissões: {}", request.permissions.join(", "))),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(format!(
-                                "Alvo: {}",
-                                request.target.as_deref().unwrap_or("não especificado")
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(format!("Entrada: {}", request.input_summary)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!(
-                                        "agents-approval-allow-{approve_id}"
-                                    )))
-                                    .role(Role::Button)
-                                    .focusable()
-                                    .tab_stop(true)
-                                    .aria_label("Aprovar esta chamada de ferramenta")
-                                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                                        view.respond_to_tool_approval(&approve_id, true, cx);
-                                    }))
-                                    .px_3()
-                                    .py_2()
-                                    .rounded_md()
-                                    .bg(rgb(design_tokens::ACCENT))
-                                    .text_color(rgb(design_tokens::CANVAS))
-                                    .child("Aprovar chamada"),
-                            )
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!(
-                                        "agents-approval-deny-{deny_id}"
-                                    )))
-                                    .role(Role::Button)
-                                    .focusable()
-                                    .tab_stop(true)
-                                    .aria_label("Negar esta chamada de ferramenta")
-                                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                                        view.respond_to_tool_approval(&deny_id, false, cx);
-                                    }))
-                                    .px_3()
-                                    .py_2()
-                                    .rounded_md()
-                                    .bg(rgb(design_tokens::SURFACE))
-                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                    .child("Negar"),
-                            ),
-                    ),
+                    .id(SharedString::from(format!(
+                        "agents-approval-deny-{deny_id}"
+                    )))
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Negar esta chamada de ferramenta")
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.respond_to_tool_approval(&deny_id, false, cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Negar"),
             );
+
+            let mut approval_card = div()
+                .id(SharedString::from(format!("agents-approval-{id}")))
+                .role(Role::Group)
+                .accessibility_id(SharedString::from(format!("capri.agents.approval.{id}")))
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_lg()
+                .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("APROVAÇÃO HUMANA OBRIGATÓRIA"),
+                )
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child(format!(
+                            "{} v{} · risco {}",
+                            request.tool_id, request.version, request.risk
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(request.description.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Permissões: {}", request.permissions.join(", "))),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "Alvo: {}",
+                            request.target.as_deref().unwrap_or("não especificado")
+                        )),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Entrada: {}", request.input_summary)),
+                );
+            if !request.input_preview_complete {
+                approval_card = approval_card.child(
+                    div()
+                        .role(Role::Alert)
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("Prévia incompleta ou com campos sensíveis ocultos. A aprovação foi desabilitada; negue esta solicitação."),
+                );
+            }
+            panel = panel.child(approval_card.child(decisions));
         }
         panel = panel.child(
             div()
