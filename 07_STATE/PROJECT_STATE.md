@@ -1,4 +1,15 @@
 # Estado persistente do projeto Capri
+\n## Snapshot vigente — M0012 primeiro slice validado (2026-12-24)
+
+- Repositório `lmacrifilho-prog/Capri`; branch ativa `mission/M0012-external-browser-mcp`; HEAD `5277ef69fd32baa4185a94e1cd94e35c0c317a58`.
+- M0011 DONE, 7/7 AC PASS; PR #13 integrada em M0009 pelo commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0012 IN_PROGRESS. Registry local MCP implementado em Domain/Application/SQLite/Windows; estado inicial Disabled; sem conexão ou ativação.
+- CI PR #1228 / run `51631009468` 2/2 SUCCESS no HEAD atual; logs e artefato #17787645354 inspecionados. Relatório em `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+- **0/7 critérios M0012 PASS; 7 NOT_VERIFIED.** O teste de CI valida apenas o primeiro slice e regressões gerais. Transporte, auth, catálogo remoto, browser isolado e controles contra prompt injection permanecem não implementados.
+- PR #14 Draft e aberta, base M0009; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+---
+
 
 **Atualizado:** 2026-12-24 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
