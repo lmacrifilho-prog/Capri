@@ -10,7 +10,7 @@ use std::time::Duration;
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
-use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration, McpServerValueFailure};
+use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -68,17 +68,25 @@ pub async fn prepare_streamable_http_transport(
             }
         })?;
 
-    tokio::task::spawn_blocking(move || prepare_transport_blocking(server))
-        .await
-        .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)?
+    let endpoint = server.endpoint().clone();
+    let endpoint_for_resolution = endpoint.clone();
+    let (host_to_pin, resolved_addresses) =
+        tokio::task::spawn_blocking(move || resolve_and_validate_endpoint(&endpoint_for_resolution))
+            .await
+            .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+
+    // Reqwest and RMCP initialize Tokio-backed workers while building their
+    // clients/transports. Keep this work on the managed async runtime; only
+    // the synchronous platform DNS lookup belongs on spawn_blocking.
+    build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)
 }
 
-fn prepare_transport_blocking(
-    server: McpServerRegistration,
+fn build_streamable_http_transport(
+    endpoint: &McpServerEndpoint,
+    host_to_pin: Option<&str>,
+    addresses: &[SocketAddr],
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    let endpoint = server.endpoint().clone();
-    let (host_to_pin, resolved_addresses) = resolve_and_validate_endpoint(&endpoint)?;
-    let client = build_pinned_http_client(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
+    let client = build_pinned_http_client(endpoint, host_to_pin, addresses)?;
 
     // RMCP's default config is stateless-friendly. No auth header is set.
     // Session recovery is disabled to prevent transparent request replay.
@@ -208,14 +216,16 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let address = listener.local_addr().unwrap();
-        let server = McpServerRegistration::new_disabled(
-            capri_domain::mcp::McpServerId::new("probe-server").unwrap(),
-            "Probe server",
-            endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
-        )
-        .unwrap();
+        let endpoint = endpoint(&format!("http://127.0.0.1:{}/mcp", address.port()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
 
-        let _transport = prepare_transport_blocking(server).unwrap();
+        runtime.block_on(async {
+            let _transport =
+                build_streamable_http_transport(&endpoint, None, &[address]).unwrap();
+        });
 
         assert_eq!(
             listener.accept().unwrap_err().kind(),
@@ -249,12 +259,14 @@ mod tests {
         let uri = format!("http://127.0.0.1:{}/mcp", address.port());
         let parsed_endpoint = endpoint(&uri);
         let addresses = [address];
-        let client = build_pinned_http_client(&parsed_endpoint, None, &addresses).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
-        let response = runtime.block_on(client.get(uri).send()).unwrap();
+        let response = runtime.block_on(async {
+            let client = build_pinned_http_client(&parsed_endpoint, None, &addresses).unwrap();
+            client.get(uri).send().await.unwrap()
+        });
 
         assert_eq!(response.status(), reqwest::StatusCode::FOUND);
         server.join().unwrap();
