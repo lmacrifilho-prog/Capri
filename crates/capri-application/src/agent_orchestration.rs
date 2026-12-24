@@ -2146,12 +2146,12 @@ pub enum AgentRunFailure {
     Execution(AgentTaskExecutionFailure),
     MissingTaskDefinition,
     InvalidScope,
+    WorkerPanicked,
 }
 
-/// Executes ready tasks sequentially. Each transition and token reservation is
-/// committed to the audit log before the next provider or tool operation.
-/// Sequential execution is intentionally conservative even when the run budget
-/// permits concurrency; the scheduler remains the authority for future workers.
+/// Executes only DAG-ready tasks in bounded concurrent batches. Task starts and
+/// token reservations are serialized through the session, while provider/tool I/O
+/// runs outside the session lock. A worker panic is recorded as OutcomeUnknown.
 #[derive(Clone)]
 pub struct AgentOrchestrationRunner {
     session: OrchestrationSessionHandle,
@@ -2202,6 +2202,7 @@ impl AgentOrchestrationRunner {
                 )
             })
             .collect();
+        let concurrency_limit = usize::from(self.budget.max_concurrency()).max(1);
 
         loop {
             let ready = self
@@ -2211,83 +2212,153 @@ impl AgentOrchestrationRunner {
             if ready.is_empty() {
                 break;
             }
-            for task_id in ready {
-                let task = self
-                    .graph
-                    .task(&task_id)
-                    .cloned()
-                    .ok_or(AgentRunFailure::MissingTaskDefinition)?;
-                let dependency_context = self.dependency_context(&task)?;
-                let scope = DelegationScope::root(
-                    dependency_context,
-                    task.declared_permissions().clone(),
-                    self.budget,
-                )
-                .map_err(|_| AgentRunFailure::InvalidScope)?;
-                let cancellation = self
-                    .session
-                    .start_task(&task_id)
-                    .map_err(AgentRunFailure::Session)?;
-                let mut reserve = |tokens| {
-                    self.session
-                        .reserve_model_tokens(&task_id, tokens)
-                        .map(|_| ())
-                };
-                let execution = self.executor.execute(
-                    &self.profile,
-                    &task,
-                    &scope,
-                    &cancellation,
-                    &mut reserve,
-                );
-                let (state, effect_state) = match execution {
-                    Ok(result) => {
-                        let effect_state = result.side_effect_state;
-                        effects.insert(task_id.clone(), (effect_state, RetrySafety::NonIdempotent));
+
+            for batch in ready.chunks(concurrency_limit) {
+                // Prepare every scope before starting any worker in this batch.
+                // A dependency can only be in a later batch after its prerequisite
+                // has reached Succeeded and the scheduler releases it.
+                let mut prepared = Vec::with_capacity(batch.len());
+                for task_id in batch {
+                    let task = self
+                        .graph
+                        .task(task_id)
+                        .cloned()
+                        .ok_or(AgentRunFailure::MissingTaskDefinition)?;
+                    let dependency_context = self.dependency_context(&task)?;
+                    let scope = DelegationScope::root(
+                        dependency_context,
+                        task.declared_permissions().clone(),
+                        self.budget,
+                    )
+                    .map_err(|_| AgentRunFailure::InvalidScope)?;
+                    prepared.push((task_id.clone(), task, scope));
+                }
+
+                // Reserve all scheduler slots before any provider/tool work starts.
+                // If the global iteration/runtime budget rejects a later task, all
+                // already-started tasks are still joined and durably finalized.
+                let mut started = Vec::with_capacity(prepared.len());
+                let mut batch_failure = None;
+                for (task_id, task, task_scope) in prepared {
+                    match self.session.start_task(&task_id) {
+                        Ok(cancellation) => {
+                            started.push((task_id, task, task_scope, cancellation));
+                        }
+                        Err(failure) => {
+                            batch_failure = Some(AgentRunFailure::Session(failure));
+                            break;
+                        }
+                    }
+                }
+
+                if started.is_empty() {
+                    if let Some(failure) = batch_failure {
+                        return Err(failure);
+                    }
+                    continue;
+                }
+
+                // Provider calls and tool dispatch are outside the session mutex.
+                // The number of joined workers never exceeds max_concurrency.
+                let outcomes = std::thread::scope(|workers| {
+                    let handles = started
+                        .into_iter()
+                        .map(|(task_id, task, task_scope, cancellation)| {
+                            let worker_task_id = task_id.clone();
+                            let runner = self;
+                            let handle = workers.spawn(move || {
+                                let mut reserve = |tokens| {
+                                    runner
+                                        .session
+                                        .reserve_model_tokens(&worker_task_id, tokens)
+                                        .map(|_| ())
+                                };
+                                runner.executor.execute(
+                                    &runner.profile,
+                                    &task,
+                                    &task_scope,
+                                    &cancellation,
+                                    &mut reserve,
+                                )
+                            });
+                            (task_id, handle)
+                        })
+                        .collect::<Vec<_>>();
+
+                    handles
+                        .into_iter()
+                        .map(|(task_id, handle)| (task_id, handle.join()))
+                        .collect::<Vec<_>>()
+                });
+
+                // Persist results in deterministic task order. A panic during a
+                // provider/tool operation is an unknown outcome, never a safe retry.
+                for (task_id, worker_result) in outcomes {
+                    let (state, effect_state, result, worker_failure) = match worker_result {
+                        Ok(Ok(result)) => {
+                            let effect_state = result.side_effect_state;
+                            (TaskState::Succeeded, effect_state, Some(result), None)
+                        }
+                        Ok(Err(AgentTaskExecutionFailure::Cancelled)) => (
+                            TaskState::Cancelled,
+                            SideEffectState::NotStarted,
+                            None,
+                            None,
+                        ),
+                        Ok(Err(AgentTaskExecutionFailure::OutcomeUnknown)) => (
+                            TaskState::OutcomeUnknown,
+                            SideEffectState::OutcomeUnknown,
+                            None,
+                            None,
+                        ),
+                        Ok(Err(AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
+                            failure,
+                            side_effect_state,
+                        })) => (
+                            TaskState::Failed,
+                            side_effect_state,
+                            None,
+                            Some(AgentRunFailure::Execution(*failure)),
+                        ),
+                        Ok(Err(error)) => (
+                            TaskState::Failed,
+                            SideEffectState::NotStarted,
+                            None,
+                            Some(AgentRunFailure::Execution(error)),
+                        ),
+                        Err(_) => (
+                            TaskState::OutcomeUnknown,
+                            SideEffectState::OutcomeUnknown,
+                            None,
+                            Some(AgentRunFailure::WorkerPanicked),
+                        ),
+                    };
+
+                    effects.insert(task_id.clone(), (effect_state, RetrySafety::NonIdempotent));
+                    if let Some(result) = result {
                         self.results
                             .lock()
                             .map_err(|_| AgentRunFailure::InvalidScope)?
                             .insert(task_id.clone(), result.output.clone());
                         completed.push(result);
-                        (TaskState::Succeeded, effect_state)
                     }
-                    Err(AgentTaskExecutionFailure::Cancelled) => {
-                        (TaskState::Cancelled, SideEffectState::NotStarted)
+                    if batch_failure.is_none() {
+                        batch_failure = worker_failure;
                     }
-                    Err(AgentTaskExecutionFailure::OutcomeUnknown) => {
-                        (TaskState::OutcomeUnknown, SideEffectState::OutcomeUnknown)
-                    }
-                    Err(AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
-                        failure,
-                        side_effect_state,
-                    }) => {
-                        effects.insert(
-                            task_id.clone(),
-                            (side_effect_state, RetrySafety::NonIdempotent),
-                        );
-                        self.session
-                            .finish_task(&task_id, TaskState::Failed)
-                            .map_err(AgentRunFailure::Session)?;
-                        self.session
-                            .save_checkpoint(&effects)
-                            .map_err(AgentRunFailure::Session)?;
-                        return Err(AgentRunFailure::Execution(*failure));
-                    }
-                    Err(error) => {
-                        let _ = self.session.finish_task(&task_id, TaskState::Failed);
-                        self.session
-                            .save_checkpoint(&effects)
-                            .map_err(AgentRunFailure::Session)?;
-                        return Err(AgentRunFailure::Execution(error));
-                    }
-                };
-                effects.insert(task_id.clone(), (effect_state, RetrySafety::NonIdempotent));
-                self.session
-                    .finish_task(&task_id, state)
-                    .map_err(AgentRunFailure::Session)?;
+                    self.session
+                        .finish_task(&task_id, state)
+                        .map_err(AgentRunFailure::Session)?;
+                }
+
+                // One checkpoint per completed batch avoids racing stale effect
+                // maps while audit events remain individually sequenced.
                 self.session
                     .save_checkpoint(&effects)
                     .map_err(AgentRunFailure::Session)?;
+
+                if let Some(failure) = batch_failure {
+                    return Err(failure);
+                }
             }
         }
         Ok(completed)
