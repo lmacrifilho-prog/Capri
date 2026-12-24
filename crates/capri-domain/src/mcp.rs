@@ -197,8 +197,13 @@ fn is_public_ipv6(address: std::net::Ipv6Addr) -> bool {
     let documentation =
         (first == 0x2001 && second == 0x0db8) || (first == 0x3fff && second <= 0x0fff);
     let six_to_four = first == 0x2002;
+    let segment_routing_sid = first == 0x5f00;
 
-    global_unicast && !ietf_protocol_assignment && !documentation && !six_to_four
+    global_unicast
+        && !ietf_protocol_assignment
+        && !documentation
+        && !six_to_four
+        && !segment_routing_sid
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -379,6 +384,7 @@ mod tests {
             "2001:db8::1",
             "2002::1",
             "3fff::1",
+            "5f00::1",
             "ff02::1",
         ];
 
