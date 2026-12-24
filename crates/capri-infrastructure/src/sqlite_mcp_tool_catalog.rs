@@ -11,9 +11,9 @@ use capri_domain::mcp::McpServerId;
 use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState};
 use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk};
-use std::collections::BTreeSet;
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Mutex;
@@ -625,12 +625,12 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
         let max_output_bytes = i64::try_from(policy.max_output_bytes())
             .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
 
-        let connection = self
+        let mut connection = self
             .connection
             .lock()
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
         let transaction = connection
-            .unchecked_transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
 
         let collision: bool = transaction

@@ -280,7 +280,7 @@ mod tests {
                 "search",
                 2,
                 "a".repeat(64),
-                tool_id,
+                tool_id.clone(),
                 1,
                 ToolRisk::ReadOnly,
                 BTreeSet::from([ToolPermission::WriteWorkspace]),
