@@ -9,7 +9,10 @@ use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
     McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
-use capri_domain::tools::{ToolId, ToolSchema};
+use capri_domain::mcp_policy::{
+    McpToolExecutionPolicy, McpToolExecutionPolicyFailure,
+};
+use capri_domain::tools::{ToolId, ToolPermission, ToolRisk, ToolSchema};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -85,6 +88,18 @@ pub trait McpToolCatalogStore: Send + Sync {
         expected_revision: u64,
         expected_fingerprint: &str,
     ) -> Result<bool, McpToolCatalogStoreFailure>;
+
+    fn get_execution_policy(
+        &self,
+        server_id: &McpServerId,
+        remote_name: &str,
+    ) -> Result<Option<McpToolExecutionPolicy>, McpToolCatalogStoreFailure>;
+
+    fn put_execution_policy(
+        &self,
+        policy: &McpToolExecutionPolicy,
+        expected_revision: Option<u64>,
+    ) -> Result<bool, McpToolCatalogStoreFailure>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +113,10 @@ pub enum McpToolCatalogFailure {
     InvalidSnapshot,
     DuplicateRemoteName,
     ToolNotFound,
+    PolicyNotFound,
+    PolicyStale,
+    PolicyConflict,
+    InvalidPolicy(McpToolExecutionPolicyFailure),
     InvalidTool(McpDiscoveredToolFailure),
 }
 
@@ -321,6 +340,115 @@ impl McpToolCatalogService {
         Ok(())
     }
 
+    /// Persists locally authored risk, permissions and execution limits.
+    /// These values are never derived from remote tool metadata.
+    #[allow(clippy::too_many_arguments)]
+    pub fn configure_local_execution_policy(
+        &self,
+        contract: &ReviewedMcpToolContract,
+        risk: ToolRisk,
+        permissions: BTreeSet<ToolPermission>,
+        timeout_ms: u32,
+        max_input_bytes: usize,
+        max_output_bytes: usize,
+        supports_cancellation: bool,
+        expected_policy_revision: Option<u64>,
+    ) -> Result<McpToolExecutionPolicy, McpToolCatalogFailure> {
+        self.validate_reviewed_contract(contract)?;
+        let existing = self
+            .store
+            .get_execution_policy(contract.server_id(), contract.remote_name())?;
+        let next_revision = match (existing.as_ref(), expected_policy_revision) {
+            (None, None) => 1,
+            (Some(current), Some(expected)) if current.revision() == expected => expected
+                .checked_add(1)
+                .ok_or(McpToolCatalogFailure::PolicyConflict)?,
+            _ => return Err(McpToolCatalogFailure::PolicyConflict),
+        };
+        let policy = McpToolExecutionPolicy::new_local(
+            contract.server_id().clone(),
+            contract.server_revision(),
+            contract.remote_name(),
+            contract.entry_revision(),
+            contract.content_fingerprint(),
+            contract.tool_id().clone(),
+            next_revision,
+            risk,
+            permissions,
+            timeout_ms,
+            max_input_bytes,
+            max_output_bytes,
+            supports_cancellation,
+        )
+        .map_err(McpToolCatalogFailure::InvalidPolicy)?;
+        if !self
+            .store
+            .put_execution_policy(&policy, expected_policy_revision)?
+        {
+            return Err(McpToolCatalogFailure::PolicyConflict);
+        }
+        self.validate_reviewed_contract(contract)?;
+        let persisted = self
+            .store
+            .get_execution_policy(contract.server_id(), contract.remote_name())?
+            .ok_or(McpToolCatalogFailure::PolicyConflict)?;
+        if persisted != policy {
+            return Err(McpToolCatalogFailure::PolicyConflict);
+        }
+        Ok(policy)
+    }
+
+    pub fn local_execution_policy(
+        &self,
+        contract: &ReviewedMcpToolContract,
+    ) -> Result<McpToolExecutionPolicy, McpToolCatalogFailure> {
+        self.validate_reviewed_contract(contract)?;
+        let policy = self
+            .store
+            .get_execution_policy(contract.server_id(), contract.remote_name())?
+            .ok_or(McpToolCatalogFailure::PolicyNotFound)?;
+        if !policy.is_bound_to(
+            contract.server_id(),
+            contract.server_revision(),
+            contract.remote_name(),
+            contract.entry_revision(),
+            contract.content_fingerprint(),
+            contract.tool_id(),
+        ) {
+            return Err(McpToolCatalogFailure::PolicyStale);
+        }
+        self.validate_local_execution_policy(contract, &policy)?;
+        Ok(policy)
+    }
+
+    /// Revalidates the human-authored policy against the contract and stored row.
+    /// This does not register or execute a tool.
+    pub fn validate_local_execution_policy(
+        &self,
+        contract: &ReviewedMcpToolContract,
+        policy: &McpToolExecutionPolicy,
+    ) -> Result<(), McpToolCatalogFailure> {
+        self.validate_reviewed_contract(contract)?;
+        if !policy.is_bound_to(
+            contract.server_id(),
+            contract.server_revision(),
+            contract.remote_name(),
+            contract.entry_revision(),
+            contract.content_fingerprint(),
+            contract.tool_id(),
+        ) {
+            return Err(McpToolCatalogFailure::PolicyStale);
+        }
+        let current = self
+            .store
+            .get_execution_policy(contract.server_id(), contract.remote_name())?
+            .ok_or(McpToolCatalogFailure::PolicyNotFound)?;
+        if current != *policy {
+            return Err(McpToolCatalogFailure::PolicyConflict);
+        }
+        self.validate_reviewed_contract(contract)
+    }
+
     /// Records an explicit local human decision. This does not grant a
     /// capability, alter policy, or make a tool executable by itself.
     pub fn review_tool(
@@ -440,6 +568,7 @@ mod tests {
     #[derive(Default)]
     struct MemoryCatalogStore {
         entries: Mutex<BTreeMap<(McpServerId, String), McpDiscoveredTool>>,
+        policies: Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
     }
 
     impl McpToolCatalogStore for MemoryCatalogStore {
@@ -501,6 +630,45 @@ mod tests {
             }
             stored.insert(key, entry.clone());
             Ok(true)
+        }
+
+        fn get_execution_policy(
+            &self,
+            server_id: &McpServerId,
+            remote_name: &str,
+        ) -> Result<Option<McpToolExecutionPolicy>, McpToolCatalogStoreFailure> {
+            Ok(self
+                .policies
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+                .get(&(server_id.clone(), remote_name.to_owned()))
+                .cloned())
+        }
+
+        fn put_execution_policy(
+            &self,
+            policy: &McpToolExecutionPolicy,
+            expected_revision: Option<u64>,
+        ) -> Result<bool, McpToolCatalogStoreFailure> {
+            let mut policies = self
+                .policies
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            let key = (policy.server_id().clone(), policy.remote_name().to_owned());
+            match (policies.get(&key), expected_revision) {
+                (None, None) if policy.revision() == 1 => {
+                    policies.insert(key, policy.clone());
+                    Ok(true)
+                }
+                (Some(current), Some(expected))
+                    if current.revision() == expected
+                        && policy.revision() == expected.saturating_add(1) =>
+                {
+                    policies.insert(key, policy.clone());
+                    Ok(true)
+                }
+                _ => Ok(false),
+            }
         }
     }
 
@@ -632,6 +800,208 @@ mod tests {
             catalog.validate_reviewed_contract(&second_contract),
             Err(McpToolCatalogFailure::ServerRevisionMismatch)
         );
+    }
+
+    #[test]
+    fn local_execution_policy_requires_approved_contract_and_explicit_local_capabilities() {
+        let (catalog, _servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+        assert_eq!(
+            catalog.reviewed_contract(&id, "search"),
+            Err(McpToolCatalogFailure::InvalidTool(
+                McpDiscoveredToolFailure::ReviewRequired
+            ))
+        );
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+        let policy = catalog
+            .configure_local_execution_policy(
+                &contract,
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                None,
+            )
+            .unwrap();
+        assert_eq!(policy.revision(), 1);
+        assert_eq!(policy.risk(), ToolRisk::ReadOnly);
+        assert_eq!(
+            policy.permissions(),
+            &BTreeSet::from([ToolPermission::NetworkAccess])
+        );
+        assert_eq!(catalog.local_execution_policy(&contract).unwrap(), policy);
+        assert!(catalog.validate_local_execution_policy(&contract, &policy).is_ok());
+    }
+
+    #[test]
+    fn local_policy_rejects_invalid_capabilities_and_limits_without_persisting() {
+        let (catalog, _servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+        assert_eq!(
+            catalog.configure_local_execution_policy(
+                &contract,
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::WriteWorkspace]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                None,
+            ),
+            Err(McpToolCatalogFailure::InvalidPolicy(
+                McpToolExecutionPolicyFailure::ReadOnlyMutationPermission
+            ))
+        );
+        assert_eq!(
+            catalog.configure_local_execution_policy(
+                &contract,
+                ToolRisk::LowRisk,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                120_001,
+                16_384,
+                8_192,
+                true,
+                None,
+            ),
+            Err(McpToolCatalogFailure::InvalidPolicy(
+                McpToolExecutionPolicyFailure::InvalidTimeout
+            ))
+        );
+        assert_eq!(
+            catalog.local_execution_policy(&contract),
+            Err(McpToolCatalogFailure::PolicyNotFound)
+        );
+    }
+
+    #[test]
+    fn local_policy_updates_use_revision_cas() {
+        let (catalog, _servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+        let first = catalog
+            .configure_local_execution_policy(
+                &contract,
+                ToolRisk::LowRisk,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                None,
+            )
+            .unwrap();
+        let second = catalog
+            .configure_local_execution_policy(
+                &contract,
+                ToolRisk::Sensitive,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                3_000,
+                8_192,
+                4_096,
+                true,
+                Some(first.revision()),
+            )
+            .unwrap();
+        assert_eq!(second.revision(), 2);
+        assert_eq!(second.risk(), ToolRisk::Sensitive);
+        assert_eq!(
+            catalog.configure_local_execution_policy(
+                &contract,
+                ToolRisk::LowRisk,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                Some(first.revision()),
+            ),
+            Err(McpToolCatalogFailure::PolicyConflict)
+        );
+        assert_eq!(catalog.local_execution_policy(&contract).unwrap(), second);
+    }
+
+    #[test]
+    fn local_policy_becomes_stale_after_remote_content_changes() {
+        let (catalog, _servers, id) = setup();
+        let entries = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(&id, "search").unwrap();
+        let policy = catalog
+            .configure_local_execution_policy(
+                &contract,
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                None,
+            )
+            .unwrap();
+        let refreshed = catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Changed search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                &id,
+                "search",
+                refreshed[0].revision(),
+                refreshed[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let new_contract = catalog.reviewed_contract(&id, "search").unwrap();
+        assert_eq!(
+            catalog.local_execution_policy(&new_contract),
+            Err(McpToolCatalogFailure::PolicyStale)
+        );
+        assert!(catalog.validate_local_execution_policy(&contract, &policy).is_err());
     }
 
     #[test]
