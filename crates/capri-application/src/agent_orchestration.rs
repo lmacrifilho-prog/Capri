@@ -3261,6 +3261,48 @@ mod tests {
     }
 
     #[test]
+    fn recovered_waiting_approval_can_be_denied_explicitly_without_starting_a_worker() {
+        let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
+        let audit = Arc::new(MemoryTaskAuditSink::default());
+        let checkpoints = Arc::new(MemoryTaskCheckpointStore::default());
+        let effects = BTreeMap::from([(
+            id("task-a"),
+            (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
+        )]);
+
+        {
+            let mut session = OrchestrationSession::new(
+                "run-recovered-denial",
+                graph.clone(),
+                budget(),
+                audit.clone(),
+                checkpoints.clone(),
+            )
+            .unwrap();
+            session.refresh_ready().unwrap();
+            session.start_task(&id("task-a")).unwrap();
+            session.wait_for_approval(&id("task-a")).unwrap();
+            session.save_checkpoint(&effects).unwrap();
+        }
+
+        let restored = OrchestrationSession::restore(
+            "run-recovered-denial",
+            graph,
+            budget(),
+            audit,
+            checkpoints,
+        )
+        .unwrap();
+        let handle = OrchestrationSessionHandle::new(restored);
+        handle.deny_recovered_task(&id("task-a")).unwrap();
+
+        let snapshot = handle.snapshot().unwrap();
+        assert_eq!(snapshot.task_states[0].state, TaskState::Blocked);
+        assert!(snapshot.waiting_approval_task_ids().is_empty());
+        assert!(!snapshot.has_unresolved_tasks());
+    }
+
+    #[test]
     fn approval_decision_resumes_or_blocks_a_waiting_task() {
         let graph = TaskGraph::new(vec![definition("task-a", None, &[])]).unwrap();
         let mut scheduler = TaskScheduler::new(graph, budget()).unwrap();
