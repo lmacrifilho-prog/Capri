@@ -6,6 +6,8 @@ on:
       - "tooling/mcp-lock-bootstrap"
     paths:
       - "crates/capri-infrastructure/Cargo.toml"
+      - "crates/capri-infrastructure/src/lib.rs"
+      - "crates/capri-infrastructure/src/mcp_streamable_http.rs"
       - ".github/workflows/mcp-lock-bootstrap.yml"
 
 permissions:
