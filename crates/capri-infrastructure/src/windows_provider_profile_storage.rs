@@ -4,12 +4,12 @@
 //! existentes não são reparadas: são auditadas e recusadas se não forem privadas.
 //! O SQLite armazena apenas SecretReference opaca; este módulo não compõe o cofre.
 
+use crate::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
 use crate::sqlite_conversation_repository::SqliteConversationRepository;
 use crate::sqlite_provider_profile_repository::SqliteProviderProfileRepository;
 use crate::sqlite_skill_catalog_store::SqliteSkillCatalogStore;
 use crate::sqlite_task_audit_sink::SqliteTaskAuditSink;
 use crate::sqlite_task_checkpoint_store::SqliteTaskCheckpointStore;
-use crate::sqlite_agent_run_store::SqliteAgentRunDefinitionStore;
 use crate::sqlite_tool_audit_sink::SqliteToolAuditSink;
 use capri_application::agent_orchestration::{
     TaskAuditFailure, TaskAuditSink, TaskCheckpointStore,

@@ -4689,8 +4689,7 @@ impl CapriRootView {
                     } else {
                         "Sem permissões de ferramentas (recomendado)"
                     }),
-            )
-            ;
+            );
         if self.has_pending_agent_recovery() {
             let outcome_unknown = self.agent_snapshot.as_ref().is_some_and(|snapshot| {
                 snapshot
