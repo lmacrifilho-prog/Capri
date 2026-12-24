@@ -71,6 +71,23 @@ impl ToolPolicyEngine {
             .is_some_and(|permissions| permissions.remove(&permission)))
     }
 
+    pub fn replace_permissions(
+        &self,
+        principal: ToolPrincipal,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        let mut grants = self
+            .grants
+            .write()
+            .map_err(|_| ToolPolicyFailure::Unavailable)?;
+        if permissions.is_empty() {
+            grants.remove(&principal);
+        } else {
+            grants.insert(principal, permissions);
+        }
+        Ok(())
+    }
+
     pub fn authorize(
         &self,
         manifest: &ToolManifest,
@@ -605,6 +622,16 @@ impl ToolDispatcher {
 
     pub fn manifests(&self) -> Vec<ToolManifest> {
         self.registry.manifests()
+    }
+
+    /// Replaces Model grants explicitly. Task scopes still narrow these grants,
+    /// and sensitive/destructive operations still require the human approval port.
+    pub fn replace_model_permissions(
+        &self,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        self.policy
+            .replace_permissions(ToolPrincipal::Model, permissions)
     }
 
     /// Installs the UI approval boundary on the shared dispatcher. The catalog and

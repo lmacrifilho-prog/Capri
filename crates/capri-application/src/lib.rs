@@ -34,10 +34,20 @@ use provider_gateway::{
     SecretStoreFailure,
 };
 use skills::SkillService;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tools::{
-    ToolApprovalId, ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolInvocation,
+    ToolApprovalId, ToolApprovalPort, ToolCancellation, ToolDispatchFailure, ToolDispatcher,
+    ToolInvocation, ToolPolicyFailure,
+};
+use capri_domain::tasks::{
+    TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId, TaskValueFailure,
+};
+use capri_domain::tools::ToolPermission;
+use agent_orchestration::{
+    AgentOrchestrationRunner, AgentRunFailure, AgentTaskExecutor, AgentTaskResult,
+    OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -513,6 +523,19 @@ impl ProviderGatewayRuntime {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRunStartFailure {
+    StorageUnavailable,
+    ExecutorUnavailable,
+    InvalidProfile,
+    ProviderRepository(RepositoryFailure),
+    InvalidTask,
+    InvalidBudget,
+    TaskGraph(TaskGraphFailure),
+    Session(OrchestrationSessionFailure),
+    Policy(ToolPolicyFailure),
+}
+
 #[derive(Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
@@ -525,6 +548,10 @@ pub struct ApplicationRuntime {
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
     skill_service: Option<SkillService>,
     orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
+    orchestration_audit_sink: Option<Arc<dyn TaskAuditSink>>,
+    orchestration_checkpoint_store: Option<Arc<dyn TaskCheckpointStore>>,
+    agent_task_executor: Option<Arc<AgentTaskExecutor>>,
+    orchestration_runner: Option<AgentOrchestrationRunner>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -582,6 +609,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -600,6 +631,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -616,6 +651,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -643,6 +682,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -675,6 +718,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -702,6 +749,10 @@ impl ApplicationRuntime {
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
+            orchestration_audit_sink: None,
+            orchestration_checkpoint_store: None,
+            agent_task_executor: None,
+            orchestration_runner: None,
         }
     }
 
@@ -710,6 +761,12 @@ impl ApplicationRuntime {
     pub fn with_tool_dispatcher(mut self, dispatcher: ToolDispatcher) -> Self {
         let dispatcher = Arc::new(dispatcher);
         self.skill_service = Some(SkillService::new(Arc::clone(&dispatcher)));
+        self.agent_task_executor = self.chat_generation_adapter.as_ref().map(|chat| {
+            let gateway: Arc<dyn agent_orchestration::AgentToolGateway> = Arc::new(
+                agent_orchestration::DispatcherBackedAgentToolGateway::new(Arc::clone(&dispatcher)),
+            );
+            Arc::new(AgentTaskExecutor::new(Arc::clone(chat), Some(gateway)))
+        });
         self.tool_dispatcher = Some(dispatcher);
         self
     }
@@ -724,6 +781,12 @@ impl ApplicationRuntime {
         let dispatcher = Arc::new(dispatcher);
         let skill_service = SkillService::new(Arc::clone(&dispatcher)).with_catalog_store(store)?;
         self.skill_service = Some(skill_service);
+        self.agent_task_executor = self.chat_generation_adapter.as_ref().map(|chat| {
+            let gateway: Arc<dyn agent_orchestration::AgentToolGateway> = Arc::new(
+                agent_orchestration::DispatcherBackedAgentToolGateway::new(Arc::clone(&dispatcher)),
+            );
+            Arc::new(AgentTaskExecutor::new(Arc::clone(chat), Some(gateway)))
+        });
         self.tool_dispatcher = Some(dispatcher);
         Ok(self)
     }
@@ -766,6 +829,124 @@ impl ApplicationRuntime {
             session,
         ));
         self
+    }
+
+    pub fn with_orchestration_storage(
+        mut self,
+        audit_sink: Arc<dyn TaskAuditSink>,
+        checkpoint_store: Arc<dyn TaskCheckpointStore>,
+    ) -> Self {
+        self.orchestration_audit_sink = Some(audit_sink);
+        self.orchestration_checkpoint_store = Some(checkpoint_store);
+        self
+    }
+
+    pub fn with_tool_approval_port(
+        self,
+        port: Arc<dyn ToolApprovalPort>,
+    ) -> Result<Self, ToolDispatchFailure> {
+        self.tool_dispatcher
+            .as_ref()
+            .ok_or(ToolDispatchFailure::ExecutorUnavailable)?
+            .set_approval_port(port)
+            .map_err(ToolDispatchFailure::ApprovalInvalid)?;
+        Ok(self)
+    }
+
+    pub fn set_agent_permissions(
+        &self,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), ToolPolicyFailure> {
+        self.tool_dispatcher
+            .as_ref()
+            .ok_or(ToolPolicyFailure::Unavailable)?
+            .replace_model_permissions(permissions)
+    }
+
+    pub fn start_agent_run(
+        &mut self,
+        run_id: impl Into<String>,
+        objective: impl Into<String>,
+        profile_id: &str,
+        permissions: BTreeSet<ToolPermission>,
+    ) -> Result<(), AgentRunStartFailure> {
+        let audit_sink = self
+            .orchestration_audit_sink
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let checkpoint_store = self
+            .orchestration_checkpoint_store
+            .clone()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let executor = self
+            .agent_task_executor
+            .clone()
+            .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
+        let repository = self
+            .profile_repository
+            .as_ref()
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+        let profile_id = ProfileId::new(profile_id.to_owned())
+            .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
+        let profile = repository
+            .find_by_id(&profile_id)
+            .map_err(AgentRunStartFailure::ProviderRepository)?
+            .filter(|profile| profile.state() == ProviderProfileState::Ready)
+            .ok_or(AgentRunStartFailure::InvalidProfile)?;
+
+        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let definition = TaskDefinition::new(
+            task_id,
+            None,
+            Vec::new(),
+            objective,
+            permissions.clone(),
+        )
+        .map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let graph = TaskGraph::new(vec![definition])
+            .map_err(AgentRunStartFailure::TaskGraph)?;
+        let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384)
+            .and_then(|budget| budget.with_model_token_budget(8_192))
+            .map_err(|_: TaskValueFailure| AgentRunStartFailure::InvalidBudget)?;
+        self.set_agent_permissions(permissions)
+            .map_err(AgentRunStartFailure::Policy)?;
+
+        let session = OrchestrationSession::new(
+            run_id,
+            graph.clone(),
+            budget,
+            audit_sink,
+            checkpoint_store,
+        )
+        .map_err(AgentRunStartFailure::Session)?;
+        let handle = agent_orchestration::OrchestrationSessionHandle::new(session);
+        handle
+            .refresh_ready()
+            .map_err(AgentRunStartFailure::Session)?;
+        self.orchestration_runner = Some(AgentOrchestrationRunner::new(
+            handle.clone(),
+            graph,
+            budget,
+            profile,
+            executor,
+        ));
+        self.orchestration_session = Some(handle);
+        Ok(())
+    }
+
+    pub fn agent_orchestration_runner(&self) -> Option<AgentOrchestrationRunner> {
+        self.orchestration_runner.clone()
+    }
+
+    pub fn run_agent_tasks(&self) -> Result<Vec<AgentTaskResult>, AgentRunFailure> {
+        self.orchestration_runner
+            .as_ref()
+            .ok_or(AgentRunFailure::InvalidScope)?
+            .run_ready_tasks()
+    }
+
+    pub fn clear_agent_permissions(&self) -> Result<(), ToolPolicyFailure> {
+        self.set_agent_permissions(BTreeSet::new())
     }
 
     pub fn orchestration_session(

@@ -95,7 +95,16 @@ fn create_application_runtime() -> ApplicationRuntime {
                 )
             }
         };
-    attach_tool_runtime(runtime)
+    let runtime = attach_tool_runtime(runtime);
+    let audit_sink = match capri_infrastructure::windows_provider_profile_storage::open_default_task_audit_sink() {
+        Ok(sink) => Arc::new(sink),
+        Err(_) => return runtime,
+    };
+    let checkpoint_store = match capri_infrastructure::windows_provider_profile_storage::open_default_task_checkpoint_store() {
+        Ok(store) => Arc::new(store),
+        Err(_) => return runtime,
+    };
+    runtime.with_orchestration_storage(audit_sink, checkpoint_store)
 }
 
 #[cfg(not(windows))]
