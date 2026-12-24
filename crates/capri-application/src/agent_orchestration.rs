@@ -556,9 +556,7 @@ pub trait AgentRunDefinitionStore: Send + Sync {
         &self,
         definition: &AgentRunDefinition,
     ) -> Result<(), AgentRunDefinitionFailure>;
-    fn load_active(
-        &self,
-    ) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure>;
+    fn load_active(&self) -> Result<Option<AgentRunDefinition>, AgentRunDefinitionFailure>;
     fn mark_terminal(&self, run_id: &str) -> Result<bool, AgentRunDefinitionFailure>;
 }
 
@@ -1760,22 +1758,27 @@ impl AgentTaskExecutor {
                 cancellation,
                 reserve_tokens,
             )
-            .map_err(|failure| {
-                AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
+            .map_err(
+                |failure| AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
                     failure: Box::new(failure),
                     side_effect_state,
-                }
-            })?;
-        if parse_agent_tool_call(&final_output).map_err(|failure| {
-            AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
-                failure: Box::new(failure),
-                side_effect_state,
-            }
-        })?.is_some() {
-            return Err(AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
-                failure: Box::new(AgentTaskExecutionFailure::InvalidToolRequest),
-                side_effect_state,
-            });
+                },
+            )?;
+        if parse_agent_tool_call(&final_output)
+            .map_err(
+                |failure| AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
+                    failure: Box::new(failure),
+                    side_effect_state,
+                },
+            )?
+            .is_some()
+        {
+            return Err(
+                AgentTaskExecutionFailure::ToolCompletedButFinalResponseFailed {
+                    failure: Box::new(AgentTaskExecutionFailure::InvalidToolRequest),
+                    side_effect_state,
+                },
+            );
         }
         Ok(AgentTaskResult {
             task_id: task.id().clone(),
@@ -2033,13 +2036,11 @@ fn tool_value_to_json(value: &ToolValue) -> String {
     }
 }
 
-fn tool_failure_is_outcome_unknown(
-    failure: ToolDispatchFailure,
-    risk: ToolRisk,
-) -> bool {
+fn tool_failure_is_outcome_unknown(failure: ToolDispatchFailure, risk: ToolRisk) -> bool {
     matches!(
         failure,
-        ToolDispatchFailure::TimedOutOutcomeUnknown | ToolDispatchFailure::AuditFailedAfterExecution
+        ToolDispatchFailure::TimedOutOutcomeUnknown
+            | ToolDispatchFailure::AuditFailedAfterExecution
     ) || (risk != ToolRisk::ReadOnly
         && matches!(
             failure,

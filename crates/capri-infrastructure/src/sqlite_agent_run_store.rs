@@ -298,7 +298,8 @@ mod tests {
 
     #[test]
     fn store_rejects_multiple_concurrent_active_runs() {
-        let store = SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let store =
+            SqliteAgentRunDefinitionStore::new(Connection::open_in_memory().unwrap()).unwrap();
         store.create_active(&definition()).unwrap();
         let another = AgentRunDefinition::new(
             "another-run",

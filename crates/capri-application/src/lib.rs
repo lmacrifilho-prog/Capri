@@ -20,8 +20,8 @@ use agent_orchestration::{
     OrchestrationSession, OrchestrationSessionFailure, TaskAuditSink, TaskCheckpointStore,
 };
 use capri_domain::tasks::{
-    RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure,
-    TaskId, TaskState, TaskValueFailure,
+    RetrySafety, SideEffectState, TaskBudget, TaskDefinition, TaskGraph, TaskGraphFailure, TaskId,
+    TaskState, TaskValueFailure,
 };
 use capri_domain::tools::ToolPermission;
 use capri_domain::{
@@ -593,7 +593,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.tool_dispatcher.is_some(),
             )
             .field("skill_service_configured", &self.skill_service.is_some())
-            .field("agent_run_definition_store_configured", &self.agent_run_definition_store.is_some())
+            .field(
+                "agent_run_definition_store_configured",
+                &self.agent_run_definition_store.is_some(),
+            )
             .field("agent_run_restored", &self.agent_run_restored)
             .field(
                 "orchestration_session_configured",
@@ -886,17 +889,26 @@ impl ApplicationRuntime {
         else {
             return Ok(false);
         };
-        let audit_sink = self.orchestration_audit_sink.clone()
+        let audit_sink = self
+            .orchestration_audit_sink
+            .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let checkpoint_store = self.orchestration_checkpoint_store.clone()
+        let checkpoint_store = self
+            .orchestration_checkpoint_store
+            .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let executor = self.agent_task_executor.clone()
+        let executor = self
+            .agent_task_executor
+            .clone()
             .ok_or(AgentRunStartFailure::ExecutorUnavailable)?;
-        let repository = self.profile_repository.as_ref()
+        let repository = self
+            .profile_repository
+            .as_ref()
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
         let profile_id = ProfileId::new(definition.profile_id().to_owned())
             .map_err(|_| AgentRunStartFailure::InvalidProfile)?;
-        let profile = repository.find_by_id(&profile_id)
+        let profile = repository
+            .find_by_id(&profile_id)
             .map_err(AgentRunStartFailure::ProviderRepository)?
             .filter(|profile| profile.state() == ProviderProfileState::Ready)
             .ok_or(AgentRunStartFailure::InvalidProfile)?;
@@ -1106,9 +1118,11 @@ impl ApplicationRuntime {
         let snapshot = handle.snapshot().map_err(|_| {
             AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
         })?;
-        if !snapshot.task_states.iter().any(|task| {
-            task.task_id == task_id && task.state == TaskState::OutcomeUnknown
-        }) {
+        if !snapshot
+            .task_states
+            .iter()
+            .any(|task| task.task_id == task_id && task.state == TaskState::OutcomeUnknown)
+        {
             return Err(AgentRunStartFailure::InvalidTask);
         }
         let effects = BTreeMap::from([(
@@ -1139,7 +1153,9 @@ impl ApplicationRuntime {
             .orchestration_session
             .as_ref()
             .ok_or(AgentRunFailure::InvalidScope)?;
-        let snapshot = handle.snapshot().map_err(|_| AgentRunFailure::InvalidScope)?;
+        let snapshot = handle
+            .snapshot()
+            .map_err(|_| AgentRunFailure::InvalidScope)?;
         let unresolved = snapshot.task_states.iter().any(|task| {
             matches!(
                 task.state,

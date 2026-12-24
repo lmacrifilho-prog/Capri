@@ -3977,11 +3977,7 @@ impl CapriRootView {
             })
     }
 
-    fn resume_recovered_agent_run(
-        &mut self,
-        confirm_unknown_retry: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn resume_recovered_agent_run(&mut self, confirm_unknown_retry: bool, cx: &mut Context<Self>) {
         if self.agent_run_active {
             return;
         }
@@ -4006,8 +4002,7 @@ impl CapriRootView {
         if confirm_unknown_retry {
             if let Err(error) = self.runtime.confirm_agent_outcome_unknown_retry() {
                 let _ = self.runtime.clear_agent_permissions();
-                self.agent_run_notice =
-                    Some(format!("A repetição não foi autorizada: {error:?}"));
+                self.agent_run_notice = Some(format!("A repetição não foi autorizada: {error:?}"));
                 cx.notify();
                 return;
             }
