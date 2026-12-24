@@ -6,7 +6,6 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-use capri_application::mcp_servers::{McpServerDisplayState, McpServerSummary};
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -20,6 +19,7 @@ use capri_application::conversation::{
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
     ConversationSummary,
 };
+use capri_application::mcp_servers::{McpServerDisplayState, McpServerSummary};
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::skills::{
     SkillActivationReview, SkillApprovalDecision, SkillApprovalPort, SkillCatalogEntry,
