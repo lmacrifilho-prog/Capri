@@ -1148,18 +1148,6 @@ impl ApplicationRuntime {
             .orchestration_session
             .clone()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let snapshot = handle.snapshot().map_err(|_| {
-            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
-        })?;
-        for task in snapshot
-            .task_states
-            .iter()
-            .filter(|task| task.state == TaskState::WaitingApproval)
-        {
-            handle
-                .approve_recovered_task(&task.task_id)
-                .map_err(AgentRunStartFailure::Session)?;
-        }
         let graph = definition.graph().clone();
         let runner =
             AgentOrchestrationRunner::new(handle, graph, definition.budget(), profile, executor);
@@ -1168,6 +1156,34 @@ impl ApplicationRuntime {
             .map_err(AgentRunStartFailure::Policy)?;
         self.orchestration_runner = Some(runner);
         Ok(())
+    }
+
+    /// Records a separate human decision for one task whose approval was pending at restart.
+    /// This does not re-enable Agent permissions or start the recovered worker.
+    pub fn approve_agent_recovered_task_by_id(
+        &self,
+        task_id: &str,
+    ) -> Result<(), AgentRunStartFailure> {
+        if !self.agent_run_restored {
+            return Err(AgentRunStartFailure::StorageUnavailable);
+        }
+        let task_id =
+            TaskId::new(task_id.to_owned()).map_err(|_| AgentRunStartFailure::InvalidTask)?;
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        if !snapshot.task_states.iter().any(|task| {
+            task.task_id == task_id && task.state == TaskState::WaitingApproval
+        }) {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        handle
+            .approve_recovered_task(&task_id)
+            .map_err(AgentRunStartFailure::Session)
     }
 
     /// A retry after a process crash/unknown side effect is a separate human decision.
