@@ -57,7 +57,6 @@ impl From<McpServerStoreFailure> for McpServerRegistryFailure {
     }
 }
 
-
 /// Short-lived, non-cloneable capability for one explicit connection probe.
 ///
 /// The UI must request this value only in the direct handler for a user-initiated
@@ -143,7 +142,6 @@ impl McpServerRegistryService {
         }
         Ok(updated)
     }
-
 
     /// Issues a one-shot, 30-second permit for a connection probe.
     ///
@@ -312,7 +310,6 @@ mod tests {
         assert_eq!(service.list_servers().unwrap(), vec![registered]);
     }
 
- 
     #[test]
     fn connection_probe_permit_is_short_lived_one_shot_and_revision_bound() {
         let service = McpServerRegistryService::new(Arc::new(MemoryRegistry::default()));

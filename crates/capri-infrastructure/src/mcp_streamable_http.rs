@@ -51,20 +51,23 @@ pub async fn prepare_streamable_http_transport(
     registry: McpServerRegistryService,
     permit: McpServerConnectionPermit,
 ) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
-    let server = registry.consume_connection_probe(permit).map_err(|failure| match failure {
-        McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
-        McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
-        McpServerRegistryFailure::RevisionMismatch
-        | McpServerRegistryFailure::Conflict => McpStreamableHttpFailure::ServerRevisionMismatch,
-        McpServerRegistryFailure::ConnectionPermitExpired => {
-            McpStreamableHttpFailure::ConnectionPermitExpired
-        }
-        McpServerRegistryFailure::StoreUnavailable
-        | McpServerRegistryFailure::CorruptData
-        | McpServerRegistryFailure::InvalidRegistration(_) => {
-            McpStreamableHttpFailure::RegistryUnavailable
-        }
-    })?;
+    let server = registry
+        .consume_connection_probe(permit)
+        .map_err(|failure| match failure {
+            McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
+            McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
+            McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            McpServerRegistryFailure::ConnectionPermitExpired => {
+                McpStreamableHttpFailure::ConnectionPermitExpired
+            }
+            McpServerRegistryFailure::StoreUnavailable
+            | McpServerRegistryFailure::CorruptData
+            | McpServerRegistryFailure::InvalidRegistration(_) => {
+                McpStreamableHttpFailure::RegistryUnavailable
+            }
+        })?;
 
     tokio::task::spawn_blocking(move || prepare_transport_blocking(server))
         .await
@@ -212,6 +215,4 @@ mod tests {
             Some(McpStreamableHttpFailure::UnsafeResolvedAddress)
         );
     }
-
-
 }
