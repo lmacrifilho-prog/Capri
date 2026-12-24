@@ -477,7 +477,7 @@ mod tests {
         store.create_active(&original).unwrap();
         assert_eq!(store.load_active().unwrap(), Some(original.clone()));
         assert_eq!(store.load_active().unwrap().unwrap().graph().len(), 2);
-        assert_eq!(store.mark_terminal(original.run_id()).unwrap(), true);
+        assert!(store.mark_terminal(original.run_id()).unwrap());
         assert_eq!(store.load_active().unwrap(), None);
     }
 
