@@ -12,6 +12,11 @@ use capri_application::ProviderProfileStatus;
 use capri_application::ProviderProfileStorageStatus;
 use capri_application::ProviderProfileSummary;
 use capri_application::agent_orchestration::OrchestrationSessionHandleFailure;
+use capri_application::tools::{
+    ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
+    ToolApprovalRequest,
+};
+use capri_domain::tools::{ToolPermission, ToolValue};
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
@@ -29,10 +34,12 @@ use gpui::{
     TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
     size,
 };
+use std::collections::VecDeque;
 use std::ops::Range;
-use std::sync::mpsc::{self, TryRecvError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 gpui::actions!(
     capri_shell,
@@ -568,6 +575,134 @@ struct PendingSkillActivationReview {
     review: SkillActivationReview,
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingToolApprovalDisplay {
+    id: String,
+    tool_id: String,
+    version: String,
+    description: String,
+    risk: String,
+    permissions: Vec<String>,
+    target: Option<String>,
+    input_summary: String,
+}
+
+struct PendingToolApproval {
+    display: PendingToolApprovalDisplay,
+    response: SyncSender<bool>,
+}
+
+#[derive(Clone, Default)]
+struct UiToolApprovalPort {
+    pending: Arc<Mutex<VecDeque<PendingToolApproval>>>,
+    next_id: Arc<AtomicU64>,
+}
+
+impl UiToolApprovalPort {
+    fn pending_summaries(&self) -> Vec<PendingToolApprovalDisplay> {
+        self.pending
+            .lock()
+            .map(|pending| pending.iter().map(|item| item.display.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    fn respond(&self, id: &str, approved: bool) -> bool {
+        let pending = self.pending.lock().ok().and_then(|mut queue| {
+            let position = queue.iter().position(|item| item.display.id == id)?;
+            queue.remove(position)
+        });
+        pending.is_some_and(|item| item.response.send(approved).is_ok())
+    }
+
+    fn remove_pending(&self, id: &str) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.retain(|item| item.display.id != id);
+        }
+    }
+}
+
+impl ToolApprovalPort for UiToolApprovalPort {
+    fn request_approval(
+        &self,
+        request: &ToolApprovalRequest,
+    ) -> Result<ToolApprovalDecision, ToolApprovalFailure> {
+        let sequence = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let request_id = format!("capri-tool-approval-{sequence:016x}");
+        let approval_id =
+            ToolApprovalId::new(request_id.clone()).map_err(|_| ToolApprovalFailure::InvalidId)?;
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let manifest = &request.manifest;
+        let target = request
+            .invocation
+            .target()
+            .map(sanitize_approval_target);
+        let display = PendingToolApprovalDisplay {
+            id: request_id.clone(),
+            tool_id: manifest.id().as_str().to_owned(),
+            version: format!(
+                "{}.{}.{}",
+                manifest.version().major(),
+                manifest.version().minor(),
+                manifest.version().patch()
+            ),
+            description: manifest.description().to_owned(),
+            risk: format!("{:?}", manifest.risk()),
+            permissions: manifest
+                .permissions()
+                .iter()
+                .map(|permission| format!("{permission:?}"))
+                .collect(),
+            target,
+            input_summary: summarize_tool_value(request.invocation.input(), 0),
+        };
+        self.pending
+            .lock()
+            .map_err(|_| ToolApprovalFailure::Unavailable)?
+            .push_back(PendingToolApproval {
+                display,
+                response: sender,
+            });
+
+        match receiver.recv_timeout(Duration::from_secs(120)) {
+            Ok(true) => Ok(ToolApprovalDecision::Approved {
+                approval_id,
+                valid_for: Duration::from_secs(30),
+            }),
+            Ok(false) => Ok(ToolApprovalDecision::Denied),
+            Err(_) => {
+                self.remove_pending(&request_id);
+                Err(ToolApprovalFailure::Unavailable)
+            }
+        }
+    }
+}
+
+fn sanitize_approval_target(target: &str) -> String {
+    if let Some((path, _query)) = target.split_once('?') {
+        format!("{path}?[parâmetros ocultos]")
+    } else {
+        target.to_owned()
+    }
+}
+
+fn summarize_tool_value(value: &ToolValue, depth: usize) -> String {
+    if depth > 4 {
+        return "estrutura aninhada".to_owned();
+    }
+    match value {
+        ToolValue::Null => "null".to_owned(),
+        ToolValue::Boolean(_) => "booleano".to_owned(),
+        ToolValue::Integer(_) => "número inteiro".to_owned(),
+        ToolValue::String(value) => format!("texto oculto ({} bytes)", value.len()),
+        ToolValue::Array(values) => format!("lista com {} item(ns)", values.len()),
+        ToolValue::Object(values) => {
+            let keys = values.keys().take(12).cloned().collect::<Vec<_>>().join(", ");
+            format!("objeto com {} campo(s): {keys}", values.len())
+        }
+    }
+}
+
 /// View raiz responsável pela apresentação e estado interativo do shell.
 fn upsert_conversation_message(
     messages: &mut Vec<ConversationMessageItem>,
@@ -605,6 +740,12 @@ fn apply_conversation_progress_update_to_messages(
 struct CapriRootView {
     runtime: ApplicationRuntime,
     skill_approval_port: Arc<UiSkillApprovalPort>,
+    tool_approval_port: Arc<UiToolApprovalPort>,
+    pending_tool_approvals: Vec<PendingToolApprovalDisplay>,
+    agent_run_active: bool,
+    agent_run_notice: Option<String>,
+    agent_run_output: Option<String>,
+    agent_read_conversation: bool,
     pending_skill_activation_review: Option<PendingSkillActivationReview>,
     skill_activation_notice: Option<String>,
     provider_profile_inventory: ProviderProfileInventory,
@@ -641,6 +782,8 @@ impl CapriRootView {
     pub fn new(mut runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
         let skill_approval_port = Arc::new(UiSkillApprovalPort::default());
         runtime = runtime.with_skill_approval_port(skill_approval_port.clone());
+        let tool_approval_port = Arc::new(UiToolApprovalPort::default());
+        let _ = runtime.with_tool_approval_port(tool_approval_port.clone());
         let repository = runtime.provider_profile_repository().cloned();
         let provider_profile_inventory = if repository.is_some() {
             ProviderProfileInventory::Loading
@@ -662,6 +805,12 @@ impl CapriRootView {
         let view = Self {
             runtime,
             skill_approval_port,
+            tool_approval_port: Arc::clone(&tool_approval_port),
+            pending_tool_approvals: Vec::new(),
+            agent_run_active: false,
+            agent_run_notice: None,
+            agent_run_output: None,
+            agent_read_conversation: false,
             pending_skill_activation_review: None,
             skill_activation_notice: None,
             provider_profile_inventory,
@@ -718,6 +867,28 @@ impl CapriRootView {
                 }
             }
         }
+
+        let approval_port_for_poll = Arc::clone(&tool_approval_port);
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                let pending = approval_port_for_poll.pending_summaries();
+                if this
+                    .update(cx, |view, cx| {
+                        if view.pending_tool_approvals != pending {
+                            view.pending_tool_approvals = pending;
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
 
         if let Some(repository) = repository {
             let load_task = cx
@@ -3653,6 +3824,113 @@ impl CapriRootView {
         cx.notify();
     }
 
+
+    fn start_agent_run(&mut self, cx: &mut Context<Self>) {
+        if self.agent_run_active {
+            return;
+        }
+        let objective = self
+            .composer_text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if objective.is_empty() {
+            self.agent_run_notice = Some("Descreva o objetivo antes de iniciar.".to_owned());
+            cx.notify();
+            return;
+        }
+        let Some(profile_id) = self.selected_profile_id.clone() else {
+            self.agent_run_notice =
+                Some("Selecione um perfil de provider validado na área de Conversas.".to_owned());
+            cx.notify();
+            return;
+        };
+        let permissions = if self.agent_read_conversation {
+            std::collections::BTreeSet::from([ToolPermission::ReadConversation])
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let run_timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .map(|duration| duration.as_millis())
+            .unwrap_or_default();
+        let run_id = format!("agent-run-{run_timestamp}");
+        if let Err(error) = self.runtime.start_agent_run(
+            run_id,
+            objective,
+            &profile_id,
+            permissions,
+        ) {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some(format!("Não foi possível iniciar a execução: {error:?}"));
+            cx.notify();
+            return;
+        }
+
+        let Some(runner) = self.runtime.agent_orchestration_runner() else {
+            let _ = self.runtime.clear_agent_permissions();
+            self.agent_run_notice = Some("O executor de agentes não foi composto.".to_owned());
+            cx.notify();
+            return;
+        };
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        self.agent_run_active = true;
+        self.agent_run_output = None;
+        self.agent_run_notice = Some("Executando a tarefa no perfil local selecionado...".to_owned());
+        cx.notify();
+
+        let task = cx
+            .background_executor()
+            .spawn(async move { runner.run_ready_tasks() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.agent_run_active = false;
+                let _ = view.runtime.clear_agent_permissions();
+                match result {
+                    Ok(results) if results.is_empty() => {
+                        view.agent_run_notice =
+                            Some("A execução terminou sem tarefas concluídas.".to_owned());
+                    }
+                    Ok(results) => {
+                        view.agent_run_output = results.last().map(|result| result.output.clone());
+                        view.agent_run_notice = Some(format!(
+                            "{} tarefa(s) concluída(s); journal e checkpoint atualizados.",
+                            results.len()
+                        ));
+                    }
+                    Err(error) => {
+                        view.agent_run_notice = Some(format!("A execução não concluiu: {error:?}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn respond_to_tool_approval(
+        &mut self,
+        request_id: &str,
+        approved: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.tool_approval_port.respond(request_id, approved) {
+            self.agent_run_notice =
+                Some("A solicitação expirou ou já foi consumida; a ferramenta não será executada.".to_owned());
+        } else {
+            self.agent_run_notice = Some(if approved {
+                "Aprovação registrada para esta chamada específica.".to_owned()
+            } else {
+                "Solicitação negada; a ferramenta não será executada.".to_owned()
+            });
+        }
+        cx.notify();
+    }
+
     fn skills_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut panel = div()
             .id("skills-catalog")
@@ -4137,7 +4415,7 @@ impl CapriRootView {
         }
     }
 
-    fn agents_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn agents_workspace(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut panel = div()
             .id("agents-runtime-workspace")
             .role(Role::Group)
@@ -4145,10 +4423,262 @@ impl CapriRootView {
             .flex()
             .flex_col()
             .gap_3()
+            .w_full();
+        let prompt_text = self.composer_text.clone();
+        let prompt_focus = self.composer_focus.clone();
+        let prompt_entity = cx.entity();
+        let prompt_display = if prompt_text.is_empty() {
+            "Descreva a tarefa que o agente deve executar. Ctrl+Enter inicia.".to_owned()
+        } else {
+            prompt_text.clone()
+        };
+        let mut prompt_editor = div()
+            .id("agents-objective-editor")
+            .key_context(COMPOSER_KEY_CONTEXT)
+            .track_focus(&self.composer_focus)
+            .tab_stop(true)
+            .aria_label("Objetivo da tarefa do agente")
+            .flex()
+            .flex_col()
+            .gap_2()
             .w_full()
+            .min_h(px(104.))
+            .p_3()
+            .rounded_lg()
+            .border_1()
+            .border_color(rgb(design_tokens::BORDER))
+            .bg(rgb(design_tokens::SURFACE))
+            .on_click(cx.listener(|view, _event, window, cx| {
+                window.focus(&view.composer_focus, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                view.composer_backspace(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                view.composer_delete(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                view.composer_move_left(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                view.composer_move_right(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                view.composer_select_all(window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                view.composer_insert_text("\n", window, cx);
+            }))
+            .on_action(cx.listener(|view, _: &ComposerSend, _window, cx| {
+                view.start_agent_run(cx);
+            }))
             .child(
                 div()
-                    .id("agents-refresh-status")
+                    .text_size(px(12.))
+                    .text_color(rgb(if prompt_text.is_empty() {
+                        design_tokens::TEXT_SECONDARY
+                    } else {
+                        design_tokens::TEXT_PRIMARY
+                    }))
+                    .child(prompt_display),
+            );
+        prompt_editor = prompt_editor.child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, app| {
+                    window.handle_input(
+                        &prompt_focus,
+                        ElementInputHandler::new(bounds, prompt_entity.clone()),
+                        app,
+                    );
+                },
+            )
+            .size_full(),
+        );
+        let run_label = if self.agent_run_active {
+            "Execução em andamento"
+        } else {
+            "Iniciar tarefa"
+        };
+        let mut panel = panel
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("OBJETIVO DO AGENTE"),
+            )
+            .child(prompt_editor)
+            .child(
+                div()
+                    .id("agents-read-conversation-permission")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.permission.read-conversation")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.agent_read_conversation = !view.agent_read_conversation;
+                        cx.notify();
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(if self.agent_read_conversation {
+                        design_tokens::SURFACE_ACTIVE
+                    } else {
+                        design_tokens::SURFACE
+                    }))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(if self.agent_read_conversation {
+                        "Permissão concedida: ler conteúdo de conversa local"
+                    } else {
+                        "Sem permissões de ferramentas (recomendado)"
+                    }),
+            )
+            .child(
+                div()
+                    .id("agents-run-start")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .accessibility_id("capri.agents.start-run")
+                    .on_click(cx.listener(|view, _event, _window, cx| {
+                        view.start_agent_run(cx);
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::ACCENT))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .child(run_label),
+            );
+        if let Some(notice) = self.agent_run_notice.as_ref() {
+            panel = panel.child(Self::info_card(
+                "EXECUÇÃO",
+                if self.agent_run_active { "Ativa" } else { "Estado" },
+                notice.clone(),
+                design_tokens::ACCENT,
+            ));
+        }
+        if let Some(output) = self.agent_run_output.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("agents-run-output")
+                    .role(Role::Group)
+                    .accessibility_id("capri.agents.run-output")
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(design_tokens::OVERVIEW_ACCENT))
+                            .child("RESULTADO DO AGENTE"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(output.clone()),
+                    ),
+            );
+        }
+        for request in &self.pending_tool_approvals {
+            let id = request.id.clone();
+            let approve_id = id.clone();
+            let deny_id = id.clone();
+            panel = panel.child(
+                div()
+                    .id(SharedString::from(format!("agents-approval-{id}")))
+                    .role(Role::Group)
+                    .accessibility_id(SharedString::from(format!(
+                        "capri.agents.approval.{id}"
+                    )))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::WARNING))
+                            .child("APROVAÇÃO HUMANA OBRIGATÓRIA"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child(format!("{} v{} · risco {}", request.tool_id, request.version, request.risk)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(request.description.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(format!("Permissões: {}", request.permissions.join(", "))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(format!("Alvo: {}", request.target.as_deref().unwrap_or("não especificado"))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(format!("Entrada: {}", request.input_summary)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("agents-approval-allow-{approve_id}")))
+                                    .role(Role::Button)
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .aria_label("Aprovar esta chamada de ferramenta")
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        view.respond_to_tool_approval(&approve_id, true, cx);
+                                    }))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(design_tokens::ACCENT))
+                                    .text_color(rgb(design_tokens::CANVAS))
+                                    .child("Aprovar chamada"),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("agents-approval-deny-{deny_id}")))
+                                    .role(Role::Button)
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .aria_label("Negar esta chamada de ferramenta")
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        view.respond_to_tool_approval(&deny_id, false, cx);
+                                    }))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(design_tokens::SURFACE))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child("Negar"),
+                            ),
+                    ),
+            );
+        }
+        panel = panel.child(
+            div()
+                .id("agents-refresh-status")
                     .role(Role::Button)
                     .focusable()
                     .tab_stop(true)
@@ -4168,8 +4698,8 @@ impl CapriRootView {
         let Some(session) = self.runtime.orchestration_session() else {
             return panel.child(Self::info_card(
                 "RUNTIME DE ORQUESTRAÇÃO",
-                "Não conectado",
-                "O shell não recebeu uma sessão viva do orquestrador. Nenhuma tarefa fictícia é exibida e nenhuma execução é iniciada.",
+                "Aguardando tarefa",
+                "A sessão persistente será criada quando você iniciar um objetivo com um perfil Ollama validado.",
                 design_tokens::WARNING,
             ));
         };
@@ -4228,7 +4758,7 @@ impl CapriRootView {
                             .child(Self::info_card(
                                 "APROVAÇÃO HUMANA",
                                 progress.waiting_approval.to_string(),
-                                "Tarefas aguardando decisão explícita; esta tela ainda não executa o broker de aprovação.",
+                                "Solicitações sensíveis aparecem nesta tela e aguardam sua decisão explícita.",
                                 design_tokens::WARNING,
                             ))
                             .child(Self::info_card(
