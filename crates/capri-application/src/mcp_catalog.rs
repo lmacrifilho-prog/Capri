@@ -283,14 +283,9 @@ impl McpToolCatalogService {
         &self,
         server_id: &str,
     ) -> Result<Vec<McpDiscoveredToolSummary>, McpToolCatalogFailure> {
-        let id = McpServerId::new(server_id)
-            .map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
-        self.list_for_server(&id).map(|entries| {
-            entries
-                .iter()
-                .map(McpDiscoveredToolSummary::from)
-                .collect()
-        })
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        self.list_for_server(&id)
+            .map(|entries| entries.iter().map(McpDiscoveredToolSummary::from).collect())
     }
 
     /// Builds a local, non-executable contract from an explicitly reviewed
@@ -514,8 +509,7 @@ impl McpToolCatalogService {
         expected_fingerprint: &str,
         approve: bool,
     ) -> Result<McpDiscoveredToolSummary, McpToolCatalogFailure> {
-        let id = McpServerId::new(server_id)
-            .map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
         let decision = if approve {
             McpToolReviewDecision::Approve
         } else {
