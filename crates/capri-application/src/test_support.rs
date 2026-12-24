@@ -14,11 +14,8 @@ use crate::tools::{
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
 use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
-use capri_domain::mcp_catalog::{
-    McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision,
-    McpToolReviewState,
-};
-use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
+use capri_domain::mcp_catalog::{McpDiscoveredTool, McpToolReviewState};
+use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
