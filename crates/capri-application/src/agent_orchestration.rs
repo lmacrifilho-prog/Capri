@@ -1570,7 +1570,12 @@ impl OrchestrationSession {
             return Err(OrchestrationFailure::InvalidTransition.into());
         }
         self.scheduler.approve_task(id)?;
-        self.flush_events()
+        if let Err(error) = self.flush_events() {
+            let _ = self.scheduler.cancel_tree(id);
+            let _ = self.scheduler.finish_task(id, TaskState::Cancelled);
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn deny_approval(&mut self, id: &TaskId) -> Result<(), OrchestrationSessionFailure> {
