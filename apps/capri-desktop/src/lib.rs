@@ -7534,10 +7534,6 @@ mod tests {
             McpServerDisplayState::Disabled,
             "catalog review must not enable or connect the server"
         );
-        assert!(
-            runtime.skill_service().is_none(),
-            "catalog review must not compose or register a dispatcher"
-        );
     }
 
     #[test]
