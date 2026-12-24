@@ -917,7 +917,11 @@ mod tests {
         store
             .replace_snapshot(candidate.server_id(), 1, std::slice::from_ref(&candidate))
             .unwrap();
-        assert!(!store.put_execution_policy(&policy(&candidate, 1), None).unwrap());
+        assert!(
+            !store
+                .put_execution_policy(&policy(&candidate, 1), None)
+                .unwrap()
+        );
 
         let approved = candidate
             .reviewed(
@@ -926,10 +930,16 @@ mod tests {
                 McpToolReviewDecision::Approve,
             )
             .unwrap();
-        assert!(store
-            .update_review(&approved, candidate.revision(), candidate.content_fingerprint())
-            .unwrap());
-        assert!(!store.put_execution_policy(&policy(&candidate, 1), None).unwrap());
+        assert!(
+            store
+                .update_review(&approved, candidate.revision(), candidate.content_fingerprint())
+                .unwrap()
+        );
+        assert!(
+            !store
+                .put_execution_policy(&policy(&candidate, 1), None)
+                .unwrap()
+        );
         let approved_policy = policy(&approved, 1);
         assert!(store.put_execution_policy(&approved_policy, None).unwrap());
 
@@ -942,10 +952,16 @@ mod tests {
         )
         .unwrap();
         store
-            .replace_snapshot(approved.server_id(), approved.server_revision(), &[changed])
+            .replace_snapshot(
+                approved.server_id(),
+                approved.server_revision(),
+                &[changed],
+            )
             .unwrap();
         assert_eq!(
-            store.get_execution_policy(approved.server_id(), approved.remote_name()).unwrap(),
+            store
+                .get_execution_policy(approved.server_id(), approved.remote_name())
+                .unwrap(),
             None
         );
     }
@@ -966,7 +982,11 @@ mod tests {
         {
             let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
             store
-                .replace_snapshot(approved.server_id(), approved.server_revision(), std::slice::from_ref(&approved))
+                .replace_snapshot(
+                    approved.server_id(),
+                    approved.server_revision(),
+                    std::slice::from_ref(&approved),
+                )
                 .unwrap();
             assert!(store.put_execution_policy(&first, None).unwrap());
             assert_eq!(
