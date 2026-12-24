@@ -3270,7 +3270,7 @@ impl CapriRootView {
                 "Nenhum servidor MCP está registrado. Novas conexões e descobertas não são iniciadas automaticamente.",
                 "Nenhum servidor MCP cadastrado.",
             ),
-            McpServerInventory::Loaded(servers) => (
+            McpServerInventory::Loaded(_) => (
                 "Servidores cadastrados",
                 "Todos os servidores permanecem desativados até uma etapa explícita de conexão. A revogação é terminal.",
                 "Servidores MCP locais carregados.",
