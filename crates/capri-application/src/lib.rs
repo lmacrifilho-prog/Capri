@@ -1171,19 +1171,22 @@ impl ApplicationRuntime {
     }
 
     /// A retry after a process crash/unknown side effect is a separate human decision.
-    pub fn confirm_agent_outcome_unknown_retry(&self) -> Result<(), AgentRunStartFailure> {
+    /// The explicit task ID prevents one approval from silently retrying multiple effects.
+    pub fn confirm_agent_task_outcome_unknown_retry(
+        &self,
+        task_id: &TaskId,
+    ) -> Result<(), AgentRunStartFailure> {
         let handle = self
             .orchestration_session
             .as_ref()
             .ok_or(AgentRunStartFailure::StorageUnavailable)?;
-        let task_id = TaskId::new("task-main").map_err(|_| AgentRunStartFailure::InvalidTask)?;
         let snapshot = handle.snapshot().map_err(|_| {
             AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
         })?;
         if !snapshot
             .task_states
             .iter()
-            .any(|task| task.task_id == task_id && task.state == TaskState::OutcomeUnknown)
+            .any(|task| &task.task_id == task_id && task.state == TaskState::OutcomeUnknown)
         {
             return Err(AgentRunStartFailure::InvalidTask);
         }
@@ -1192,8 +1195,31 @@ impl ApplicationRuntime {
             (SideEffectState::NotStarted, RetrySafety::NonIdempotent),
         )]);
         handle
-            .confirm_outcome_unknown_retry(&task_id, &effects)
+            .confirm_outcome_unknown_retry(task_id, &effects)
             .map_err(AgentRunStartFailure::Session)
+    }
+
+    /// Backwards-compatible single-task command. Refuses ambiguous DAGs.
+    pub fn confirm_agent_outcome_unknown_retry(&self) -> Result<(), AgentRunStartFailure> {
+        let handle = self
+            .orchestration_session
+            .as_ref()
+            .ok_or(AgentRunStartFailure::StorageUnavailable)?;
+        let snapshot = handle.snapshot().map_err(|_| {
+            AgentRunStartFailure::Session(OrchestrationSessionFailure::NoRecoveryData)
+        })?;
+        let mut uncertain = snapshot
+            .task_states
+            .iter()
+            .filter(|task| task.state == TaskState::OutcomeUnknown);
+        let task_id = uncertain
+            .next()
+            .map(|task| task.task_id.clone())
+            .ok_or(AgentRunStartFailure::InvalidTask)?;
+        if uncertain.next().is_some() {
+            return Err(AgentRunStartFailure::InvalidTask);
+        }
+        self.confirm_agent_task_outcome_unknown_retry(&task_id)
     }
 
     pub fn agent_orchestration_runner(&self) -> Option<AgentOrchestrationRunner> {
@@ -1617,10 +1643,19 @@ mod tests {
         let objective = "Resume a bounded task";
         let permissions = BTreeSet::<ToolPermission>::new();
         let budget = TaskBudget::new(0, 1, 1, 300_000, 4096, 16_384).unwrap();
-        let task_id = TaskId::new("task-main").unwrap();
+        let root_id = TaskId::new("task-research").unwrap();
+        let child_id = TaskId::new("task-summary").unwrap();
         let graph = TaskGraph::new(vec![
             TaskDefinition::new(
-                task_id,
+                child_id.clone(),
+                None,
+                vec![root_id.clone()],
+                "Summarize the research task result",
+                permissions.clone(),
+            )
+            .unwrap(),
+            TaskDefinition::new(
+                root_id.clone(),
                 None,
                 Vec::new(),
                 objective.to_owned(),
@@ -1634,12 +1669,13 @@ mod tests {
         let definitions = std::sync::Arc::new(RuntimeAgentRunDefinitions::default());
         definitions
             .create_active(
-                &AgentRunDefinition::new(
+                &AgentRunDefinition::new_with_graph(
                     run_id,
                     objective,
                     "profile-to-reselect",
                     permissions,
                     budget,
+                    graph.clone(),
                 )
                 .unwrap(),
             )
@@ -1648,7 +1684,10 @@ mod tests {
         let mut interrupted_session =
             OrchestrationSession::new(run_id, graph, budget, audit.clone(), checkpoints.clone())
                 .unwrap();
-        interrupted_session.refresh_ready().unwrap();
+        assert_eq!(
+            interrupted_session.refresh_ready().unwrap(),
+            vec![root_id.clone()]
+        );
         drop(interrupted_session);
 
         let mut runtime = ApplicationRuntime::start()
@@ -1659,12 +1698,18 @@ mod tests {
         assert!(runtime.agent_run_is_restored());
         assert!(runtime.agent_orchestration_runner().is_none());
         assert!(definitions.load_active().unwrap().is_some());
-        assert!(
-            runtime
-                .orchestration_session()
-                .and_then(|handle| handle.snapshot().ok())
-                .is_some_and(|snapshot| snapshot.has_unresolved_tasks())
-        );
+        let restored_snapshot = runtime
+            .orchestration_session()
+            .and_then(|handle| handle.snapshot().ok())
+            .unwrap();
+        assert!(restored_snapshot.has_unresolved_tasks());
+        assert_eq!(restored_snapshot.task_states.len(), 2);
+        assert!(restored_snapshot.task_states.iter().any(|task| {
+            task.task_id == root_id && task.state == TaskState::Ready
+        }));
+        assert!(restored_snapshot.task_states.iter().any(|task| {
+            task.task_id == child_id && task.state == TaskState::Queued
+        }));
         assert!(
             runtime
                 .agent_run_recovery_notice()
