@@ -11,6 +11,9 @@ use capri_application::mcp_catalog::{
     MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
     MAX_MCP_INPUT_SCHEMA_BYTES, McpDiscoveredToolSummary, McpToolCatalogService,
 };
+use capri_application::mcp_discovery::{
+    McpDiscoveryFailure, McpDiscoveryPort, McpDiscoverySummary,
+};
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
@@ -520,6 +523,58 @@ fn build_pinned_http_client_with_timeouts(
     builder
         .build()
         .map_err(|_| McpStreamableHttpFailure::HttpClientBuildFailed)
+}
+
+/// Owns one managed Tokio runtime for MCP discovery operations.
+///
+/// The desktop invokes the Application use case from a GPUI background task.
+/// Network I/O therefore never runs on the render thread, and the runtime is
+/// created once during composition rather than once per discovery call.
+pub struct TokioMcpStreamableHttpDiscoveryAdapter {
+    runtime: tokio::runtime::Runtime,
+}
+
+impl std::fmt::Debug for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("TokioMcpStreamableHttpDiscoveryAdapter([managed-runtime])")
+    }
+}
+
+impl TokioMcpStreamableHttpDiscoveryAdapter {
+    pub fn new() -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("capri-mcp-discovery")
+            .enable_all()
+            .build()?;
+        Ok(Self { runtime })
+    }
+}
+
+impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn discover(
+        &self,
+        registry: McpServerRegistryService,
+        catalog: McpToolCatalogService,
+        server_id: capri_domain::mcp::McpServerId,
+        permit: McpServerConnectionPermit,
+    ) -> Result<McpDiscoverySummary, McpDiscoveryFailure> {
+        let tools = self
+            .runtime
+            .block_on(discover_streamable_http_tools(
+                registry,
+                catalog.clone(),
+                permit,
+            ))
+            .map_err(|_| McpDiscoveryFailure::DiscoveryFailed)?;
+        let resources = catalog
+            .list_resource_summaries_by_server_id(server_id.as_str())
+            .map_err(|_| McpDiscoveryFailure::CatalogUnavailable)?;
+        Ok(McpDiscoverySummary {
+            tools_discovered: tools.len(),
+            resources_discovered: resources.len(),
+        })
+    }
 }
 
 #[cfg(test)]
