@@ -581,7 +581,6 @@ impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
 mod tests {
     use super::*;
     use capri_domain::mcp_catalog::McpDiscoveredResource;
-    use capri_domain::mcp_catalog::McpDiscoveredToolFailure;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
         McpServerEndpoint::parse(value).unwrap()
@@ -1275,7 +1274,6 @@ mod tests {
     fn remote_resources_are_discovered_for_resources_only_servers_without_reads() {
         use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
         use capri_domain::mcp::McpServerId;
-        use capri_domain::mcp_catalog::McpToolReviewState;
         use rusqlite::Connection;
         use std::io::{Read, Write};
         use std::net::{TcpListener, TcpStream};
