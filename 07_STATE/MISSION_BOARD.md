@@ -1,3 +1,16 @@
+## Snapshot vigente — M0012 — pós-CI #1588 / supply chain — 2026-12-25
+
+- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`. **Código avaliado:** `352eeab4f3ab4497f94b30e438432a281b06a90b` (correção isolada dos caminhos dos SBOMs). Commits seguintes desta sequência são apenas sincronização documental.
+- **CI #1588 / run `51857840875` (PR #22):** checkout/toolchain e instalação de ferramentas PASS; geração/validação CycloneDX 1.6 PASS nos quatro pacotes (468/58/59/153 componentes); upload PASS (artifact `17876851976`); `cargo audit --file Cargo.lock --deny warnings` FAIL por duas warnings `unmaintained`. Jobs Windows x64 e Windows 11 GUI deste run terminaram CANCELLED; não contabilizar como PASS.
+- **CI #1587 / run `51857835741` (push):** SBOM PASS e artifact `17877161226`; RustSec FAIL pelos mesmos dois advisories; job Windows x64 ainda IN_PROGRESS na última consulta; GUI foi SKIPPED por ser evento push.
+- RustSec examinou 699 dependências; `paste 1.0.15` (RUSTSEC-2024-0436) e `ttf-parser 0.25.1` (RUSTSEC-2026-0192), ambos `unmaintained` e sem versão corrigida indicada. Não foi adicionada ignore-list nem alterado `--deny warnings`.
+- O grafo inverso do Cargo.lock aponta GPUI/image/ravif/rav1e para `paste` e GPUI/fontdb/usvg para `ttf-parser`; ainda falta comprovar a presença no grafo normal/build efetivo de Windows x64, pois o lockfile pode incluir dependências opcionais.
+- Revisão CycloneDX: 25 ocorrências de dependências transitivas com metadados não-SPDX preservados como nome de licença; os quatro pacotes Capri não declaram `license` e não foi encontrada escolha de licença do produto. Não normalizar metadados nem atribuir licença sem confirmação do titular.
+- Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-51857840875-SUPPLY-CHAIN-2026-12-25.md`. **M0012-R5: OPEN — AUDIT BLOCKED.**
+- ACs continuam **7/7 PASS apenas no escopo estreito documentado**; missão continua **IN_PROGRESS / NOT_READY_FOR_DONE**. FR-014 Browser continua Must/pendente; CR-0001 aguarda decisão; resíduos DNS/runtime R2/R8 ainda exigem mitigação ou aceitação explícita.
+- PR #22 continua Draft/open, base `mission/M0012-capability-negotiation`; PR #16 segue reportada `dirty` apesar de compare base/head indicar ahead 15 / behind 0 — estado inconsistente a revalidar, não presumir resolvido.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge, fechamento de PR, release, alteração da baseline, grant Sensitive/Destructive ou aceitação de advisory foi realizado.
+
 ## Snapshot vigente — M0012 — pós-CI #1579 — 2026-12-25
 
 - Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; último HEAD documental validado por CI `823129e6adc67558a09f21c3784aa0266201013b`; código validado `1a0a82943f717a9d26d911eafe9f09683620265c`. Esta sincronização documental cria um novo HEAD.
@@ -29,7 +42,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS; CI #1579 2/2 SUCCESS no snapshot 823129e; DoD bloqueado por Browser/CR-0001, supply-chain audit, R2/R8 e reconciliação da pilha PR #16–#22; novo snapshot documental requer CI** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS no escopo aprovado; DoD bloqueado por Browser/CR-0001, R5 audit BLOCKED (SBOM PASS; RustSec 2 warnings unmaintained), R2/R8 e reconciliação da pilha PR #16–#22; CI #1588 Windows CANCELLED / supply-chain FAIL; #1587 x64 ainda IN_PROGRESS no último poll** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
