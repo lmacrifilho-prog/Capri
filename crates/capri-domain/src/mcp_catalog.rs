@@ -76,6 +76,9 @@ impl McpDiscoveredTool {
         {
             return Err(McpDiscoveredToolFailure::InvalidRemoteName);
         }
+        // A present-but-empty description has no semantic content. Canonicalize
+        // it to None so old persisted fingerprints remain stable.
+        let description = description.filter(|value| !value.is_empty());
         if description.as_ref().is_some_and(|value| {
             value.len() > MAX_REMOTE_TOOL_DESCRIPTION_BYTES || value.chars().any(char::is_control)
         }) {
@@ -475,18 +478,9 @@ fn schema_value_is_bounded(value: &Value, depth: usize) -> bool {
 
 fn content_fingerprint(name: &str, description: Option<&str>, schema: &str) -> String {
     let mut digest = Sha256::new();
-    // Preserve existing fingerprints for None and non-empty descriptions.
-    // The NUL sentinel distinguishes Some("") from None; control characters
-    // are rejected during validation, so the sentinel cannot collide with
-    // valid remote description content.
-    let fingerprint_description = match description {
-        Some("") => "\0",
-        Some(value) => value,
-        None => "",
-    };
     for value in [
         name.as_bytes(),
-        fingerprint_description.as_bytes(),
+        description.unwrap_or("").as_bytes(),
         schema.as_bytes(),
     ] {
         digest.update((value.len() as u64).to_be_bytes());
@@ -534,12 +528,13 @@ mod tests {
     }
 
     #[test]
-    fn absent_and_empty_descriptions_have_distinct_fingerprints_and_reset_review() {
+    fn empty_descriptions_are_canonicalized_to_absent_without_invalidating_review() {
         let server = server();
         let without_description = candidate_with_description(&server, None);
         let with_empty_description = candidate_with_description(&server, Some(""));
 
-        assert_ne!(
+        assert_eq!(with_empty_description.description(), None);
+        assert_eq!(
             without_description.content_fingerprint(),
             with_empty_description.content_fingerprint()
         );
@@ -553,8 +548,8 @@ mod tests {
             .unwrap();
         let refreshed = approved.refreshed(with_empty_description).unwrap();
 
-        assert_eq!(refreshed.review_state(), McpToolReviewState::Pending);
-        assert_eq!(refreshed.revision(), approved.revision() + 1);
+        assert_eq!(refreshed.review_state(), McpToolReviewState::Approved);
+        assert_eq!(refreshed.revision(), approved.revision());
     }
 
     #[test]
