@@ -628,7 +628,7 @@ mod tests {
                 let count = stream.read(&mut buffer).unwrap();
                 assert!(count > 0, "HTTP client closed before sending request headers");
                 request.extend_from_slice(&buffer[..count]);
-                if request.windows(4).any(|window| window == b"\\r\\n\\r\\n") {
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
                     break;
                 }
             }
@@ -640,7 +640,7 @@ mod tests {
             );
 
             stream
-                .write_all(b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok")
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
                 .unwrap();
         });
 
