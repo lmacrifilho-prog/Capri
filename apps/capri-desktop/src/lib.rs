@@ -475,12 +475,16 @@ enum McpToolInventory {
 enum McpResourceInventory {
     NotConfigured,
     NotRequested,
-    Loading { server_id: String },
+    Loading {
+        server_id: String,
+    },
     Loaded {
         server_id: String,
         resources: Vec<McpDiscoveredResourceSummary>,
     },
-    Unavailable { server_id: String },
+    Unavailable {
+        server_id: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -3233,8 +3237,10 @@ impl CapriRootView {
         cx: &mut Context<Self>,
     ) {
         let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
-            self.mcp_tool_notice =
-                Some("O catálogo de recursos MCP está indisponível; nenhuma decisão foi registrada.".to_owned());
+            self.mcp_tool_notice = Some(
+                "O catálogo de recursos MCP está indisponível; nenhuma decisão foi registrada."
+                    .to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -3684,7 +3690,10 @@ impl CapriRootView {
                     .child(format!(
                         "{} · {} · tamanho declarado {:?} bytes",
                         resource.title.as_deref().unwrap_or("Sem título"),
-                        resource.mime_type.as_deref().unwrap_or("MIME não informado"),
+                        resource
+                            .mime_type
+                            .as_deref()
+                            .unwrap_or("MIME não informado"),
                         resource.size_hint
                     )),
             )
@@ -3733,10 +3742,7 @@ impl CapriRootView {
                         resource.uri
                     )))
                     .debug_selector({
-                        let selector = format!(
-                            "mcp-resource-approve-{server_id}-{}",
-                            resource.uri
-                        );
+                        let selector = format!("mcp-resource-approve-{server_id}-{}", resource.uri);
                         move || selector.clone()
                     })
                     .role(Role::Button)
@@ -3773,10 +3779,7 @@ impl CapriRootView {
                         resource.uri
                     )))
                     .debug_selector({
-                        let selector = format!(
-                            "mcp-resource-reject-{server_id}-{}",
-                            resource.uri
-                        );
+                        let selector = format!("mcp-resource-reject-{server_id}-{}", resource.uri);
                         move || selector.clone()
                     })
                     .role(Role::Button)
@@ -3855,12 +3858,18 @@ impl CapriRootView {
             McpResourceInventory::Loading { server_id } => {
                 panel = panel.child(
                     div()
-                        .id(SharedString::from(format!("mcp-resource-loading-{server_id}")))
+                        .id(SharedString::from(format!(
+                            "mcp-resource-loading-{server_id}"
+                        )))
                         .role(Role::Group)
-                        .aria_label(format!("Carregando metadados de recursos MCP do servidor {server_id}."))
+                        .aria_label(format!(
+                            "Carregando metadados de recursos MCP do servidor {server_id}."
+                        ))
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                        .child(format!("Carregando metadados de recursos de {server_id}...")),
+                        .child(format!(
+                            "Carregando metadados de recursos de {server_id}..."
+                        )),
                 );
             }
             McpResourceInventory::Unavailable { server_id } => {
@@ -3874,10 +3883,15 @@ impl CapriRootView {
                         .child("Não foi possível carregar metadados de recursos. Nenhum conteúdo foi lido."),
                 );
             }
-            McpResourceInventory::Loaded { server_id, resources } if resources.is_empty() => {
+            McpResourceInventory::Loaded {
+                server_id,
+                resources,
+            } if resources.is_empty() => {
                 panel = panel.child(
                     div()
-                        .id(SharedString::from(format!("mcp-resource-empty-{server_id}")))
+                        .id(SharedString::from(format!(
+                            "mcp-resource-empty-{server_id}"
+                        )))
                         .role(Role::Group)
                         .aria_label(format!("Nenhum recurso catalogado para {server_id}."))
                         .text_size(px(11.))
@@ -3885,7 +3899,10 @@ impl CapriRootView {
                         .child(format!("Nenhum recurso catalogado para {server_id}.")),
                 );
             }
-            McpResourceInventory::Loaded { server_id, resources } => {
+            McpResourceInventory::Loaded {
+                server_id,
+                resources,
+            } => {
                 panel = panel.child(
                     div()
                         .text_size(px(11.))
@@ -3984,7 +4001,9 @@ impl CapriRootView {
                 let resource_server_id = server_id.clone();
                 row = row.child(
                     div()
-                        .id(SharedString::from(format!("mcp-server-resources-{server_id}")))
+                        .id(SharedString::from(format!(
+                            "mcp-server-resources-{server_id}"
+                        )))
                         .debug_selector({
                             let selector = format!("mcp-server-resources-{server_id}");
                             move || selector.clone()
@@ -8058,8 +8077,7 @@ mod tests {
         assert!(initial_tree.contains("resources/read"));
         assert!(!initial_tree.contains("Ler recurso"));
 
-        let approve_id =
-            "mcp-resource-approve-mcp-review-ui-capri://docs/overview";
+        let approve_id = "mcp-resource-approve-mcp-review-ui-capri://docs/overview";
         let approve = cx
             .debug_bounds(approve_id)
             .expect("pending resource should expose metadata review approval");
