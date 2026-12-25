@@ -581,6 +581,10 @@ impl McpDiscoveredResource {
             return Err(McpDiscoveredResourceFailure::InvalidMetadata);
         }
 
+        if size_hint.is_some_and(|size| size > i64::MAX as u64) {
+            return Err(McpDiscoveredResourceFailure::InvalidMetadata);
+        }
+
         let content_fingerprint = resource_content_fingerprint(
             &uri,
             &name,
