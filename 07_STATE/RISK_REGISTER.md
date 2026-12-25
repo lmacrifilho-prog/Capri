@@ -304,3 +304,19 @@ A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185
 - M0012-R3 permanece OPEN: OAuth/segredos não implementados; nenhuma credencial será usada no primeiro protótipo.
 - M0012-R6 permanece OPEN: browser isolado não implementado; perfil pessoal está fora de escopo.
 - M0012-R8 — runtime Tokio versus ciclo de vida GPUI: runtime/threads podem bloquear UI, vazar worker ou não encerrar conexões corretamente. Mitigação: runtime de backend único e gerenciado, cancelamento/shutdown testados; sem runtime por chamada; nenhuma rede no render thread. Estado OPEN.
+
+
+## M0012 — reavaliação após CI #1565 (2026-12-25)
+
+| ID | Estado | Evidência / residual |
+|---|---|---|
+| M0012-R1 | MITIGATED FOR MCP METADATA ONLY | Prompt injection em descrição permanece Pending/inutilizável; schemas remotos são limitados/fail-closed. Browser e execução remota seguem fora do slice. |
+| M0012-R2 | MITIGATED WITH RESIDUAL | DNS validado/pinado, Host preservado, redirects/proxies off, TLS e timeouts testados. Não há simulação completa de autoridade DNS maliciosa. Resolver ToSocketAddrs bloqueante não é abortável à força; gate global limita a uma vaga. |
+| M0012-R3 | MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED | DEC-020 não permite OAuth/bearer/credenciais. 401 falha sem pass-through. Auth futura exige decisão e lifecycle/secrets tests próprios. |
+| M0012-R4 | MITIGATED BY SCOPE | STDIO/child process fora do primeiro slice. |
+| M0012-R5 | OPEN — SUPPLY-CHAIN REVIEW PENDING | RMCP/reqwest/Tokio pinados e CI locked build passa; grafo completo, licenças/advisories/SBOM ainda não auditados. |
+| M0012-R6 | OPEN — BROWSER NOT IMPLEMENTED | Perfil dedicado ainda não existe; nunca usar sessão pessoal. |
+| M0012-R7 | MITIGATED WITH EVIDENCE | Fingerprint/revisão invalidam approval e policy após refresh/alteração/revogação; integração final ToolDispatcher pendente (AC-02). |
+| M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | Runtime único, I/O fora do render thread, DNS deadline 5 s, gate uma vaga, shutdown 250 ms. Resolver bloqueante pode continuar até retornar; não afirmar cancelamento forçado. |
+
+CI #1565 / run `51790390208` terminou 2/2 SUCCESS no HEAD `cc17f9a96cab2f7c22298982a71eb0877ff44a04`; relatório em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`. ACs M0012: 5/7 PASS; AC-02 e AC-07 permanecem NOT_VERIFIED. Missão IN_PROGRESS.

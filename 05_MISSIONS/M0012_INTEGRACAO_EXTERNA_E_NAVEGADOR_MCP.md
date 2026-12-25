@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado e validado pela CI #1228 (2/2 SUCCESS); 0/7 AC PASS; transporte/UI externos ainda não implementados.  
+**Estado atual:** `IN_PROGRESS` — registro, catálogo, revisão humana, transporte Streamable HTTP e tela de descoberta integrados; CI #1565 2/2 SUCCESS; 5/7 AC PASS e 2/7 NOT_VERIFIED; browser e execução remota continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -61,27 +61,27 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
+- [x] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
 - [ ] **AC-M0012-02:** Tools/resources são revisados e registrados antes de uso.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-03:** Auth/transport e secrets seguem policy.
+  - Estado em 2026-12-25: `NOT_VERIFIED`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-03:** Auth/transport e secrets seguem policy.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-04:** Redirects, TLS e timeouts são tratados corretamente.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-04:** Redirects, TLS e timeouts são tratados corretamente.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-06:** Integração pode ser desativada/revogada.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-06:** Integração pode ser desativada/revogada.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
 - [ ] **AC-M0012-07:** Testes negativos cobrem injection, output grande, falha e auth expirada.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado em 2026-12-25: `NOT_VERIFIED`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
 
 ## 9. Plano de validação
 
@@ -172,3 +172,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - RMCP/reqwest não foram adicionados ao workspace; Cargo.lock não foi alterado. Próximo gate é protótipo isolado com Cargo.lock, runtime Tokio gerenciado fora do thread GPUI, servidor MCP local e testes negativos de pinning, redirects, TLS, timeout e limites.
 - Último snapshot documental: 206a02d2c1c37c5758eca0a52cbc9ac826350b24; o novo commit de handoff deve ser revalidado pela CI antes de qualquer promoção.
 - Estado: M0012 IN_PROGRESS; AC 0/7 PASS, 7/7 NOT_VERIFIED; B-008 GATED; PR #14 Draft; main inalterada.
+
+
+## 17. Atualização técnica e validação CI #1565 — 2026-12-25
+
+- HEAD validado: `cc17f9a96cab2f7c22298982a71eb0877ff44a04`; branch `mission/M0012-discovery-integration`; PR #22 Draft, base `mission/M0012-capability-negotiation`; `main` inalterada.
+- Streamable HTTP está integrado com DNS/IP validados e pinados ao socket, redirects/proxies desabilitados, TLS Rustls, limites JSON/SSE/erro e deadlines. DNS tem timeout de 5 s e gate global de uma vaga; a vaga permanece com o worker bloqueante até ele terminar.
+- GPUI executa discovery apenas por clique e permit one-shot; capabilities tools/resources são negociadas separadamente; inventário permanece Pending; nenhum `tools/call`/`resources/read`.
+- CI #1565 / run `51790390208`: **2/2 SUCCESS**, 358 testes do workspace por job, smoke Ollama real aprovado e captura MCP dedicada Windows 11 inspecionada. Evidência em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`.
+- AC-01/03/04/05/06: PASS. AC-02 NOT_VERIFIED por ausência de ToolManifest/ToolDispatcher binding; AC-07 NOT_VERIFIED por falta de teste de autenticação expirada. Total **5/7 PASS; 0 FAIL; 2 NOT_VERIFIED**.
+- Browser isolado e execução MCP remota não implementados. OAuth/segredos não habilitados. B-008 continua GATED. Missão permanece IN_PROGRESS.

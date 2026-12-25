@@ -1,3 +1,16 @@
+## Snapshot vigente — M0012 — 2026-12-25
+
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `cc17f9a96cab2f7c22298982a71eb0877ff44a04`.
+- PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`. PR #21 Draft.
+- CI PR #1565 / run `51790390208`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64 host/target x64; Rustfmt, Clippy, 358 testes workspace/job, Release e smoke Ollama real.
+- Artefato #17851330282 e captura real da página Servidores MCP inspecionados; fixture Disabled, nenhuma ação acionada.
+- M0012: **5/7 AC PASS; 0 FAIL; 2 NOT_VERIFIED** (AC-02 ToolDispatcher binding; AC-07 auth expirada).
+- Streamable HTTP discovery metadata-only implementado; sem `tools/call`, `resources/read`, OAuth, browser/profile isolado ou STDIO.
+- Riscos residuais R5 supply chain e R6 browser abertos; R8 parcialmente mitigado, resolver bloqueante do SO não cancelável à força. B-008 GATED.
+- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release.
+
+---
+
 ## Snapshot operacional atual — M0012 (2026-12-24)
 
 - PR #14: Draft, aberta, base mission/M0009-controlled-tool-execution; branch mission/M0012-external-browser-mcp.
