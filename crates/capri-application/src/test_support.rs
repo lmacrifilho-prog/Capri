@@ -12,7 +12,7 @@ use crate::tools::{
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
 use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
-use capri_domain::mcp_catalog::{McpDiscoveredTool, McpToolReviewState};
+use capri_domain::mcp_catalog::{McpDiscoveredResource, McpDiscoveredTool, McpToolReviewState};
 use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
@@ -116,6 +116,7 @@ pub fn runtime_with_mcp_server_registry() -> (ApplicationRuntime, McpServerRegis
 #[derive(Default)]
 struct InMemoryMcpToolCatalogStore {
     entries: std::sync::Mutex<BTreeMap<McpServerId, Vec<McpDiscoveredTool>>>,
+    resources: std::sync::Mutex<BTreeMap<McpServerId, Vec<McpDiscoveredResource>>>,
     policies: std::sync::Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
 }
 
@@ -175,6 +176,62 @@ impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
             items
                 .iter_mut()
                 .find(|item| item.remote_name() == entry.remote_name())
+        }) else {
+            return Ok(false);
+        };
+        if current.revision() != expected_revision
+            || current.content_fingerprint() != expected_fingerprint
+            || current.review_state() != McpToolReviewState::Pending
+        {
+            return Ok(false);
+        }
+        *current = entry.clone();
+        Ok(true)
+    }
+
+    fn list_resources_for_server(
+        &self,
+        server_id: &McpServerId,
+    ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+        self.resources
+            .lock()
+            .map(|resources| resources.get(server_id).cloned().unwrap_or_default())
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn replace_resource_snapshot(
+        &self,
+        server_id: &McpServerId,
+        server_revision: u64,
+        entries: &[McpDiscoveredResource],
+    ) -> Result<(), McpToolCatalogStoreFailure> {
+        let mut seen = BTreeSet::new();
+        if entries.iter().any(|entry| {
+            entry.server_id() != server_id
+                || entry.server_revision() != server_revision
+                || !seen.insert(entry.uri().to_owned())
+        }) {
+            return Err(McpToolCatalogStoreFailure::CorruptData);
+        }
+        self.resources
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+            .insert(server_id.clone(), entries.to_vec());
+        Ok(())
+    }
+
+    fn update_resource_review(
+        &self,
+        entry: &McpDiscoveredResource,
+        expected_revision: u64,
+        expected_fingerprint: &str,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let Some(current) = resources.get_mut(entry.server_id()).and_then(|items| {
+            items.iter_mut().find(|item| item.uri() == entry.uri())
         }) else {
             return Ok(false);
         };
@@ -264,6 +321,29 @@ pub fn runtime_with_reviewable_mcp_tools() -> (ApplicationRuntime, String) {
     catalog
         .replace_discovery_snapshot(&server_id, server.revision, tools)
         .expect("test MCP inventory should be stored as Pending");
+
+    let resources = [
+        ("capri://docs/overview", "Capri overview"),
+        ("https://docs.example.test/security", "Security guide"),
+    ]
+    .into_iter()
+    .map(|(uri, name)| {
+        McpDiscoveredResource::new_pending(
+            server_id.clone(),
+            server.revision,
+            uri,
+            name,
+            Some("Local review fixture".to_owned()),
+            Some("Metadata only; reading is not enabled.".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(256),
+        )
+        .expect("test MCP resource metadata should be valid")
+    })
+    .collect();
+    catalog
+        .replace_resource_discovery_snapshot(&server_id, server.revision, resources)
+        .expect("test MCP resources should be stored as Pending");
     (runtime, server.server_id)
 }
 
