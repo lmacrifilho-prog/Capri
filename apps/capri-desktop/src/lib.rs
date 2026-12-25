@@ -3131,9 +3131,9 @@ impl CapriRootView {
         cx.notify();
 
         let task_server_id = server_id.clone();
-        let task = cx.background_executor().spawn(async move {
-            catalog.list_tool_summaries_by_server_id(&task_server_id)
-        });
+        let task = cx
+            .background_executor()
+            .spawn(async move { catalog.list_tool_summaries_by_server_id(&task_server_id) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
@@ -3169,8 +3169,9 @@ impl CapriRootView {
         cx: &mut Context<Self>,
     ) {
         let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
-            self.mcp_tool_notice =
-                Some("O catálogo MCP está indisponível; nenhuma decisão foi registrada.".to_owned());
+            self.mcp_tool_notice = Some(
+                "O catálogo MCP está indisponível; nenhuma decisão foi registrada.".to_owned(),
+            );
             cx.notify();
             return;
         };
@@ -3240,7 +3241,10 @@ impl CapriRootView {
             McpToolReviewDisplayState::Rejected => "Rejeitada",
         };
         let mut row = div()
-            .id(SharedString::from(format!("mcp-tool-row-{}-{}", server_id, tool.remote_name)))
+            .id(SharedString::from(format!(
+                "mcp-tool-row-{}-{}",
+                server_id, tool.remote_name
+            )))
             .role(Role::Group)
             .aria_label(format!(
                 "Ferramenta remota {}. Estado {}. Revisão de catálogo; não executável.",
@@ -3261,10 +3265,18 @@ impl CapriRootView {
             .child(
                 div()
                     .role(Role::Group)
-                    .aria_label(tool.description.clone().unwrap_or_else(|| "Sem descrição remota.".to_owned()))
+                    .aria_label(
+                        tool.description
+                            .clone()
+                            .unwrap_or_else(|| "Sem descrição remota.".to_owned()),
+                    )
                     .text_size(px(11.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(tool.description.clone().unwrap_or_else(|| "Sem descrição remota.".to_owned())),
+                    .child(
+                        tool.description
+                            .clone()
+                            .unwrap_or_else(|| "Sem descrição remota.".to_owned()),
+                    ),
             )
             .child(
                 div()
@@ -3297,9 +3309,13 @@ impl CapriRootView {
             let approve_revision = tool.entry_revision;
             row = row.child(
                 div()
-                    .id(SharedString::from(format!("mcp-tool-approve-{}-{}", server_id, tool.remote_name)))
+                    .id(SharedString::from(format!(
+                        "mcp-tool-approve-{}-{}",
+                        server_id, tool.remote_name
+                    )))
                     .debug_selector({
-                        let selector = format!("mcp-tool-approve-{}-{}", server_id, tool.remote_name);
+                        let selector =
+                            format!("mcp-tool-approve-{}-{}", server_id, tool.remote_name);
                         move || selector.clone()
                     })
                     .role(Role::Button)
@@ -3331,9 +3347,13 @@ impl CapriRootView {
             let reject_revision = tool.entry_revision;
             row = row.child(
                 div()
-                    .id(SharedString::from(format!("mcp-tool-reject-{}-{}", server_id, tool.remote_name)))
+                    .id(SharedString::from(format!(
+                        "mcp-tool-reject-{}-{}",
+                        server_id, tool.remote_name
+                    )))
                     .debug_selector({
-                        let selector = format!("mcp-tool-reject-{}-{}", server_id, tool.remote_name);
+                        let selector =
+                            format!("mcp-tool-reject-{}-{}", server_id, tool.remote_name);
                         move || selector.clone()
                     })
                     .role(Role::Button)
@@ -3438,7 +3458,10 @@ impl CapriRootView {
                     div()
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::CARD_META))
-                        .child(format!("Servidor selecionado: {server_id} · {} ferramenta(s)", tools.len())),
+                        .child(format!(
+                            "Servidor selecionado: {server_id} · {} ferramenta(s)",
+                            tools.len()
+                        )),
                 );
                 for tool in tools {
                     panel = panel.child(self.mcp_discovered_tool_row(server_id, tool, cx));
@@ -3521,7 +3544,10 @@ impl CapriRootView {
                         .role(Role::Button)
                         .focusable()
                         .tab_stop(true)
-                        .aria_label(format!("Ver ferramentas descobertas do servidor {}", server.display_name))
+                        .aria_label(format!(
+                            "Ver ferramentas descobertas do servidor {}",
+                            server.display_name
+                        ))
                         .on_click(cx.listener(move |view, _event, _window, cx| {
                             view.load_mcp_tool_inventory(catalog_server_id.clone(), cx);
                         }))
@@ -7520,11 +7546,11 @@ mod tests {
                 .review_state,
             McpToolReviewDisplayState::Rejected
         );
-        assert!(
-            view.read_with(cx, |view, _cx| view.mcp_tool_notice
+        assert!(view.read_with(cx, |view, _cx| {
+            view.mcp_tool_notice
                 .as_deref()
-                .is_some_and(|notice| notice.contains("Revisão rejeitada")))
-        );
+                .is_some_and(|notice| notice.contains("Revisão rejeitada"))
+        }));
         assert_eq!(
             registry
                 .get_server_summary(&server_id)
