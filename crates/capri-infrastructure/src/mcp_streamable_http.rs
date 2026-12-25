@@ -616,15 +616,15 @@ mod tests {
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
-            .with_single_cert(
-                vec![rustls::pki_types::CertificateDer::from(
-                    TEST_TLS_CERT_DER.to_vec(),
-                )],
-                rustls::pki_types::PrivateKeyDer::Sec1(rustls::pki_types::PrivateSec1KeyDer::from(
-                    TEST_TLS_KEY_DER.to_vec(),
-                )),
-            )
-            .unwrap();
+        .with_single_cert(
+            vec![rustls::pki_types::CertificateDer::from(
+                TEST_TLS_CERT_DER.to_vec(),
+            )],
+            rustls::pki_types::PrivateKeyDer::Sec1(rustls::pki_types::PrivateSec1KeyDer::from(
+                TEST_TLS_KEY_DER.to_vec(),
+            )),
+        )
+        .unwrap();
         let server = thread::spawn(move || {
             let (socket, _) = listener.accept().unwrap();
             let connection = rustls::ServerConnection::new(Arc::new(server_config)).unwrap();
