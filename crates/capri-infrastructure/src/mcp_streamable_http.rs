@@ -1850,11 +1850,7 @@ mod tests {
         listing_http_response_with_headers(status, "", body)
     }
 
-    fn listing_http_response_with_headers(
-        status: &str,
-        extra_headers: &str,
-        body: &str,
-    ) -> String {
+    fn listing_http_response_with_headers(status: &str, extra_headers: &str, body: &str) -> String {
         format!(
             "HTTP/1.1 {status}\r\n{extra_headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
@@ -1879,8 +1875,7 @@ mod tests {
             "WWW-Authenticate: Bearer error=\"invalid_token\", ",
             "error_description=\"The access token expired\"\r\n"
         );
-        let response =
-            listing_http_response_with_headers("401 Unauthorized", challenge, body);
+        let response = listing_http_response_with_headers("401 Unauthorized", challenge, body);
 
         assert_eq!(
             run_discovery_with_listing_response(response),
