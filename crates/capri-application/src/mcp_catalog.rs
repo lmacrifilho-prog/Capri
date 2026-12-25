@@ -839,7 +839,7 @@ mod tests {
     use crate::tools::{
         ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditOutcome, ToolAuditSink,
         ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolExecutionFailure, ToolExecutor,
-        ToolInvocation, ToolPolicyEngine, ToolPrincipal, ToolRegistry, ToolRegistryFailure,
+        ToolInvocation, ToolPrincipal, ToolRegistry, ToolRegistryFailure,
     };
     use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration};
     use capri_domain::tools::ToolValue;
