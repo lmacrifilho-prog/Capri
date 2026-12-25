@@ -5,14 +5,16 @@
 //! implementar o port de store com operações transacionais e CAS.
 
 use crate::mcp_servers::{McpServerRegistryFailure, McpServerRegistryService};
+use crate::tools::{ToolDispatchFailure, ToolDispatchGuard, ToolDispatcher};
 use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
     McpDiscoveredResource, McpDiscoveredResourceFailure, McpDiscoveredTool,
     McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
 use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
-use capri_domain::tools::{ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion};
-use crate::tools::{ToolDispatchFailure, ToolDispatchGuard, ToolDispatcher};
+use capri_domain::tools::{
+    ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion,
+};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -834,16 +836,16 @@ impl ToolDispatchGuard for ReviewedMcpDispatchGuard {
 mod tests {
     use super::*;
     use crate::mcp_servers::{McpServerRegistryStore, McpServerStoreFailure};
-    use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration};
     use crate::tools::{
         ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditOutcome, ToolAuditSink,
         ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolExecutionFailure, ToolExecutor,
         ToolInvocation, ToolPolicyEngine, ToolPrincipal, ToolRegistry, ToolRegistryFailure,
     };
+    use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration};
     use capri_domain::tools::ToolValue;
     use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Default)]
     struct MemoryServerStore {
@@ -1191,8 +1193,7 @@ mod tests {
         contract
     }
 
-    fn mcp_dispatcher(
-    ) -> (ToolDispatcher, Arc<NeverExecute>, Arc<RecordingAudit>) {
+    fn mcp_dispatcher() -> (ToolDispatcher, Arc<NeverExecute>, Arc<RecordingAudit>) {
         let executor = Arc::new(NeverExecute::default());
         let audit = Arc::new(RecordingAudit::default());
         let policy = crate::tools::ToolPolicyEngine::new();
@@ -1250,7 +1251,12 @@ mod tests {
             .unwrap();
         assert_eq!(manifest.origin(), ToolOrigin::McpServer);
         assert!(dispatcher.manifest(manifest.id()).is_some());
-        assert!(dispatcher.manifests().iter().any(|entry| entry.id() == manifest.id()));
+        assert!(
+            dispatcher
+                .manifests()
+                .iter()
+                .any(|entry| entry.id() == manifest.id())
+        );
 
         let mut ordinary_registry = ToolRegistry::new();
         assert_eq!(
@@ -1263,7 +1269,10 @@ mod tests {
             Err(ToolDispatchFailure::McpExecutionDisabled)
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
-        assert_eq!(audit.outcomes.lock().unwrap().as_slice(), &[ToolAuditOutcome::Rejected]);
+        assert_eq!(
+            audit.outcomes.lock().unwrap().as_slice(),
+            &[ToolAuditOutcome::Rejected]
+        );
     }
 
     #[test]
@@ -1276,14 +1285,21 @@ mod tests {
             .unwrap();
 
         catalog
-            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Changed remote description", "search")])
+            .replace_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered(&id, "Changed remote description", "search")],
+            )
             .unwrap();
         assert_eq!(
             dispatcher.dispatch(search_invocation(&manifest), None, &ToolCancellation::new()),
             Err(ToolDispatchFailure::McpBindingInvalid)
         );
         assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
-        assert_eq!(audit.outcomes.lock().unwrap().as_slice(), &[ToolAuditOutcome::Rejected]);
+        assert_eq!(
+            audit.outcomes.lock().unwrap().as_slice(),
+            &[ToolAuditOutcome::Rejected]
+        );
     }
 
     #[test]

@@ -150,7 +150,8 @@ impl ToolRegistry {
     pub fn register(&mut self, manifest: ToolManifest) -> Result<(), ToolRegistryFailure> {
         // MCP IDs are a reserved namespace. A remote descriptor may never enter
         // the ordinary registry or inherit the generic executor by accident.
-        if manifest.origin() == ToolOrigin::McpServer || manifest.id().as_str().starts_with("mcp-") {
+        if manifest.origin() == ToolOrigin::McpServer || manifest.id().as_str().starts_with("mcp-")
+        {
             return Err(ToolRegistryFailure::McpRequiresGuard);
         }
         let id = manifest.id().clone();
@@ -704,8 +705,7 @@ impl ToolDispatcher {
         manifest: ToolManifest,
         guard: Arc<dyn ToolDispatchGuard>,
     ) -> Result<(), ToolDispatchFailure> {
-        if manifest.origin() != ToolOrigin::McpServer
-            || !manifest.id().as_str().starts_with("mcp-")
+        if manifest.origin() != ToolOrigin::McpServer || !manifest.id().as_str().starts_with("mcp-")
         {
             return Err(ToolDispatchFailure::McpBindingInvalid);
         }
