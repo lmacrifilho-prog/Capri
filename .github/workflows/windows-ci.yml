@@ -202,9 +202,9 @@ jobs:
         with:
           name: capri-cyclonedx-sbom-${{ github.run_id }}
           path: |
-            apps/capri-desktop/bom.cdx.json
-            crates/capri-domain/bom.cdx.json
-            crates/capri-application/bom.cdx.json
-            crates/capri-infrastructure/bom.cdx.json
+            apps/capri-desktop/capri-desktop.cdx.json
+            crates/capri-domain/capri-domain.cdx.json
+            crates/capri-application/capri-application.cdx.json
+            crates/capri-infrastructure/capri-infrastructure.cdx.json
           if-no-files-found: error
           retention-days: 30
