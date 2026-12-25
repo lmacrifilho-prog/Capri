@@ -234,24 +234,34 @@ pub async fn discover_streamable_http_tools(
         Ok(Ok(listing)) => listing.items,
     };
 
-    // Resource discovery stores metadata only. No resources/read request is sent.
-    let resource_listing = tokio::time::timeout(
-        TOOL_LIST_TIMEOUT,
-        client
-            .peer()
-            .list_all_resources_with_max_pages(MAX_TOOL_LIST_PAGES),
-    )
-    .await;
-    let resources = match resource_listing {
-        Err(_) => {
-            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
-            return Err(McpStreamableHttpFailure::ResourceListingTimeout);
+    // Resource discovery stores metadata only. Do not send resources/list when
+    // the server did not advertise the resources capability during handshake.
+    // No resources/read request is sent in this workflow.
+    let supports_resources = client
+        .peer()
+        .peer_info()
+        .is_some_and(|info| info.capabilities.resources.is_some());
+    let resources = if supports_resources {
+        let resource_listing = tokio::time::timeout(
+            TOOL_LIST_TIMEOUT,
+            client
+                .peer()
+                .list_all_resources_with_max_pages(MAX_TOOL_LIST_PAGES),
+        )
+        .await;
+        match resource_listing {
+            Err(_) => {
+                let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+                return Err(McpStreamableHttpFailure::ResourceListingTimeout);
+            }
+            Ok(Err(_)) => {
+                let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+                return Err(McpStreamableHttpFailure::ResourceListingFailed);
+            }
+            Ok(Ok(listing)) => listing.items,
         }
-        Ok(Err(_)) => {
-            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
-            return Err(McpStreamableHttpFailure::ResourceListingFailed);
-        }
-        Ok(Ok(listing)) => listing.items,
+    } else {
+        Vec::new()
     };
     if resources.len() > MAX_DISCOVERED_RESOURCES_PER_SERVER {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
@@ -1300,7 +1310,7 @@ mod tests {
                                 "result": {
                                     "resultType": "complete",
                                     "supportedVersions": ["2026-07-28"],
-                                    "capabilities": {},
+                                    "capabilities": {"resources": {}},
                                     "ttlMs": 0,
                                     "cacheScope": "private"
                                 }
