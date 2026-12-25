@@ -1125,7 +1125,11 @@ mod tests {
             .replace_resource_discovery_snapshot(
                 &id,
                 1,
-                vec![discovered_resource(&id, "Overview", "capri://docs/overview")],
+                vec![discovered_resource(
+                    &id,
+                    "Overview",
+                    "capri://docs/overview",
+                )],
             )
             .unwrap();
         catalog
