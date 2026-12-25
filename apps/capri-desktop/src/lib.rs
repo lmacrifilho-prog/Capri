@@ -7108,6 +7108,39 @@ mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingMcpDiscoveryPort {
+        calls: std::sync::Arc<AtomicUsize>,
+    }
+
+    impl capri_application::mcp_discovery::McpDiscoveryPort for CountingMcpDiscoveryPort {
+        fn discover(
+            &self,
+            registry: capri_application::mcp_servers::McpServerRegistryService,
+            catalog: capri_application::mcp_catalog::McpToolCatalogService,
+            server_id: capri_domain::mcp::McpServerId,
+            permit: capri_application::mcp_servers::McpServerConnectionPermit,
+        ) -> Result<
+            capri_application::mcp_discovery::McpDiscoverySummary,
+            capri_application::mcp_discovery::McpDiscoveryFailure,
+        > {
+            registry
+                .consume_connection_probe(permit)
+                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::DiscoveryFailed)?;
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let tools = catalog
+                .list_tool_summaries_by_server_id(server_id.as_str())
+                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable)?;
+            let resources = catalog
+                .list_resource_summaries_by_server_id(server_id.as_str())
+                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable)?;
+            Ok(capri_application::mcp_discovery::McpDiscoverySummary {
+                tools_discovered: tools.len(),
+                resources_discovered: resources.len(),
+            })
+        }
+    }
 
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
@@ -8057,6 +8090,79 @@ mod tests {
         assert!(
             cx.debug_bounds("mcp-server-revoke-mcp-ui-server").is_none(),
             "revoked server must not expose a reactivation/revocation action"
+        );
+    }
+
+    #[gpui::test]
+    fn mcp_discovery_requires_explicit_click_and_refreshes_both_inventories(
+        cx: &mut TestAppContext,
+    ) {
+        let (runtime, server_id) =
+            capri_application::test_support::runtime_with_reviewable_mcp_tools();
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        let runtime = runtime.with_mcp_discovery_port(std::sync::Arc::new(
+            CountingMcpDiscoveryPort {
+                calls: calls.clone(),
+            },
+        ));
+        let registry = runtime
+            .mcp_server_registry()
+            .expect("fixture should compose an MCP registry")
+            .clone();
+
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "rendering the MCP page must not open a network connection"
+        );
+        let discover = cx
+            .debug_bounds("mcp-server-discover-mcp-review-ui")
+            .expect("disabled server should expose explicit discovery action");
+        cx.simulate_click(discover.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let (tools_loaded, resources_loaded, notice) = view.read_with(cx, |view, _cx| {
+            let tools_loaded = matches!(
+                &view.mcp_tool_inventory,
+                McpToolInventory::Loaded { tools, .. } if tools.len() == 2
+            );
+            let resources_loaded = matches!(
+                &view.mcp_resource_inventory,
+                McpResourceInventory::Loaded { resources, .. } if resources.len() == 2
+            );
+            (
+                tools_loaded,
+                resources_loaded,
+                view.mcp_tool_notice.clone(),
+            )
+        });
+        assert!(tools_loaded);
+        assert!(resources_loaded);
+        assert!(notice
+            .as_deref()
+            .is_some_and(|value| value.contains("Descoberta concluída")));
+        assert!(notice
+            .as_deref()
+            .is_some_and(|value| value.contains("conteúdo de recursos não foi lido")));
+        assert_eq!(
+            registry
+                .get_server_summary(&server_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            McpServerDisplayState::Disabled,
+            "discovery must not activate or enable the server"
         );
     }
 
