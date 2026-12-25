@@ -3403,12 +3403,18 @@ impl CapriRootView {
             .bg(rgb(design_tokens::SURFACE))
             .child(
                 div()
+                    .id("mcp-tool-catalog-heading")
+                    .role(Role::Group)
+                    .aria_label("CATÁLOGO REMOTO — DADOS NÃO CONFIÁVEIS")
                     .text_size(px(10.))
                     .text_color(rgb(design_tokens::CARD_META))
                     .child("CATÁLOGO REMOTO — DADOS NÃO CONFIÁVEIS"),
             )
             .child(
                 div()
+                    .id("mcp-tool-catalog-boundary")
+                    .role(Role::Group)
+                    .aria_label("Aprovar registra somente uma revisão local do conteúdo. Não cria manifesto, permissão, registro no dispatcher nem capacidade de execução.")
                     .text_size(px(12.))
                     .text_color(rgb(design_tokens::TEXT_SECONDARY))
                     .child("Aprovar registra somente uma revisão local do conteúdo. Não cria manifesto, permissão, registro no dispatcher nem capacidade de execução."),
