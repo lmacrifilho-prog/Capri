@@ -230,9 +230,10 @@ impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
             .resources
             .lock()
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
-        let Some(current) = resources.get_mut(entry.server_id()).and_then(|items| {
-            items.iter_mut().find(|item| item.uri() == entry.uri())
-        }) else {
+        let Some(current) = resources
+            .get_mut(entry.server_id())
+            .and_then(|items| items.iter_mut().find(|item| item.uri() == entry.uri()))
+        else {
             return Ok(false);
         };
         if current.revision() != expected_revision
