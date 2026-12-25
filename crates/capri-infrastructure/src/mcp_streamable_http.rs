@@ -30,6 +30,8 @@ use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const DNS_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
+const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -49,6 +51,7 @@ pub enum McpStreamableHttpFailure {
     RegistryUnavailable,
     InvalidEndpoint,
     DnsResolutionFailed,
+    DnsResolutionTimeout,
     DnsReturnedNoAddresses,
     UnsafeResolvedAddress,
     HttpClientBuildFailed,
@@ -86,11 +89,11 @@ pub async fn probe_streamable_http_server(
 
     let endpoint = server.endpoint().clone();
     let endpoint_for_resolution = endpoint.clone();
-    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
+    let resolution_task = tokio::task::spawn_blocking(move || {
         resolve_and_validate_endpoint(&endpoint_for_resolution)
-    })
-    .await
-    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+    });
+    let (host_to_pin, resolved_addresses) =
+        await_dns_resolution(resolution_task, DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -163,11 +166,11 @@ pub async fn discover_streamable_http_tools(
 
     let endpoint = server.endpoint().clone();
     let endpoint_for_resolution = endpoint.clone();
-    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
+    let resolution_task = tokio::task::spawn_blocking(move || {
         resolve_and_validate_endpoint(&endpoint_for_resolution)
-    })
-    .await
-    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+    });
+    let (host_to_pin, resolved_addresses) =
+        await_dns_resolution(resolution_task, DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -388,6 +391,20 @@ pub async fn discover_streamable_http_tools(
     }
 }
 
+type EndpointResolution =
+    Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
+
+async fn await_dns_resolution(
+    task: tokio::task::JoinHandle<EndpointResolution>,
+    timeout: Duration,
+) -> EndpointResolution {
+    match tokio::time::timeout(timeout, task).await {
+        Err(_) => Err(McpStreamableHttpFailure::DnsResolutionTimeout),
+        Ok(Err(_)) => Err(McpStreamableHttpFailure::RuntimeUnavailable),
+        Ok(Ok(result)) => result,
+    }
+}
+
 fn map_registry_failure(failure: McpServerRegistryFailure) -> McpStreamableHttpFailure {
     match failure {
         McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
@@ -531,7 +548,7 @@ fn build_pinned_http_client_with_timeouts(
 /// Network I/O therefore never runs on the render thread, and the runtime is
 /// created once during composition rather than once per discovery call.
 pub struct TokioMcpStreamableHttpDiscoveryAdapter {
-    runtime: tokio::runtime::Runtime,
+    runtime: Option<tokio::runtime::Runtime>,
 }
 
 impl std::fmt::Debug for TokioMcpStreamableHttpDiscoveryAdapter {
@@ -547,7 +564,17 @@ impl TokioMcpStreamableHttpDiscoveryAdapter {
             .thread_name("capri-mcp-discovery")
             .enable_all()
             .build()?;
-        Ok(Self { runtime })
+        Ok(Self {
+            runtime: Some(runtime),
+        })
+    }
+}
+
+impl Drop for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+        }
     }
 }
 
@@ -559,8 +586,11 @@ impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
         server_id: capri_domain::mcp::McpServerId,
         permit: McpServerConnectionPermit,
     ) -> Result<McpDiscoverySummary, McpDiscoveryFailure> {
-        let tools = self
+        let runtime = self
             .runtime
+            .as_ref()
+            .ok_or(McpDiscoveryFailure::AdapterUnavailable)?;
+        let tools = runtime
             .block_on(discover_streamable_http_tools(
                 registry,
                 catalog.clone(),
@@ -679,6 +709,64 @@ mod tests {
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock,
             "preparing a transport must not initiate a TCP connection"
+        );
+    }
+
+    #[test]
+    fn dns_resolution_deadline_returns_a_distinct_timeout_failure() {
+        use std::thread;
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(async {
+            let task = tokio::task::spawn_blocking(|| {
+                thread::sleep(Duration::from_millis(50));
+                Ok((None, Vec::new()))
+            });
+            await_dns_resolution(task, Duration::from_millis(1)).await
+        });
+        assert_eq!(
+            result,
+            Err(McpStreamableHttpFailure::DnsResolutionTimeout)
+        );
+    }
+
+    #[test]
+    fn managed_runtime_drop_does_not_wait_indefinitely_for_blocking_work() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use std::thread;
+        use std::time::Instant;
+
+        let adapter = TokioMcpStreamableHttpDiscoveryAdapter::new().unwrap();
+        let worker_started = Arc::new(AtomicBool::new(false));
+        let worker_started_in_task = worker_started.clone();
+        adapter
+            .runtime
+            .as_ref()
+            .unwrap()
+            .block_on(async move {
+                tokio::task::spawn_blocking(move || {
+                    worker_started_in_task.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_secs(2));
+                });
+            });
+
+        let wait_started = Instant::now();
+        while !worker_started.load(Ordering::SeqCst)
+            && wait_started.elapsed() < Duration::from_secs(1)
+        {
+            thread::yield_now();
+        }
+        assert!(worker_started.load(Ordering::SeqCst));
+
+        let shutdown_started = Instant::now();
+        drop(adapter);
+        assert!(
+            shutdown_started.elapsed() < Duration::from_millis(1500),
+            "managed runtime shutdown must have a finite upper bound"
         );
     }
 
