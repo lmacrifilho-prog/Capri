@@ -1,0 +1,385 @@
+//! Cliente Streamable HTTP MCP com DNS validado e pinning de endereço.
+//!
+//! Este módulo apenas prepara um transporte cliente. Não executa tools, não
+//! persiste aprovações e não concede permissões. A conexão/descoberta deve ser
+//! iniciada por um fluxo explícito de aplicação, fora da thread de renderização.
+
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::time::Duration;
+
+use capri_application::mcp_servers::{
+    McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
+};
+use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
+use rmcp::transport::streamable_http_client::{
+    StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
+};
+use url::{Host, Url};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_SSE_EVENT_BYTES: usize = 64 * 1024;
+const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpStreamableHttpFailure {
+    ServerNotFound,
+    ServerRevoked,
+    ServerRevisionMismatch,
+    ConnectionPermitExpired,
+    RegistryUnavailable,
+    InvalidEndpoint,
+    DnsResolutionFailed,
+    DnsReturnedNoAddresses,
+    UnsafeResolvedAddress,
+    HttpClientBuildFailed,
+    RuntimeUnavailable,
+}
+
+/// Resolve, validate and pin a configured server endpoint, then prepare an
+/// RMCP Streamable HTTP client transport.
+///
+/// DNS is performed on Tokio's blocking pool because the platform resolver is
+/// synchronous. The caller must invoke this from Capri's managed backend Tokio
+/// runtime; this function does not create or own a runtime. Constructing the
+/// transport does not open a socket or send an MCP request.
+pub async fn prepare_streamable_http_transport(
+    registry: McpServerRegistryService,
+    permit: McpServerConnectionPermit,
+) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
+    let server = registry
+        .consume_connection_probe(permit)
+        .map_err(|failure| match failure {
+            McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
+            McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
+            McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            McpServerRegistryFailure::ConnectionPermitExpired => {
+                McpStreamableHttpFailure::ConnectionPermitExpired
+            }
+            McpServerRegistryFailure::StoreUnavailable
+            | McpServerRegistryFailure::CorruptData
+            | McpServerRegistryFailure::InvalidRegistration(_) => {
+                McpStreamableHttpFailure::RegistryUnavailable
+            }
+        })?;
+
+    let endpoint = server.endpoint().clone();
+    let endpoint_for_resolution = endpoint.clone();
+    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
+        resolve_and_validate_endpoint(&endpoint_for_resolution)
+    })
+    .await
+    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+
+    // Reqwest and RMCP initialize Tokio-backed workers while building their
+    // clients/transports. Keep this work on the managed async runtime; only
+    // the synchronous platform DNS lookup belongs on spawn_blocking.
+    build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)
+}
+
+fn build_streamable_http_transport(
+    endpoint: &McpServerEndpoint,
+    host_to_pin: Option<&str>,
+    addresses: &[SocketAddr],
+) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
+    let client = build_pinned_http_client(endpoint, host_to_pin, addresses)?;
+
+    // RMCP's default config is stateless-friendly. No auth header is set.
+    // Session recovery is disabled to prevent transparent request replay.
+    let config = StreamableHttpClientTransportConfig::with_uri(endpoint.as_str().to_owned())
+        .max_concurrent_requests(1)
+        .control_request_timeout(CONTROL_TIMEOUT)
+        .session_recovery_timeout(SESSION_RECOVERY_TIMEOUT)
+        .max_json_response_size(MAX_JSON_RESPONSE_BYTES)
+        .max_sse_event_size(MAX_SSE_EVENT_BYTES)
+        .max_error_response_size(MAX_ERROR_RESPONSE_BYTES)
+        .reinit_on_expired_session(false);
+
+    Ok(StreamableHttpClientTransport::with_client(client, config))
+}
+
+fn resolve_and_validate_endpoint(
+    endpoint: &McpServerEndpoint,
+) -> Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure> {
+    let parsed =
+        Url::parse(endpoint.as_str()).map_err(|_| McpStreamableHttpFailure::InvalidEndpoint)?;
+    let port = parsed
+        .port_or_known_default()
+        .ok_or(McpStreamableHttpFailure::InvalidEndpoint)?;
+
+    let (host_to_pin, addresses) = match parsed
+        .host()
+        .ok_or(McpStreamableHttpFailure::InvalidEndpoint)?
+    {
+        Host::Domain(domain) => {
+            let mut addresses = (domain, port)
+                .to_socket_addrs()
+                .map_err(|_| McpStreamableHttpFailure::DnsResolutionFailed)?
+                .collect::<Vec<_>>();
+            addresses.sort_unstable();
+            addresses.dedup();
+            (Some(domain.to_owned()), addresses)
+        }
+        Host::Ipv4(address) => (None, vec![SocketAddr::new(IpAddr::V4(address), port)]),
+        Host::Ipv6(address) => (None, vec![SocketAddr::new(IpAddr::V6(address), port)]),
+    };
+
+    validate_resolved_addresses(endpoint, &addresses)?;
+    Ok((host_to_pin, addresses))
+}
+
+fn validate_resolved_addresses(
+    endpoint: &McpServerEndpoint,
+    addresses: &[SocketAddr],
+) -> Result<(), McpStreamableHttpFailure> {
+    if addresses.is_empty() {
+        return Err(McpStreamableHttpFailure::DnsReturnedNoAddresses);
+    }
+
+    let ips = addresses.iter().map(SocketAddr::ip).collect::<Vec<_>>();
+    endpoint
+        .validate_resolved_addresses(&ips)
+        .map_err(|failure| match failure {
+            McpServerValueFailure::NoResolvedAddresses => {
+                McpStreamableHttpFailure::DnsReturnedNoAddresses
+            }
+            McpServerValueFailure::UnsafeResolvedAddress => {
+                McpStreamableHttpFailure::UnsafeResolvedAddress
+            }
+            _ => McpStreamableHttpFailure::InvalidEndpoint,
+        })
+}
+
+fn build_pinned_http_client(
+    endpoint: &McpServerEndpoint,
+    host_to_pin: Option<&str>,
+    addresses: &[SocketAddr],
+) -> Result<reqwest::Client, McpStreamableHttpFailure> {
+    build_pinned_http_client_with_timeouts(
+        endpoint,
+        host_to_pin,
+        addresses,
+        CONNECT_TIMEOUT,
+        READ_IDLE_TIMEOUT,
+    )
+}
+
+fn build_pinned_http_client_with_timeouts(
+    endpoint: &McpServerEndpoint,
+    host_to_pin: Option<&str>,
+    addresses: &[SocketAddr],
+    connect_timeout: Duration,
+    read_idle_timeout: Duration,
+) -> Result<reqwest::Client, McpStreamableHttpFailure> {
+    validate_resolved_addresses(endpoint, addresses)?;
+
+    let mut builder = reqwest::Client::builder()
+        .tls_backend_rustls()
+        .tls_danger_accept_invalid_certs(false)
+        .tls_danger_accept_invalid_hostnames(false)
+        .tls_sni(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .no_proxy()
+        .referer(false)
+        .connect_timeout(connect_timeout)
+        .read_timeout(read_idle_timeout)
+        .pool_max_idle_per_host(1)
+        .http1_max_headers(64);
+
+    if let Some(host) = host_to_pin {
+        builder = builder.resolve_to_addrs(host, addresses);
+    }
+
+    builder
+        .build()
+        .map_err(|_| McpStreamableHttpFailure::HttpClientBuildFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn endpoint(value: &str) -> McpServerEndpoint {
+        McpServerEndpoint::parse(value).unwrap()
+    }
+
+    #[test]
+    fn pinned_client_accepts_only_fully_validated_public_dns_answers() {
+        let endpoint = endpoint("https://mcp.example.com/rpc");
+        let valid = [
+            "1.1.1.1:443".parse::<SocketAddr>().unwrap(),
+            "[2606:4700:4700::1111]:443".parse::<SocketAddr>().unwrap(),
+        ];
+        let client = build_pinned_http_client(&endpoint, Some("mcp.example.com"), &valid);
+        assert!(client.is_ok());
+
+        let mixed = [valid[0], "10.0.0.1:443".parse::<SocketAddr>().unwrap()];
+        assert_eq!(
+            build_pinned_http_client(&endpoint, Some("mcp.example.com"), &mixed).err(),
+            Some(McpStreamableHttpFailure::UnsafeResolvedAddress)
+        );
+    }
+
+    #[test]
+    fn transport_preparation_does_not_open_a_socket() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let endpoint = endpoint(&format!("http://127.0.0.1:{}/mcp", address.port()));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        runtime.block_on(async {
+            let _transport = build_streamable_http_transport(&endpoint, None, &[address]).unwrap();
+        });
+
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "preparing a transport must not initiate a TCP connection"
+        );
+    }
+
+    #[test]
+    fn reqwest_client_does_not_follow_http_redirects() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).unwrap();
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{}/redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                address.port()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let uri = format!("http://127.0.0.1:{}/mcp", address.port());
+        let parsed_endpoint = endpoint(&uri);
+        let addresses = [address];
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let response = runtime.block_on(async {
+            let client = build_pinned_http_client(&parsed_endpoint, None, &addresses).unwrap();
+            client.get(uri).send().await.unwrap()
+        });
+
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn reqwest_client_enforces_read_inactivity_timeout() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0_u8; 2048];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
+                .unwrap();
+            thread::sleep(Duration::from_secs(6));
+        });
+
+        let uri = format!("http://127.0.0.1:{}/mcp", address.port());
+        let parsed_endpoint = endpoint(&uri);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let body_result = runtime.block_on(async {
+            let client = build_pinned_http_client_with_timeouts(
+                &parsed_endpoint,
+                None,
+                &[address],
+                Duration::from_secs(10),
+                Duration::from_secs(5),
+            )
+            .unwrap();
+            let response = client.get(uri).send().await.unwrap();
+            response.bytes().await
+        });
+
+        assert!(
+            body_result.is_err(),
+            "an incomplete response body must fail after the configured read-idle timeout"
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn revoked_server_probe_is_rejected_before_dns_resolution() {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::sync::Arc;
+
+        let store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(store));
+        let id = McpServerId::new("revoked-server").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Revoked server",
+                endpoint("https://mcp.example.com/rpc"),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+
+        assert!(registry.revoke(&id).unwrap());
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let failure = runtime
+            .block_on(prepare_streamable_http_transport(registry, permit))
+            .err();
+
+        assert_eq!(failure, Some(McpStreamableHttpFailure::ServerRevoked));
+    }
+
+    #[test]
+    fn loopback_http_is_limited_to_loopback_resolution() {
+        let endpoint = endpoint("http://127.0.0.1:3000/mcp");
+        let loopback = ["127.0.0.1:3000".parse::<SocketAddr>().unwrap()];
+        assert!(build_pinned_http_client(&endpoint, None, &loopback).is_ok());
+
+        let private = ["192.168.1.20:3000".parse::<SocketAddr>().unwrap()];
+        assert_eq!(
+            build_pinned_http_client(&endpoint, None, &private).err(),
+            Some(McpStreamableHttpFailure::UnsafeResolvedAddress)
+        );
+    }
+}

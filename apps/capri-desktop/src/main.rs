@@ -135,6 +135,16 @@ fn create_application_runtime() -> ApplicationRuntime {
             "Não foi possível restaurar a execução do agente; ela permanece bloqueada: {error:?}"
         );
     }
+    if let Ok(server_store) =
+        capri_infrastructure::windows_provider_profile_storage::open_default_mcp_server_registry()
+    {
+        runtime = runtime.with_mcp_server_registry_store(Arc::new(server_store));
+        if let Ok(catalog_store) =
+            capri_infrastructure::windows_provider_profile_storage::open_default_mcp_tool_catalog_store()
+        {
+            runtime = runtime.with_mcp_tool_catalog_store(Arc::new(catalog_store));
+        }
+    }
     runtime
 }
 

@@ -6,6 +6,8 @@
 
 pub mod agent_orchestration;
 pub mod conversation;
+pub mod mcp_catalog;
+pub mod mcp_servers;
 pub mod provider_connection;
 pub mod provider_gateway;
 pub mod skills;
@@ -558,6 +560,8 @@ pub struct ApplicationRuntime {
     agent_run_restored: bool,
     agent_task_executor: Option<Arc<AgentTaskExecutor>>,
     orchestration_runner: Option<AgentOrchestrationRunner>,
+    mcp_server_registry: Option<mcp_servers::McpServerRegistryService>,
+    mcp_tool_catalog: Option<mcp_catalog::McpToolCatalogService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -599,6 +603,14 @@ impl std::fmt::Debug for ApplicationRuntime {
             )
             .field("agent_run_restored", &self.agent_run_restored)
             .field(
+                "mcp_server_registry_configured",
+                &self.mcp_server_registry.is_some(),
+            )
+            .field(
+                "mcp_tool_catalog_configured",
+                &self.mcp_tool_catalog.is_some(),
+            )
+            .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
             )
@@ -627,6 +639,8 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
     }
 
@@ -652,6 +666,8 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
     }
 
@@ -675,6 +691,8 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
     }
 
@@ -709,6 +727,8 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
     }
 
@@ -748,6 +768,8 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
     }
 
@@ -782,7 +804,39 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
+            mcp_server_registry: None,
+            mcp_tool_catalog: None,
         }
+    }
+
+    /// Attaches the local MCP server registry. This service only stores
+    /// Disabled/Revoked configuration; it has no transport or activation path.
+    pub fn with_mcp_server_registry_store(
+        mut self,
+        store: Arc<dyn mcp_servers::McpServerRegistryStore>,
+    ) -> Self {
+        self.mcp_server_registry = Some(mcp_servers::McpServerRegistryService::new(store));
+        self
+    }
+
+    pub fn mcp_server_registry(&self) -> Option<&mcp_servers::McpServerRegistryService> {
+        self.mcp_server_registry.as_ref()
+    }
+
+    /// Attaches persistent reviewed tool inventory to the already configured
+    /// server registry. If the registry is absent, the catalog remains unavailable.
+    pub fn with_mcp_tool_catalog_store(
+        mut self,
+        store: Arc<dyn mcp_catalog::McpToolCatalogStore>,
+    ) -> Self {
+        if let Some(servers) = self.mcp_server_registry.clone() {
+            self.mcp_tool_catalog = Some(mcp_catalog::McpToolCatalogService::new(store, servers));
+        }
+        self
+    }
+
+    pub fn mcp_tool_catalog(&self) -> Option<&mcp_catalog::McpToolCatalogService> {
+        self.mcp_tool_catalog.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure

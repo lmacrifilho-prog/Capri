@@ -5,6 +5,9 @@
 #![forbid(unsafe_code)]
 
 pub mod conversations;
+pub mod mcp;
+pub mod mcp_catalog;
+pub mod mcp_policy;
 pub mod providers;
 pub mod skills;
 pub mod tasks;

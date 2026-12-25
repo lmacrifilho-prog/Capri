@@ -1,8 +1,33 @@
-# Estado persistente do projeto Capri
+## Snapshot operacional atual — M0012 (2026-12-25)
 
-**Atualizado:** 2026-12-23 (America/Sao_Paulo)  
+- PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; branch `mission/M0012-external-browser-mcp`.
+- Core de registry/endpoint/transporte: CI PR #1349 / run `51686290280`, **2/2 SUCCESS** (Windows x64 + Windows 11 ARM64). Evidências de transporte e DNS pinning na branch M0012.
+- Tela local de servidores MCP e revogação terminal: PR #16 / run #1407 `51689471900`, **2/2 SUCCESS**. Teste GPUI real confirma duas etapas de clique e estado final `Revoked`; store SQLite confirma revogação terminal.
+- **AC-M0012-05 = PASS** — conteúdo remoto é dado não confiável até revisão; evidência `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`.
+- **AC-M0012-06 = PASS** — desativação/revogação explícita, persistência e invalidação de permissões pendentes; evidência `07_STATE/EVIDENCE/M0012/AC-M0012-06.md`.
+- **M0012: 2/7 AC PASS; 5 NOT_VERIFIED.** PR #17 valida handshake limitado e revogação durante probe; PR #18 valida descoberta limitada de tools em `Pending`; PR #19 valida revisão humana do catálogo pela GPUI. As três permanecem Draft e aguardam CI/revisão.
+- PR #18 limita descoberta a 4 páginas, 15 s, 128 tools e schema de 64 KiB; não cria manifesto/grant/dispatcher e não chama `tools/call`.
+- Recursos/prompts remotos, execução remota, OAuth/credenciais externas e browser profile não habilitados. B-008 GATED.
+- `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; sem merge/publicação.
+
+
+---
+# Estado persistente do projeto Capri
+\n## Snapshot vigente — M0012 primeiro slice validado (2026-12-24)
+
+- Repositório `lmacrifilho-prog/Capri`; branch ativa `mission/M0012-external-browser-mcp`; HEAD `5277ef69fd32baa4185a94e1cd94e35c0c317a58`.
+- M0011 DONE, 7/7 AC PASS; PR #13 integrada em M0009 pelo commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0012 IN_PROGRESS. Registry local MCP implementado em Domain/Application/SQLite/Windows; estado inicial Disabled; sem conexão ou ativação.
+- CI PR #1228 / run `51631009468` 2/2 SUCCESS no HEAD atual; logs e artefato #17787645354 inspecionados. Relatório em `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+- **0/7 critérios M0012 PASS; 7 NOT_VERIFIED.** O teste de CI valida apenas o primeiro slice e regressões gerais. Transporte, auth, catálogo remoto, browser isolado e controles contra prompt injection permanecem não implementados.
+- PR #14 Draft e aberta, base M0009; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+---
+
+
+**Atualizado:** 2026-12-24 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0011-agent-orchestration`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0012-external-browser-mcp`.  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -257,3 +282,24 @@
 - Windows 11: release build, smoke da janela e captura Agents Recovery concluídos. Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316), ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`; PNG Agents 1044×788 SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`. Aprovar/Negar e Retomar aparecem separados; nenhum controle foi acionado.
 - AC-M0011-01..07 permanecem **7/7 PASS**; AC-M0011-02 reancorado no run #1220. Limites residuais: cancelamento cooperativo e stores SQLite separados. B-008 GATED.
 - Governança: M0011 **IN_REVIEW**, não DONE; PR #13 Draft, aberta e sem merge; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; revisão independente pendente; M0012 não iniciada.
+
+
+## Snapshot operacional vigente — fechamento M0011 / início M0012 (2026-12-24)
+
+- M0011: **DONE**, 7/7 AC PASS. PR #13 merged na branch `mission/M0009-controlled-tool-execution` em 2026-12-24; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- PR #13 review APPROVED por `macrifilho13-netizen`; CI #1221 / run 51618731401 = 2/2 SUCCESS.
+- M0009 branch atual: `5284c50a5e525fe2db7d963769384f17390ed964`. `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- M0012 ativa: branch `mission/M0012-external-browser-mcp`, HEAD inicial `53aebd75955128d23d4e86b519e86f3e5c7f62fa`; PR #14 Draft e aberta, base M0009.
+- M0012 baseline: FR-014 Must limitado; PD-M0002-05 permanece OPEN. Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; nenhum AC M0012 aprovado, nenhum servidor/credencial/integração ativado.
+- Candidate SDK: official `rmcp` 3.17.0; features/transitive dependencies, OAuth/chrono and full security review remain pending. No dependency was added.
+- B-008 remains GATED. No Sensitive/Destructive grant. No change to main.
+
+
+## Snapshot M0012 — registry local implementado, CI pendente (2026-12-24)
+
+- Missão ativa: M0012, branch `mission/M0012-external-browser-mcp`; PR #14 Draft, base M0009.
+- Commit de código: `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; Domain/Application/SQLite/Windows registry persistido somente como Disabled/Revoked.
+- Sem SDK/dependências de rede; sem cliente HTTP, OAuth, credenciais, browser, descoberta remota ou UI; nenhum servidor conectado.
+- Testes unitários foram adicionados, mas ainda não estão verificados.
+- PR CI #1227 / run 51629636168: IN_PROGRESS (Windows x64 job 159585480226, Windows 11 ARM64/target x64 job 159585479634). Push #1226 / run 51629627444 IN_PROGRESS no job x64 159585450257; Windows 11 job skipped pelo evento push.
+- 0/7 AC PASS; 7 NOT_VERIFIED. B-008 GATED. Main inalterada `4940282a88f95b113654cf379df26d96cdd484f2`.

@@ -266,3 +266,41 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints mantêm apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos continuam excluídos. |
 
 **Regra vigente:** AC-M0011-01..07 = 7/7 PASS revalidados no CI #1220. M0011 permanece IN_REVIEW até revisão formal independente e decisão humana da PR #13. B-008 continua GATED.
+
+
+## M0012 — riscos iniciais de integração externa (2026-12-24)
+
+| ID | Risco | Prob. | Impacto | Mitigação/controle inicial | Estado |
+|---|---|---|---|---|---|
+| M0012-R1 | Prompt injection/tool poisoning de servidor ou página remota | Alta | Crítico | Conteúdo externo como dado; tool/schema snapshot revisável; policy backend obrigatória | OPEN |
+| M0012-R2 | SSRF, DNS rebinding, redirects e validação TLS insuficiente | Média | Crítico | HTTPS, origin allowlist, bloqueio de IP privado por padrão, redirects desabilitados, timeout e limite de corpo | OPEN |
+| M0012-R3 | Roubo/pass-through de token ou confused deputy OAuth | Média | Crítico | Token por servidor/audience, validação resource/issuer, sem token passthrough, credencial no SO | OPEN |
+| M0012-R4 | STDIO inicia executável local com privilégios Capri | Média | Crítico | Fora do primeiro slice; comando exato, proveniência, consentimento e sandbox exigidos | MITIGATED BY SCOPE |
+| M0012-R5 | Dependência MCP amplia runtime ou introduz crate não mantido | Média | Alto | Auditar rmcp feature graph, Tokio, chrono/OAuth, MSRV, licenças e advisories | OPEN |
+| M0012-R6 | Integração herda cookies/sessão do browser pessoal | Média | Crítico | Perfil dedicado e vazio; sem senha/extensão/cookies/downloads por padrão | OPEN |
+| M0012-R7 | Mudança remota de schema reaproveita approval antigo | Média | Alto | Snapshot hash/schema/version; invalidar catálogo e approvals na mudança | OPEN |
+
+Fonte inicial: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. Os riscos ainda não foram validados por implementação/testes.
+
+
+## M0012 — revisão dos riscos após registry local (2026-12-24)
+
+- O primeiro slice persiste apenas metadados Disabled/Revoked sob ACL privada existente; tokens/schemas/results não são persistidos.
+- M0012-R2 permanece OPEN: parser de URL não resolve DNS e não impede destino HTTPS que resolva para loopback/privado/link-local; nenhuma conexão existe. O futuro transporte deve resolver/revalidar IP, origin, redirects e TLS antes de enviar qualquer request.
+- M0012-R3 permanece OPEN: OAuth/segredos ainda não implementados; nenhum token é armazenado ou enviado.
+- M0012-R6 permanece OPEN: browser/isolated profile não implementados.
+- R1/R7 permanecem OPEN: não há catálogo remoto, snapshot de capabilities/schema nem mecanismo de invalidar approvals por mudança remota.
+
+
+## M0012 — validação CI #1228 (2026-12-24)
+
+A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185a94e1cd94e35c0c317a58`; logs e artefato gráfico foram inspecionados. Isso valida o primeiro slice de registry local e o smoke geral da aplicação, não os riscos de conexão remota. **M0012-R1, R2, R3, R5, R6 e R7 permanecem OPEN; R4 permanece MITIGATED BY SCOPE.** Não alterar severidade/estado apenas por CI verde. Relatório: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+
+## M0012 — atualização após seleção de Streamable HTTP (2026-12-24)
+
+- M0012-R2 permanece OPEN. Agora existe helper de política que rejeita DNS vazio, conjuntos mistos e endereços privados/especiais, mas não há resolver/conector ligado ao helper. O requisito de segurança é validar todos os IPs e fixar os mesmos endereços no socket (resolve_to_addrs); DNS rebinding ainda não está mitigado ponta a ponta.
+- M0012-R5 permanece OPEN. RMCP 3.17.0 e seu feature set mínimo foram pesquisados na documentação oficial; ainda faltam lockfile regenerado, grafo transitivo real, validação MSRV/licenças/advisories na CI da Capri.
+- M0012-R1/R7 permanecem OPEN. Catálogo remoto, revisão humana, snapshot e invalidação de approval ainda não foram implementados. Conteúdo remoto não pode influir em policy.
+- M0012-R3 permanece OPEN: OAuth/segredos não implementados; nenhuma credencial será usada no primeiro protótipo.
+- M0012-R6 permanece OPEN: browser isolado não implementado; perfil pessoal está fora de escopo.
+- M0012-R8 — runtime Tokio versus ciclo de vida GPUI: runtime/threads podem bloquear UI, vazar worker ou não encerrar conexões corretamente. Mitigação: runtime de backend único e gerenciado, cancelamento/shutdown testados; sem runtime por chamada; nenhuma rede no render thread. Estado OPEN.

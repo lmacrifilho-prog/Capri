@@ -1,8 +1,8 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-24  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`.  
-**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch M0012:** `mission/M0012-external-browser-mcp`.  
+**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** merged na branch M0009 em 2026-12-24. **PR #14 (M0012):** Draft e aberta, base M0009.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -16,7 +16,8 @@
 | **M0008** | P02 | **DONE** | **100% (7/7 AC PASS)** | M0006, M0007 |
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
-| **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
+| **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
+| **M0012** | **P03** | **IN_PROGRESS** | **2/7 AC PASS (AC-05/06); CI core #1349 e PR #16/#1407 2/2 SUCCESS; probe/descoberta/revisão MCP nas PRs Draft #17–#19, validação pendente** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 
@@ -267,3 +268,42 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316) inspecionado; Aprovar/Negar por tarefa e Retomar execução recuperada visíveis e separados. Nenhuma decisão foi acionada.
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado. **7/7 AC PASS**.
 - M0011 permanece **IN_REVIEW** até revisão formal independente e decisão humana. PR #13 Draft, sem merge; main inalterada; B-008 GATED; M0012 não iniciada.
+
+
+## M0011 — encerramento formal (2026-12-24)
+
+- AC-M0011-01..07: **7/7 PASS**. CI #1221 (run 51618731401) 2/2 SUCCESS no HEAD documental final `21a1a265281c8c63082b4bedebd2bf11fb19a952`.
+- Review `APPROVED` pela identidade GitHub `macrifilho13-netizen`.
+- PR #13 merged em `mission/M0009-controlled-tool-execution`; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Riscos residuais cooperativos/SQLite documentados; B-008 GATED. `main` não foi alterada.
+
+## M0012 — início (2026-12-24)
+
+- Branch `mission/M0012-external-browser-mcp`, base `mission/M0009-controlled-tool-execution`, commit de partida `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Pesquisa inicial em `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`; FR-014 e PD-M0002-05 são baseline/decisão governante.
+- 7 ACs `NOT_VERIFIED`; nenhuma implementação nem conexão externa declarada.
+
+
+## M0012 — primeiro slice de registry (2026-12-24)
+
+- Code commit `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; servidores somente Disabled/Revoked, sem transporte nem conexão.
+- PR #14 Draft, head validado no momento da atualização; main inalterada.
+- CI PR #1227 2 jobs ainda IN_PROGRESS; CI push #1226 x64 IN_PROGRESS. 0/7 AC PASS, 7 NOT_VERIFIED.
+- Evidência técnica/ameaças: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`.
+
+
+## M0012 — CI #1228 / run 51631009468 (2026-12-24)
+
+- CI do primeiro slice: **2/2 SUCCESS** (Windows x64 e Windows 11 ARM64/target x64); Rustfmt, Clippy, workspace tests, Release build, smoke Ollama real e smoke gráfico passaram.
+- Relatório: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+- **M0012 permanece IN_PROGRESS, 0/7 AC PASS e 7 NOT_VERIFIED.** O run valida apenas o registry local, a suíte existente e o lifecycle geral do desktop; não valida conexão MCP/browser.
+- PR #14 continua Draft e aberta; `main` inalterada. Próximo gate: decidir e implementar o transporte Streamable HTTP com resolução/revalidação de destino e TLS, sem ativação automática ou credenciais compartilhadas.
+
+## M0012 — atualização de transporte e DNS/IP (2026-12-24)
+
+- Snapshot: HEAD 206a02d2c1c37c5758eca0a52cbc9ac826350b24; PR #14 continua Draft/aberta e empilhada em M0009.
+- A política DNS/IP rejeita resultados vazios, faixas especiais e conjuntos mistos, mas ainda é helper de domínio e não está ligada ao conector HTTP.
+- Decisão técnica registrada em 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md: RMCP 3.17.0 em modo client-only, Streamable HTTP com reqwest customizado, DNS pinning via resolve_to_addrs, sem redirects/proxy, com TLS/timeouts/limites explícitos.
+- Runtime Tokio no desktop, lockfile e adaptador HTTP ainda não implementados; não declarar transporte funcional.
+- CI #1237 falhou somente em Rustfmt; correção aplicada em 6890b60. CI #1240 cancelada; PR CI #1241 foi enfileirada no commit documental anterior.
+- Critérios: 0/7 PASS, 7/7 NOT_VERIFIED. B-008 GATED. Main inalterada.

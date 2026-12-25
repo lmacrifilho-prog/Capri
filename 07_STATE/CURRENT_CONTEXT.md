@@ -1,11 +1,56 @@
+## Snapshot operacional atual — M0012 (2026-12-25)
+
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, estado `IN_PROGRESS`.
+- Repositório `lmacrifilho-prog/Capri`; branch principal `mission/M0012-external-browser-mcp`; PR #14 Draft.
+- HEAD documental observado: `4520fb342ae755888ffa7e8b156ebc42976ddcb0`. Core de transporte/registry passou em CI #1349 / run `51686290280`: **Windows x64 + Windows 11 ARM64 = 2/2 SUCCESS**.
+- **AC-M0012-05 = PASS** (conteúdo remoto permanece inerte até revisão humana); ficha `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`.
+- **AC-M0012-06 = PASS** (revogação terminal, confirmação GPUI, invalidação de permissões e SQLite persistente); ficha `07_STATE/EVIDENCE/M0012/AC-M0012-06.md`; PR #16 / run #1407 `51689471900`: **2/2 SUCCESS**.
+- Estado oficial: **2/7 PASS; 5 NOT_VERIFIED**.
+- PR #16 tela inventário/revogação validada. PR #17 probe com handshake e revalidação pós-handshake, PR #18 descoberta limitada e catálogo Pending, PR #19 revisão humana visual continuam Draft/validação.
+- PR #18 aplica limites de 4 páginas, 15 segundos, 128 tools e 64 KiB/schema. A descoberta não cria manifestos, grants nem registros no dispatcher. PR #19 só revisa catálogo local; não habilita execução.
+- Sem resources/prompts remotos, `tools/call`, execução remota, OAuth/credenciais externas ou browser profile. B-008 permanece GATED; nenhum grant Sensitive/Destructive.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhuma PR mesclada.
+
+
+---
+## Snapshot mais recente — M0012 primeiro slice validado (2026-12-24)
+
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, estado `IN_PROGRESS`.
+- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-external-browser-mcp`; HEAD observado `5277ef69fd32baa4185a94e1cd94e35c0c317a58`.
+- PR #14 Draft e aberta, base `mission/M0009-controlled-tool-execution`. `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Primeiro slice: Domain/Application/SQLite/Windows para registro MCP local, Disabled por padrão, optimistic concurrency e revogação terminal. Código: `18129e2200aa6e86cc034cb3cdbda98cf15751dc`.
+- CI PR #1228 / run `51631009468`: **2/2 SUCCESS**; logs e artefato #17787645354 inspecionados. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-51631009468-2026-12-24.md`.
+- Grupos de testes do workspace: 125/29/2/47/93; Clippy `-D warnings`, Rustfmt, Release build, smoke Ollama real e smoke gráfico Windows 11 passaram.
+- O artefato gráfico não contém UI MCP. Não há transporte, conexão, catálogo remoto, auth/OAuth nem browser isolado.
+- **AC-M0012-01..07: 0/7 PASS; 7 NOT_VERIFIED.** CI do slice PASS não equivale a missão DONE.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive foi concedido. Nenhum servidor externo, token ou perfil pessoal de browser foi conectado.
+- Próximo gate: implementar um transporte Streamable HTTP isolado e validado (DNS/IP/SSRF, origin, TLS, redirects, limites e timeout) antes de qualquer descoberta/call remota. Manter STDIO fora do slice inicial.
+
+---
+
+## Snapshot mais recente — M0011 concluída / M0012 iniciada (2026-12-24)
+
+Este snapshot substitui os handoffs históricos abaixo quando houver conflito.
+
+- Missão ativa: **M0012 — Integração externa, navegador e MCP**, `IN_PROGRESS`.
+- Repo: `lmacrifilho-prog/Capri`; branch: `mission/M0012-external-browser-mcp`; ponto de partida: `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0011: **DONE**, AC 7/7 PASS; review APPROVED; CI #1221 2/2 SUCCESS; PR #13 merged em M0009 com commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0009 base branch atual: `mission/M0009-controlled-tool-execution` no SHA `5284c50a5e525fe2db7d963769384f17390ed964`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012 scope/threat review: `07_STATE/EVIDENCE/M0012/SCOPE-AND-THREAT-REVIEW-2026-12-24.md`. AC-M0012-01..07: **7 NOT_VERIFIED**, código de integração 0 arquivos modificados, nenhuma conexão externa ativada.
+- PD-M0002-05 ainda OPEN; FR-014 delimita integrações explicitamente configuradas e desligadas por padrão.
+- Candidate `rmcp` 3.17.0; não adicionado. Avaliar Tokio, Streamable HTTP, auth feature, transitive dependencies e `chrono` advisory antes de escolher.
+- Primeiro transporte em avaliação: Streamable HTTP; STDIO/child process fora do primeiro slice até consentimento do comando e sandbox. Browser deve usar perfil dedicado; nunca perfil pessoal.
+- B-008 permanece GATED; não conceder Sensitive/Destructive. Não alterar main. Outros agentes podem atuar: verificar branch HEAD antes de qualquer escrita.
+
 # Contexto atual da Capri
 
 Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
 
 ## Snapshot operacional vigente
-- Missão ativa: **M0011 — Orquestração de agentes e tarefas** (`IN_PROGRESS`).
+- Missão ativa: **M0012 — Integração externa, navegador e MCP** (`IN_PROGRESS`).
 - M0010: **DONE — 100%, 7/7 AC PASS**; PR #9 merged no destino `mission/M0009-controlled-tool-execution` em 2026-12-23; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
-- M0011 branch: `mission/M0011-agent-orchestration`; PR #13 Draft, base `mission/M0009-controlled-tool-execution`.
+- M0011: DONE, PR #13 merged; merge commit `5284c50a5e525fe2db7d963769384f17390ed964`.
+- M0012 branch: `mission/M0012-external-browser-mcp`, criada a partir do merge M0011.
 - HEAD M0011 confirmado no início desta consolidação: f72b3dcef6679ac3950748e0d7f914c451689e72; branch atual e blob SHAs devem ser reconferidos antes de qualquer escrita concorrente.
 - M0009 branch atual inclui M0010 pelo merge commit acima; PR #8 permanece Draft/não mesclada. PR #7 (M0008) também permanece Draft/não mesclada.
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
@@ -133,3 +178,14 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado no run #1220.
 - Riscos: cancelamento cooperativo; audit/checkpoint em stores SQLite separados com replay idempotente e restore fail-closed. B-008 GATED; nenhum grant Sensitive/Destructive.
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Revisão formal independente e decisão humana da PR #13 ainda pendentes. Não iniciar M0012 automaticamente.
+
+
+## Snapshot mais recente — M0012 primeiro slice (2026-12-24)
+
+- Branch `mission/M0012-external-browser-mcp`, último commit de código conhecido `18129e2200aa6e86cc034cb3cdbda98cf15751dc`; PR #14 Draft e aberta, base `mission/M0009-controlled-tool-execution`.
+- M0011 concluída e integrada em M0009 via PR #13 / merge `5284c50a5e525fe2db7d963769384f17390ed964`; 7/7 AC PASS, review APPROVED, CI #1221 2/2 SUCCESS.
+- M0012: registry local Domain/Application/SQLite/Windows implementado, somente Disabled/Revoked; sem SDK de rede, transport, auth, browser, UI ou conexão externa. Testes escritos, execução pendente.
+- CI PR #1227 / 51629636168: IN_PROGRESS, Windows x64 + Windows 11 ARM64/target x64. Push #1226 / 51629627444: IN_PROGRESS x64, Windows 11 job skipped no evento push. Rustfmt corrigido no commit `18129e2`; aguardar resultado total e inspecionar logs/artefato.
+- AC-M0012-01..07 = 7 NOT_VERIFIED. B-008 GATED. Main segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Futuro transporte deve validar DNS/IP/SSRF/redirect/TLS; endpoint HTTPS armazenado não é prova de segurança de conexão.
+- Antes de escrever, reconferir HEAD; agentes concorrentes podem alterar a branch.
