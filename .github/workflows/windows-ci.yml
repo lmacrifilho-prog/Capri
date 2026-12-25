@@ -111,7 +111,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo clippy falhou." }
           cargo +1.100.1 test --workspace --all-targets --locked --target $target
           if ($LASTEXITCODE -ne 0) { throw "cargo test falhou." }
-          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke"
+          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke capri-desktop/ci-mcp-discovery-smoke"
           if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
 
       - name: Capture the Capri window on the Windows 11 desktop and close it
@@ -125,7 +125,9 @@ jobs:
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
           $agentRecoveryShot = Join-Path $env:RUNNER_TEMP "capri-agents-recovery-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $agentRecoveryShot -AgentRecovery
-          # Both fixtures are inactive/recovered; no approval, denial, resume, or tool action is clicked.
+          $mcpDiscoveryShot = Join-Path $env:RUNNER_TEMP "capri-mcp-discovery-windows11-arm64.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $mcpDiscoveryShot -McpDiscovery
+          # MCP remains Disabled: no discovery, connection, approval, denial, or remote content read is activated.
 
       - name: Upload Windows 11 desktop screenshot
         if: always()
@@ -136,5 +138,6 @@ jobs:
             ${{ runner.temp }}\capri-window-windows11-arm64*
             ${{ runner.temp }}\capri-skills-review-windows11-arm64*
             ${{ runner.temp }}\capri-agents-recovery-windows11-arm64*
+            ${{ runner.temp }}\capri-mcp-discovery-windows11-arm64*
           if-no-files-found: error
           retention-days: 7
