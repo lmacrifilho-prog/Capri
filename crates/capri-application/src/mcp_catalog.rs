@@ -11,7 +11,8 @@ use capri_domain::mcp_catalog::{
     McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
 use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
-use capri_domain::tools::{ToolId, ToolPermission, ToolRisk, ToolSchema};
+use capri_domain::tools::{ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolVersion};
+use crate::tools::{ToolDispatchFailure, ToolDispatchGuard, ToolDispatcher};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -219,6 +220,8 @@ pub enum McpToolCatalogFailure {
     PolicyStale,
     PolicyConflict,
     InvalidPolicy(McpToolExecutionPolicyFailure),
+    InvalidManifest,
+    DispatcherRegistration(ToolDispatchFailure),
     InvalidTool(McpDiscoveredToolFailure),
     DuplicateResourceUri,
     ResourceNotFound,
@@ -566,6 +569,46 @@ impl McpToolCatalogService {
         self.validate_reviewed_contract(contract)
     }
 
+    /// Registers a reviewed tool as a guarded manifest in the normal dispatcher
+    /// inventory. Only local policy supplies risk, permissions and limits. The
+    /// returned manifest is intentionally non-executable for MCP: dispatch
+    /// revalidates this contract and rejects before reaching any executor.
+    pub fn register_reviewed_tool_with_dispatcher(
+        &self,
+        dispatcher: &ToolDispatcher,
+        contract: &ReviewedMcpToolContract,
+    ) -> Result<ToolManifest, McpToolCatalogFailure> {
+        let policy = self.local_execution_policy(contract)?;
+        let manifest = ToolManifest::new(
+            contract.tool_id().clone(),
+            ToolVersion::new(1, 0, 0),
+            "Reviewed MCP operation; remote metadata is inert and never used as policy.",
+            ToolOrigin::McpServer,
+            policy.risk(),
+            policy.permissions().clone(),
+            contract.input_schema().clone(),
+            ToolSchema::String {
+                max_length: policy.max_output_bytes(),
+            },
+            policy.timeout_ms(),
+            policy.max_input_bytes(),
+            policy.max_output_bytes(),
+            policy.supports_cancellation(),
+        )
+        .map_err(|_| McpToolCatalogFailure::InvalidManifest)?;
+        dispatcher
+            .register_guarded_mcp_tool(
+                manifest.clone(),
+                Arc::new(ReviewedMcpDispatchGuard {
+                    catalog: self.clone(),
+                    contract: contract.clone(),
+                    policy,
+                }),
+            )
+            .map_err(McpToolCatalogFailure::DispatcherRegistration)?;
+        Ok(manifest)
+    }
+
     /// Replaces resource metadata only. No resource contents are fetched or stored.
     pub fn replace_resource_discovery_snapshot(
         &self,
@@ -773,12 +816,33 @@ impl McpToolCatalogService {
     }
 }
 
+struct ReviewedMcpDispatchGuard {
+    catalog: McpToolCatalogService,
+    contract: ReviewedMcpToolContract,
+    policy: McpToolExecutionPolicy,
+}
+
+impl ToolDispatchGuard for ReviewedMcpDispatchGuard {
+    fn is_current(&self) -> bool {
+        self.catalog
+            .validate_local_execution_policy(&self.contract, &self.policy)
+            .is_ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::mcp_servers::{McpServerRegistryStore, McpServerStoreFailure};
     use capri_domain::mcp::{McpServerEndpoint, McpServerRegistration};
+    use crate::tools::{
+        ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditOutcome, ToolAuditSink,
+        ToolCancellation, ToolDispatchFailure, ToolDispatcher, ToolExecutionFailure, ToolExecutor,
+        ToolInvocation, ToolPolicyEngine, ToolPrincipal, ToolRegistry, ToolRegistryFailure,
+    };
+    use capri_domain::tools::ToolValue;
     use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
 
     #[derive(Default)]
@@ -1066,6 +1130,101 @@ mod tests {
         .unwrap()
     }
 
+    #[derive(Default)]
+    struct NeverExecute {
+        calls: AtomicUsize,
+    }
+
+    impl ToolExecutor for NeverExecute {
+        fn execute(
+            &self,
+            _manifest: &ToolManifest,
+            _invocation: &ToolInvocation,
+            _cancellation: &ToolCancellation,
+        ) -> Result<ToolValue, ToolExecutionFailure> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(ToolExecutionFailure::Failed)
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingAudit {
+        outcomes: Mutex<Vec<ToolAuditOutcome>>,
+    }
+
+    impl ToolAuditSink for RecordingAudit {
+        fn record(&self, event: ToolAuditEvent) -> Result<(), ToolAuditFailure> {
+            self.outcomes.lock().unwrap().push(event.outcome);
+            Ok(())
+        }
+    }
+
+    fn reviewed_contract_with_policy(
+        catalog: &McpToolCatalogService,
+        id: &McpServerId,
+    ) -> ReviewedMcpToolContract {
+        let entries = catalog
+            .replace_discovery_snapshot(id, 1, vec![discovered(id, "Search", "search")])
+            .unwrap();
+        catalog
+            .review_tool(
+                id,
+                "search",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let contract = catalog.reviewed_contract(id, "search").unwrap();
+        catalog
+            .configure_local_execution_policy(
+                &contract,
+                ToolRisk::ReadOnly,
+                BTreeSet::from([ToolPermission::NetworkAccess]),
+                5_000,
+                16_384,
+                8_192,
+                true,
+                None,
+            )
+            .unwrap();
+        contract
+    }
+
+    fn mcp_dispatcher(
+    ) -> (ToolDispatcher, Arc<NeverExecute>, Arc<RecordingAudit>) {
+        let executor = Arc::new(NeverExecute::default());
+        let audit = Arc::new(RecordingAudit::default());
+        let policy = crate::tools::ToolPolicyEngine::new();
+        policy
+            .grant(ToolPrincipal::Model, ToolPermission::NetworkAccess)
+            .unwrap();
+        (
+            ToolDispatcher::new(
+                ToolRegistry::new(),
+                policy,
+                ToolApprovalLedger::new(),
+                executor.clone(),
+                audit.clone(),
+            ),
+            executor,
+            audit,
+        )
+    }
+
+    fn search_invocation(manifest: &ToolManifest) -> ToolInvocation {
+        ToolInvocation::new(
+            manifest.id().clone(),
+            manifest.version(),
+            None,
+            ToolValue::Object(BTreeMap::from([(
+                "query".to_owned(),
+                ToolValue::String("capri".to_owned()),
+            )])),
+        )
+        .unwrap()
+    }
+
     fn discovered_resource(id: &McpServerId, title: &str, uri: &str) -> McpDiscoveredResource {
         McpDiscoveredResource::new_pending(
             id.clone(),
@@ -1078,6 +1237,53 @@ mod tests {
             Some(256),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn dispatcher_registration_requires_approval_and_local_policy_and_never_executes_mcp() {
+        let (catalog, _servers, id) = setup();
+        let contract = reviewed_contract_with_policy(&catalog, &id);
+        let (dispatcher, executor, audit) = mcp_dispatcher();
+
+        let manifest = catalog
+            .register_reviewed_tool_with_dispatcher(&dispatcher, &contract)
+            .unwrap();
+        assert_eq!(manifest.origin(), ToolOrigin::McpServer);
+        assert!(dispatcher.manifest(manifest.id()).is_some());
+        assert!(dispatcher.manifests().iter().any(|entry| entry.id() == manifest.id()));
+
+        let mut ordinary_registry = ToolRegistry::new();
+        assert_eq!(
+            ordinary_registry.register(manifest.clone()),
+            Err(ToolRegistryFailure::McpRequiresGuard)
+        );
+
+        assert_eq!(
+            dispatcher.dispatch(search_invocation(&manifest), None, &ToolCancellation::new()),
+            Err(ToolDispatchFailure::McpExecutionDisabled)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.outcomes.lock().unwrap().as_slice(), &[ToolAuditOutcome::Rejected]);
+    }
+
+    #[test]
+    fn dispatcher_rejects_stale_mcp_contract_before_any_executor_call() {
+        let (catalog, _servers, id) = setup();
+        let contract = reviewed_contract_with_policy(&catalog, &id);
+        let (dispatcher, executor, audit) = mcp_dispatcher();
+        let manifest = catalog
+            .register_reviewed_tool_with_dispatcher(&dispatcher, &contract)
+            .unwrap();
+
+        catalog
+            .replace_discovery_snapshot(&id, 1, vec![discovered(&id, "Changed remote description", "search")])
+            .unwrap();
+        assert_eq!(
+            dispatcher.dispatch(search_invocation(&manifest), None, &ToolCancellation::new()),
+            Err(ToolDispatchFailure::McpBindingInvalid)
+        );
+        assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.outcomes.lock().unwrap().as_slice(), &[ToolAuditOutcome::Rejected]);
     }
 
     #[test]
