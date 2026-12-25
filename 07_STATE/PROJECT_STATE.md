@@ -1,13 +1,15 @@
-## Snapshot operacional atual — M0012 (2026-12-24)
+## Snapshot operacional atual — M0012 (2026-12-25)
 
 - PR #14: Draft, aberta, base `mission/M0009-controlled-tool-execution`; branch `mission/M0012-external-browser-mcp`.
-- HEAD documental observado: `e540f6615e3b5e60a4c0d23ca35adfcf6d525582`. O core funcional `e9dfbec7bccd48e84116b528655d4403dc6db9ac` passou na CI PR #1349 / run `51686290280`: Windows x64 e Windows 11 ARM64, **2/2 SUCCESS**.
-- CI #1349 executou Rustfmt, Clippy `-D warnings`, testes completos do workspace, build Release, smoke real Ollama e ciclo de vida de janela nativa. A captura de shell ARM64 foi inspecionada; não demonstra ainda a tela MCP.
-- **AC-M0012-05 = PASS**, limitado à fronteira de catálogo e revisão humana. Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`. Estado da missão: **1/7 PASS; 6 NOT_VERIFIED**.
-- PR #16 (inventário/revogação GPUI), #17 (probe com handshake limitado e revalidação pós-handshake) e #18 (descoberta MCP limitada para catálogo Pending) permanecem Draft e empilhadas; suas CIs ainda estão em execução/revalidação.
-- PR #18 aplica limites: 4 páginas, 15 segundos, 128 tools e schema de 64 KiB. Nenhum manifesto, grant, registro no dispatcher ou chamada remota é produzido pela descoberta.
-- Recursos/prompts remotos, `tools/call`, execução remota, OAuth/credenciais externas e browser profile não foram habilitados. B-008 permanece GATED; nenhum grant Sensitive/Destructive foi concedido.
-- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). Nenhuma PR foi mesclada.
+- Core de registry/endpoint/transporte: CI PR #1349 / run `51686290280`, **2/2 SUCCESS** (Windows x64 + Windows 11 ARM64). Evidências de transporte e DNS pinning na branch M0012.
+- Tela local de servidores MCP e revogação terminal: PR #16 / run #1407 `51689471900`, **2/2 SUCCESS**. Teste GPUI real confirma duas etapas de clique e estado final `Revoked`; store SQLite confirma revogação terminal.
+- **AC-M0012-05 = PASS** — conteúdo remoto é dado não confiável até revisão; evidência `07_STATE/EVIDENCE/M0012/AC-M0012-05.md`.
+- **AC-M0012-06 = PASS** — desativação/revogação explícita, persistência e invalidação de permissões pendentes; evidência `07_STATE/EVIDENCE/M0012/AC-M0012-06.md`.
+- **M0012: 2/7 AC PASS; 5 NOT_VERIFIED.** PR #17 valida handshake limitado e revogação durante probe; PR #18 valida descoberta limitada de tools em `Pending`; PR #19 valida revisão humana do catálogo pela GPUI. As três permanecem Draft e aguardam CI/revisão.
+- PR #18 limita descoberta a 4 páginas, 15 s, 128 tools e schema de 64 KiB; não cria manifesto/grant/dispatcher e não chama `tools/call`.
+- Recursos/prompts remotos, execução remota, OAuth/credenciais externas e browser profile não habilitados. B-008 GATED.
+- `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; sem merge/publicação.
+
 
 ---
 # Estado persistente do projeto Capri
