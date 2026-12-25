@@ -718,13 +718,14 @@ fn resource_content_fingerprint(
     size_hint: Option<u64>,
 ) -> String {
     let mut digest = Sha256::new();
+    let size_bytes = size_hint.unwrap_or_default().to_be_bytes();
     for value in [
         uri.as_bytes(),
         name.as_bytes(),
         title.unwrap_or("").as_bytes(),
         description.unwrap_or("").as_bytes(),
         mime_type.unwrap_or("").as_bytes(),
-        size_hint.unwrap_or_default().to_be_bytes().as_slice(),
+        size_bytes.as_slice(),
     ] {
         digest.update((value.len() as u64).to_be_bytes());
         digest.update(value);
