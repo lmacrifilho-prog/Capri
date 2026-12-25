@@ -1,3 +1,27 @@
+## Snapshot vigente — M0012 — pós-CI #1588 / supply chain — 2026-12-25
+
+- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`. **Código avaliado:** `352eeab4f3ab4497f94b30e438432a281b06a90b` (correção isolada dos caminhos dos SBOMs). Commits seguintes desta sequência são apenas sincronização documental.
+- **CI #1588 / run `51857840875` (PR #22):** checkout/toolchain e instalação de ferramentas PASS; geração/validação CycloneDX 1.6 PASS nos quatro pacotes (468/58/59/153 componentes); upload PASS (artifact `17876851976`); `cargo audit --file Cargo.lock --deny warnings` FAIL por duas warnings `unmaintained`. Jobs Windows x64 e Windows 11 GUI deste run terminaram CANCELLED; não contabilizar como PASS.
+- **CI #1587 / run `51857835741` (push):** SBOM PASS e artifact `17877161226`; RustSec FAIL pelos mesmos dois advisories; job Windows x64 ainda IN_PROGRESS na última consulta; GUI foi SKIPPED por ser evento push.
+- RustSec examinou 699 dependências; `paste 1.0.15` (RUSTSEC-2024-0436) e `ttf-parser 0.25.1` (RUSTSEC-2026-0192), ambos `unmaintained` e sem versão corrigida indicada. Não foi adicionada ignore-list nem alterado `--deny warnings`.
+- O grafo inverso do Cargo.lock aponta GPUI/image/ravif/rav1e para `paste` e GPUI/fontdb/usvg para `ttf-parser`; ainda falta comprovar a presença no grafo normal/build efetivo de Windows x64, pois o lockfile pode incluir dependências opcionais.
+- Revisão CycloneDX: 25 ocorrências de dependências transitivas com metadados não-SPDX preservados como nome de licença; os quatro pacotes Capri não declaram `license` e não foi encontrada escolha de licença do produto. Não normalizar metadados nem atribuir licença sem confirmação do titular.
+- Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-51857840875-SUPPLY-CHAIN-2026-12-25.md`. **M0012-R5: OPEN — AUDIT BLOCKED.**
+- ACs continuam **7/7 PASS apenas no escopo estreito documentado**; missão continua **IN_PROGRESS / NOT_READY_FOR_DONE**. FR-014 Browser continua Must/pendente; CR-0001 aguarda decisão; resíduos DNS/runtime R2/R8 ainda exigem mitigação ou aceitação explícita.
+- PR #22 continua Draft/open, base `mission/M0012-capability-negotiation`; PR #16 segue reportada `dirty` apesar de compare base/head indicar ahead 15 / behind 0 — estado inconsistente a revalidar, não presumir resolvido.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhum merge, fechamento de PR, release, alteração da baseline, grant Sensitive/Destructive ou aceitação de advisory foi realizado.
+
+## Próximos gates técnicos — prioridade atual
+
+1. Consultar a conclusão do job Windows x64 da CI #1587; não inferir resultado do estado IN_PROGRESS. O job Windows 11 da #1588 terminou CANCELLED.
+2. Provar o grafo ativo Windows x64 para `paste` e `ttf-parser` com `cargo tree --locked --workspace --target x86_64-pc-windows-msvc --edges normal,build --invert <crate>`; separar dependências opcionais e dev-only. Preservar a saída como evidência.
+3. Avaliar alternativas/upstream sem substituir API ou enfraquecer o gate. Os advisories atuais não indicam versão corrigida; não adicionar ignore-list nem trocar `--deny warnings` sem aceitação explícita documentada.
+4. Fechar revisão de licenças: obter decisão do titular para a licença Capri; conferir upstream/NOTICE para as 25 ocorrências transitivas com metadados não-SPDX. Não inventar licença nem converter automaticamente strings como `MIT/Apache-2.0`.
+5. Resolver CR-0001/FR-014 Browser por decisão humana; não reclassificar Must nem usar sessão pessoal de navegador.
+6. Tratar R2/R8: DNS `ToSocketAddrs` síncrono não é forçadamente cancelável; mitigar com estratégia testada ou obter aceitação explícita. Não reportar cancelamento total.
+7. Revalidar PR #16 dirty/compare inconsistente e reconciliar #16–#22 em ordem, sem force-push.
+8. Só marcar DONE depois de todos os gates do DoD e da aprovação humana exigida. Não mesclar PR, alterar main ou publicar release sem autorização específica.
+
 # PROMPT DE CONTINUIDADE — CAPRI / M0012
 
 Continue diretamente a M0012 no GitHub. Outros agentes podem trabalhar simultaneamente; antes de cada escrita, releia branch HEAD, PR e os arquivos a alterar, use lease por expected SHA e nunca force-push.
