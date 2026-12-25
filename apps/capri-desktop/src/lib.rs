@@ -3156,8 +3156,7 @@ impl CapriRootView {
         };
         let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
             self.mcp_tool_notice = Some(
-                "O catálogo local MCP está indisponível. Nenhuma conexão foi aberta."
-                    .to_owned(),
+                "O catálogo local MCP está indisponível. Nenhuma conexão foi aberta.".to_owned(),
             );
             cx.notify();
             return;
@@ -7125,13 +7124,15 @@ mod tests {
             capri_application::mcp_discovery::McpDiscoverySummary,
             capri_application::mcp_discovery::McpDiscoveryFailure,
         > {
-            registry
-                .consume_connection_probe(permit)
-                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::DiscoveryFailed)?;
+            registry.consume_connection_probe(permit).map_err(|_| {
+                capri_application::mcp_discovery::McpDiscoveryFailure::DiscoveryFailed
+            })?;
             self.calls.fetch_add(1, Ordering::SeqCst);
             let tools = catalog
                 .list_tool_summaries_by_server_id(server_id.as_str())
-                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable)?;
+                .map_err(|_| {
+                    capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable
+                })?;
             let resources = catalog
                 .list_resource_summaries_by_server_id(server_id.as_str())
                 .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable)?;
@@ -8100,11 +8101,10 @@ mod tests {
         let (runtime, server_id) =
             capri_application::test_support::runtime_with_reviewable_mcp_tools();
         let calls = std::sync::Arc::new(AtomicUsize::new(0));
-        let runtime = runtime.with_mcp_discovery_port(std::sync::Arc::new(
-            CountingMcpDiscoveryPort {
+        let runtime =
+            runtime.with_mcp_discovery_port(std::sync::Arc::new(CountingMcpDiscoveryPort {
                 calls: calls.clone(),
-            },
-        ));
+            }));
         let registry = runtime
             .mcp_server_registry()
             .expect("fixture should compose an MCP registry")
@@ -8141,20 +8141,20 @@ mod tests {
                 &view.mcp_resource_inventory,
                 McpResourceInventory::Loaded { resources, .. } if resources.len() == 2
             );
-            (
-                tools_loaded,
-                resources_loaded,
-                view.mcp_tool_notice.clone(),
-            )
+            (tools_loaded, resources_loaded, view.mcp_tool_notice.clone())
         });
         assert!(tools_loaded);
         assert!(resources_loaded);
-        assert!(notice
-            .as_deref()
-            .is_some_and(|value| value.contains("Descoberta concluída")));
-        assert!(notice
-            .as_deref()
-            .is_some_and(|value| value.contains("conteúdo de recursos não foi lido")));
+        assert!(
+            notice
+                .as_deref()
+                .is_some_and(|value| value.contains("Descoberta concluída"))
+        );
+        assert!(
+            notice
+                .as_deref()
+                .is_some_and(|value| value.contains("conteúdo de recursos não foi lido"))
+        );
         assert_eq!(
             registry
                 .get_server_summary(&server_id)
