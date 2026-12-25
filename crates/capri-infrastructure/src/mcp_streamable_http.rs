@@ -1785,6 +1785,23 @@ mod tests {
                     let _ = stream.write_all(response_for_server.as_bytes());
                 }
             }
+
+            if response_for_server.contains("The access token expired") {
+                listener.set_nonblocking(true).unwrap();
+                let retry_deadline = std::time::Instant::now() + Duration::from_millis(300);
+                loop {
+                    match listener.accept() {
+                        Ok(_) => panic!("unexpected retry after expired-auth challenge"),
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            if std::time::Instant::now() >= retry_deadline {
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(error) => panic!("retry-check failed: {error}"),
+                    }
+                }
+            }
         });
 
         let registry_store =
@@ -1830,8 +1847,16 @@ mod tests {
     }
 
     fn listing_http_response(status: &str, body: &str) -> String {
+        listing_http_response_with_headers(status, "", body)
+    }
+
+    fn listing_http_response_with_headers(
+        status: &str,
+        extra_headers: &str,
+        body: &str,
+    ) -> String {
         format!(
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "HTTP/1.1 {status}\r\n{extra_headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
             body
         )
@@ -1841,6 +1866,22 @@ mod tests {
     fn unauthorized_mcp_response_fails_closed_without_sending_credentials() {
         let body = "{}";
         let response = listing_http_response("401 Unauthorized", body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
+        );
+    }
+
+    #[test]
+    fn expired_bearer_challenge_fails_closed_without_credentials_or_retry() {
+        let body = "{}";
+        let challenge = concat!(
+            "WWW-Authenticate: Bearer error=\"invalid_token\", ",
+            "error_description=\"The access token expired\"\r\n"
+        );
+        let response =
+            listing_http_response_with_headers("401 Unauthorized", challenge, body);
+
         assert_eq!(
             run_discovery_with_listing_response(response),
             Err(McpStreamableHttpFailure::ToolListingFailed)
