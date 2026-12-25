@@ -7135,7 +7135,9 @@ mod tests {
                 })?;
             let resources = catalog
                 .list_resource_summaries_by_server_id(server_id.as_str())
-                .map_err(|_| capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable)?;
+                .map_err(|_| {
+                    capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable
+                })?;
             Ok(capri_application::mcp_discovery::McpDiscoverySummary {
                 tools_discovered: tools.len(),
                 resources_discovered: resources.len(),
