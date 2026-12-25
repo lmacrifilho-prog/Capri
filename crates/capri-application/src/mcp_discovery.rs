@@ -96,12 +96,8 @@ impl McpDiscoveryService {
         let permit = self
             .registry
             .authorize_connection_probe(&id, expected_revision)?;
-        self.adapter.discover(
-            self.registry.clone(),
-            self.catalog.clone(),
-            id,
-            permit,
-        )
+        self.adapter
+            .discover(self.registry.clone(), self.catalog.clone(), id, permit)
     }
 }
 
