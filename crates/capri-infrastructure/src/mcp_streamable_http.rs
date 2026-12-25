@@ -614,6 +614,7 @@ mod tests {
         let endpoint = endpoint(&format!("http://localhost:{}/mcp", address.port()));
         let pinned = [address];
         let client = build_pinned_http_client(&endpoint, Some("localhost"), &pinned).unwrap();
+        let expected_host = format!("host: localhost:{}", address.port());
 
         let server_thread = thread::spawn(move || {
             let (mut stream, peer) = listener.accept().unwrap();
@@ -635,7 +636,9 @@ mod tests {
             let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
             assert!(request.starts_with("get /mcp http/1.1"));
             assert!(
-                request.lines().any(|line| line == format!("host: localhost:{}", address.port())),
+                request
+                    .lines()
+                    .any(|line| line == expected_host.as_str()),
                 "the HTTP Host header must retain the configured hostname"
             );
 
