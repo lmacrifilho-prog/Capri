@@ -5,9 +5,7 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
-use crate::mcp_catalog::{
-    McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure,
-};
+use crate::mcp_catalog::{McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure};
 use crate::mcp_servers::{McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure};
 use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
@@ -118,9 +116,7 @@ pub fn runtime_with_mcp_server_registry() -> (ApplicationRuntime, McpServerRegis
 #[derive(Default)]
 struct InMemoryMcpToolCatalogStore {
     entries: std::sync::Mutex<BTreeMap<McpServerId, Vec<McpDiscoveredTool>>>,
-    policies: std::sync::Mutex<
-        BTreeMap<(McpServerId, String), McpToolExecutionPolicy>,
-    >,
+    policies: std::sync::Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
 }
 
 impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
@@ -175,10 +171,11 @@ impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
             .entries
             .lock()
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
-        let Some(current) = entries
-            .get_mut(entry.server_id())
-            .and_then(|items| items.iter_mut().find(|item| item.remote_name() == entry.remote_name()))
-        else {
+        let Some(current) = entries.get_mut(entry.server_id()).and_then(|items| {
+            items
+                .iter_mut()
+                .find(|item| item.remote_name() == entry.remote_name())
+        }) else {
             return Ok(false);
         };
         if current.revision() != expected_revision
@@ -198,7 +195,11 @@ impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
     ) -> Result<Option<McpToolExecutionPolicy>, McpToolCatalogStoreFailure> {
         self.policies
             .lock()
-            .map(|policies| policies.get(&(server_id.clone(), remote_name.to_owned())).cloned())
+            .map(|policies| {
+                policies
+                    .get(&(server_id.clone(), remote_name.to_owned()))
+                    .cloned()
+            })
             .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
     }
 
@@ -239,15 +240,13 @@ pub fn runtime_with_reviewable_mcp_tools() -> (ApplicationRuntime, String) {
             "https://mcp.example.com/rpc",
         )
         .expect("test server registration should be valid");
-    let runtime = runtime.with_mcp_tool_catalog_store(Arc::new(
-        InMemoryMcpToolCatalogStore::default(),
-    ));
+    let runtime =
+        runtime.with_mcp_tool_catalog_store(Arc::new(InMemoryMcpToolCatalogStore::default()));
     let catalog = runtime
         .mcp_tool_catalog()
         .expect("test runtime should compose the MCP catalogue")
         .clone();
-    let server_id =
-        McpServerId::new(server.server_id.clone()).expect("test server ID is valid");
+    let server_id = McpServerId::new(server.server_id.clone()).expect("test server ID is valid");
     let description = "Untrusted remote metadata for UI review".to_owned();
     let tools = ["search", "lookup"]
         .into_iter()
