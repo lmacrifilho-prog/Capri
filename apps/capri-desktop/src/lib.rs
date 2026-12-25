@@ -7507,7 +7507,7 @@ mod tests {
         assert!(initial_tree.contains("Pendente de revisão"));
         assert!(initial_tree.contains("Aprovar revisão"));
         assert!(initial_tree.contains("Rejeitar"));
-        assert!(initial_tree.contains("schema"));
+        assert!(initial_tree.contains("Schema JSON"));
 
         let approve = cx
             .debug_bounds("mcp-tool-approve-mcp-review-ui-search")
