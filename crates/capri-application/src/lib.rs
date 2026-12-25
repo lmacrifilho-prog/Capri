@@ -612,10 +612,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "mcp_tool_catalog_configured",
                 &self.mcp_tool_catalog.is_some(),
             )
-            .field(
-                "mcp_discovery_configured",
-                &self.mcp_discovery.is_some(),
-            )
+            .field("mcp_discovery_configured", &self.mcp_discovery.is_some())
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
@@ -857,9 +854,10 @@ impl ApplicationRuntime {
         mut self,
         port: Arc<dyn mcp_discovery::McpDiscoveryPort>,
     ) -> Self {
-        if let (Some(registry), Some(catalog)) =
-            (self.mcp_server_registry.clone(), self.mcp_tool_catalog.clone())
-        {
+        if let (Some(registry), Some(catalog)) = (
+            self.mcp_server_registry.clone(),
+            self.mcp_tool_catalog.clone(),
+        ) {
             self.mcp_discovery = Some(mcp_discovery::McpDiscoveryService::new(
                 registry, catalog, port,
             ));
