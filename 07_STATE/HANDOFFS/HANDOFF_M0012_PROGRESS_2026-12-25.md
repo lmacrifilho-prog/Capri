@@ -1,37 +1,25 @@
-# HANDOFF M0012 — 2026-12-25
+# HANDOFF M0012 — preparação de encerramento — 2026-12-25
 
 ## Estado validado
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`.
-- PR #22 Draft, aberta, base `mission/M0012-capability-negotiation`, empilhada sobre #21; não mesclar/fechar.
-- CI #1572 / run `51827529052`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64.
-- 360 testes workspace por job, Rustfmt, Clippy `-D warnings`, Release; smoke toolchain 1/1; Ollama real 1/1 no x64.
-- Artefato #17865681566 inspecionado, SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`; fixture MCP Disabled, nenhuma ação de discovery/review clicada.
-- ACs: **6/7 PASS; 0 FAIL; 1 NOT_VERIFIED (AC-07 auth expirada)**. M0012 continua IN_PROGRESS.
-- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`.
+- HEAD documental atual: `2052588bf8ba2adf756f2826a75ce90036602809`; código validado: `1a0a82943f717a9d26d911eafe9f09683620265c`.
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**; Windows x64 e Windows 11 ARM64/target x64; 361 testes por job, Rustfmt, Clippy, Release, smoke Ollama x64 e artefato GUI inspeccionado.
+- CI #1578 / run `51835691410`: IN_PROGRESS no HEAD documental `2052588`; verificar os dois jobs e conclusão antes de considerar a documentação validada.
+- ACs: **7/7 PASS**. AC-07 verifica apenas resposta remota HTTP 401 com desafio `invalid_token`/expiração, rejeitada sem Authorization/Cookie e sem retry. Nenhum token real/OAuth; DEC-020 permanece.
+- PR #22 Draft/open. `main` = `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Relatório: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`.
 
-## Entrega AC-02
-- `ToolOrigin::McpServer`; namespace `mcp-*` reservado no ToolRegistry comum.
-- `register_reviewed_tool_with_dispatcher` exige contrato humano-aprovado e policy local persistida para compor manifest guardado.
-- Guard revalida binding/policy a cada dispatch. Stale/revogado retorna `McpBindingInvalid`; binding atual retorna `McpExecutionDisabled` antes do executor.
-- Testes confirmam zero chamadas ao executor e auditoria Rejected.
-- AC-02 PASS é relativo a registro guardado; não habilita execução remota. Aprovação UI isolada não gera grant nem registro automaticamente. Resources ficam em catálogo separado; sem leitura implementada.
+## Gates restantes para DONE
+1. Obter resultado 2/2 da CI #1578 no HEAD atual.
+2. Decisão humana sobre CR-0001: preservar FR-014 como Must, dividir o slice Browser e atribuí-lo a uma missão futura, ou manter M0012 aberta e implementar browser aqui. Não aplicar a CR sem aprovação.
+3. Completar auditoria formal de supply chain do workspace: dependências transitivas/feature graph, fontes, licenças e notices, advisories e SBOM.
+4. Mitigar ou obter aceitação explícita dos resíduos R2/R8 (resolver DNS bloqueante não cancelável à força).
+5. Reconciliar pilha de PRs: #16–#22; PR #16 foi reportada `mergeable=false / dirty`; #17–#21 clean e #22 unstable com CI em curso. Revalidar snapshots/merge-base antes de qualquer integração; sem rebase/force-push sem plano e sem aprovação aplicável.
+6. Revisão final do DoD e autorização humana específica para conversão de Draft/merge/fechamento.
 
-## Pendências
-- AC-07 NOT_VERIFIED: não há OAuth/credenciais para testar expiração/refresh.
-- Nenhum `tools/call`/`resources/read`; execução remota desativada.
-- Browser/perfil isolado não implementado.
-- Supply-chain audit completa de feature graph, licenças/advisories e SBOM pendente.
-- Resolver do SO é bloqueante e não pode ser abortado à força; DNS deadline + gate limitam impacto, sem cancelar o resolver.
-- B-008 GATED; nenhum grant Sensitive/Destructive.
-
-## Próximos gates
-1. Testes negativos de registro com aprovação/policy ausente, servidor revogado, policy alterada, stale fingerprint/revision e ToolId duplicado.
-2. Exercitar guard após revogação e policy stale; verificar audit Rejected e zero executor.
-3. Fechar integração do fluxo de UI para policy local explícita e registro Dispatcher, mantendo `McpExecutionDisabled`.
-4. Resources: manter catalogados/revisados; só implementar read após gate explícito.
-5. Auditar dependências/licenças/advisories/SBOM.
-6. Browser apenas em perfil dedicado vazio.
-7. AC-07 só muda após teste real de auth expirada ou CR/N/A formal aprovada.
-
-## Governança
-Rechecar HEAD antes de cada escrita e usar expected-SHA lease. Não alterar `main`, não mesclar/fechar PR, não publicar release e não conceder Sensitive/Destructive.
+## Limites
+- Não habilitar `tools/call`, `resources/read`, OAuth/bearer/credentials, STDIO/child process ou browser pessoal.
+- Não conceder Sensitive/Destructive; B-008 permanece GATED.
+- Não alterar FR-014/baseline nem marcar browser N/A até CR aprovada.
+- M0012 permanece IN_PROGRESS até todos os gates aplicáveis serem satisfeitos. Não marcar DONE por 7/7 AC isoladamente.
+- Não mesclar/fechar PR, alterar `main` ou publicar release sem autorização específica.

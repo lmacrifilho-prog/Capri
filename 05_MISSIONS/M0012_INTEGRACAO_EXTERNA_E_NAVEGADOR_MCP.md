@@ -205,3 +205,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Artefato Windows 11: [#17867094258](https://github.com/lmacrifilho-prog/Capri/actions/runs/51832659455/artifacts/17867094258), 875.428 bytes, SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`. Captura MCP inspecionada: fixture `CI MCP discovery fixture` permanece Disabled, sem discovery/review/revogação acionados. Windows 11 build 26200, 1044×788, 96 DPI; foreground activation não foi concedida pelo runner, mas o processo encerrou com ExitCode 0.
 - **Limite do PASS:** autenticação/OAuth não está implementada e nenhum token real foi enviado; DEC-020 permanece vigente. O PASS valida a rejeição fail-closed de uma resposta remota que declara `invalid_token`/expiração, sem credenciais e sem retry. Não comprova detecção de expiração de um token apresentado, refresh, revogação de token ou armazenamento de secrets.
 - Resultado atualizado: **AC-M0012-01..07 = 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED** dentro dos critérios atuais. M0012 continua `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain permanecem pendentes. B-008 continua GATED.
+
+
+## 20. Preparação para encerramento — 2026-12-25
+
+- Relatório de prontidão: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`.
+- CR-0001 está em rascunho e aguarda decisão humana: propõe preservar FR-014 como Must, separando a entrega Browser para uma missão futura, sem removê-la da Capri 1.0.
+- CI #1577 validou o código com 2/2 SUCCESS e 361 testes por ambiente. CI #1578 ainda valida o snapshot documental HEAD `2052588`.
+- O DoD não está concluído: perfil de browser não implementado, supply-chain audit formal pendente, R2/R8 requerem mitigação adicional ou aceitação explícita, e a cadeia de PRs precisa ser reconciliada (PR #16 reportada `dirty`).
+- PR #22 permanece Draft; PRs anteriores da pilha não foram integradas. Nenhuma mudança de requisito ou de baseline foi aplicada.
+- **Estado permanece `IN_PROGRESS`; não marcar `DONE` antes da resolução dos gates listados no relatório.**

@@ -1,27 +1,13 @@
-## Snapshot vigente — M0012 — 2026-12-25
+## Snapshot vigente — M0012 — preparação de encerramento — 2026-12-25
 
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
-- PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`; não mesclada.
-- CI #1577 / run `51832659455`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy `-D warnings`, 361 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
-- Artefato GUI #17867094258 inspecionado; SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`; captura MCP mostra fixture Disabled, sem discovery/review/revogação clicados.
-- M0012: **7/7 AC PASS; 0 FAIL; 0 NOT_VERIFIED**. AC-07 PASS cobre desafio remoto `invalid_token`/expiração rejeitado sem Authorization/Cookie ou retry; não há token real nem lifecycle OAuth (DEC-020).
-- AC-02 PASS: contrato aprovado + policy local → ToolManifest MCP guardado no Dispatcher; stale/revogado e qualquer tentativa atual bloqueados antes do executor. Nenhum `tools/call`/`resources/read`.
-- Browser/perfil isolado, execução remota e auditoria formal completa de supply chain continuam pendentes; OAuth/credenciais permanecem fora do escopo por DEC-020. B-008 GATED.
-- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release ou conceder Sensitive/Destructive.
-
-
-## Snapshot vigente — M0012 — 2026-12-25
-
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `cc17f9a96cab2f7c22298982a71eb0877ff44a04`.
-- PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`. PR #21 Draft.
-- CI PR #1565 / run `51790390208`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64 host/target x64; Rustfmt, Clippy, 358 testes workspace/job, Release e smoke Ollama real.
-- Artefato #17851330282 e captura real da página Servidores MCP inspecionados; fixture Disabled, nenhuma ação acionada.
-- M0012: **5/7 AC PASS; 0 FAIL; 2 NOT_VERIFIED** (AC-02 ToolDispatcher binding; AC-07 auth expirada).
-- Streamable HTTP discovery metadata-only implementado; sem `tools/call`, `resources/read`, OAuth, browser/profile isolado ou STDIO.
-- Riscos residuais R5 supply chain e R6 browser abertos; R8 parcialmente mitigado, resolver bloqueante do SO não cancelável à força. B-008 GATED.
-- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release.
-
----
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD documental `2052588bf8ba2adf756f2826a75ce90036602809`; código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; 361 testes por ambiente, Rustfmt, Clippy, Release, smoke Ollama x64 e captura GUI inspecionada.
+- CI #1578 / run `51835691410`: **IN_PROGRESS** no HEAD documental atual; aguardar ambos os jobs.
+- ACs M0012: **7/7 PASS** (AC-07 apenas rejeita desafio remoto `invalid_token`/expiração sem enviar credenciais nem retry; sem token real/OAuth por DEC-020).
+- **Prontidão:** `NOT_READY_FOR_DONE`. FR-014-Browser permanece não entregue (PD-M0002-05 OPEN); auditoria formal de supply chain/R5 pendente; resíduos DNS/runtime R2/R8 precisam de mitigação ou aceitação explícita; reconciliação da pilha PR #16–#22 pendente.
+- CR-0001 em rascunho: propõe separar o Browser como Must em missão futura, sem retirar o requisito da Capri 1.0. Nenhuma alteração de baseline aplicada.
+- PR #22 Draft/open; PR #16 reportada `mergeable=false / dirty`; PR #17–#21 reportadas clean; PR #22 unstable com CI em execução. Revalidar antes de integração.
+- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Nenhum merge, fechamento de PR, release ou grant Sensitive/Destructive autorizado.
 
 ## Snapshot operacional atual — M0012 (2026-12-24)
 

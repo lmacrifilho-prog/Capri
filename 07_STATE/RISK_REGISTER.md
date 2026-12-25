@@ -354,3 +354,17 @@ CI #1572 / run `51827529052` terminou 2/2 SUCCESS no HEAD `06cfc2c2df8701a7c1723
 - CI #1577 / run `51832659455`: **2/2 SUCCESS**, HEAD `1a0a82943f717a9d26d911eafe9f09683620265c`; 361 testes workspace por target, Rustfmt, Clippy `-D warnings`, Release, smoke Ollama real x64 e artefato GUI Windows 11 inspecionado.
 - AC-M0012-01..07: **7/7 PASS**. AC-07 é limitado ao tratamento fail-closed do desafio de token expirado; não implica OAuth/token lifecycle.
 - M0012 permanece `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain continuam pendentes. B-008 permanece GATED.
+
+
+## M0012 — revisão de prontidão de encerramento (2026-12-25)
+
+- R1: mitigado apenas para metadados MCP; browser e conteúdo de página não cobertos.
+- R2/R8: mitigados parcialmente; resolver OS bloqueante não pode ser cancelado à força. Deadline DNS 5 s, gate global de uma vaga e shutdown bounded limitam impacto; restante exige decisão de mitigação/aceitação explícita antes de `DONE`.
+- R3: OAuth/bearer/credentials permanecem fora do primeiro slice por DEC-020; não alegar lifecycle de token.
+- R4: STDIO/child process fora do escopo, não habilitado.
+- R5: permanece OPEN até auditoria reproduzível de dependências transitivas, licenças/obrigações, advisories e SBOM.
+- R6: permanece OPEN; browser isolado ausente. CR-0001 propõe transferir a entrega (não o requisito Must) para missão futura, aguardando aprovação.
+- R7: mitigado para review/fingerprint/policy + guard Dispatcher; execução MCP continua negada.
+- B-008 continua GATED; nenhum Sensitive/Destructive.
+
+Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`. Não declarar risco aceito por inferência.
