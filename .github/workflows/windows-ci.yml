@@ -177,7 +177,7 @@ jobs:
               Path("crates/capri-application/Cargo.toml"),
               Path("crates/capri-infrastructure/Cargo.toml"),
           ]
-          sboms = [manifest.parent / "bom.cdx.json" for manifest in manifests]
+          sboms = [manifest.parent / f"{manifest.parent.name}.cdx.json" for manifest in manifests]
           missing = [str(path) for path in sboms if not path.is_file()]
           if missing:
               raise SystemExit(f"SBOM ausente para manifest(s): {', '.join(missing)}")
