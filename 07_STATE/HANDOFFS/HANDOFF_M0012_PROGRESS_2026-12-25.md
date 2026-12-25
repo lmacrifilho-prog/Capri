@@ -1,25 +1,26 @@
-# HANDOFF M0012 — preparação de encerramento — 2026-12-25
+# HANDOFF M0012 — pós-CI #1579 — 2026-12-25
 
 ## Estado validado
 - Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`.
-- HEAD documental atual: `2052588bf8ba2adf756f2826a75ce90036602809`; código validado: `1a0a82943f717a9d26d911eafe9f09683620265c`.
-- CI #1577 / run `51832659455`: **2/2 SUCCESS**; Windows x64 e Windows 11 ARM64/target x64; 361 testes por job, Rustfmt, Clippy, Release, smoke Ollama x64 e artefato GUI inspeccionado.
-- CI #1578 / run `51835691410`: IN_PROGRESS no HEAD documental `2052588`; verificar os dois jobs e conclusão antes de considerar a documentação validada.
-- ACs: **7/7 PASS**. AC-07 verifica apenas resposta remota HTTP 401 com desafio `invalid_token`/expiração, rejeitada sem Authorization/Cookie e sem retry. Nenhum token real/OAuth; DEC-020 permanece.
-- PR #22 Draft/open. `main` = `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Relatório: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`.
+- Último snapshot validado por CI: `823129e6adc67558a09f21c3784aa0266201013b`; a evidência desta CI está sendo sincronizada em um novo commit documental.
+- CI #1579 / run [51837092615](https://github.com/lmacrifilho-prog/Capri/actions/runs/51837092615): **2/2 SUCCESS**; Windows 11 Enterprise ARM64/target x64 e Windows x64 MSVC/Rust 1.100.1.
+- 361 testes centrais do workspace aprovados em cada ambiente (144 + 33 + 2 + 66 + 116), mais teste de importação do catálogo em cada um; x64 também aprovou smoke de crate e Ollama real. Rustfmt, Clippy `-D warnings` e Release build passaram.
+- Evidência GUI: artefato #17869705103, 875.432 bytes, SHA-256 `6d3d829a7008a837306e9801767555f97c4ede7cc75018e491e3bad592182f67`. Tela MCP mostra fixture Disabled; nenhum botão de discovery/review/revoke foi acionado. Tab/Enter validaram navegação para “Painel operacional”; foreground activation não concedida pelo runner.
+- CI #1578 / run [51835691410](https://github.com/lmacrifilho-prog/Capri/actions/runs/51835691410): **CANCELLED por supersessão**, não falha.
+- ACs: **7/7 PASS** dentro dos limites explícitos. AC-07 continua limitado à rejeição fail-closed do desafio HTTP 401 `invalid_token`, sem token real/OAuth.
+- PR #22 Draft/open; revalidada como mergeable clean. PR #16 continua reportada `mergeable=false / dirty`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 
 ## Gates restantes para DONE
-1. Obter resultado 2/2 da CI #1578 no HEAD atual.
-2. Decisão humana sobre CR-0001: preservar FR-014 como Must, dividir o slice Browser e atribuí-lo a uma missão futura, ou manter M0012 aberta e implementar browser aqui. Não aplicar a CR sem aprovação.
-3. Completar auditoria formal de supply chain do workspace: dependências transitivas/feature graph, fontes, licenças e notices, advisories e SBOM.
-4. Mitigar ou obter aceitação explícita dos resíduos R2/R8 (resolver DNS bloqueante não cancelável à força).
-5. Reconciliar pilha de PRs: #16–#22; PR #16 foi reportada `mergeable=false / dirty`; #17–#21 clean e #22 unstable com CI em curso. Revalidar snapshots/merge-base antes de qualquer integração; sem rebase/force-push sem plano e sem aprovação aplicável.
-6. Revisão final do DoD e autorização humana específica para conversão de Draft/merge/fechamento.
+1. Decidir CR-0001: preservar FR-014 como Must e separar Browser para missão futura, ou manter M0012 aberta e implementar perfil Browser isolado nesta missão. Não aplicar CR sem aprovação.
+2. Completar auditoria formal de supply chain: dependências transitivas/feature graph, fontes, licenças e notices, advisories e SBOM.
+3. Mitigar ou obter aceitação explícita dos resíduos R2/R8 (resolver DNS bloqueante não cancelável à força).
+4. Reconciliar PRs empilhadas #16–#22: PR #16 dirty; verificar cada merge-base/snapshot e preservar commits. Não usar force-push.
+5. Executar CI 2/2 no último HEAD após esta sincronização documental e novamente no HEAD final integrado.
+6. Revisão final do DoD e autorização humana específica para converter Draft, mesclar PRs ou fechar a missão.
 
 ## Limites
 - Não habilitar `tools/call`, `resources/read`, OAuth/bearer/credentials, STDIO/child process ou browser pessoal.
 - Não conceder Sensitive/Destructive; B-008 permanece GATED.
 - Não alterar FR-014/baseline nem marcar browser N/A até CR aprovada.
-- M0012 permanece IN_PROGRESS até todos os gates aplicáveis serem satisfeitos. Não marcar DONE por 7/7 AC isoladamente.
+- M0012 permanece **IN_PROGRESS / NOT_READY_FOR_DONE** até todos os gates aplicáveis serem satisfeitos.
 - Não mesclar/fechar PR, alterar `main` ou publicar release sem autorização específica.

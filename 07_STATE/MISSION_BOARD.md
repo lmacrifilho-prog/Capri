@@ -1,13 +1,14 @@
-## Snapshot vigente — M0012 — preparação de encerramento — 2026-12-25
+## Snapshot vigente — M0012 — pós-CI #1579 — 2026-12-25
 
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD documental `2052588bf8ba2adf756f2826a75ce90036602809`; código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
-- CI #1577 / run `51832659455`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; 361 testes por ambiente, Rustfmt, Clippy, Release, smoke Ollama x64 e captura GUI inspecionada.
-- CI #1578 / run `51835691410`: **IN_PROGRESS** no HEAD documental atual; aguardar ambos os jobs.
-- ACs M0012: **7/7 PASS** (AC-07 apenas rejeita desafio remoto `invalid_token`/expiração sem enviar credenciais nem retry; sem token real/OAuth por DEC-020).
-- **Prontidão:** `NOT_READY_FOR_DONE`. FR-014-Browser permanece não entregue (PD-M0002-05 OPEN); auditoria formal de supply chain/R5 pendente; resíduos DNS/runtime R2/R8 precisam de mitigação ou aceitação explícita; reconciliação da pilha PR #16–#22 pendente.
-- CR-0001 em rascunho: propõe separar o Browser como Must em missão futura, sem retirar o requisito da Capri 1.0. Nenhuma alteração de baseline aplicada.
-- PR #22 Draft/open; PR #16 reportada `mergeable=false / dirty`; PR #17–#21 reportadas clean; PR #22 unstable com CI em execução. Revalidar antes de integração.
-- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Nenhum merge, fechamento de PR, release ou grant Sensitive/Destructive autorizado.
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; último HEAD documental validado por CI `823129e6adc67558a09f21c3784aa0266201013b`; código validado `1a0a82943f717a9d26d911eafe9f09683620265c`. Esta sincronização documental cria um novo HEAD.
+- CI #1579 / run `51837092615`: **2/2 SUCCESS**, Windows x64 e Windows 11 Enterprise ARM64/target x64. Em cada ambiente: 361 testes centrais; adicionalmente passou `skill_catalog_import`; Rustfmt, Clippy `-D warnings` e Release.
+- Smoke Ollama real 1/1 no x64. GUI Windows 11: artefato #17869705103 inspecionado; fixture MCP Disabled; Tab/Enter navegaram até “Painel operacional”; nenhum botão MCP de discovery/review/revoke foi clicado.
+- CI #1578 / run `51835691410`: CANCELLED por supersessão; não foi falha de teste.
+- ACs M0012: **7/7 PASS** (AC-07 limitado à rejeição de resposta HTTP 401 `invalid_token` sem credenciais/retry; sem token real/OAuth por DEC-020).
+- **Prontidão:** `NOT_READY_FOR_DONE`. FR-014-Browser permanece não entregue (PD-M0002-05 OPEN); auditoria formal de supply chain/R5 pendente; resíduos DNS/runtime R2/R8 precisam de mitigação ou aceitação explícita; cadeia PR #16–#22 precisa ser reconciliada.
+- CR-0001 em rascunho. Nenhuma alteração de baseline aplicada. PR #22 segue Draft/open e foi revalidada mergeable clean; PR #16 segue reportada dirty. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Nenhum merge, fechamento de PR, release ou grant Sensitive/Destructive autorizado.
+
 
 # Quadro de missões — Capri
 
@@ -28,7 +29,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS; CI #1577 2/2 SUCCESS; encerramento preparado, mas DoD bloqueado por Browser/CR-0001, supply-chain audit, R2/R8 e reconciliação da pilha PR #16–#22; CI #1578 em andamento** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS; CI #1579 2/2 SUCCESS no snapshot 823129e; DoD bloqueado por Browser/CR-0001, supply-chain audit, R2/R8 e reconciliação da pilha PR #16–#22; novo snapshot documental requer CI** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 

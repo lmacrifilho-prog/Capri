@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1577 2/2 SUCCESS no HEAD `1a0a829`; 7/7 AC PASS; browser isolado, execução remota e auditoria formal de supply chain continuam pendentes.
+**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1579 2/2 SUCCESS no snapshot documental `823129e`; 7/7 AC PASS; browser isolado, execução remota e auditoria formal de supply chain continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -207,11 +207,19 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Resultado atualizado: **AC-M0012-01..07 = 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED** dentro dos critérios atuais. M0012 continua `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain permanecem pendentes. B-008 continua GATED.
 
 
-## 20. Preparação para encerramento — 2026-12-25
+## 20. Preparação para encerramento e CI #1579 — 2026-12-25
 
-- Relatório de prontidão: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`.
-- CR-0001 está em rascunho e aguarda decisão humana: propõe preservar FR-014 como Must, separando a entrega Browser para uma missão futura, sem removê-la da Capri 1.0.
-- CI #1577 validou o código com 2/2 SUCCESS e 361 testes por ambiente. CI #1578 ainda valida o snapshot documental HEAD `2052588`.
-- O DoD não está concluído: perfil de browser não implementado, supply-chain audit formal pendente, R2/R8 requerem mitigação adicional ou aceitação explícita, e a cadeia de PRs precisa ser reconciliada (PR #16 reportada `dirty`).
-- PR #22 permanece Draft; PRs anteriores da pilha não foram integradas. Nenhuma mudança de requisito ou de baseline foi aplicada.
-- **Estado permanece `IN_PROGRESS`; não marcar `DONE` antes da resolução dos gates listados no relatório.**
+- Relatório de prontidão: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0012_PROGRESS_2026-12-25.md`.
+- CI #1579 / run `51837092615`: **2/2 SUCCESS** no snapshot documental `823129e6adc67558a09f21c3784aa0266201013b`. Os dois ambientes passaram Rustfmt, Clippy `-D warnings`, build Release e 361 testes centrais do workspace; passou também 1 teste de importação do catálogo em cada ambiente. O x64 ainda passou smoke real Ollama.
+- O job Windows 11 capturou a página MCP com fixture Disabled e percorreu navegação por teclado (Tab/Enter). Nenhum botão MCP de discovery/review/revocation foi clicado; foreground activation não foi concedida. Artefato #17869705103 e SHA-256 estão registrados na evidência da CI.
+- CI #1578 / run `51835691410` foi CANCELLED por supersessão, sem falha de teste.
+- CR-0001 permanece em rascunho; preserva FR-014 como Must e propõe separar Browser para missão futura. Nenhuma mudança de requisito/baseline está aprovada.
+- DoD continua bloqueado: perfil Browser não implementado, auditoria formal supply-chain pendente, R2/R8 requerem mitigação ou aceitação explícita e a pilha PR #16–#22 precisa ser reconciliada. PR #22 foi revalidada mergeable clean; PR #16 continua dirty.
+- **Estado permanece `IN_PROGRESS`; não marcar `DONE` antes de resolver os gates.** Nenhum merge/fechamento de PR, execução remota ou grant Sensitive/Destructive foi autorizado.
+
+## 21. Evidência CI #1579
+
+- Relatório detalhado: `07_STATE/EVIDENCE/M0012/CI-RUN-51837092615-2026-12-25.md`.
+- Último HEAD validado: `823129e6adc67558a09f21c3784aa0266201013b`. A atualização desta evidência cria um novo snapshot documental, que exige CI própria antes da integração final.
+- B-008 continua GATED; `tools/call`, `resources/read`, OAuth/bearer, STDIO e browser pessoal permanecem desabilitados.
+
