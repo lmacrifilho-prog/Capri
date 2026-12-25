@@ -5,7 +5,7 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
-use crate::mcp_catalog::{McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure};
+use crate::mcp_catalog::{McpToolCatalogStore, McpToolCatalogStoreFailure};
 use crate::mcp_servers::{McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure};
 use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
