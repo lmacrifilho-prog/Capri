@@ -1,25 +1,37 @@
 # HANDOFF M0012 — 2026-12-25
 
-## Estado
-- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `cc17f9a96cab2f7c22298982a71eb0877ff44a04`.
-- PR #22 Draft e aberta, empilhada sobre #21; base `mission/M0012-capability-negotiation`. Não mesclar nem fechar.
-- CI #1565 / run `51790390208`: 2/2 SUCCESS, Windows x64 e Windows 11 ARM64 host/target x64.
-- Artefato #17851330282 inspecionado; captura MCP mostra a tela real e servidor Disabled; nenhuma descoberta/revisão foi acionada durante captura.
-- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
-- ACs: 5/7 PASS; AC-02 e AC-07 NOT_VERIFIED. M0012 permanece IN_PROGRESS.
+## Estado validado
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`.
+- PR #22 Draft, aberta, base `mission/M0012-capability-negotiation`, empilhada sobre #21; não mesclar/fechar.
+- CI #1572 / run `51827529052`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64.
+- 360 testes workspace por job, Rustfmt, Clippy `-D warnings`, Release; smoke toolchain 1/1; Ollama real 1/1 no x64.
+- Artefato #17865681566 inspecionado, SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`; fixture MCP Disabled, nenhuma ação de discovery/review clicada.
+- ACs: **6/7 PASS; 0 FAIL; 1 NOT_VERIFIED (AC-07 auth expirada)**. M0012 continua IN_PROGRESS.
+- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`.
 
-## Entrega validada
-Registry local Disabled, catálogo de tools/resources, Pending + revisão humana, fingerprints/revisões, política de execução local, Streamable HTTP RMCP client-only, reqwest/Rustls, DNS/IP pinning, redirects/proxies off, limites e timeouts, discovery por clique/permit one-shot, capabilities independentes e tela GPUI de servidores MCP.
+## Entrega AC-02
+- `ToolOrigin::McpServer`; namespace `mcp-*` reservado no ToolRegistry comum.
+- `register_reviewed_tool_with_dispatcher` exige contrato humano-aprovado e policy local persistida para compor manifest guardado.
+- Guard revalida binding/policy a cada dispatch. Stale/revogado retorna `McpBindingInvalid`; binding atual retorna `McpExecutionDisabled` antes do executor.
+- Testes confirmam zero chamadas ao executor e auditoria Rejected.
+- AC-02 PASS é relativo a registro guardado; não habilita execução remota. Aprovação UI isolada não gera grant nem registro automaticamente. Resources ficam em catálogo separado; sem leitura implementada.
 
-## Riscos que permanecem
-- AC-02: sem ligação final do contrato aprovado ao ToolManifest/ToolDispatcher; continuar sem execução remota.
-- AC-07: sem autenticação implementada, não há teste de token expirado.
-- Browser/perfil dedicado não implementado.
-- Supply-chain audit completa de grafo/licenças/advisories/SBOM pendente.
-- Resolver do SO é bloqueante e não pode ser cancelado à força. Gate DNS limita a uma vaga; worker pode permanecer até a chamada terminar.
+## Pendências
+- AC-07 NOT_VERIFIED: não há OAuth/credenciais para testar expiração/refresh.
+- Nenhum `tools/call`/`resources/read`; execução remota desativada.
+- Browser/perfil isolado não implementado.
+- Supply-chain audit completa de feature graph, licenças/advisories e SBOM pendente.
+- Resolver do SO é bloqueante e não pode ser abortado à força; DNS deadline + gate limitam impacto, sem cancelar o resolver.
+- B-008 GATED; nenhum grant Sensitive/Destructive.
 
-## Próximo gate
-Ligar contrato aprovado e política local ao ToolDispatcher em modo fail-closed, sem habilitar remote call por padrão. Revalidar servidor/revisão/fingerprint/schema/policy/permissions imediatamente antes do limite final. Testar stale/revogado, policy/grant ausente, mismatch de permissão, input/output oversized e garantir zero rede/chamada em qualquer falha. Preservar B-008 GATED e não conceder Sensitive/Destructive. Depois tratar browser em perfil dedicado.
+## Próximos gates
+1. Testes negativos de registro com aprovação/policy ausente, servidor revogado, policy alterada, stale fingerprint/revision e ToolId duplicado.
+2. Exercitar guard após revogação e policy stale; verificar audit Rejected e zero executor.
+3. Fechar integração do fluxo de UI para policy local explícita e registro Dispatcher, mantendo `McpExecutionDisabled`.
+4. Resources: manter catalogados/revisados; só implementar read após gate explícito.
+5. Auditar dependências/licenças/advisories/SBOM.
+6. Browser apenas em perfil dedicado vazio.
+7. AC-07 só muda após teste real de auth expirada ou CR/N/A formal aprovada.
 
 ## Governança
-Outros agentes trabalham em paralelo: reconferir HEAD antes de toda escrita e usar expected-SHA lease. Não alterar main, não mesclar, não fechar PR e não publicar release.
+Rechecar HEAD antes de cada escrita e usar expected-SHA lease. Não alterar `main`, não mesclar/fechar PR, não publicar release e não conceder Sensitive/Destructive.

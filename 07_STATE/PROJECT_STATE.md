@@ -1,5 +1,18 @@
 ## Snapshot vigente — M0012 — 2026-12-25
 
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`.
+- PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`; não mesclada.
+- CI #1572 / run `51827529052`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy, 360 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
+- Artefato GUI #17865681566 inspecionado; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`; captura MCP mostra fixture Disabled, sem discovery/review clicados.
+- M0012: **6/7 AC PASS; 0 FAIL; 1 NOT_VERIFIED (AC-07 auth expirada)**.
+- AC-02 PASS: contrato aprovado + policy local → ToolManifest MCP guardado no Dispatcher; stale/revogado e qualquer tentativa atual bloqueados antes do executor. Nenhum `tools/call`/`resources/read`.
+- Browser/perfil isolado, OAuth e execução remota continuam ausentes; auditoria completa de supply chain pendente. B-008 GATED.
+- `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release ou conceder Sensitive/Destructive.
+
+---
+
+## Snapshot vigente — M0012 — 2026-12-25
+
 - Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `cc17f9a96cab2f7c22298982a71eb0877ff44a04`.
 - PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`. PR #21 Draft.
 - CI PR #1565 / run `51790390208`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64 host/target x64; Rustfmt, Clippy, 358 testes workspace/job, Release e smoke Ollama real.

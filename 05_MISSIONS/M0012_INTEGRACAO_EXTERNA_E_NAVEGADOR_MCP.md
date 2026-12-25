@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — registro, catálogo, revisão humana, transporte Streamable HTTP e tela de descoberta integrados; CI #1565 2/2 SUCCESS; 5/7 AC PASS e 2/7 NOT_VERIFIED; browser e execução remota continuam pendentes.
+**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1572 2/2 SUCCESS no HEAD `06cfc2c`; 6/7 AC PASS e 1/7 NOT_VERIFIED (AC-07); browser e execução remota continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -64,9 +64,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [x] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-01.md` ou referência equivalente.
   - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
-- [ ] **AC-M0012-02:** Tools/resources são revisados e registrados antes de uso.
+- [x] **AC-M0012-02:** Tools/resources são revisados e registrados antes de uso.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-02.md` ou referência equivalente.
-  - Estado em 2026-12-25: `NOT_VERIFIED`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+  - Estado em 2026-12-25: `PASS`; contrato humano-aprovado e policy local obrigatórios antes do registro guardado no ToolDispatcher; ver `07_STATE/EVIDENCE/M0012/AC-M0012-02.md`.
 - [x] **AC-M0012-03:** Auth/transport e secrets seguem policy.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-03.md` ou referência equivalente.
   - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
@@ -182,3 +182,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - CI #1565 / run `51790390208`: **2/2 SUCCESS**, 358 testes do workspace por job, smoke Ollama real aprovado e captura MCP dedicada Windows 11 inspecionada. Evidência em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`.
 - AC-01/03/04/05/06: PASS. AC-02 NOT_VERIFIED por ausência de ToolManifest/ToolDispatcher binding; AC-07 NOT_VERIFIED por falta de teste de autenticação expirada. Total **5/7 PASS; 0 FAIL; 2 NOT_VERIFIED**.
 - Browser isolado e execução MCP remota não implementados. OAuth/segredos não habilitados. B-008 continua GATED. Missão permanece IN_PROGRESS.
+
+
+## 18. Registro guardado no ToolDispatcher e CI #1572 — 2026-12-25
+
+- HEAD validado: `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`; branch `mission/M0012-discovery-integration`; PR #22 Draft, base `mission/M0012-capability-negotiation`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #1572 / run `51827529052`: **2/2 SUCCESS**. Windows x64 MSVC e Windows 11 ARM64 host/target x64; Rustfmt, Clippy `-D warnings`, 360 testes workspace por job e Release build aprovados. Smoke toolchain 1/1; Ollama real 1/1 no x64.
+- A aplicação converte contrato MCP aprovado + policy local persistida em ToolManifest de origem `McpServer`, registrado num conjunto protegido do ToolDispatcher. ToolRegistry comum rejeita origem e namespace MCP.
+- O guard revalida contrato/policy a cada dispatch. Binding stale/revogado é rejeitado como `McpBindingInvalid`; binding atual é rejeitado como `McpExecutionDisabled` antes de worker/executor. Testes confirmam zero chamadas ao executor e audit Rejected.
+- AC-M0012-02 passa no escopo de revisão e registro guardado antes do uso. A aprovação UI isolada não gera grant nem executa; registro é uma operação de aplicação separada, que exige policy local. Resources continuam no catálogo próprio e não têm caminho `resources/read`.
+- AC-M0012-01..06: **PASS**. AC-M0012-07: **NOT_VERIFIED**, pela ausência de auth expirada (OAuth continua ausente por DEC-020). Total **6/7 PASS; 0 FAIL; 1 NOT_VERIFIED**.
+- Artefato Windows 11 #17865681566: 875.432 bytes; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`. Captura MCP inspecionada; fixture Disabled, nenhum botão de discovery/review acionado. Ver `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`.
+- M0012 continua `IN_PROGRESS`: browser/perfil isolado, execução remota e auditoria completa de supply chain não entregues. B-008 segue GATED, sem grants Sensitive/Destructive.

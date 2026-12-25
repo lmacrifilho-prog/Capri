@@ -320,3 +320,19 @@ A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185
 | M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | Runtime único, I/O fora do render thread, DNS deadline 5 s, gate uma vaga, shutdown 250 ms. Resolver bloqueante pode continuar até retornar; não afirmar cancelamento forçado. |
 
 CI #1565 / run `51790390208` terminou 2/2 SUCCESS no HEAD `cc17f9a96cab2f7c22298982a71eb0877ff44a04`; relatório em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`. ACs M0012: 5/7 PASS; AC-02 e AC-07 permanecem NOT_VERIFIED. Missão IN_PROGRESS.
+
+
+## M0012 — reavaliação após CI #1572 e registro guardado no Dispatcher (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Descrições hostis continuam Pending/inutilizáveis; schema remoto segue subset fechado. Browser e execução remota não existem. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado ao socket, Host preservado, redirect/proxy off, TLS e timeouts testados no CI. Sem teste end-to-end de autoridade DNS maliciosa; resolver bloqueante do SO não pode ser abortado à força; gate global limita a uma vaga. |
+| M0012-R3 | **MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED** | DEC-020 exclui OAuth/bearer/credenciais; HTTP 401 falha sem pass-through. Não há tokens/segredos. Auth futura exige decisão e testes de expiração/refresh. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — SUPPLY-CHAIN REVIEW PENDING** | Lockfile e feature graph por package inspecionados na CI, mas auditoria formal completa de licenças, advisories e SBOM ainda pendente. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil dedicado não existe; sessão pessoal permanece fora de escopo. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados para construir manifest; ToolRegistry comum bloqueia MCP; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP continua desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
+
+CI #1572 / run `51827529052` terminou 2/2 SUCCESS no HEAD `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`; relatório `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`. ACs M0012: **6/7 PASS**, AC-07 NOT_VERIFIED. Missão IN_PROGRESS.
