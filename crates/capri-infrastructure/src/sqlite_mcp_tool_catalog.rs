@@ -5,8 +5,8 @@
 //! usam compare-and-swap por revisão e fingerprint.
 
 use capri_application::mcp_catalog::{
-    MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
-    McpToolCatalogStore, McpToolCatalogStoreFailure,
+    MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER, McpToolCatalogStore,
+    McpToolCatalogStoreFailure,
 };
 use capri_domain::mcp::McpServerId;
 use capri_domain::mcp_catalog::{
@@ -1221,7 +1221,9 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(
-                store.list_resources_for_server(candidate.server_id()).unwrap(),
+                store
+                    .list_resources_for_server(candidate.server_id())
+                    .unwrap(),
                 vec![candidate.clone()]
             );
 
@@ -1253,7 +1255,9 @@ mod tests {
         }
         {
             let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
-            let loaded = store.list_resources_for_server(candidate.server_id()).unwrap();
+            let loaded = store
+                .list_resources_for_server(candidate.server_id())
+                .unwrap();
             assert_eq!(loaded.len(), 1);
             assert_eq!(loaded[0].uri(), "capri://docs/overview");
             assert_eq!(loaded[0].review_state(), McpToolReviewState::Approved);
