@@ -530,6 +530,7 @@ const MAX_RESOURCE_METADATA_BYTES: usize = 2_048;
 const MAX_RESOURCE_MIME_TYPE_BYTES: usize = 128;
 
 impl McpDiscoveredResource {
+    #[allow(clippy::too_many_arguments)]
     pub fn new_pending(
         server_id: McpServerId,
         server_revision: u64,
