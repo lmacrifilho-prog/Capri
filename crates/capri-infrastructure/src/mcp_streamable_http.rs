@@ -8,14 +8,14 @@ use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
 use capri_application::mcp_catalog::{
-    MAX_DISCOVERED_TOOLS_PER_SERVER, MAX_MCP_INPUT_SCHEMA_BYTES, McpDiscoveredToolSummary,
-    McpToolCatalogService,
+    MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
+    MAX_MCP_INPUT_SCHEMA_BYTES, McpDiscoveredToolSummary, McpToolCatalogService,
 };
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
 };
 use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
-use capri_domain::mcp_catalog::McpDiscoveredTool;
+use capri_domain::mcp_catalog::{McpDiscoveredResource, McpDiscoveredTool};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
@@ -55,6 +55,10 @@ pub enum McpStreamableHttpFailure {
     ToolListingFailed,
     TooManyDiscoveredTools,
     InvalidRemoteToolSchema,
+    ResourceListingTimeout,
+    ResourceListingFailed,
+    TooManyDiscoveredResources,
+    InvalidRemoteResourceMetadata,
     CatalogUpdateFailed,
     ServerChangedDuringProbe,
     SessionCloseTimeout,
@@ -230,6 +234,51 @@ pub async fn discover_streamable_http_tools(
         Ok(Ok(listing)) => listing.items,
     };
 
+    // Resource discovery stores metadata only. No resources/read request is sent.
+    let resource_listing = tokio::time::timeout(
+        TOOL_LIST_TIMEOUT,
+        client
+            .peer()
+            .list_all_resources_with_max_pages(MAX_TOOL_LIST_PAGES),
+    )
+    .await;
+    let resources = match resource_listing {
+        Err(_) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(McpStreamableHttpFailure::ResourceListingTimeout);
+        }
+        Ok(Err(_)) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(McpStreamableHttpFailure::ResourceListingFailed);
+        }
+        Ok(Ok(listing)) => listing.items,
+    };
+    if resources.len() > MAX_DISCOVERED_RESOURCES_PER_SERVER {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(McpStreamableHttpFailure::TooManyDiscoveredResources);
+    }
+
+    let mut resource_entries = Vec::with_capacity(resources.len());
+    for resource in resources {
+        let entry = match McpDiscoveredResource::new_pending(
+            server.id().clone(),
+            server.revision(),
+            resource.uri,
+            resource.name,
+            resource.title,
+            resource.description,
+            resource.mime_type,
+            resource.size,
+        ) {
+            Ok(entry) => entry,
+            Err(_) => {
+                let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+                return Err(McpStreamableHttpFailure::InvalidRemoteResourceMetadata);
+            }
+        };
+        resource_entries.push(entry);
+    }
+
     if tools.len() > MAX_DISCOVERED_TOOLS_PER_SERVER {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
         return Err(McpStreamableHttpFailure::TooManyDiscoveredTools);
@@ -266,6 +315,14 @@ pub async fn discover_streamable_http_tools(
     // every changed entry returns to Pending.
     if catalog
         .replace_discovery_snapshot(server.id(), server.revision(), entries)
+        .is_err()
+    {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(McpStreamableHttpFailure::CatalogUpdateFailed);
+    }
+
+    if catalog
+        .replace_resource_discovery_snapshot(server.id(), server.revision(), resource_entries)
         .is_err()
     {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
