@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1579 2/2 SUCCESS no snapshot documental `823129e`; 7/7 AC PASS; browser isolado, execução remota e auditoria formal de supply chain continuam pendentes.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP (registry, catálogo, review, Streamable HTTP, UI e registro guardado no ToolDispatcher) com 7/7 AC PASS apenas no escopo delimitado; CI PR #1594 / run `51859224284` passou Windows x64 e GUI (2/3 jobs), mas o gate RustSec falhou. `paste` não aparece no grafo normal/build Windows x64; `ttf-parser` permanece ativo via GPUI. Browser FR-014 Must, auditoria supply-chain, residual DNS/R2-R8 e CR-0001 continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -223,3 +223,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Último HEAD validado: `823129e6adc67558a09f21c3784aa0266201013b`. A atualização desta evidência cria um novo snapshot documental, que exige CI própria antes da integração final.
 - B-008 continua GATED; `tools/call`, `resources/read`, OAuth/bearer, STDIO e browser pessoal permanecem desabilitados.
 
+
+
+## 18. Revalidação da CI #1594 e evidência gráfica — 2026-12-25
+
+- HEAD: `7d5847ad7ac6a79680861241a03f270d1e0db6f4`; PR #22 Draft/open, mergeable.
+- CI PR #1594 / run `51859224284`: Windows x64 `160330078520` SUCCESS e Windows 11 GUI `160330078266` SUCCESS; RustSec/SBOM `160330078687` FAIL. Total 2/3 jobs SUCCESS; não é workflow verde.
+- Cada target aprovou 361 testes workspace + `skill_catalog_import`; x64 também aprovou integração Ollama real e streaming; GUI aprovou Release, navegação/captura/resize e encerramento limpo.
+- Artifact GUI `17878020993`, 28 arquivos, SHA-256 `0c8a2226d1c1c7026c32352ec4a20c4e01cc3921ceda21e56a6d2275a06ea4e8`. A captura da rota MCP mostra fixture Disabled e nenhuma conexão; nenhum botão de discovery, review ou revoke foi acionado. A tela de Agents separa Aprovar, Negar e Retomar. Foreground activation não concedida.
+- Quatro SBOMs CycloneDX 1.6 (468/58/59/153 componentes) e upload passaram; artifact `17877342119`. `cargo audit --deny warnings` negou `paste 1.0.15` (RUSTSEC-2024-0436) e `ttf-parser 0.25.1` (RUSTSEC-2026-0192).
+- Grafo normal/build Windows x64 exclui `paste`, mas inclui `ttf-parser` através do GPUI/renderer. O `cargo audit` global continua bloqueado por ambos no Cargo.lock; nenhuma allowlist/ignore foi criada.
+- Revisão de metadados de licenças permanece aberta (25 ocorrências não-SPDX, quatro crates Capri sem `license`). M0012 segue IN_PROGRESS; 7/7 AC PASS é somente o slice MCP aprovado. Browser/CR-0001, R2/R8 e supply chain impedem DONE.
+- PR #16 reconciliada, `mergeable=true`; head `43cf5721079c94f94a420580bf6d3895a2c23625`; CI #1596 GUI PASS e x64 pendente. CI #1595 x64 pendente na última consulta. Main inalterada.

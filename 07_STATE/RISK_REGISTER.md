@@ -368,3 +368,20 @@ CI #1572 / run `51827529052` terminou 2/2 SUCCESS no HEAD `06cfc2c2df8701a7c1723
 - B-008 continua GATED; nenhum Sensitive/Destructive.
 
 Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`. Não declarar risco aceito por inferência.
+
+
+## M0012 — atualização dos riscos após CI #1594 (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Metadados remotos continuam não confiáveis/Pending até revisão; a captura GUI confirma que o fixture permanece Disabled e sem conexão. Browser e conteúdo de página não estão cobertos. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado, Host preservado, redirects/proxies off, TLS/timeouts testados. Resolver do SO via `ToSocketAddrs` continua bloqueante e não pode ser abortado à força; timeout 5 s, uma vaga global e shutdown 250 ms apenas limitam o impacto. |
+| M0012-R3 | **MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED** | DEC-020 exclui OAuth/bearer/credenciais reais. Teste 401 com desafio `invalid_token` falha fechado, sem Authorization/Cookie e sem retry/refresh; lifecycle de auth continua fora do escopo. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — AUDIT BLOCKED** | CI #1594: SBOMs CycloneDX 1.6 e upload PASS; `cargo audit --deny warnings` FAIL por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). `paste` ausente do grafo normal/build Windows x64, mas continua no scan global Cargo.lock; `ttf-parser` aparece no grafo de produção. 25 metadados transitivos não-SPDX e quatro crates próprias sem `license` declarado mantêm revisão jurídica/licenças aberta. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil Browser dedicado isolado ainda não existe; sessão/cookies pessoais não podem ser usados. FR-014 segue Must; CR-0001 aguarda decisão. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP permanece desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; não afirmar cancelamento forçado. |
+
+- CI #1594 / run `51859224284`: Windows x64 e GUI **SUCCESS**; supply-chain **FAIL**. Evidência detalhada em `07_STATE/EVIDENCE/M0012/CI-RUN-51859224284-SUPPLY-CHAIN-2026-12-25.md`.
+- Nenhum advisory foi ignorado ou aceito. Nenhuma licença foi atribuída ao produto por inferência. B-008 permanece GATED.
