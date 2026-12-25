@@ -141,3 +141,70 @@ jobs:
             ${{ runner.temp }}\capri-mcp-discovery-windows11-arm64*
           if-no-files-found: error
           retention-days: 7
+
+  supply_chain:
+    name: RustSec audit and CycloneDX SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout validated branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+
+      - name: Install pinned supply-chain tools
+        run: |
+          cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
+          cargo +1.100.1 install cargo-cyclonedx --version 0.5.10 --locked
+
+      - name: Generate and validate CycloneDX 1.6 SBOMs
+        run: |
+          cargo +1.100.1 cyclonedx --format json --spec-version 1.6 --license-strict
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifests = [
+              Path("apps/capri-desktop/Cargo.toml"),
+              Path("crates/capri-domain/Cargo.toml"),
+              Path("crates/capri-application/Cargo.toml"),
+              Path("crates/capri-infrastructure/Cargo.toml"),
+          ]
+          sboms = [manifest.parent / "bom.json" for manifest in manifests]
+          missing = [str(path) for path in sboms if not path.is_file()]
+          if missing:
+              raise SystemExit(f"SBOM ausente para manifest(s): {', '.join(missing)}")
+
+          for path in sboms:
+              document = json.loads(path.read_text(encoding="utf-8"))
+              if document.get("bomFormat") != "CycloneDX" or document.get("specVersion") != "1.6":
+                  raise SystemExit(f"Formato/versão CycloneDX inesperado: {path}")
+              component_count = len(document.get("components", []))
+              if component_count == 0:
+                  raise SystemExit(f"SBOM sem componentes: {path}")
+              print(f"PASS: {path} — {component_count} componentes")
+          PY
+        shell: bash
+
+      - name: Audit locked dependencies against RustSec
+        run: cargo +1.100.1 audit --file Cargo.lock --deny warnings
+
+      - name: Upload CycloneDX SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-cyclonedx-sbom-${{ github.run_id }}
+          path: |
+            apps/capri-desktop/bom.json
+            crates/capri-domain/bom.json
+            crates/capri-application/bom.json
+            crates/capri-infrastructure/bom.json
+          if-no-files-found: error
+          retention-days: 30
