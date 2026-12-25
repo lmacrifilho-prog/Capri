@@ -657,7 +657,10 @@ mod tests {
             let mut buffer = [0_u8; 1024];
             loop {
                 let count = stream.read(&mut buffer).unwrap();
-                assert!(count > 0, "HTTP client closed before sending request headers");
+                assert!(
+                    count > 0,
+                    "HTTP client closed before sending request headers"
+                );
                 request.extend_from_slice(&buffer[..count]);
                 if request.windows(4).any(|window| window == b"\r\n\r\n") {
                     break;
@@ -666,9 +669,7 @@ mod tests {
             let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
             assert!(request.starts_with("get /mcp http/1.1"));
             assert!(
-                request
-                    .lines()
-                    .any(|line| line == expected_host.as_str()),
+                request.lines().any(|line| line == expected_host.as_str()),
                 "the HTTP Host header must retain the configured hostname"
             );
 
@@ -681,9 +682,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let status = runtime.block_on(async {
-            client.get(endpoint.as_str()).send().await.unwrap().status()
-        });
+        let status = runtime
+            .block_on(async { client.get(endpoint.as_str()).send().await.unwrap().status() });
         server_thread.join().unwrap();
         assert_eq!(status, reqwest::StatusCode::OK);
     }
