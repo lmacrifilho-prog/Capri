@@ -1,8 +1,8 @@
-//! Cliente Streamable HTTP MCP com DNS validado e pinning de endereço.
+//! Probe Streamable HTTP MCP com DNS validado e pinning de endereço.
 //!
-//! Este módulo apenas prepara um transporte cliente. Não executa tools, não
-//! persiste aprovações e não concede permissões. A conexão/descoberta deve ser
-//! iniciada por um fluxo explícito de aplicação, fora da thread de renderização.
+//! O único caminho público executa uma descoberta explícita e fecha a sessão
+//! dentro do próprio caso de uso. Não expõe um transporte reutilizável, não
+//! lista/chama tools e não concede permissões de execução.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::time::Duration;
@@ -14,12 +14,18 @@ use capri_domain::mcp::{McpServerEndpoint, McpServerValueFailure};
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
 };
+use rmcp::{
+    ClientLifecycleMode, ClientServiceExt,
+    model::{ClientConfig, ProtocolVersion},
+};
 use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const PROBE_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_SSE_EVENT_BYTES: usize = 64 * 1024;
 const MAX_ERROR_RESPONSE_BYTES: usize = 8 * 1024;
@@ -36,37 +42,28 @@ pub enum McpStreamableHttpFailure {
     DnsReturnedNoAddresses,
     UnsafeResolvedAddress,
     HttpClientBuildFailed,
+    HandshakeTimeout,
+    HandshakeFailed,
+    ServerChangedDuringProbe,
+    SessionCloseTimeout,
+    SessionCloseFailed,
     RuntimeUnavailable,
 }
 
-/// Resolve, validate and pin a configured server endpoint, then prepare an
-/// RMCP Streamable HTTP client transport.
+/// Performs one explicit MCP discovery probe and closes the connection.
 ///
-/// DNS is performed on Tokio's blocking pool because the platform resolver is
-/// synchronous. The caller must invoke this from Capri's managed backend Tokio
-/// runtime; this function does not create or own a runtime. Constructing the
-/// transport does not open a socket or send an MCP request.
-pub async fn prepare_streamable_http_transport(
+/// The permit is checked before DNS and consumed again immediately before the
+/// RMCP handshake. The raw transport and running client never escape this
+/// function, preventing callers from retaining a prepared connection after
+/// revocation. This probe only performs `server/discover`; it never lists or
+/// calls tools/resources.
+pub async fn probe_streamable_http_server(
     registry: McpServerRegistryService,
     permit: McpServerConnectionPermit,
-) -> Result<StreamableHttpClientTransport<reqwest::Client>, McpStreamableHttpFailure> {
+) -> Result<(), McpStreamableHttpFailure> {
     let server = registry
-        .consume_connection_probe(permit)
-        .map_err(|failure| match failure {
-            McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
-            McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
-            McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
-                McpStreamableHttpFailure::ServerRevisionMismatch
-            }
-            McpServerRegistryFailure::ConnectionPermitExpired => {
-                McpStreamableHttpFailure::ConnectionPermitExpired
-            }
-            McpServerRegistryFailure::StoreUnavailable
-            | McpServerRegistryFailure::CorruptData
-            | McpServerRegistryFailure::InvalidRegistration(_) => {
-                McpStreamableHttpFailure::RegistryUnavailable
-            }
-        })?;
+        .validate_connection_probe(&permit)
+        .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
     let endpoint_for_resolution = endpoint.clone();
@@ -76,10 +73,77 @@ pub async fn prepare_streamable_http_transport(
     .await
     .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
 
-    // Reqwest and RMCP initialize Tokio-backed workers while building their
-    // clients/transports. Keep this work on the managed async runtime; only
-    // the synchronous platform DNS lookup belongs on spawn_blocking.
-    build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)
+    let transport =
+        build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
+
+    // DNS may block and the user may edit/revoke the server meanwhile. Consume
+    // the single-use permit only at the final connection boundary.
+    registry
+        .consume_connection_probe(permit)
+        .map_err(map_registry_failure)?;
+
+    let mut client = tokio::time::timeout(
+        PROBE_HANDSHAKE_TIMEOUT,
+        ClientConfig::default().serve_with_lifecycle(
+            transport,
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+            },
+        ),
+    )
+    .await
+    .map_err(|_| McpStreamableHttpFailure::HandshakeTimeout)?
+    .map_err(|_| McpStreamableHttpFailure::HandshakeFailed)?;
+
+    // A revocation during the bounded handshake is observed before success is
+    // reported. The client is closed either way; no reusable session is exposed.
+    let current = match registry.get_server(server.id()) {
+        Ok(current) => current,
+        Err(failure) => {
+            let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+            return Err(map_registry_failure(failure));
+        }
+    };
+    let remains_current = current.as_ref().is_some_and(|current| {
+        current.state() == capri_domain::mcp::McpServerState::Disabled
+            && current.revision() == server.revision()
+    });
+    if !remains_current {
+        let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
+        return Err(match current {
+            Some(current) if current.state() == capri_domain::mcp::McpServerState::Revoked => {
+                McpStreamableHttpFailure::ServerRevoked
+            }
+            Some(current) if current.revision() != server.revision() => {
+                McpStreamableHttpFailure::ServerRevisionMismatch
+            }
+            _ => McpStreamableHttpFailure::ServerRevoked,
+        });
+    }
+
+    match client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err(McpStreamableHttpFailure::SessionCloseTimeout),
+        Err(_) => Err(McpStreamableHttpFailure::SessionCloseFailed),
+    }
+}
+
+fn map_registry_failure(failure: McpServerRegistryFailure) -> McpStreamableHttpFailure {
+    match failure {
+        McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
+        McpServerRegistryFailure::InvalidState => McpStreamableHttpFailure::ServerRevoked,
+        McpServerRegistryFailure::RevisionMismatch | McpServerRegistryFailure::Conflict => {
+            McpStreamableHttpFailure::ServerRevisionMismatch
+        }
+        McpServerRegistryFailure::ConnectionPermitExpired => {
+            McpStreamableHttpFailure::ConnectionPermitExpired
+        }
+        McpServerRegistryFailure::StoreUnavailable
+        | McpServerRegistryFailure::CorruptData
+        | McpServerRegistryFailure::InvalidRegistration(_) => {
+            McpStreamableHttpFailure::RegistryUnavailable
+        }
+    }
 }
 
 fn build_streamable_http_transport(
@@ -364,10 +428,244 @@ mod tests {
             .build()
             .unwrap();
         let failure = runtime
-            .block_on(prepare_streamable_http_transport(registry, permit))
+            .block_on(probe_streamable_http_server(registry, permit))
             .err();
 
         assert_eq!(failure, Some(McpStreamableHttpFailure::ServerRevoked));
+    }
+
+    #[test]
+    fn explicit_probe_performs_discover_handshake_and_closes_the_connection() {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::Arc;
+        use std::thread;
+
+        fn read_http_request(stream: &mut TcpStream) -> Vec<u8> {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 4096];
+            let mut header_end = None;
+            let mut content_length = 0_usize;
+
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0, "HTTP client closed before sending a request");
+                request.extend_from_slice(&buffer[..count]);
+
+                if header_end.is_none()
+                    && let Some(position) =
+                        request.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&request[..position]);
+                    content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .expect("RMCP request should have a Content-Length");
+                    header_end = Some(position + 4);
+                }
+
+                if let Some(end) = header_end
+                    && request.len() >= end + content_length
+                {
+                    break;
+                }
+            }
+            request
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server_thread = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_http_request(&mut stream);
+            let header_end = request
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+                .unwrap()
+                + 4;
+            let request_json: serde_json::Value =
+                serde_json::from_slice(&request[header_end..]).unwrap();
+            assert_eq!(request_json["method"], "server/discover");
+
+            let response_json = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": request_json["id"],
+                "result": {
+                    "resultType": "complete",
+                    "supportedVersions": ["2026-07-28"],
+                    "capabilities": {},
+                    "ttlMs": 0,
+                    "cacheScope": "private"
+                }
+            });
+            let response_body = response_json.to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(store));
+        let id = McpServerId::new("probe-http").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Local probe",
+                endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(probe_streamable_http_server(registry.clone(), permit))
+            .unwrap();
+        server_thread.join().unwrap();
+
+        let still_disabled = registry.get_server(&id).unwrap().unwrap();
+        assert_eq!(
+            still_disabled.state(),
+            capri_domain::mcp::McpServerState::Disabled
+        );
+        assert_eq!(still_disabled.revision(), server.revision());
+    }
+
+    #[test]
+    fn probe_reports_revocation_that_occurs_during_discovery_handshake() {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::Arc;
+        use std::thread;
+
+        fn read_http_request(stream: &mut TcpStream) -> Vec<u8> {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 4096];
+            let mut header_end = None;
+            let mut content_length = 0_usize;
+
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0, "HTTP client closed before sending a request");
+                request.extend_from_slice(&buffer[..count]);
+
+                if header_end.is_none()
+                    && let Some(position) =
+                        request.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&request[..position]);
+                    content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .expect("RMCP request should have a Content-Length");
+                    header_end = Some(position + 4);
+                }
+
+                if let Some(end) = header_end
+                    && request.len() >= end + content_length
+                {
+                    break;
+                }
+            }
+            request
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(store));
+        let id = McpServerId::new("revoked-during-probe").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Revocation race probe",
+                endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+
+        let registry_on_server = registry.clone();
+        let id_on_server = id.clone();
+        let server_thread = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_http_request(&mut stream);
+            let header_end = request
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+                .unwrap()
+                + 4;
+            let request_json: serde_json::Value =
+                serde_json::from_slice(&request[header_end..]).unwrap();
+            assert_eq!(request_json["method"], "server/discover");
+
+            // Revoke only after the transport reached the server, but before
+            // the handshake response allows the client to declare success.
+            assert!(registry_on_server.revoke(&id_on_server).unwrap());
+
+            let response_json = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": request_json["id"],
+                "result": {
+                    "resultType": "complete",
+                    "supportedVersions": ["2026-07-28"],
+                    "capabilities": {},
+                    "ttlMs": 0,
+                    "cacheScope": "private"
+                }
+            });
+            let response_body = response_json.to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                response_body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(probe_streamable_http_server(registry.clone(), permit));
+        server_thread.join().unwrap();
+
+        assert_eq!(result, Err(McpStreamableHttpFailure::ServerRevoked));
+        let revoked = registry.get_server(&id).unwrap().unwrap();
+        assert_eq!(revoked.state(), capri_domain::mcp::McpServerState::Revoked);
+        assert_eq!(revoked.revision(), server.revision() + 1);
     }
 
     #[test]
