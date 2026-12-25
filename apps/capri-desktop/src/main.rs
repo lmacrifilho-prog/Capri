@@ -143,6 +143,13 @@ fn create_application_runtime() -> ApplicationRuntime {
             capri_infrastructure::windows_provider_profile_storage::open_default_mcp_tool_catalog_store()
         {
             runtime = runtime.with_mcp_tool_catalog_store(Arc::new(catalog_store));
+            if runtime.mcp_tool_catalog().is_some() {
+                if let Ok(discovery_adapter) =
+                    capri_infrastructure::mcp_streamable_http::TokioMcpStreamableHttpDiscoveryAdapter::new()
+                {
+                    runtime = runtime.with_mcp_discovery_port(Arc::new(discovery_adapter));
+                }
+            }
         }
     }
     runtime
