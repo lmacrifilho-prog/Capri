@@ -123,6 +123,11 @@ pub async fn probe_streamable_http_server(
     if !remains_current {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
         return Err(match current {
+            Some(current)
+                if current.state() == capri_domain::mcp::McpServerState::Revoked =>
+            {
+                McpStreamableHttpFailure::ServerRevoked
+            }
             Some(current) if current.revision() != server.revision() => {
                 McpStreamableHttpFailure::ServerRevisionMismatch
             }
@@ -196,6 +201,11 @@ pub async fn discover_streamable_http_tools(
     }) {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
         return Err(match current {
+            Some(current)
+                if current.state() == capri_domain::mcp::McpServerState::Revoked =>
+            {
+                McpStreamableHttpFailure::ServerRevoked
+            }
             Some(current) if current.revision() != server.revision() => {
                 McpStreamableHttpFailure::ServerRevisionMismatch
             }
@@ -279,6 +289,11 @@ pub async fn discover_streamable_http_tools(
     }) {
         let _ = client.close_with_timeout(PROBE_CLOSE_TIMEOUT).await;
         return Err(match current {
+            Some(current)
+                if current.state() == capri_domain::mcp::McpServerState::Revoked =>
+            {
+                McpStreamableHttpFailure::ServerRevoked
+            }
             Some(current) if current.revision() != server.revision() => {
                 McpStreamableHttpFailure::ServerRevisionMismatch
             }
