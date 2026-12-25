@@ -1078,6 +1078,20 @@ mod tests {
         .unwrap()
     }
 
+    fn resource() -> McpDiscoveredResource {
+        McpDiscoveredResource::new_pending(
+            McpServerId::new("research").unwrap(),
+            1,
+            "capri://docs/overview",
+            "overview",
+            Some("Overview".to_owned()),
+            Some("Metadata only".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(256),
+        )
+        .unwrap()
+    }
+
     fn policy(entry: &McpDiscoveredTool, revision: u64) -> McpToolExecutionPolicy {
         McpToolExecutionPolicy::new_local(
             entry.server_id().clone(),
@@ -1133,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_v1_database_is_upgraded_to_v2_without_losing_catalog_data() {
+    fn schema_v1_database_is_upgraded_to_v3_without_losing_catalog_data() {
         let connection = Connection::open_in_memory().unwrap();
         connection.execute_batch(MIGRATIONS_TABLE_SQL).unwrap();
         connection.execute_batch(MIGRATION_V1_SQL).unwrap();
@@ -1175,6 +1189,13 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
+        let has_resource_table: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='capri_mcp_resource_catalog')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         let version: i64 = connection
             .query_row(
                 "SELECT MAX(version) FROM capri_mcp_tool_catalog_migrations",
@@ -1183,7 +1204,62 @@ mod tests {
             )
             .unwrap();
         assert!(has_policy_table);
-        assert_eq!(version, 2);
+        assert!(has_resource_table);
+        assert_eq!(version, 3);
+    }
+
+    #[test]
+    fn resource_snapshot_persists_metadata_and_review_with_compare_and_swap() {
+        let path = unique_database_path();
+        let candidate = resource();
+        {
+            let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
+            store
+                .replace_resource_snapshot(
+                    candidate.server_id(),
+                    candidate.server_revision(),
+                    std::slice::from_ref(&candidate),
+                )
+                .unwrap();
+            assert_eq!(
+                store.list_resources_for_server(candidate.server_id()).unwrap(),
+                vec![candidate.clone()]
+            );
+
+            let approved = candidate
+                .reviewed(
+                    candidate.revision(),
+                    candidate.content_fingerprint(),
+                    McpToolReviewDecision::Approve,
+                )
+                .unwrap();
+            assert!(
+                store
+                    .update_resource_review(
+                        &approved,
+                        candidate.revision(),
+                        candidate.content_fingerprint()
+                    )
+                    .unwrap()
+            );
+            assert!(
+                !store
+                    .update_resource_review(
+                        &approved,
+                        candidate.revision(),
+                        candidate.content_fingerprint()
+                    )
+                    .unwrap()
+            );
+        }
+        {
+            let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
+            let loaded = store.list_resources_for_server(candidate.server_id()).unwrap();
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(loaded[0].uri(), "capri://docs/overview");
+            assert_eq!(loaded[0].review_state(), McpToolReviewState::Approved);
+        }
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
