@@ -306,7 +306,7 @@ mod tests {
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
                 .unwrap();
-            thread::sleep(Duration::from_secs(3));
+            thread::sleep(Duration::from_secs(6));
         });
 
         let uri = format!("http://127.0.0.1:{}/mcp", address.port());
@@ -320,8 +320,8 @@ mod tests {
                 &parsed_endpoint,
                 None,
                 &[address],
-                Duration::from_secs(2),
-                Duration::from_secs(2),
+                Duration::from_secs(10),
+                Duration::from_secs(5),
             )
             .unwrap();
             let response = client.get(uri).send().await.unwrap();
