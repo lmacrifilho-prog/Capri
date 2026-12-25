@@ -281,9 +281,7 @@ fn create_ci_agent_recovery_runtime() -> Result<ApplicationRuntime, String> {
 #[cfg(all(windows, feature = "ci-mcp-discovery-smoke"))]
 fn seed_ci_mcp_discovery_fixture(runtime: &ApplicationRuntime) -> Result<(), String> {
     if runtime.mcp_discovery().is_none() {
-        return Err(
-            "MCP discovery adapter is not composed in the CI desktop runtime.".to_owned(),
-        );
+        return Err("MCP discovery adapter is not composed in the CI desktop runtime.".to_owned());
     }
     let registry = runtime.mcp_server_registry().ok_or_else(|| {
         "MCP server registry is unavailable in the CI desktop runtime.".to_owned()
