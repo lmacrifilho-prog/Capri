@@ -475,9 +475,18 @@ fn schema_value_is_bounded(value: &Value, depth: usize) -> bool {
 
 fn content_fingerprint(name: &str, description: Option<&str>, schema: &str) -> String {
     let mut digest = Sha256::new();
+    // Preserve existing fingerprints for None and non-empty descriptions.
+    // The NUL sentinel distinguishes Some("") from None; control characters
+    // are rejected during validation, so the sentinel cannot collide with
+    // valid remote description content.
+    let fingerprint_description = match description {
+        Some("") => "\0",
+        Some(value) => value,
+        None => "",
+    };
     for value in [
         name.as_bytes(),
-        description.unwrap_or("").as_bytes(),
+        fingerprint_description.as_bytes(),
         schema.as_bytes(),
     ] {
         digest.update((value.len() as u64).to_be_bytes());
@@ -506,15 +515,46 @@ mod tests {
         .unwrap()
     }
 
-    fn candidate(server: &McpServerRegistration, description: &str) -> McpDiscoveredTool {
+    fn candidate_with_description(
+        server: &McpServerRegistration,
+        description: Option<&str>,
+    ) -> McpDiscoveredTool {
         McpDiscoveredTool::new_pending(
             server.id().clone(),
             server.revision(),
             "search",
-            Some(description.to_owned()),
+            description.map(str::to_owned),
             r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
         )
         .unwrap()
+    }
+
+    fn candidate(server: &McpServerRegistration, description: &str) -> McpDiscoveredTool {
+        candidate_with_description(server, Some(description))
+    }
+
+    #[test]
+    fn absent_and_empty_descriptions_have_distinct_fingerprints_and_reset_review() {
+        let server = server();
+        let without_description = candidate_with_description(&server, None);
+        let with_empty_description = candidate_with_description(&server, Some(""));
+
+        assert_ne!(
+            without_description.content_fingerprint(),
+            with_empty_description.content_fingerprint()
+        );
+
+        let approved = without_description
+            .reviewed(
+                without_description.revision(),
+                without_description.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let refreshed = approved.refreshed(with_empty_description).unwrap();
+
+        assert_eq!(refreshed.review_state(), McpToolReviewState::Pending);
+        assert_eq!(refreshed.revision(), approved.revision() + 1);
     }
 
     #[test]
