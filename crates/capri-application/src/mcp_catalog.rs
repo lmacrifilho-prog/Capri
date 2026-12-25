@@ -628,11 +628,8 @@ impl McpToolCatalogService {
             return Err(McpToolCatalogFailure::ServerRevisionMismatch);
         }
 
-        self.store.replace_resource_snapshot(
-            server_id,
-            expected_server_revision,
-            &reconciled,
-        )?;
+        self.store
+            .replace_resource_snapshot(server_id, expected_server_revision, &reconciled)?;
         Ok(reconciled)
     }
 
@@ -643,7 +640,12 @@ impl McpToolCatalogService {
         let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
         self.store
             .list_resources_for_server(&id)
-            .map(|entries| entries.iter().map(McpDiscoveredResourceSummary::from).collect())
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(McpDiscoveredResourceSummary::from)
+                    .collect()
+            })
             .map_err(Into::into)
     }
 
@@ -1085,13 +1087,20 @@ mod tests {
             .replace_resource_discovery_snapshot(
                 &id,
                 1,
-                vec![discovered_resource(&id, "Overview", "capri://docs/overview")],
+                vec![discovered_resource(
+                    &id,
+                    "Overview",
+                    "capri://docs/overview",
+                )],
             )
             .unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].review_state(), McpToolReviewState::Pending);
         assert_eq!(
-            catalog.list_resource_summaries_by_server_id(id.as_str()).unwrap()[0].uri,
+            catalog
+                .list_resource_summaries_by_server_id(id.as_str())
+                .unwrap()[0]
+                .uri,
             "capri://docs/overview"
         );
 
@@ -1132,7 +1141,11 @@ mod tests {
             .replace_resource_discovery_snapshot(
                 &id,
                 1,
-                vec![discovered_resource(&id, "Updated overview", "capri://docs/overview")],
+                vec![discovered_resource(
+                    &id,
+                    "Updated overview",
+                    "capri://docs/overview",
+                )],
             )
             .unwrap();
         assert_eq!(refreshed[0].review_state(), McpToolReviewState::Pending);
