@@ -604,6 +604,58 @@ mod tests {
     }
 
     #[test]
+    fn reqwest_connects_to_the_explicitly_pinned_hostname_address() {
+        use std::io::{Read, Write};
+        use std::net::{IpAddr, Ipv4Addr, TcpListener};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let endpoint = endpoint(&format!("http://localhost:{}/mcp", address.port()));
+        let pinned = [address];
+        let client = build_pinned_http_client(&endpoint, Some("localhost"), &pinned).unwrap();
+
+        let server_thread = thread::spawn(move || {
+            let (mut stream, peer) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            assert_eq!(peer.ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0, "HTTP client closed before sending request headers");
+                request.extend_from_slice(&buffer[..count]);
+                if request.windows(4).any(|window| window == b"\\r\\n\\r\\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
+            assert!(request.starts_with("get /mcp http/1.1"));
+            assert!(
+                request.lines().any(|line| line == format!("host: localhost:{}", address.port())),
+                "the HTTP Host header must retain the configured hostname"
+            );
+
+            stream
+                .write_all(b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok")
+                .unwrap();
+        });
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let status = runtime.block_on(async {
+            client.get(endpoint.as_str()).send().await.unwrap().status()
+        });
+        server_thread.join().unwrap();
+        assert_eq!(status, reqwest::StatusCode::OK);
+    }
+
+    #[test]
     fn transport_preparation_does_not_open_a_socket() {
         use std::net::TcpListener;
 
