@@ -3140,6 +3140,99 @@ impl CapriRootView {
         .detach();
     }
 
+    fn discover_mcp_server(
+        &mut self,
+        server_id: String,
+        expected_server_revision: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(discovery) = self.runtime.mcp_discovery().cloned() else {
+            self.mcp_tool_notice = Some(
+                "A descoberta remota MCP não está composta neste runtime. Nenhuma conexão foi aberta."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_tool_notice = Some(
+                "O catálogo local MCP está indisponível. Nenhuma conexão foi aberta."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+
+        self.mcp_tool_inventory = McpToolInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_resource_inventory = McpResourceInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = Some(
+            "Conexão explícita em andamento. A descoberta registra somente metadados pendentes."
+                .to_owned(),
+        );
+        cx.notify();
+
+        let task_server_id = server_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            // The adapter owns its managed Tokio runtime. This blocking boundary
+            // runs on GPUI's background executor, never on the render thread.
+            let result = discovery.discover_server(&task_server_id, expected_server_revision);
+            let tools = catalog.list_tool_summaries_by_server_id(&task_server_id);
+            let resources = catalog.list_resource_summaries_by_server_id(&task_server_id);
+            (result, tools, resources)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, tools, resources) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                let tools_request_is_current = matches!(
+                    &view.mcp_tool_inventory,
+                    McpToolInventory::Loading { server_id: current } if current == &server_id
+                );
+                let resources_request_is_current = matches!(
+                    &view.mcp_resource_inventory,
+                    McpResourceInventory::Loading { server_id: current } if current == &server_id
+                );
+                if !tools_request_is_current || !resources_request_is_current {
+                    return;
+                }
+
+                view.mcp_tool_inventory = match tools {
+                    Ok(tools) => McpToolInventory::Loaded {
+                        server_id: server_id.clone(),
+                        tools,
+                    },
+                    Err(_) => McpToolInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_resource_inventory = match resources {
+                    Ok(resources) => McpResourceInventory::Loaded {
+                        server_id: server_id.clone(),
+                        resources,
+                    },
+                    Err(_) => McpResourceInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_tool_notice = Some(match result {
+                    Ok(summary) => format!(
+                        "Descoberta concluída: {} ferramenta(s) e {} recurso(s) em revisão. Nenhuma ferramenta foi executada; conteúdo de recursos não foi lido.",
+                        summary.tools_discovered, summary.resources_discovered
+                    ),
+                    Err(_) => {
+                        "A descoberta MCP falhou ou foi rejeitada pela política. Nenhuma capacidade de execução foi criada.".to_owned()
+                    }
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn load_mcp_tool_inventory(&mut self, server_id: String, cx: &mut Context<Self>) {
         let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
             self.mcp_tool_inventory = McpToolInventory::NotConfigured;
@@ -3969,6 +4062,41 @@ impl CapriRootView {
             );
 
         if server.state == McpServerDisplayState::Disabled {
+            if self.runtime.mcp_discovery().is_some() {
+                let discovery_server_id = server_id.clone();
+                let discovery_server_revision = server.revision;
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "mcp-server-discover-{server_id}"
+                        )))
+                        .debug_selector({
+                            let selector = format!("mcp-server-discover-{server_id}");
+                            move || selector.clone()
+                        })
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!(
+                            "Conectar explicitamente ao servidor {} e descobrir metadados MCP",
+                            server.display_name
+                        ))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.discover_mcp_server(
+                                discovery_server_id.clone(),
+                                discovery_server_revision,
+                                cx,
+                            );
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Descobrir / atualizar inventário"),
+                );
+            }
             if self.runtime.mcp_tool_catalog().is_some() {
                 let catalog_server_id = server_id.clone();
                 row = row.child(
