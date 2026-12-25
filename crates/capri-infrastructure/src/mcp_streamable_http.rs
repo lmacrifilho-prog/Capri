@@ -770,11 +770,9 @@ mod tests {
             assert!(!started.load(Ordering::SeqCst));
             drop(held);
 
-            let result = await_bounded_blocking_resolution(
-                gate,
-                Duration::from_secs(1),
-                || Ok((None, Vec::new())),
-            )
+            let result = await_bounded_blocking_resolution(gate, Duration::from_secs(1), || {
+                Ok((None, Vec::new()))
+            })
             .await;
             assert_eq!(result, Ok((None, Vec::new())));
         });
@@ -808,8 +806,7 @@ mod tests {
             assert_eq!(first, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
 
             let wait_started = Instant::now();
-            while !started.load(Ordering::SeqCst)
-                && wait_started.elapsed() < Duration::from_secs(1)
+            while !started.load(Ordering::SeqCst) && wait_started.elapsed() < Duration::from_secs(1)
             {
                 thread::yield_now();
             }
