@@ -19,7 +19,9 @@ use capri_application::conversation::{
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
     ConversationSummary,
 };
-use capri_application::mcp_catalog::{McpDiscoveredToolSummary, McpToolReviewDisplayState};
+use capri_application::mcp_catalog::{
+    McpDiscoveredResourceSummary, McpDiscoveredToolSummary, McpToolReviewDisplayState,
+};
 use capri_application::mcp_servers::{McpServerDisplayState, McpServerSummary};
 use capri_application::provider_connection::ProviderCancellation;
 use capri_application::skills::{
@@ -470,6 +472,22 @@ enum McpToolInventory {
 }
 
 #[derive(Debug, Clone)]
+enum McpResourceInventory {
+    NotConfigured,
+    NotRequested,
+    Loading {
+        server_id: String,
+    },
+    Loaded {
+        server_id: String,
+        resources: Vec<McpDiscoveredResourceSummary>,
+    },
+    Unavailable {
+        server_id: String,
+    },
+}
+
+#[derive(Debug, Clone)]
 enum ProviderProfileInventory {
     NotConfigured,
     Loading,
@@ -894,6 +912,7 @@ struct CapriRootView {
     provider_profile_inventory: ProviderProfileInventory,
     mcp_server_inventory: McpServerInventory,
     mcp_tool_inventory: McpToolInventory,
+    mcp_resource_inventory: McpResourceInventory,
     mcp_tool_notice: Option<String>,
     pending_mcp_revocation: Option<String>,
     mcp_server_notice: Option<String>,
@@ -944,6 +963,11 @@ impl CapriRootView {
         } else {
             McpToolInventory::NotConfigured
         };
+        let mcp_resource_inventory = if runtime.mcp_tool_catalog().is_some() {
+            McpResourceInventory::NotRequested
+        } else {
+            McpResourceInventory::NotConfigured
+        };
         let provider_profile_inventory = if repository.is_some() {
             ProviderProfileInventory::Loading
         } else {
@@ -980,6 +1004,7 @@ impl CapriRootView {
             provider_profile_inventory,
             mcp_server_inventory,
             mcp_tool_inventory,
+            mcp_resource_inventory,
             mcp_tool_notice: None,
             pending_mcp_revocation: None,
             mcp_server_notice: None,
@@ -3159,6 +3184,117 @@ impl CapriRootView {
         .detach();
     }
 
+    fn load_mcp_resource_inventory(&mut self, server_id: String, cx: &mut Context<Self>) {
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_resource_inventory = McpResourceInventory::NotConfigured;
+            self.mcp_tool_notice =
+                Some("O catálogo local de recursos MCP não está configurado.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        self.mcp_resource_inventory = McpResourceInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = None;
+        cx.notify();
+
+        let task_server_id = server_id.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { catalog.list_resource_summaries_by_server_id(&task_server_id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if !matches!(
+                    &view.mcp_resource_inventory,
+                    McpResourceInventory::Loading { server_id: current } if current == &server_id
+                ) {
+                    return;
+                }
+                view.mcp_resource_inventory = match result {
+                    Ok(resources) => McpResourceInventory::Loaded {
+                        server_id: server_id.clone(),
+                        resources,
+                    },
+                    Err(_) => McpResourceInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn review_mcp_resource(
+        &mut self,
+        server_id: String,
+        uri: String,
+        entry_revision: u64,
+        fingerprint: String,
+        approve: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_tool_notice = Some(
+                "O catálogo de recursos MCP está indisponível; nenhuma decisão foi registrada."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        self.mcp_resource_inventory = McpResourceInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = None;
+        cx.notify();
+
+        let task_server_id = server_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            let decision = catalog.review_resource_by_values(
+                &task_server_id,
+                &uri,
+                entry_revision,
+                &fingerprint,
+                approve,
+            );
+            let resources = catalog.list_resource_summaries_by_server_id(&task_server_id);
+            (decision, resources)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (decision, resources) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if !matches!(
+                    &view.mcp_resource_inventory,
+                    McpResourceInventory::Loading { server_id: current } if current == &server_id
+                ) {
+                    return;
+                }
+                view.mcp_resource_inventory = match resources {
+                    Ok(resources) => McpResourceInventory::Loaded {
+                        server_id: server_id.clone(),
+                        resources,
+                    },
+                    Err(_) => McpResourceInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_tool_notice = Some(match decision {
+                    Ok(summary) if approve && summary.review_state == McpToolReviewDisplayState::Approved =>
+                        "Metadados do recurso aprovados localmente. O conteúdo do recurso não foi lido.".to_owned(),
+                    Ok(summary) if !approve && summary.review_state == McpToolReviewDisplayState::Rejected =>
+                        "Metadados do recurso rejeitados. Nenhum conteúdo foi lido.".to_owned(),
+                    Ok(_) => "A decisão do recurso não alterou o estado esperado; atualize o catálogo.".to_owned(),
+                    Err(_) => "A revisão do recurso não foi registrada; o catálogo permanece sem alteração autorizada.".to_owned(),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn review_mcp_tool(
         &mut self,
         server_id: String,
@@ -3502,6 +3638,288 @@ impl CapriRootView {
         panel
     }
 
+    fn mcp_discovered_resource_row(
+        &self,
+        server_id: &str,
+        resource: &McpDiscoveredResourceSummary,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let state_label = match resource.review_state {
+            McpToolReviewDisplayState::Pending => "Pendente de revisão",
+            McpToolReviewDisplayState::Approved => "Metadados revisados — conteúdo não lido",
+            McpToolReviewDisplayState::Rejected => "Metadados rejeitados",
+        };
+        let mut row = div()
+            .id(SharedString::from(format!(
+                "mcp-resource-row-{server_id}-{}",
+                resource.uri
+            )))
+            .role(Role::Group)
+            .aria_label(format!(
+                "Recurso remoto {}. URI {}. Estado {}. Somente metadados; conteúdo não lido.",
+                resource.name, resource.uri, state_label
+            ))
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child(resource.name.clone()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "mcp-resource-uri-{server_id}-{}",
+                        resource.uri
+                    )))
+                    .role(Role::Group)
+                    .aria_label(format!("URI do recurso: {}", resource.uri))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(resource.uri.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!(
+                        "{} · {} · tamanho declarado {:?} bytes",
+                        resource.title.as_deref().unwrap_or("Sem título"),
+                        resource
+                            .mime_type
+                            .as_deref()
+                            .unwrap_or("MIME não informado"),
+                        resource.size_hint
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child(format!(
+                        "Fingerprint {} · servidor rev. {} · item rev. {}",
+                        resource.content_fingerprint,
+                        resource.server_revision,
+                        resource.entry_revision
+                    )),
+            )
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::WARNING))
+                    .child(state_label),
+            );
+
+        if let Some(description) = &resource.description {
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "mcp-resource-description-{server_id}-{}",
+                        resource.uri
+                    )))
+                    .role(Role::Group)
+                    .aria_label(description.clone())
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(description.clone()),
+            );
+        }
+
+        if resource.review_state == McpToolReviewDisplayState::Pending {
+            let approve_server = server_id.to_owned();
+            let approve_uri = resource.uri.clone();
+            let approve_fingerprint = resource.content_fingerprint.clone();
+            let approve_revision = resource.entry_revision;
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "mcp-resource-approve-{server_id}-{}",
+                        resource.uri
+                    )))
+                    .debug_selector({
+                        let selector = format!("mcp-resource-approve-{server_id}-{}", resource.uri);
+                        move || selector.clone()
+                    })
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Aprovar metadados do recurso {}", resource.name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.review_mcp_resource(
+                            approve_server.clone(),
+                            approve_uri.clone(),
+                            approve_revision,
+                            approve_fingerprint.clone(),
+                            true,
+                            cx,
+                        );
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                    .child("Aprovar metadados"),
+            );
+
+            let reject_server = server_id.to_owned();
+            let reject_uri = resource.uri.clone();
+            let reject_fingerprint = resource.content_fingerprint.clone();
+            let reject_revision = resource.entry_revision;
+            row = row.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "mcp-resource-reject-{server_id}-{}",
+                        resource.uri
+                    )))
+                    .debug_selector({
+                        let selector = format!("mcp-resource-reject-{server_id}-{}", resource.uri);
+                        move || selector.clone()
+                    })
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label(format!("Rejeitar metadados do recurso {}", resource.name))
+                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                        view.review_mcp_resource(
+                            reject_server.clone(),
+                            reject_uri.clone(),
+                            reject_revision,
+                            reject_fingerprint.clone(),
+                            false,
+                            cx,
+                        );
+                    }))
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::SURFACE))
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("Rejeitar metadados"),
+            );
+        }
+        row
+    }
+
+    fn mcp_resource_catalog_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut panel = div()
+            .id("mcp-resource-catalog")
+            .role(Role::Group)
+            .accessibility_id("capri.mcp-servers.resource-catalog")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .id("mcp-resource-catalog-heading")
+                    .role(Role::Group)
+                    .aria_label("RECURSOS REMOTOS — METADADOS NÃO CONFIÁVEIS")
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::CARD_META))
+                    .child("RECURSOS REMOTOS — METADADOS NÃO CONFIÁVEIS"),
+            )
+            .child(
+                div()
+                    .id("mcp-resource-catalog-boundary")
+                    .role(Role::Group)
+                    .aria_label("A revisão registra somente metadados locais. A Capri não executa resources/read nem armazena conteúdo remoto.")
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child("A revisão registra somente metadados locais. A Capri não executa resources/read nem armazena conteúdo remoto."),
+            );
+
+        match &self.mcp_resource_inventory {
+            McpResourceInventory::NotConfigured => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Catálogo de recursos MCP não configurado neste runtime."),
+                );
+            }
+            McpResourceInventory::NotRequested => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Use “Ver recursos” em um servidor desativado para carregar somente o inventário de metadados."),
+                );
+            }
+            McpResourceInventory::Loading { server_id } => {
+                panel = panel.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "mcp-resource-loading-{server_id}"
+                        )))
+                        .role(Role::Group)
+                        .aria_label(format!(
+                            "Carregando metadados de recursos MCP do servidor {server_id}."
+                        ))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "Carregando metadados de recursos de {server_id}..."
+                        )),
+                );
+            }
+            McpResourceInventory::Unavailable { server_id } => {
+                panel = panel.child(
+                    div()
+                        .id(SharedString::from(format!("mcp-resource-unavailable-{server_id}")))
+                        .role(Role::Group)
+                        .aria_label(format!("Catálogo de recursos MCP indisponível para {server_id}."))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::WARNING))
+                        .child("Não foi possível carregar metadados de recursos. Nenhum conteúdo foi lido."),
+                );
+            }
+            McpResourceInventory::Loaded {
+                server_id,
+                resources,
+            } if resources.is_empty() => {
+                panel = panel.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "mcp-resource-empty-{server_id}"
+                        )))
+                        .role(Role::Group)
+                        .aria_label(format!("Nenhum recurso catalogado para {server_id}."))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!("Nenhum recurso catalogado para {server_id}.")),
+                );
+            }
+            McpResourceInventory::Loaded {
+                server_id,
+                resources,
+            } => {
+                panel = panel.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::CARD_META))
+                        .child(format!(
+                            "Servidor selecionado: {server_id} · {} recurso(s)",
+                            resources.len()
+                        )),
+                );
+                for resource in resources {
+                    panel = panel.child(self.mcp_discovered_resource_row(server_id, resource, cx));
+                }
+            }
+        }
+        panel
+    }
+
     fn mcp_server_row(
         &self,
         server: &McpServerSummary,
@@ -3577,6 +3995,36 @@ impl CapriRootView {
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::TEXT_PRIMARY))
                         .child("Ver ferramentas"),
+                );
+            }
+            if self.runtime.mcp_tool_catalog().is_some() {
+                let resource_server_id = server_id.clone();
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "mcp-server-resources-{server_id}"
+                        )))
+                        .debug_selector({
+                            let selector = format!("mcp-server-resources-{server_id}");
+                            move || selector.clone()
+                        })
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!(
+                            "Ver metadados de recursos do servidor {}",
+                            server.display_name
+                        ))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.load_mcp_resource_inventory(resource_server_id.clone(), cx);
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Ver recursos"),
                 );
             }
             if revoke_pending {
@@ -3745,7 +4193,9 @@ impl CapriRootView {
                     .child(notice.clone()),
             );
         }
-        panel = panel.child(self.mcp_tool_catalog_panel(cx));
+        panel = panel
+            .child(self.mcp_tool_catalog_panel(cx))
+            .child(self.mcp_resource_catalog_panel(cx));
         panel
     }
 
@@ -7579,6 +8029,88 @@ mod tests {
             McpServerDisplayState::Disabled,
             "catalog review must not enable or connect the server"
         );
+    }
+
+    #[gpui::test]
+    fn mcp_remote_resource_review_requires_human_decision_and_never_reads_contents(
+        cx: &mut TestAppContext,
+    ) {
+        let (runtime, server_id) =
+            capri_application::test_support::runtime_with_reviewable_mcp_tools();
+        let registry = runtime
+            .mcp_server_registry()
+            .expect("fixture should compose an MCP server registry")
+            .clone();
+        let catalog = runtime
+            .mcp_tool_catalog()
+            .expect("fixture should compose an MCP tool catalogue")
+            .clone();
+
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        let open_resources = cx
+            .debug_bounds("mcp-server-resources-mcp-review-ui")
+            .expect("disabled MCP server should expose its resource metadata action");
+        cx.simulate_click(open_resources.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let initial_tree = cx
+            .update(|window, app| {
+                window.draw(app).clear(app);
+                window.debug_a11y_tree_json()
+            })
+            .expect("MCP resource catalogue should render");
+        assert!(initial_tree.contains("RECURSOS REMOTOS"));
+        assert!(initial_tree.contains("capri://docs/overview"));
+        assert!(initial_tree.contains("https://docs.example.test/security"));
+        assert!(initial_tree.contains("Pendente de revisão"));
+        assert!(initial_tree.contains("Aprovar metadados"));
+        assert!(initial_tree.contains("Rejeitar metadados"));
+        assert!(initial_tree.contains("resources/read"));
+        assert!(!initial_tree.contains("Ler recurso"));
+
+        let approve_id = "mcp-resource-approve-mcp-review-ui-capri://docs/overview";
+        let approve = cx
+            .debug_bounds(approve_id)
+            .expect("pending resource should expose metadata review approval");
+        cx.simulate_click(approve.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        let after_approval = catalog
+            .list_resource_summaries_by_server_id(&server_id)
+            .expect("resource catalogue should remain available");
+        let approved = after_approval
+            .iter()
+            .find(|resource| resource.uri == "capri://docs/overview")
+            .expect("resource metadata should remain catalogued");
+        let pending = after_approval
+            .iter()
+            .find(|resource| resource.uri == "https://docs.example.test/security")
+            .expect("second resource metadata should remain catalogued");
+        assert_eq!(approved.review_state, McpToolReviewDisplayState::Approved);
+        assert_eq!(pending.review_state, McpToolReviewDisplayState::Pending);
+        assert_eq!(
+            registry
+                .get_server_summary(&server_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            McpServerDisplayState::Disabled,
+            "resource metadata review must not connect or enable the server"
+        );
+        assert!(view.read_with(cx, |view, _cx| {
+            view.mcp_tool_notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("conteúdo do recurso não foi lido"))
+        }));
     }
 
     #[test]

@@ -7,7 +7,8 @@
 use crate::mcp_servers::{McpServerRegistryFailure, McpServerRegistryService};
 use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
-    McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
+    McpDiscoveredResource, McpDiscoveredResourceFailure, McpDiscoveredTool,
+    McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
 use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk, ToolSchema};
@@ -55,6 +56,7 @@ impl ReviewedMcpToolContract {
 }
 
 pub const MAX_DISCOVERED_TOOLS_PER_SERVER: usize = 128;
+pub const MAX_DISCOVERED_RESOURCES_PER_SERVER: usize = 128;
 pub const MAX_MCP_INPUT_SCHEMA_BYTES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +89,42 @@ impl From<&McpDiscoveredTool> for McpDiscoveredToolSummary {
             entry_revision: entry.revision(),
             server_revision: entry.server_revision(),
             review_state: match entry.review_state() {
+                McpToolReviewState::Pending => McpToolReviewDisplayState::Pending,
+                McpToolReviewState::Approved => McpToolReviewDisplayState::Approved,
+                McpToolReviewState::Rejected => McpToolReviewDisplayState::Rejected,
+            },
+        }
+    }
+}
+
+/// Bounded presentation data for resource metadata. It contains no resource body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDiscoveredResourceSummary {
+    pub uri: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub mime_type: Option<String>,
+    pub size_hint: Option<u64>,
+    pub content_fingerprint: String,
+    pub entry_revision: u64,
+    pub server_revision: u64,
+    pub review_state: McpToolReviewDisplayState,
+}
+
+impl From<&McpDiscoveredResource> for McpDiscoveredResourceSummary {
+    fn from(resource: &McpDiscoveredResource) -> Self {
+        Self {
+            uri: resource.uri().to_owned(),
+            name: resource.name().to_owned(),
+            title: resource.title().map(str::to_owned),
+            description: resource.description().map(str::to_owned),
+            mime_type: resource.mime_type().map(str::to_owned),
+            size_hint: resource.size_hint(),
+            content_fingerprint: resource.content_fingerprint().to_owned(),
+            entry_revision: resource.revision(),
+            server_revision: resource.server_revision(),
+            review_state: match resource.review_state() {
                 McpToolReviewState::Pending => McpToolReviewDisplayState::Pending,
                 McpToolReviewState::Approved => McpToolReviewDisplayState::Approved,
                 McpToolReviewState::Rejected => McpToolReviewDisplayState::Rejected,
@@ -137,6 +175,32 @@ pub trait McpToolCatalogStore: Send + Sync {
         policy: &McpToolExecutionPolicy,
         expected_revision: Option<u64>,
     ) -> Result<bool, McpToolCatalogStoreFailure>;
+
+    /// Resource metadata is stored separately from tool schemas and resource bodies.
+    fn list_resources_for_server(
+        &self,
+        _server_id: &McpServerId,
+    ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn replace_resource_snapshot(
+        &self,
+        _server_id: &McpServerId,
+        _server_revision: u64,
+        _entries: &[McpDiscoveredResource],
+    ) -> Result<(), McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn update_resource_review(
+        &self,
+        _entry: &McpDiscoveredResource,
+        _expected_revision: u64,
+        _expected_fingerprint: &str,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +220,9 @@ pub enum McpToolCatalogFailure {
     PolicyConflict,
     InvalidPolicy(McpToolExecutionPolicyFailure),
     InvalidTool(McpDiscoveredToolFailure),
+    DuplicateResourceUri,
+    ResourceNotFound,
+    InvalidResource(McpDiscoveredResourceFailure),
 }
 
 impl From<McpToolCatalogStoreFailure> for McpToolCatalogFailure {
@@ -499,6 +566,149 @@ impl McpToolCatalogService {
         self.validate_reviewed_contract(contract)
     }
 
+    /// Replaces resource metadata only. No resource contents are fetched or stored.
+    pub fn replace_resource_discovery_snapshot(
+        &self,
+        server_id: &McpServerId,
+        expected_server_revision: u64,
+        discovered: Vec<McpDiscoveredResource>,
+    ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogFailure> {
+        let server = self
+            .servers
+            .get_server(server_id)?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if server.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        if server.revision() != expected_server_revision {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+        if discovered.len() > MAX_DISCOVERED_RESOURCES_PER_SERVER {
+            return Err(McpToolCatalogFailure::InvalidSnapshot);
+        }
+
+        let mut uris = BTreeSet::new();
+        for entry in &discovered {
+            if entry.server_id() != server_id
+                || entry.server_revision() != expected_server_revision
+                || entry.revision() != 1
+                || entry.review_state() != McpToolReviewState::Pending
+            {
+                return Err(McpToolCatalogFailure::InvalidSnapshot);
+            }
+            if !uris.insert(entry.uri().to_owned()) {
+                return Err(McpToolCatalogFailure::DuplicateResourceUri);
+            }
+        }
+
+        let existing = self.store.list_resources_for_server(server_id)?;
+        let mut reconciled = Vec::with_capacity(discovered.len());
+        for candidate in discovered {
+            let entry = match existing
+                .iter()
+                .find(|current| current.uri() == candidate.uri())
+            {
+                Some(current) => current
+                    .refreshed(candidate)
+                    .map_err(McpToolCatalogFailure::InvalidResource)?,
+                None => candidate,
+            };
+            reconciled.push(entry);
+        }
+        reconciled.sort_by(|left, right| left.uri().cmp(right.uri()));
+
+        let latest = self
+            .servers
+            .get_server(server_id)?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if latest.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        if latest.revision() != expected_server_revision {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+
+        self.store
+            .replace_resource_snapshot(server_id, expected_server_revision, &reconciled)?;
+        Ok(reconciled)
+    }
+
+    pub fn list_resource_summaries_by_server_id(
+        &self,
+        server_id: &str,
+    ) -> Result<Vec<McpDiscoveredResourceSummary>, McpToolCatalogFailure> {
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        self.store
+            .list_resources_for_server(&id)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(McpDiscoveredResourceSummary::from)
+                    .collect()
+            })
+            .map_err(Into::into)
+    }
+
+    pub fn review_resource_by_values(
+        &self,
+        server_id: &str,
+        uri: &str,
+        expected_entry_revision: u64,
+        expected_fingerprint: &str,
+        approve: bool,
+    ) -> Result<McpDiscoveredResourceSummary, McpToolCatalogFailure> {
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        let decision = if approve {
+            McpToolReviewDecision::Approve
+        } else {
+            McpToolReviewDecision::Reject
+        };
+        self.review_resource(
+            &id,
+            uri,
+            expected_entry_revision,
+            expected_fingerprint,
+            decision,
+        )
+        .map(|entry| McpDiscoveredResourceSummary::from(&entry))
+    }
+
+    pub fn review_resource(
+        &self,
+        server_id: &McpServerId,
+        uri: &str,
+        expected_entry_revision: u64,
+        expected_fingerprint: &str,
+        decision: McpToolReviewDecision,
+    ) -> Result<McpDiscoveredResource, McpToolCatalogFailure> {
+        let server = self
+            .servers
+            .get_server(server_id)?
+            .ok_or(McpToolCatalogFailure::ServerNotFound)?;
+        if server.state() == McpServerState::Revoked {
+            return Err(McpToolCatalogFailure::ServerRevoked);
+        }
+        let entries = self.store.list_resources_for_server(server_id)?;
+        let current = entries
+            .iter()
+            .find(|entry| entry.uri() == uri)
+            .ok_or(McpToolCatalogFailure::ResourceNotFound)?;
+        if current.server_revision() != server.revision() {
+            return Err(McpToolCatalogFailure::ServerRevisionMismatch);
+        }
+        let reviewed = current
+            .reviewed(expected_entry_revision, expected_fingerprint, decision)
+            .map_err(McpToolCatalogFailure::InvalidResource)?;
+        if !self.store.update_resource_review(
+            &reviewed,
+            expected_entry_revision,
+            expected_fingerprint,
+        )? {
+            return Err(McpToolCatalogFailure::Conflict);
+        }
+        Ok(reviewed)
+    }
+
     /// Records a UI decision using text identifiers at the Application boundary.
     /// Approval changes catalog review state only; it does not register or enable execution.
     pub fn review_tool_by_values(
@@ -644,6 +854,7 @@ mod tests {
     #[derive(Default)]
     struct MemoryCatalogStore {
         entries: Mutex<BTreeMap<(McpServerId, String), McpDiscoveredTool>>,
+        resources: Mutex<BTreeMap<(McpServerId, String), McpDiscoveredResource>>,
         policies: Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
     }
 
@@ -722,6 +933,69 @@ mod tests {
             Ok(true)
         }
 
+        fn list_resources_for_server(
+            &self,
+            server_id: &McpServerId,
+        ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+            Ok(self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+                .iter()
+                .filter(|((id, _), _)| id == server_id)
+                .map(|(_, resource)| resource.clone())
+                .collect())
+        }
+
+        fn replace_resource_snapshot(
+            &self,
+            server_id: &McpServerId,
+            server_revision: u64,
+            entries: &[McpDiscoveredResource],
+        ) -> Result<(), McpToolCatalogStoreFailure> {
+            let mut stored = self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            stored.retain(|(id, _), _| id != server_id);
+            for resource in entries {
+                if resource.server_id() != server_id
+                    || resource.server_revision() != server_revision
+                {
+                    return Err(McpToolCatalogStoreFailure::CorruptData);
+                }
+                stored.insert(
+                    (server_id.clone(), resource.uri().to_owned()),
+                    resource.clone(),
+                );
+            }
+            Ok(())
+        }
+
+        fn update_resource_review(
+            &self,
+            entry: &McpDiscoveredResource,
+            expected_revision: u64,
+            expected_fingerprint: &str,
+        ) -> Result<bool, McpToolCatalogStoreFailure> {
+            let mut stored = self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            let key = (entry.server_id().clone(), entry.uri().to_owned());
+            let Some(current) = stored.get(&key) else {
+                return Ok(false);
+            };
+            if current.revision() != expected_revision
+                || current.content_fingerprint() != expected_fingerprint
+                || current.review_state() != McpToolReviewState::Pending
+            {
+                return Ok(false);
+            }
+            stored.insert(key, entry.clone());
+            Ok(true)
+        }
+
         fn get_execution_policy(
             &self,
             server_id: &McpServerId,
@@ -790,6 +1064,108 @@ mod tests {
             r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
         )
         .unwrap()
+    }
+
+    fn discovered_resource(id: &McpServerId, title: &str, uri: &str) -> McpDiscoveredResource {
+        McpDiscoveredResource::new_pending(
+            id.clone(),
+            1,
+            uri,
+            "overview",
+            Some(title.to_owned()),
+            Some("Metadata only".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(256),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn resource_discovery_records_pending_metadata_and_requires_explicit_review() {
+        let (catalog, servers, id) = setup();
+        let entries = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(
+                    &id,
+                    "Overview",
+                    "capri://docs/overview",
+                )],
+            )
+            .unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].review_state(), McpToolReviewState::Pending);
+        assert_eq!(
+            catalog
+                .list_resource_summaries_by_server_id(id.as_str())
+                .unwrap()[0]
+                .uri,
+            "capri://docs/overview"
+        );
+
+        let approved = catalog
+            .review_resource(
+                &id,
+                "capri://docs/overview",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let server = servers.get_server(&id).unwrap().unwrap();
+        assert!(approved.is_approved_for(&server));
+        assert_eq!(approved.review_state(), McpToolReviewState::Approved);
+    }
+
+    #[test]
+    fn changed_resource_metadata_invalidates_previous_review() {
+        let (catalog, _servers, id) = setup();
+        let initial = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(
+                    &id,
+                    "Overview",
+                    "capri://docs/overview",
+                )],
+            )
+            .unwrap();
+        catalog
+            .review_resource(
+                &id,
+                "capri://docs/overview",
+                initial[0].revision(),
+                initial[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let refreshed = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(
+                    &id,
+                    "Updated overview",
+                    "capri://docs/overview",
+                )],
+            )
+            .unwrap();
+        assert_eq!(refreshed[0].review_state(), McpToolReviewState::Pending);
+        assert_eq!(refreshed[0].revision(), 3);
+        assert_eq!(
+            catalog.review_resource(
+                &id,
+                "capri://docs/overview",
+                2,
+                initial[0].content_fingerprint(),
+                McpToolReviewDecision::Approve
+            ),
+            Err(McpToolCatalogFailure::InvalidResource(
+                McpDiscoveredResourceFailure::RevisionConflict
+            ))
+        );
     }
 
     #[test]

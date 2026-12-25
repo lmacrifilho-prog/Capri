@@ -495,6 +495,274 @@ fn content_fingerprint(name: &str, description: Option<&str>, schema: &str) -> S
     rendered
 }
 
+/// Bounded metadata entry for an MCP resource. It never stores resource contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDiscoveredResource {
+    server_id: McpServerId,
+    server_revision: u64,
+    uri: String,
+    name: String,
+    title: Option<String>,
+    description: Option<String>,
+    mime_type: Option<String>,
+    size_hint: Option<u64>,
+    content_fingerprint: String,
+    revision: u64,
+    review_state: McpToolReviewState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpDiscoveredResourceFailure {
+    InvalidServerRevision,
+    InvalidUri,
+    InvalidName,
+    InvalidMetadata,
+    InvalidRevision,
+    InvalidReviewState,
+    ContentMismatch,
+    RevisionConflict,
+    ReviewRequired,
+}
+
+const MAX_RESOURCE_URI_BYTES: usize = 2_048;
+const MAX_RESOURCE_NAME_BYTES: usize = 128;
+const MAX_RESOURCE_METADATA_BYTES: usize = 2_048;
+const MAX_RESOURCE_MIME_TYPE_BYTES: usize = 128;
+
+impl McpDiscoveredResource {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_pending(
+        server_id: McpServerId,
+        server_revision: u64,
+        uri: impl Into<String>,
+        name: impl Into<String>,
+        title: Option<String>,
+        description: Option<String>,
+        mime_type: Option<String>,
+        size_hint: Option<u64>,
+    ) -> Result<Self, McpDiscoveredResourceFailure> {
+        if server_revision == 0 {
+            return Err(McpDiscoveredResourceFailure::InvalidServerRevision);
+        }
+
+        let uri = uri.into();
+        let parsed_uri =
+            url::Url::parse(&uri).map_err(|_| McpDiscoveredResourceFailure::InvalidUri)?;
+        if uri.trim() != uri
+            || uri.len() > MAX_RESOURCE_URI_BYTES
+            || uri.chars().any(char::is_control)
+            || parsed_uri.scheme().is_empty()
+            || !parsed_uri.username().is_empty()
+            || parsed_uri.password().is_some()
+        {
+            return Err(McpDiscoveredResourceFailure::InvalidUri);
+        }
+
+        let name = name.into();
+        if name.trim().is_empty()
+            || name.trim() != name
+            || name.len() > MAX_RESOURCE_NAME_BYTES
+            || name.chars().any(char::is_control)
+        {
+            return Err(McpDiscoveredResourceFailure::InvalidName);
+        }
+
+        let title = title.filter(|value| !value.is_empty());
+        let description = description.filter(|value| !value.is_empty());
+        let mime_type = mime_type.filter(|value| !value.is_empty());
+        if title.as_ref().is_some_and(|value| {
+            value.len() > MAX_RESOURCE_METADATA_BYTES || value.chars().any(char::is_control)
+        }) || description.as_ref().is_some_and(|value| {
+            value.len() > MAX_RESOURCE_METADATA_BYTES || value.chars().any(char::is_control)
+        }) || mime_type.as_ref().is_some_and(|value| {
+            value.len() > MAX_RESOURCE_MIME_TYPE_BYTES
+                || value.chars().any(char::is_control)
+                || !value.contains('/')
+        }) {
+            return Err(McpDiscoveredResourceFailure::InvalidMetadata);
+        }
+
+        if size_hint.is_some_and(|size| size > i64::MAX as u64) {
+            return Err(McpDiscoveredResourceFailure::InvalidMetadata);
+        }
+
+        let content_fingerprint = resource_content_fingerprint(
+            &uri,
+            &name,
+            title.as_deref(),
+            description.as_deref(),
+            mime_type.as_deref(),
+            size_hint,
+        );
+        Ok(Self {
+            server_id,
+            server_revision,
+            uri,
+            name,
+            title,
+            description,
+            mime_type,
+            size_hint,
+            content_fingerprint,
+            revision: 1,
+            review_state: McpToolReviewState::Pending,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_persisted(
+        server_id: McpServerId,
+        server_revision: u64,
+        uri: impl Into<String>,
+        name: impl Into<String>,
+        title: Option<String>,
+        description: Option<String>,
+        mime_type: Option<String>,
+        size_hint: Option<u64>,
+        fingerprint: impl Into<String>,
+        revision: u64,
+        review_state: McpToolReviewState,
+    ) -> Result<Self, McpDiscoveredResourceFailure> {
+        if revision == 0 {
+            return Err(McpDiscoveredResourceFailure::InvalidRevision);
+        }
+        let mut resource = Self::new_pending(
+            server_id,
+            server_revision,
+            uri,
+            name,
+            title,
+            description,
+            mime_type,
+            size_hint,
+        )?;
+        if resource.content_fingerprint != fingerprint.into() {
+            return Err(McpDiscoveredResourceFailure::ContentMismatch);
+        }
+        resource.revision = revision;
+        resource.review_state = review_state;
+        Ok(resource)
+    }
+
+    /// Preserves review only while every resource metadata field remains identical.
+    pub fn refreshed(&self, candidate: Self) -> Result<Self, McpDiscoveredResourceFailure> {
+        if self.server_id != candidate.server_id || self.uri != candidate.uri {
+            return Err(McpDiscoveredResourceFailure::ContentMismatch);
+        }
+        if self.server_revision == candidate.server_revision
+            && self.content_fingerprint == candidate.content_fingerprint
+        {
+            return Ok(self.clone());
+        }
+        let revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(McpDiscoveredResourceFailure::InvalidRevision)?;
+        Ok(Self {
+            revision,
+            review_state: McpToolReviewState::Pending,
+            ..candidate
+        })
+    }
+
+    pub fn reviewed(
+        &self,
+        expected_revision: u64,
+        expected_fingerprint: &str,
+        decision: McpToolReviewDecision,
+    ) -> Result<Self, McpDiscoveredResourceFailure> {
+        if self.revision != expected_revision || self.content_fingerprint != expected_fingerprint {
+            return Err(McpDiscoveredResourceFailure::RevisionConflict);
+        }
+        if self.review_state != McpToolReviewState::Pending {
+            return Err(McpDiscoveredResourceFailure::InvalidReviewState);
+        }
+        let revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(McpDiscoveredResourceFailure::InvalidRevision)?;
+        Ok(Self {
+            revision,
+            review_state: match decision {
+                McpToolReviewDecision::Approve => McpToolReviewState::Approved,
+                McpToolReviewDecision::Reject => McpToolReviewState::Rejected,
+            },
+            ..self.clone()
+        })
+    }
+
+    pub fn is_approved_for(&self, server: &McpServerRegistration) -> bool {
+        self.review_state == McpToolReviewState::Approved
+            && self.server_id == *server.id()
+            && self.server_revision == server.revision()
+            && server.state() != McpServerState::Revoked
+    }
+
+    pub fn server_id(&self) -> &McpServerId {
+        &self.server_id
+    }
+    pub const fn server_revision(&self) -> u64 {
+        self.server_revision
+    }
+    pub fn uri(&self) -> &str {
+        &self.uri
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+    pub fn mime_type(&self) -> Option<&str> {
+        self.mime_type.as_deref()
+    }
+    pub const fn size_hint(&self) -> Option<u64> {
+        self.size_hint
+    }
+    pub fn content_fingerprint(&self) -> &str {
+        &self.content_fingerprint
+    }
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+    pub const fn review_state(&self) -> McpToolReviewState {
+        self.review_state
+    }
+}
+
+fn resource_content_fingerprint(
+    uri: &str,
+    name: &str,
+    title: Option<&str>,
+    description: Option<&str>,
+    mime_type: Option<&str>,
+    size_hint: Option<u64>,
+) -> String {
+    let mut digest = Sha256::new();
+    let size_bytes = size_hint.unwrap_or_default().to_be_bytes();
+    for value in [
+        uri.as_bytes(),
+        name.as_bytes(),
+        title.unwrap_or("").as_bytes(),
+        description.unwrap_or("").as_bytes(),
+        mime_type.unwrap_or("").as_bytes(),
+        size_bytes.as_slice(),
+    ] {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value);
+    }
+    let bytes = digest.finalize();
+    let mut rendered = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut rendered, "{byte:02x}");
+    }
+    rendered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -860,6 +1128,103 @@ mod tests {
         assert_eq!(
             approved.reviewed_local_tool_id(&edited_server),
             Err(McpDiscoveredToolFailure::ReviewRequired)
+        );
+    }
+
+    #[test]
+    fn resource_metadata_is_bounded_pending_and_review_is_invalidated_on_change() {
+        let server = server();
+        let resource = McpDiscoveredResource::new_pending(
+            server.id().clone(),
+            server.revision(),
+            "capri://docs/overview",
+            "overview",
+            Some("Overview".to_owned()),
+            Some("Untrusted metadata".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(1024),
+        )
+        .unwrap();
+        assert_eq!(resource.review_state(), McpToolReviewState::Pending);
+        assert!(!resource.is_approved_for(&server));
+
+        let approved = resource
+            .reviewed(
+                resource.revision(),
+                resource.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        assert!(approved.is_approved_for(&server));
+
+        let unchanged = approved
+            .refreshed(
+                McpDiscoveredResource::new_pending(
+                    server.id().clone(),
+                    server.revision(),
+                    "capri://docs/overview",
+                    "overview",
+                    Some("Overview".to_owned()),
+                    Some("Untrusted metadata".to_owned()),
+                    Some("text/markdown".to_owned()),
+                    Some(1024),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(unchanged.review_state(), McpToolReviewState::Approved);
+
+        let changed = unchanged
+            .refreshed(
+                McpDiscoveredResource::new_pending(
+                    server.id().clone(),
+                    server.revision(),
+                    "capri://docs/overview",
+                    "overview",
+                    Some("Changed title".to_owned()),
+                    Some("Untrusted metadata".to_owned()),
+                    Some("text/markdown".to_owned()),
+                    Some(1024),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(changed.review_state(), McpToolReviewState::Pending);
+        assert_eq!(changed.revision(), unchanged.revision() + 1);
+        assert_ne!(
+            changed.content_fingerprint(),
+            unchanged.content_fingerprint()
+        );
+    }
+
+    #[test]
+    fn resource_metadata_rejects_credentials_and_oversized_values() {
+        let server = server();
+        assert_eq!(
+            McpDiscoveredResource::new_pending(
+                server.id().clone(),
+                server.revision(),
+                "https://user:password@example.test/private",
+                "secret",
+                None,
+                None,
+                Some("text/plain".to_owned()),
+                None,
+            ),
+            Err(McpDiscoveredResourceFailure::InvalidUri)
+        );
+        assert_eq!(
+            McpDiscoveredResource::new_pending(
+                server.id().clone(),
+                server.revision(),
+                "capri://docs/overview",
+                "x".repeat(129),
+                None,
+                None,
+                None,
+                None,
+            ),
+            Err(McpDiscoveredResourceFailure::InvalidName)
         );
     }
 

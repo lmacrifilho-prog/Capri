@@ -5,10 +5,13 @@
 //! usam compare-and-swap por revisão e fingerprint.
 
 use capri_application::mcp_catalog::{
-    MAX_DISCOVERED_TOOLS_PER_SERVER, McpToolCatalogStore, McpToolCatalogStoreFailure,
+    MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER, McpToolCatalogStore,
+    McpToolCatalogStoreFailure,
 };
 use capri_domain::mcp::McpServerId;
-use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState};
+use capri_domain::mcp_catalog::{
+    McpDiscoveredResource, McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState,
+};
 use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -54,6 +57,24 @@ CREATE TABLE capri_mcp_tool_execution_policies (
 ) WITHOUT ROWID;
 ";
 const SCHEMA_V2_CHECKSUM: &str = "933c70d4a9ec3905101bd51fa8b25e4060a03b5e39617511c48dfb30f4e37f90";
+
+const MIGRATION_V3_SQL: &str = "
+CREATE TABLE capri_mcp_resource_catalog (
+    server_id TEXT NOT NULL CHECK (length(server_id) BETWEEN 1 AND 64),
+    uri TEXT NOT NULL CHECK (length(uri) BETWEEN 1 AND 2048),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 128),
+    title TEXT,
+    description TEXT,
+    mime_type TEXT,
+    size_hint INTEGER CHECK (size_hint IS NULL OR size_hint >= 0),
+    server_revision INTEGER NOT NULL CHECK (server_revision BETWEEN 1 AND 9223372036854775807),
+    content_fingerprint TEXT NOT NULL CHECK (length(content_fingerprint) = 64),
+    revision INTEGER NOT NULL CHECK (revision BETWEEN 1 AND 9223372036854775807),
+    review_state TEXT NOT NULL CHECK (review_state IN ('pending', 'approved', 'rejected')),
+    PRIMARY KEY(server_id, uri)
+) WITHOUT ROWID;
+";
+const SCHEMA_V3_CHECKSUM: &str = "ad8c392e005f8a4e0a009a653725d1bfdcbccf2be0e4ae5658f3ebcaf3c97084";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_mcp_tool_catalog_migrations (
@@ -184,6 +205,7 @@ impl SqliteMcpToolCatalogStore {
     fn initialize_schema(&self) -> Result<(), McpToolCatalogStoreFailure> {
         if migration_checksum(MIGRATION_V1_SQL) != SCHEMA_V1_CHECKSUM
             || migration_checksum(MIGRATION_V2_SQL) != SCHEMA_V2_CHECKSUM
+            || migration_checksum(MIGRATION_V3_SQL) != SCHEMA_V3_CHECKSUM
         {
             return Err(McpToolCatalogStoreFailure::CorruptData);
         }
@@ -228,6 +250,7 @@ impl SqliteMcpToolCatalogStore {
             0 => {
                 if table_exists("capri_mcp_tool_catalog")?
                     || table_exists("capri_mcp_tool_execution_policies")?
+                    || table_exists("capri_mcp_resource_catalog")?
                 {
                     return Err(McpToolCatalogStoreFailure::CorruptData);
                 }
@@ -249,6 +272,15 @@ impl SqliteMcpToolCatalogStore {
                         [SCHEMA_V2_CHECKSUM],
                     )
                     .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
             }
             1 => {
                 if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
@@ -266,12 +298,42 @@ impl SqliteMcpToolCatalogStore {
                         [SCHEMA_V2_CHECKSUM],
                     )
                     .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
             }
             2 => {
                 if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
                     || recorded_checksum(2)? != SCHEMA_V2_CHECKSUM
                     || !table_exists("capri_mcp_tool_catalog")?
                     || !table_exists("capri_mcp_tool_execution_policies")?
+                    || table_exists("capri_mcp_resource_catalog")?
+                {
+                    return Err(McpToolCatalogStoreFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            }
+            3 => {
+                if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
+                    || recorded_checksum(2)? != SCHEMA_V2_CHECKSUM
+                    || recorded_checksum(3)? != SCHEMA_V3_CHECKSUM
+                    || !table_exists("capri_mcp_tool_catalog")?
+                    || !table_exists("capri_mcp_tool_execution_policies")?
+                    || !table_exists("capri_mcp_resource_catalog")?
                 {
                     return Err(McpToolCatalogStoreFailure::CorruptData);
                 }
@@ -326,6 +388,46 @@ impl SqliteMcpToolCatalogStore {
                 McpToolCatalogStoreFailure::CorruptData
             }
         })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn decode_resource_row(
+        server_id: String,
+        server_revision: i64,
+        uri: String,
+        name: String,
+        title: Option<String>,
+        description: Option<String>,
+        mime_type: Option<String>,
+        size_hint: Option<i64>,
+        fingerprint: String,
+        revision: i64,
+        review_state: String,
+    ) -> Result<McpDiscoveredResource, McpToolCatalogStoreFailure> {
+        let server_id =
+            McpServerId::new(server_id).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let server_revision =
+            u64::try_from(server_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let revision =
+            u64::try_from(revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let size_hint = size_hint
+            .map(u64::try_from)
+            .transpose()
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        McpDiscoveredResource::from_persisted(
+            server_id,
+            server_revision,
+            uri,
+            name,
+            title,
+            description,
+            mime_type,
+            size_hint,
+            fingerprint,
+            revision,
+            parse_review_state(&review_state)?,
+        )
+        .map_err(|_| McpToolCatalogStoreFailure::CorruptData)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -545,6 +647,179 @@ impl McpToolCatalogStore for SqliteMcpToolCatalogStore {
                     review_state_name(entry.review_state()),
                     entry.server_id().as_str(),
                     entry.remote_name(),
+                    expected_revision,
+                    expected_fingerprint
+                ],
+            )
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        Ok(changed == 1)
+    }
+
+    fn list_resources_for_server(
+        &self,
+        server_id: &McpServerId,
+    ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let mut statement = connection
+            .prepare(
+                "SELECT server_id, server_revision, uri, name, title, description, mime_type,
+                        size_hint, content_fingerprint, revision, review_state
+                 FROM capri_mcp_resource_catalog WHERE server_id=?1 ORDER BY uri",
+            )
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let rows = statement
+            .query_map([server_id.as_str()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, Option<i64>>(7)?,
+                    row.get::<_, String>(8)?,
+                    row.get::<_, i64>(9)?,
+                    row.get::<_, String>(10)?,
+                ))
+            })
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let mut entries = Vec::new();
+        for row in rows {
+            let (
+                server_id,
+                server_revision,
+                uri,
+                name,
+                title,
+                description,
+                mime_type,
+                size_hint,
+                fingerprint,
+                revision,
+                review_state,
+            ) = row.map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+            entries.push(Self::decode_resource_row(
+                server_id,
+                server_revision,
+                uri,
+                name,
+                title,
+                description,
+                mime_type,
+                size_hint,
+                fingerprint,
+                revision,
+                review_state,
+            )?);
+        }
+        Ok(entries)
+    }
+
+    fn replace_resource_snapshot(
+        &self,
+        server_id: &McpServerId,
+        server_revision: u64,
+        entries: &[McpDiscoveredResource],
+    ) -> Result<(), McpToolCatalogStoreFailure> {
+        if server_revision == 0 || entries.len() > MAX_DISCOVERED_RESOURCES_PER_SERVER {
+            return Err(McpToolCatalogStoreFailure::CorruptData);
+        }
+        let server_revision =
+            i64::try_from(server_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let mut seen = BTreeSet::new();
+        for entry in entries {
+            if entry.server_id() != server_id
+                || i64::try_from(entry.server_revision()).ok() != Some(server_revision)
+                || !seen.insert(entry.uri().to_owned())
+            {
+                return Err(McpToolCatalogStoreFailure::CorruptData);
+            }
+        }
+
+        let mut connection = self
+            .connection
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        transaction
+            .execute(
+                "DELETE FROM capri_mcp_resource_catalog WHERE server_id=?1",
+                [server_id.as_str()],
+            )
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        for entry in entries {
+            let revision = i64::try_from(entry.revision())
+                .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+            let size_hint = entry
+                .size_hint()
+                .map(i64::try_from)
+                .transpose()
+                .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+            transaction
+                .execute(
+                    "INSERT INTO capri_mcp_resource_catalog(
+                        server_id, uri, name, title, description, mime_type, size_hint,
+                        server_revision, content_fingerprint, revision, review_state
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        server_id.as_str(),
+                        entry.uri(),
+                        entry.name(),
+                        entry.title(),
+                        entry.description(),
+                        entry.mime_type(),
+                        size_hint,
+                        server_revision,
+                        entry.content_fingerprint(),
+                        revision,
+                        review_state_name(entry.review_state()),
+                    ],
+                )
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        }
+        transaction
+            .commit()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn update_resource_review(
+        &self,
+        entry: &McpDiscoveredResource,
+        expected_revision: u64,
+        expected_fingerprint: &str,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        let next_revision = expected_revision
+            .checked_add(1)
+            .ok_or(McpToolCatalogStoreFailure::CorruptData)?;
+        if entry.revision() != next_revision
+            || entry.content_fingerprint() != expected_fingerprint
+            || entry.review_state() == McpToolReviewState::Pending
+        {
+            return Err(McpToolCatalogStoreFailure::CorruptData);
+        }
+        let expected_revision = i64::try_from(expected_revision)
+            .map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let next_revision =
+            i64::try_from(next_revision).map_err(|_| McpToolCatalogStoreFailure::CorruptData)?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let changed = connection
+            .execute(
+                "UPDATE capri_mcp_resource_catalog SET revision=?1, review_state=?2
+                 WHERE server_id=?3 AND uri=?4 AND revision=?5 AND content_fingerprint=?6",
+                params![
+                    next_revision,
+                    review_state_name(entry.review_state()),
+                    entry.server_id().as_str(),
+                    entry.uri(),
                     expected_revision,
                     expected_fingerprint
                 ],
@@ -802,6 +1077,20 @@ mod tests {
         .unwrap()
     }
 
+    fn resource() -> McpDiscoveredResource {
+        McpDiscoveredResource::new_pending(
+            McpServerId::new("research").unwrap(),
+            1,
+            "capri://docs/overview",
+            "overview",
+            Some("Overview".to_owned()),
+            Some("Metadata only".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(256),
+        )
+        .unwrap()
+    }
+
     fn policy(entry: &McpDiscoveredTool, revision: u64) -> McpToolExecutionPolicy {
         McpToolExecutionPolicy::new_local(
             entry.server_id().clone(),
@@ -857,7 +1146,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_v1_database_is_upgraded_to_v2_without_losing_catalog_data() {
+    fn schema_v1_database_is_upgraded_to_v3_without_losing_catalog_data() {
         let connection = Connection::open_in_memory().unwrap();
         connection.execute_batch(MIGRATIONS_TABLE_SQL).unwrap();
         connection.execute_batch(MIGRATION_V1_SQL).unwrap();
@@ -899,6 +1188,13 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
+        let has_resource_table: bool = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='capri_mcp_resource_catalog')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         let version: i64 = connection
             .query_row(
                 "SELECT MAX(version) FROM capri_mcp_tool_catalog_migrations",
@@ -907,7 +1203,66 @@ mod tests {
             )
             .unwrap();
         assert!(has_policy_table);
-        assert_eq!(version, 2);
+        assert!(has_resource_table);
+        assert_eq!(version, 3);
+    }
+
+    #[test]
+    fn resource_snapshot_persists_metadata_and_review_with_compare_and_swap() {
+        let path = unique_database_path();
+        let candidate = resource();
+        {
+            let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
+            store
+                .replace_resource_snapshot(
+                    candidate.server_id(),
+                    candidate.server_revision(),
+                    std::slice::from_ref(&candidate),
+                )
+                .unwrap();
+            assert_eq!(
+                store
+                    .list_resources_for_server(candidate.server_id())
+                    .unwrap(),
+                vec![candidate.clone()]
+            );
+
+            let approved = candidate
+                .reviewed(
+                    candidate.revision(),
+                    candidate.content_fingerprint(),
+                    McpToolReviewDecision::Approve,
+                )
+                .unwrap();
+            assert!(
+                store
+                    .update_resource_review(
+                        &approved,
+                        candidate.revision(),
+                        candidate.content_fingerprint()
+                    )
+                    .unwrap()
+            );
+            assert!(
+                !store
+                    .update_resource_review(
+                        &approved,
+                        candidate.revision(),
+                        candidate.content_fingerprint()
+                    )
+                    .unwrap()
+            );
+        }
+        {
+            let store = SqliteMcpToolCatalogStore::open(&path).unwrap();
+            let loaded = store
+                .list_resources_for_server(candidate.server_id())
+                .unwrap();
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(loaded[0].uri(), "capri://docs/overview");
+            assert_eq!(loaded[0].review_state(), McpToolReviewState::Approved);
+        }
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
