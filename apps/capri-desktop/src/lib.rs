@@ -3434,7 +3434,9 @@ impl CapriRootView {
             McpToolInventory::Loading { server_id } => {
                 panel = panel.child(
                     div()
-                        .id(SharedString::from(format!("mcp-catalog-loading-{server_id}")))
+                        .id(SharedString::from(format!(
+                            "mcp-catalog-loading-{server_id}"
+                        )))
                         .role(Role::Group)
                         .aria_label(format!("Carregando catálogo MCP do servidor {server_id}."))
                         .text_size(px(11.))
