@@ -164,6 +164,23 @@ jobs:
           cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
           cargo +1.100.1 install cargo-cyclonedx --version 0.5.10 --locked
 
+      - name: Inspect active Windows x64 production dependency paths for RustSec advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="windows-x64-production-dependency-tree.txt"
+          : > "$report"
+          for package in paste ttf-parser; do
+            {
+              echo "## $package"
+              echo "Target: x86_64-pc-windows-msvc"
+              echo "Root: capri-desktop"
+              echo "Edges: normal,build (dev-only edges excluded)"
+              cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "$package"
+              echo
+            } 2>&1 | tee -a "$report"
+          done
+
       - name: Generate and validate CycloneDX 1.6 SBOMs
         run: |
           cargo +1.100.1 cyclonedx --format json --spec-version 1.6 --license-strict
@@ -206,5 +223,6 @@ jobs:
             crates/capri-domain/capri-domain.cdx.json
             crates/capri-application/capri-application.cdx.json
             crates/capri-infrastructure/capri-infrastructure.cdx.json
+            windows-x64-production-dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
