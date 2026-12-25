@@ -7,6 +7,7 @@
 pub mod agent_orchestration;
 pub mod conversation;
 pub mod mcp_catalog;
+pub mod mcp_discovery;
 pub mod mcp_servers;
 pub mod provider_connection;
 pub mod provider_gateway;
@@ -562,6 +563,7 @@ pub struct ApplicationRuntime {
     orchestration_runner: Option<AgentOrchestrationRunner>,
     mcp_server_registry: Option<mcp_servers::McpServerRegistryService>,
     mcp_tool_catalog: Option<mcp_catalog::McpToolCatalogService>,
+    mcp_discovery: Option<mcp_discovery::McpDiscoveryService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -611,6 +613,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.mcp_tool_catalog.is_some(),
             )
             .field(
+                "mcp_discovery_configured",
+                &self.mcp_discovery.is_some(),
+            )
+            .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
             )
@@ -641,6 +647,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -668,6 +675,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -693,6 +701,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -729,6 +738,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -770,6 +780,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -806,6 +817,7 @@ impl ApplicationRuntime {
             orchestration_runner: None,
             mcp_server_registry: None,
             mcp_tool_catalog: None,
+            mcp_discovery: None,
         }
     }
 
@@ -837,6 +849,26 @@ impl ApplicationRuntime {
 
     pub fn mcp_tool_catalog(&self) -> Option<&mcp_catalog::McpToolCatalogService> {
         self.mcp_tool_catalog.as_ref()
+    }
+
+    /// Attaches the explicit MCP discovery adapter after registry and catalog
+    /// persistence have been composed. No discovery runs during composition.
+    pub fn with_mcp_discovery_port(
+        mut self,
+        port: Arc<dyn mcp_discovery::McpDiscoveryPort>,
+    ) -> Self {
+        if let (Some(registry), Some(catalog)) =
+            (self.mcp_server_registry.clone(), self.mcp_tool_catalog.clone())
+        {
+            self.mcp_discovery = Some(mcp_discovery::McpDiscoveryService::new(
+                registry, catalog, port,
+            ));
+        }
+        self
+    }
+
+    pub fn mcp_discovery(&self) -> Option<&mcp_discovery::McpDiscoveryService> {
+        self.mcp_discovery.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
