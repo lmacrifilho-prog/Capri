@@ -3264,6 +3264,10 @@ impl CapriRootView {
             )
             .child(
                 div()
+                    .id(SharedString::from(format!(
+                        "mcp-tool-description-{}-{}",
+                        server_id, tool.remote_name
+                    )))
                     .role(Role::Group)
                     .aria_label(
                         tool.description
@@ -3280,6 +3284,10 @@ impl CapriRootView {
             )
             .child(
                 div()
+                    .id(SharedString::from(format!(
+                        "mcp-tool-schema-{}-{}",
+                        server_id, tool.remote_name
+                    )))
                     .role(Role::Group)
                     .aria_label(format!("Schema JSON completo: {}", tool.input_schema_json))
                     .text_size(px(10.))
@@ -3426,6 +3434,7 @@ impl CapriRootView {
             McpToolInventory::Loading { server_id } => {
                 panel = panel.child(
                     div()
+                        .id(SharedString::from(format!("mcp-catalog-loading-{server_id}")))
                         .role(Role::Group)
                         .aria_label(format!("Carregando catálogo MCP do servidor {server_id}."))
                         .text_size(px(11.))
@@ -3436,6 +3445,7 @@ impl CapriRootView {
             McpToolInventory::Unavailable { server_id } => {
                 panel = panel.child(
                     div()
+                        .id(SharedString::from(format!("mcp-catalog-unavailable-{server_id}")))
                         .role(Role::Group)
                         .aria_label(format!("Catálogo MCP indisponível para {server_id}."))
                         .text_size(px(11.))
@@ -3446,6 +3456,7 @@ impl CapriRootView {
             McpToolInventory::Loaded { server_id, tools } if tools.is_empty() => {
                 panel = panel.child(
                     div()
+                        .id(SharedString::from(format!("mcp-catalog-empty-{server_id}")))
                         .role(Role::Group)
                         .aria_label(format!("Nenhuma ferramenta encontrada para {server_id}."))
                         .text_size(px(11.))
