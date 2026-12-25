@@ -5,7 +5,10 @@
 //! registros no dispatcher ou capacidades de execução remota.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+use tokio::sync::Semaphore;
 
 use capri_application::mcp_catalog::{
     MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
@@ -31,6 +34,7 @@ use url::{Host, Url};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const DNS_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONCURRENT_DNS_RESOLUTIONS: usize = 1;
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -88,12 +92,8 @@ pub async fn probe_streamable_http_server(
         .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
-    let endpoint_for_resolution = endpoint.clone();
-    let resolution_task = tokio::task::spawn_blocking(move || {
-        resolve_and_validate_endpoint(&endpoint_for_resolution)
-    });
     let (host_to_pin, resolved_addresses) =
-        await_dns_resolution(resolution_task, DNS_RESOLUTION_TIMEOUT).await?;
+        resolve_endpoint_with_deadline(endpoint.clone(), DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -165,12 +165,8 @@ pub async fn discover_streamable_http_tools(
         .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
-    let endpoint_for_resolution = endpoint.clone();
-    let resolution_task = tokio::task::spawn_blocking(move || {
-        resolve_and_validate_endpoint(&endpoint_for_resolution)
-    });
     let (host_to_pin, resolved_addresses) =
-        await_dns_resolution(resolution_task, DNS_RESOLUTION_TIMEOUT).await?;
+        resolve_endpoint_with_deadline(endpoint.clone(), DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -393,11 +389,46 @@ pub async fn discover_streamable_http_tools(
 
 type EndpointResolution = Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
 
-async fn await_dns_resolution(
-    task: tokio::task::JoinHandle<EndpointResolution>,
+fn dns_resolution_gate() -> Arc<Semaphore> {
+    static GATE: OnceLock<Arc<Semaphore>> = OnceLock::new();
+    GATE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_RESOLUTIONS)))
+        .clone()
+}
+
+async fn resolve_endpoint_with_deadline(
+    endpoint: McpServerEndpoint,
     timeout: Duration,
 ) -> EndpointResolution {
-    match tokio::time::timeout(timeout, task).await {
+    await_bounded_blocking_resolution(dns_resolution_gate(), timeout, move || {
+        resolve_and_validate_endpoint(&endpoint)
+    })
+    .await
+}
+
+async fn await_bounded_blocking_resolution<F>(
+    gate: Arc<Semaphore>,
+    timeout: Duration,
+    resolve: F,
+) -> EndpointResolution
+where
+    F: FnOnce() -> EndpointResolution + Send + 'static,
+{
+    let deadline = tokio::time::Instant::now() + timeout;
+    let permit = match tokio::time::timeout_at(deadline, gate.acquire_owned()).await {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(_)) => return Err(McpStreamableHttpFailure::RuntimeUnavailable),
+        Err(_) => return Err(McpStreamableHttpFailure::DnsResolutionTimeout),
+    };
+
+    let task = tokio::task::spawn_blocking(move || {
+        // A timed-out resolver cannot be forcibly cancelled. Keep the slot
+        // occupied until it exits so repeated requests cannot accumulate
+        // detached blocking resolver workers.
+        let _permit = permit;
+        resolve()
+    });
+
+    match tokio::time::timeout_at(deadline, task).await {
         Err(_) => Err(McpStreamableHttpFailure::DnsResolutionTimeout),
         Ok(Err(_)) => Err(McpStreamableHttpFailure::RuntimeUnavailable),
         Ok(Ok(result)) => result,
@@ -712,21 +743,96 @@ mod tests {
     }
 
     #[test]
-    fn dns_resolution_deadline_returns_a_distinct_timeout_failure() {
-        use std::thread;
+    fn dns_resolution_waiter_times_out_without_spawning_another_blocking_worker() {
+        use std::sync::atomic::{AtomicBool, Ordering};
 
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
-        let result = runtime.block_on(async {
-            let task = tokio::task::spawn_blocking(|| {
-                thread::sleep(Duration::from_millis(50));
-                Ok((None, Vec::new()))
-            });
-            await_dns_resolution(task, Duration::from_millis(1)).await
+        runtime.block_on(async {
+            let gate = Arc::new(Semaphore::new(1));
+            let held = gate.clone().acquire_owned().await.unwrap();
+            let started = Arc::new(AtomicBool::new(false));
+            let started_in_task = started.clone();
+
+            let result = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(10),
+                move || {
+                    started_in_task.store(true, Ordering::SeqCst);
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+
+            assert_eq!(result, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+            assert!(!started.load(Ordering::SeqCst));
+            drop(held);
+
+            let result = await_bounded_blocking_resolution(
+                gate,
+                Duration::from_secs(1),
+                || Ok((None, Vec::new())),
+            )
+            .await;
+            assert_eq!(result, Ok((None, Vec::new())));
         });
-        assert_eq!(result, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+    }
+
+    #[test]
+    fn timed_out_dns_worker_keeps_global_slot_until_resolver_returns() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+        use std::time::Instant;
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let gate = Arc::new(Semaphore::new(1));
+            let started = Arc::new(AtomicBool::new(false));
+            let started_in_task = started.clone();
+
+            let first = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(5),
+                move || {
+                    started_in_task.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(100));
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+            assert_eq!(first, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+
+            let wait_started = Instant::now();
+            while !started.load(Ordering::SeqCst)
+                && wait_started.elapsed() < Duration::from_secs(1)
+            {
+                thread::yield_now();
+            }
+            assert!(started.load(Ordering::SeqCst));
+
+            let second_started = Arc::new(AtomicBool::new(false));
+            let second_started_in_task = second_started.clone();
+            let second = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(5),
+                move || {
+                    second_started_in_task.store(true, Ordering::SeqCst);
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+            assert_eq!(second, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+            assert!(!second_started.load(Ordering::SeqCst));
+            assert_eq!(gate.available_permits(), 0);
+
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            assert_eq!(gate.available_permits(), 1);
+        });
     }
 
     #[test]
