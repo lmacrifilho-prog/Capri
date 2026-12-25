@@ -5,9 +5,7 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
-use crate::mcp_catalog::{
-    McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure,
-};
+use crate::mcp_catalog::{McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure};
 use crate::mcp_discovery::{McpDiscoveryFailure, McpDiscoveryPort, McpDiscoverySummary};
 use crate::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryService, McpServerRegistryStore,
@@ -25,8 +23,8 @@ use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Default)]
 struct InMemoryMcpServerRegistryStore {
