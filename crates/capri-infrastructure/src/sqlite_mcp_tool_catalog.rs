@@ -8,7 +8,10 @@ use capri_application::mcp_catalog::{
     MAX_DISCOVERED_TOOLS_PER_SERVER, McpToolCatalogStore, McpToolCatalogStoreFailure,
 };
 use capri_domain::mcp::McpServerId;
-use capri_domain::mcp_catalog::{McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState};
+use capri_domain::mcp_catalog::{
+    McpDiscoveredResource, McpDiscoveredResourceFailure, McpDiscoveredTool,
+    McpDiscoveredToolFailure, McpToolReviewState,
+};
 use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -54,6 +57,24 @@ CREATE TABLE capri_mcp_tool_execution_policies (
 ) WITHOUT ROWID;
 ";
 const SCHEMA_V2_CHECKSUM: &str = "933c70d4a9ec3905101bd51fa8b25e4060a03b5e39617511c48dfb30f4e37f90";
+
+const MIGRATION_V3_SQL: &str = "
+CREATE TABLE capri_mcp_resource_catalog (
+    server_id TEXT NOT NULL CHECK (length(server_id) BETWEEN 1 AND 64),
+    uri TEXT NOT NULL CHECK (length(uri) BETWEEN 1 AND 2048),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 128),
+    title TEXT,
+    description TEXT,
+    mime_type TEXT,
+    size_hint INTEGER CHECK (size_hint IS NULL OR size_hint >= 0),
+    server_revision INTEGER NOT NULL CHECK (server_revision BETWEEN 1 AND 9223372036854775807),
+    content_fingerprint TEXT NOT NULL CHECK (length(content_fingerprint) = 64),
+    revision INTEGER NOT NULL CHECK (revision BETWEEN 1 AND 9223372036854775807),
+    review_state TEXT NOT NULL CHECK (review_state IN ('pending', 'approved', 'rejected')),
+    PRIMARY KEY(server_id, uri)
+) WITHOUT ROWID;
+";
+const SCHEMA_V3_CHECKSUM: &str = "ad8c392e005f8a4e0a009a653725d1bfdcbccf2be0e4ae5658f3ebcaf3c97084";
 
 const MIGRATIONS_TABLE_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_mcp_tool_catalog_migrations (
@@ -184,6 +205,7 @@ impl SqliteMcpToolCatalogStore {
     fn initialize_schema(&self) -> Result<(), McpToolCatalogStoreFailure> {
         if migration_checksum(MIGRATION_V1_SQL) != SCHEMA_V1_CHECKSUM
             || migration_checksum(MIGRATION_V2_SQL) != SCHEMA_V2_CHECKSUM
+            || migration_checksum(MIGRATION_V3_SQL) != SCHEMA_V3_CHECKSUM
         {
             return Err(McpToolCatalogStoreFailure::CorruptData);
         }
@@ -228,6 +250,7 @@ impl SqliteMcpToolCatalogStore {
             0 => {
                 if table_exists("capri_mcp_tool_catalog")?
                     || table_exists("capri_mcp_tool_execution_policies")?
+                    || table_exists("capri_mcp_resource_catalog")?
                 {
                     return Err(McpToolCatalogStoreFailure::CorruptData);
                 }
@@ -249,6 +272,15 @@ impl SqliteMcpToolCatalogStore {
                         [SCHEMA_V2_CHECKSUM],
                     )
                     .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
             }
             1 => {
                 if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
@@ -266,12 +298,42 @@ impl SqliteMcpToolCatalogStore {
                         [SCHEMA_V2_CHECKSUM],
                     )
                     .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
             }
             2 => {
                 if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
                     || recorded_checksum(2)? != SCHEMA_V2_CHECKSUM
                     || !table_exists("capri_mcp_tool_catalog")?
                     || !table_exists("capri_mcp_tool_execution_policies")?
+                    || table_exists("capri_mcp_resource_catalog")?
+                {
+                    return Err(McpToolCatalogStoreFailure::CorruptData);
+                }
+                transaction
+                    .execute_batch(MIGRATION_V3_SQL)
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+                transaction
+                    .execute(
+                        "INSERT INTO capri_mcp_tool_catalog_migrations(version, checksum) VALUES (3, ?1)",
+                        [SCHEMA_V3_CHECKSUM],
+                    )
+                    .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            }
+            3 => {
+                if recorded_checksum(1)? != SCHEMA_V1_CHECKSUM
+                    || recorded_checksum(2)? != SCHEMA_V2_CHECKSUM
+                    || recorded_checksum(3)? != SCHEMA_V3_CHECKSUM
+                    || !table_exists("capri_mcp_tool_catalog")?
+                    || !table_exists("capri_mcp_tool_execution_policies")?
+                    || !table_exists("capri_mcp_resource_catalog")?
                 {
                     return Err(McpToolCatalogStoreFailure::CorruptData);
                 }
