@@ -495,7 +495,6 @@ fn content_fingerprint(name: &str, description: Option<&str>, schema: &str) -> S
     rendered
 }
 
-
 /// Bounded metadata entry for an MCP resource. It never stores resource contents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpDiscoveredResource {
@@ -546,7 +545,8 @@ impl McpDiscoveredResource {
         }
 
         let uri = uri.into();
-        let parsed_uri = url::Url::parse(&uri).map_err(|_| McpDiscoveredResourceFailure::InvalidUri)?;
+        let parsed_uri =
+            url::Url::parse(&uri).map_err(|_| McpDiscoveredResourceFailure::InvalidUri)?;
         if uri.trim() != uri
             || uri.len() > MAX_RESOURCE_URI_BYTES
             || uri.chars().any(char::is_control)
@@ -644,10 +644,7 @@ impl McpDiscoveredResource {
     }
 
     /// Preserves review only while every resource metadata field remains identical.
-    pub fn refreshed(
-        &self,
-        candidate: Self,
-    ) -> Result<Self, McpDiscoveredResourceFailure> {
+    pub fn refreshed(&self, candidate: Self) -> Result<Self, McpDiscoveredResourceFailure> {
         if self.server_id != candidate.server_id || self.uri != candidate.uri {
             return Err(McpDiscoveredResourceFailure::ContentMismatch);
         }
@@ -700,17 +697,39 @@ impl McpDiscoveredResource {
             && server.state() != McpServerState::Revoked
     }
 
-    pub fn server_id(&self) -> &McpServerId { &self.server_id }
-    pub const fn server_revision(&self) -> u64 { self.server_revision }
-    pub fn uri(&self) -> &str { &self.uri }
-    pub fn name(&self) -> &str { &self.name }
-    pub fn title(&self) -> Option<&str> { self.title.as_deref() }
-    pub fn description(&self) -> Option<&str> { self.description.as_deref() }
-    pub fn mime_type(&self) -> Option<&str> { self.mime_type.as_deref() }
-    pub const fn size_hint(&self) -> Option<u64> { self.size_hint }
-    pub fn content_fingerprint(&self) -> &str { &self.content_fingerprint }
-    pub const fn revision(&self) -> u64 { self.revision }
-    pub const fn review_state(&self) -> McpToolReviewState { self.review_state }
+    pub fn server_id(&self) -> &McpServerId {
+        &self.server_id
+    }
+    pub const fn server_revision(&self) -> u64 {
+        self.server_revision
+    }
+    pub fn uri(&self) -> &str {
+        &self.uri
+    }
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+    pub fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+    pub fn mime_type(&self) -> Option<&str> {
+        self.mime_type.as_deref()
+    }
+    pub const fn size_hint(&self) -> Option<u64> {
+        self.size_hint
+    }
+    pub fn content_fingerprint(&self) -> &str {
+        &self.content_fingerprint
+    }
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+    pub const fn review_state(&self) -> McpToolReviewState {
+        self.review_state
+    }
 }
 
 fn resource_content_fingerprint(
