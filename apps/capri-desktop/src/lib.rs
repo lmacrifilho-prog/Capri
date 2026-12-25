@@ -7107,43 +7107,6 @@ mod tests {
     use super::*;
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct CountingMcpDiscoveryPort {
-        calls: std::sync::Arc<AtomicUsize>,
-    }
-
-    impl capri_application::mcp_discovery::McpDiscoveryPort for CountingMcpDiscoveryPort {
-        fn discover(
-            &self,
-            registry: capri_application::mcp_servers::McpServerRegistryService,
-            catalog: capri_application::mcp_catalog::McpToolCatalogService,
-            server_id: capri_domain::mcp::McpServerId,
-            permit: capri_application::mcp_servers::McpServerConnectionPermit,
-        ) -> Result<
-            capri_application::mcp_discovery::McpDiscoverySummary,
-            capri_application::mcp_discovery::McpDiscoveryFailure,
-        > {
-            registry.consume_connection_probe(permit).map_err(|_| {
-                capri_application::mcp_discovery::McpDiscoveryFailure::DiscoveryFailed
-            })?;
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            let tools = catalog
-                .list_tool_summaries_by_server_id(server_id.as_str())
-                .map_err(|_| {
-                    capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable
-                })?;
-            let resources = catalog
-                .list_resource_summaries_by_server_id(server_id.as_str())
-                .map_err(|_| {
-                    capri_application::mcp_discovery::McpDiscoveryFailure::CatalogUnavailable
-                })?;
-            Ok(capri_application::mcp_discovery::McpDiscoverySummary {
-                tools_discovered: tools.len(),
-                resources_discovered: resources.len(),
-            })
-        }
-    }
 
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
@@ -8102,11 +8065,9 @@ mod tests {
     ) {
         let (runtime, server_id) =
             capri_application::test_support::runtime_with_reviewable_mcp_tools();
-        let calls = std::sync::Arc::new(AtomicUsize::new(0));
-        let runtime =
-            runtime.with_mcp_discovery_port(std::sync::Arc::new(CountingMcpDiscoveryPort {
-                calls: calls.clone(),
-            }));
+        let (calls, discovery_port) =
+            capri_application::test_support::recording_mcp_discovery_port();
+        let runtime = runtime.with_mcp_discovery_port(discovery_port);
         let registry = runtime
             .mcp_server_registry()
             .expect("fixture should compose an MCP registry")
@@ -8123,7 +8084,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(
-            calls.load(Ordering::SeqCst),
+            calls.load(std::sync::atomic::Ordering::SeqCst),
             0,
             "rendering the MCP page must not open a network connection"
         );
@@ -8133,7 +8094,7 @@ mod tests {
         cx.simulate_click(discover.center(), gpui::Modifiers::default());
         cx.run_until_parked();
 
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         let (tools_loaded, resources_loaded, notice) = view.read_with(cx, |view, _cx| {
             let tools_loaded = matches!(
                 &view.mcp_tool_inventory,
