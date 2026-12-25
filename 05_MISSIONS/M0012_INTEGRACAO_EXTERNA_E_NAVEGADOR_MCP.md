@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1572 2/2 SUCCESS no HEAD `06cfc2c`; 6/7 AC PASS e 1/7 NOT_VERIFIED (AC-07); browser e execução remota continuam pendentes.
+**Estado atual:** `IN_PROGRESS` — registry, catálogo, review, transporte Streamable HTTP, UI e registro guardado no ToolDispatcher validados; CI #1577 2/2 SUCCESS no HEAD `1a0a829`; 7/7 AC PASS; browser isolado, execução remota e auditoria formal de supply chain continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -79,9 +79,9 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [x] **AC-M0012-06:** Integração pode ser desativada/revogada.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-06.md` ou referência equivalente.
   - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
-- [ ] **AC-M0012-07:** Testes negativos cobrem injection, output grande, falha e auth expirada.
-  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-07.md` ou referência equivalente.
-  - Estado em 2026-12-25: `NOT_VERIFIED`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-07:** Testes negativos cobrem injection, output grande, falha e auth expirada.
+  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-07.md`.
+  - Estado em 2026-12-25: `PASS` — desafio remoto `WWW-Authenticate: Bearer error=invalid_token` indicando token expirado é rejeitado fail-closed, sem Authorization/Cookie e sem retry. Limite: não há token real no request nem lifecycle OAuth, excluídos pela DEC-020; a evidência cobre o caminho de resposta negativa.
 
 ## 9. Plano de validação
 
@@ -102,17 +102,17 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## Relatório de execução (preencher ao concluir)
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
+- Data/ambiente: 2026-12-25; GitHub Actions Windows Server 2022 x64 e Windows 11 Enterprise ARM64/target x64.
+- Repo/branch/commit: `lmacrifilho-prog/Capri`, `mission/M0012-discovery-integration`, HEAD de código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
+- Resumo: CI #1577 2/2 SUCCESS; novo teste de desafio Bearer expirado executado nos dois ambientes; captura MCP Windows 11 inspecionada.
+- Arquivos/artefatos alterados: evidência AC-07 e CI #1577; atualização do estado e do handoff.
+- Validações executadas e resultados: Rustfmt, Clippy `-D warnings`, 361 testes de workspace por ambiente, Release build; smoke Ollama real 1/1 no x64; captura GUI finalizada com ExitCode 0.
+- Critérios aprovados: 7/7 (AC-07 PASS limitado à rejeição de resposta de autenticação expirada; sem lifecycle OAuth/token).
 - Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Critérios não verificados: 0 dentro do escopo dos ACs atuais.
+- Riscos residuais: browser isolado, execução MCP remota e auditoria formal de supply chain; auth/OAuth permanece não implementada por DEC-020; resolução DNS bloqueante tem residual documentado.
+- Decisões/CRs: DEC-020 mantida, sem ampliação de escopo de credenciais.
+- Estado final proposto: `IN_PROGRESS`; `DONE` não é proposto enquanto os demais entregáveis e gates da missão permanecerem pendentes.
 
 ## 12. Encerramento
 
@@ -194,3 +194,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - AC-M0012-01..06: **PASS**. AC-M0012-07: **NOT_VERIFIED**, pela ausência de auth expirada (OAuth continua ausente por DEC-020). Total **6/7 PASS; 0 FAIL; 1 NOT_VERIFIED**.
 - Artefato Windows 11 #17865681566: 875.432 bytes; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`. Captura MCP inspecionada; fixture Disabled, nenhum botão de discovery/review acionado. Ver `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`.
 - M0012 continua `IN_PROGRESS`: browser/perfil isolado, execução remota e auditoria completa de supply chain não entregues. B-008 segue GATED, sem grants Sensitive/Destructive.
+
+
+## 19. AC-07 — desafio Bearer expirado e CI #1577 — 2026-12-25
+
+- HEAD de código validado: `1a0a82943f717a9d26d911eafe9f09683620265c`; CI PR #1577 / run `51832659455`: **2/2 SUCCESS** ([run completa](https://github.com/lmacrifilho-prog/Capri/actions/runs/51832659455)).
+- Teste novo: `mcp_streamable_http::tests::expired_bearer_challenge_fails_closed_without_credentials_or_retry`. Fixture responde HTTP 401 com `WWW-Authenticate: Bearer error="invalid_token", error_description="The access token expired"`.
+- O harness verifica que os requests enviados não contêm `Authorization` nem `Cookie` e que não há terceira conexão/retry após o desafio. Resultado esperado e observado: `ToolListingFailed`; nenhuma credencial é enviada e não há refresh/retry.
+- O cenário é executado em Windows x64 e Windows 11 ARM64/target x64. Em cada ambiente, os grupos de teste do workspace passaram: **144 + 33 + 2 + 66 + 116 = 361 testes, zero falhas**. Rustfmt, Clippy `-D warnings` e Release build passaram. Smoke Ollama real 1/1 no x64.
+- Artefato Windows 11: [#17867094258](https://github.com/lmacrifilho-prog/Capri/actions/runs/51832659455/artifacts/17867094258), 875.428 bytes, SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`. Captura MCP inspecionada: fixture `CI MCP discovery fixture` permanece Disabled, sem discovery/review/revogação acionados. Windows 11 build 26200, 1044×788, 96 DPI; foreground activation não foi concedida pelo runner, mas o processo encerrou com ExitCode 0.
+- **Limite do PASS:** autenticação/OAuth não está implementada e nenhum token real foi enviado; DEC-020 permanece vigente. O PASS valida a rejeição fail-closed de uma resposta remota que declara `invalid_token`/expiração, sem credenciais e sem retry. Não comprova detecção de expiração de um token apresentado, refresh, revogação de token ou armazenamento de secrets.
+- Resultado atualizado: **AC-M0012-01..07 = 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED** dentro dos critérios atuais. M0012 continua `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain permanecem pendentes. B-008 continua GATED.

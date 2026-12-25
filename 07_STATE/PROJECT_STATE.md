@@ -1,15 +1,14 @@
 ## Snapshot vigente — M0012 — 2026-12-25
 
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`.
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
 - PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`; não mesclada.
-- CI #1572 / run `51827529052`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy, 360 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
-- Artefato GUI #17865681566 inspecionado; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`; captura MCP mostra fixture Disabled, sem discovery/review clicados.
-- M0012: **6/7 AC PASS; 0 FAIL; 1 NOT_VERIFIED (AC-07 auth expirada)**.
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy `-D warnings`, 361 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
+- Artefato GUI #17867094258 inspecionado; SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`; captura MCP mostra fixture Disabled, sem discovery/review/revogação clicados.
+- M0012: **7/7 AC PASS; 0 FAIL; 0 NOT_VERIFIED**. AC-07 PASS cobre desafio remoto `invalid_token`/expiração rejeitado sem Authorization/Cookie ou retry; não há token real nem lifecycle OAuth (DEC-020).
 - AC-02 PASS: contrato aprovado + policy local → ToolManifest MCP guardado no Dispatcher; stale/revogado e qualquer tentativa atual bloqueados antes do executor. Nenhum `tools/call`/`resources/read`.
-- Browser/perfil isolado, OAuth e execução remota continuam ausentes; auditoria completa de supply chain pendente. B-008 GATED.
+- Browser/perfil isolado, execução remota e auditoria formal completa de supply chain continuam pendentes; OAuth/credenciais permanecem fora do escopo por DEC-020. B-008 GATED.
 - `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release ou conceder Sensitive/Destructive.
 
----
 
 ## Snapshot vigente — M0012 — 2026-12-25
 

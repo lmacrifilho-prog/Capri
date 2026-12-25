@@ -1,15 +1,14 @@
 ## Snapshot vigente — M0012 — 2026-12-25
 
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`.
+- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
 - PR #22 Draft, aberta, empilhada sobre PR #21; base `mission/M0012-capability-negotiation`; não mesclada.
-- CI #1572 / run `51827529052`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy, 360 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
-- Artefato GUI #17865681566 inspecionado; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`; captura MCP mostra fixture Disabled, sem discovery/review clicados.
-- M0012: **6/7 AC PASS; 0 FAIL; 1 NOT_VERIFIED (AC-07 auth expirada)**.
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**, Windows x64 e Windows 11 ARM64/target x64; Rustfmt, Clippy `-D warnings`, 361 testes workspace por job, Release e smoke GUI. Ollama real 1/1 no x64.
+- Artefato GUI #17867094258 inspecionado; SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`; captura MCP mostra fixture Disabled, sem discovery/review/revogação clicados.
+- M0012: **7/7 AC PASS; 0 FAIL; 0 NOT_VERIFIED**. AC-07 PASS cobre desafio remoto `invalid_token`/expiração rejeitado sem Authorization/Cookie ou retry; não há token real nem lifecycle OAuth (DEC-020).
 - AC-02 PASS: contrato aprovado + policy local → ToolManifest MCP guardado no Dispatcher; stale/revogado e qualquer tentativa atual bloqueados antes do executor. Nenhum `tools/call`/`resources/read`.
-- Browser/perfil isolado, OAuth e execução remota continuam ausentes; auditoria completa de supply chain pendente. B-008 GATED.
+- Browser/perfil isolado, execução remota e auditoria formal completa de supply chain continuam pendentes; OAuth/credenciais permanecem fora do escopo por DEC-020. B-008 GATED.
 - `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Não mesclar, não fechar PR, não publicar release ou conceder Sensitive/Destructive.
 
----
 
 ## Snapshot vigente — M0012 — 2026-12-25
 
@@ -26,7 +25,7 @@
 
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-24  
+**Atualizado:** 2026-12-25  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch M0012:** `mission/M0012-discovery-integration`.  
 **PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** merged na branch M0009 em 2026-12-24. **PR #14 (M0012):** Draft e aberta, base M0009.
 
@@ -43,7 +42,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **registry/catalog/review, Streamable HTTP, UI e registro guardado MCP no Dispatcher; CI #1572 2/2 SUCCESS; 6/7 AC PASS, AC-07 NOT_VERIFIED; browser/execução remota pendentes** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **registry/catalog/review, Streamable HTTP, UI e registro guardado MCP no Dispatcher; CI #1577 2/2 SUCCESS; 7/7 AC PASS; browser/execução remota/auditoria supply chain pendentes** | M0009, M0011 — DONE por evidência e integração em branch |
 
 ## M0008 — critérios
 

@@ -336,3 +336,21 @@ CI #1565 / run `51790390208` terminou 2/2 SUCCESS no HEAD `cc17f9a96cab2f7c22298
 | M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
 
 CI #1572 / run `51827529052` terminou 2/2 SUCCESS no HEAD `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`; relatório `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`. ACs M0012: **6/7 PASS**, AC-07 NOT_VERIFIED. Missão IN_PROGRESS.
+
+
+## M0012 — reavaliação após CI #1577 e AC-07 (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Prompt injection em descrição permanece Pending/inutilizável; schemas remotos seguem subset fechado. Browser e execução remota não existem. Teste de injection revalidado no CI #1577. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado ao socket, Host preservado, redirect/proxy off, TLS e timeouts testados. Resolver bloqueante do SO não pode ser abortado à força; gate global limita a uma vaga. |
+| M0012-R3 | **MITIGATED BY SCOPE + EXPIRED-CHALLENGE NEGATIVE TEST** | DEC-020 exclui OAuth/bearer/credenciais. CI #1577 valida 401 com desafio Bearer `invalid_token`/token expirado; cliente falha fechado sem Authorization/Cookie e sem retry/refresh. Nenhum token real é enviado; lifecycle de autenticação continua não implementado e exige decisão própria. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — SUPPLY-CHAIN REVIEW PENDING** | Lockfile e feature graph por package inspecionados na CI, mas auditoria formal completa de licenças, advisories e SBOM ainda pendente. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil dedicado não existe; sessão pessoal permanece fora de escopo. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados para construir manifest; ToolRegistry comum bloqueia MCP; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP continua desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
+
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**, HEAD `1a0a82943f717a9d26d911eafe9f09683620265c`; 361 testes workspace por target, Rustfmt, Clippy `-D warnings`, Release, smoke Ollama real x64 e artefato GUI Windows 11 inspecionado.
+- AC-M0012-01..07: **7/7 PASS**. AC-07 é limitado ao tratamento fail-closed do desafio de token expirado; não implica OAuth/token lifecycle.
+- M0012 permanece `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain continuam pendentes. B-008 permanece GATED.
