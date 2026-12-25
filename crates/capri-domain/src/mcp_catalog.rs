@@ -1108,6 +1108,103 @@ mod tests {
     }
 
     #[test]
+    fn resource_metadata_is_bounded_pending_and_review_is_invalidated_on_change() {
+        let server = server();
+        let resource = McpDiscoveredResource::new_pending(
+            server.id().clone(),
+            server.revision(),
+            "capri://docs/overview",
+            "overview",
+            Some("Overview".to_owned()),
+            Some("Untrusted metadata".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(1024),
+        )
+        .unwrap();
+        assert_eq!(resource.review_state(), McpToolReviewState::Pending);
+        assert!(!resource.is_approved_for(&server));
+
+        let approved = resource
+            .reviewed(
+                resource.revision(),
+                resource.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        assert!(approved.is_approved_for(&server));
+
+        let unchanged = approved
+            .refreshed(
+                McpDiscoveredResource::new_pending(
+                    server.id().clone(),
+                    server.revision(),
+                    "capri://docs/overview",
+                    "overview",
+                    Some("Overview".to_owned()),
+                    Some("Untrusted metadata".to_owned()),
+                    Some("text/markdown".to_owned()),
+                    Some(1024),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(unchanged.review_state(), McpToolReviewState::Approved);
+
+        let changed = unchanged
+            .refreshed(
+                McpDiscoveredResource::new_pending(
+                    server.id().clone(),
+                    server.revision(),
+                    "capri://docs/overview",
+                    "overview",
+                    Some("Changed title".to_owned()),
+                    Some("Untrusted metadata".to_owned()),
+                    Some("text/markdown".to_owned()),
+                    Some(1024),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(changed.review_state(), McpToolReviewState::Pending);
+        assert_eq!(changed.revision(), unchanged.revision() + 1);
+        assert_ne!(
+            changed.content_fingerprint(),
+            unchanged.content_fingerprint()
+        );
+    }
+
+    #[test]
+    fn resource_metadata_rejects_credentials_and_oversized_values() {
+        let server = server();
+        assert_eq!(
+            McpDiscoveredResource::new_pending(
+                server.id().clone(),
+                server.revision(),
+                "https://user:password@example.test/private",
+                "secret",
+                None,
+                None,
+                Some("text/plain".to_owned()),
+                None,
+            ),
+            Err(McpDiscoveredResourceFailure::InvalidUri)
+        );
+        assert_eq!(
+            McpDiscoveredResource::new_pending(
+                server.id().clone(),
+                server.revision(),
+                "capri://docs/overview",
+                "x".repeat(129),
+                None,
+                None,
+                None,
+                None,
+            ),
+            Err(McpDiscoveredResourceFailure::InvalidName)
+        );
+    }
+
+    #[test]
     fn persisted_fingerprint_must_match_raw_untrusted_metadata() {
         let server = server();
         let pending = candidate(&server, "Search the web");
