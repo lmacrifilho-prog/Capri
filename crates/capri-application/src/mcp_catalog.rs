@@ -852,6 +852,7 @@ mod tests {
     #[derive(Default)]
     struct MemoryCatalogStore {
         entries: Mutex<BTreeMap<(McpServerId, String), McpDiscoveredTool>>,
+        resources: Mutex<BTreeMap<(McpServerId, String), McpDiscoveredResource>>,
         policies: Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
     }
 
@@ -930,6 +931,69 @@ mod tests {
             Ok(true)
         }
 
+        fn list_resources_for_server(
+            &self,
+            server_id: &McpServerId,
+        ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+            Ok(self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+                .iter()
+                .filter(|((id, _), _)| id == server_id)
+                .map(|(_, resource)| resource.clone())
+                .collect())
+        }
+
+        fn replace_resource_snapshot(
+            &self,
+            server_id: &McpServerId,
+            server_revision: u64,
+            entries: &[McpDiscoveredResource],
+        ) -> Result<(), McpToolCatalogStoreFailure> {
+            let mut stored = self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            stored.retain(|(id, _), _| id != server_id);
+            for resource in entries {
+                if resource.server_id() != server_id
+                    || resource.server_revision() != server_revision
+                {
+                    return Err(McpToolCatalogStoreFailure::CorruptData);
+                }
+                stored.insert(
+                    (server_id.clone(), resource.uri().to_owned()),
+                    resource.clone(),
+                );
+            }
+            Ok(())
+        }
+
+        fn update_resource_review(
+            &self,
+            entry: &McpDiscoveredResource,
+            expected_revision: u64,
+            expected_fingerprint: &str,
+        ) -> Result<bool, McpToolCatalogStoreFailure> {
+            let mut stored = self
+                .resources
+                .lock()
+                .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+            let key = (entry.server_id().clone(), entry.uri().to_owned());
+            let Some(current) = stored.get(&key) else {
+                return Ok(false);
+            };
+            if current.revision() != expected_revision
+                || current.content_fingerprint() != expected_fingerprint
+                || current.review_state() != McpToolReviewState::Pending
+            {
+                return Ok(false);
+            }
+            stored.insert(key, entry.clone());
+            Ok(true)
+        }
+
         fn get_execution_policy(
             &self,
             server_id: &McpServerId,
@@ -998,6 +1062,93 @@ mod tests {
             r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
         )
         .unwrap()
+    }
+
+    fn discovered_resource(id: &McpServerId, title: &str, uri: &str) -> McpDiscoveredResource {
+        McpDiscoveredResource::new_pending(
+            id.clone(),
+            1,
+            uri,
+            "overview",
+            Some(title.to_owned()),
+            Some("Metadata only".to_owned()),
+            Some("text/markdown".to_owned()),
+            Some(256),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn resource_discovery_records_pending_metadata_and_requires_explicit_review() {
+        let (catalog, servers, id) = setup();
+        let entries = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(&id, "Overview", "capri://docs/overview")],
+            )
+            .unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].review_state(), McpToolReviewState::Pending);
+        assert_eq!(
+            catalog.list_resource_summaries_by_server_id(id.as_str()).unwrap()[0].uri,
+            "capri://docs/overview"
+        );
+
+        let approved = catalog
+            .review_resource(
+                &id,
+                "capri://docs/overview",
+                entries[0].revision(),
+                entries[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let server = servers.get_server(&id).unwrap().unwrap();
+        assert!(approved.is_approved_for(&server));
+        assert_eq!(approved.review_state(), McpToolReviewState::Approved);
+    }
+
+    #[test]
+    fn changed_resource_metadata_invalidates_previous_review() {
+        let (catalog, _servers, id) = setup();
+        let initial = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(&id, "Overview", "capri://docs/overview")],
+            )
+            .unwrap();
+        catalog
+            .review_resource(
+                &id,
+                "capri://docs/overview",
+                initial[0].revision(),
+                initial[0].content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let refreshed = catalog
+            .replace_resource_discovery_snapshot(
+                &id,
+                1,
+                vec![discovered_resource(&id, "Updated overview", "capri://docs/overview")],
+            )
+            .unwrap();
+        assert_eq!(refreshed[0].review_state(), McpToolReviewState::Pending);
+        assert_eq!(refreshed[0].revision(), 3);
+        assert_eq!(
+            catalog.review_resource(
+                &id,
+                "capri://docs/overview",
+                2,
+                initial[0].content_fingerprint(),
+                McpToolReviewDecision::Approve
+            ),
+            Err(McpToolCatalogFailure::InvalidResource(
+                McpDiscoveredResourceFailure::RevisionConflict
+            ))
+        );
     }
 
     #[test]
