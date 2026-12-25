@@ -507,8 +507,8 @@ fn build_pinned_http_client_with_timeouts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_domain::mcp_catalog::McpDiscoveredToolFailure;
     use capri_domain::mcp_catalog::McpDiscoveredResource;
+    use capri_domain::mcp_catalog::McpDiscoveredToolFailure;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
         McpServerEndpoint::parse(value).unwrap()
@@ -1012,10 +1012,7 @@ mod tests {
             std::collections::BTreeMap<capri_domain::mcp::McpServerId, Vec<McpDiscoveredTool>>,
         >,
         resources: std::sync::Mutex<
-            std::collections::BTreeMap<
-                capri_domain::mcp::McpServerId,
-                Vec<McpDiscoveredResource>,
-            >,
+            std::collections::BTreeMap<capri_domain::mcp::McpServerId, Vec<McpDiscoveredResource>>,
         >,
         policies: std::sync::Mutex<
             std::collections::BTreeMap<
@@ -1102,7 +1099,9 @@ mod tests {
             self.resources
                 .lock()
                 .map(|resources| resources.get(server_id).cloned().unwrap_or_default())
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)
+                .map_err(|_| {
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+                })
         }
 
         fn replace_resource_snapshot(
@@ -1117,14 +1116,18 @@ mod tests {
                     || entry.server_revision() != server_revision
                     || !seen.insert(entry.uri().to_owned())
             }) {
-                return Err(capri_application::mcp_catalog::McpToolCatalogStoreFailure::CorruptData);
+                return Err(
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::CorruptData,
+                );
             }
             self.resources
                 .lock()
                 .map(|mut resources| {
                     resources.insert(server_id.clone(), entries.to_vec());
                 })
-                .map_err(|_| capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable)
+                .map_err(|_| {
+                    capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
+                })
         }
 
         fn update_resource_review(
@@ -1136,9 +1139,10 @@ mod tests {
             let mut resources = self.resources.lock().map_err(|_| {
                 capri_application::mcp_catalog::McpToolCatalogStoreFailure::Unavailable
             })?;
-            let Some(current) = resources.get_mut(entry.server_id()).and_then(|items| {
-                items.iter_mut().find(|item| item.uri() == entry.uri())
-            }) else {
+            let Some(current) = resources
+                .get_mut(entry.server_id())
+                .and_then(|items| items.iter_mut().find(|item| item.uri() == entry.uri()))
+            else {
                 return Ok(false);
             };
             if current.revision() != expected_revision
@@ -1393,7 +1397,9 @@ mod tests {
             catalog.list_for_server(&id).unwrap()[0].review_state(),
             McpToolReviewState::Pending
         );
-        let resources = catalog.list_resource_summaries_by_server_id(id.as_str()).unwrap();
+        let resources = catalog
+            .list_resource_summaries_by_server_id(id.as_str())
+            .unwrap();
         assert_eq!(resources.len(), 1);
         assert_eq!(resources[0].uri, "capri://docs/overview");
         assert_eq!(resources[0].name, "overview");
