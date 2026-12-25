@@ -1157,6 +1157,195 @@ mod tests {
         );
     }
 
+    fn run_discovery_with_listing_response(
+        listing_response: String,
+    ) -> Result<(), McpStreamableHttpFailure> {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::Arc;
+        use std::thread;
+
+        fn read_http_request(stream: &mut TcpStream) -> Vec<u8> {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 4096];
+            let mut header_end = None;
+            let mut content_length = 0_usize;
+
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0, "HTTP client closed before completing a request");
+                request.extend_from_slice(&buffer[..count]);
+                if header_end.is_none()
+                    && let Some(position) =
+                        request.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&request[..position]);
+                    content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .expect("RMCP request should carry Content-Length");
+                    header_end = Some(position + 4);
+                }
+                if let Some(end) = header_end
+                    && request.len() >= end + content_length
+                {
+                    return request;
+                }
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let response_for_server = listing_response.clone();
+        let server_thread = thread::spawn(move || {
+            for stage in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let request = read_http_request(&mut stream);
+                let header_end = request
+                    .windows(4)
+                    .position(|window| window == b"\r\n\r\n")
+                    .unwrap();
+                let headers = String::from_utf8_lossy(&request[..header_end]).to_ascii_lowercase();
+                assert!(
+                    !headers.lines().any(|line| {
+                        line.starts_with("authorization:") || line.starts_with("cookie:")
+                    }),
+                    "the unauthenticated integration must not send credential material"
+                );
+                let body_start = header_end + 4;
+                let request_json: serde_json::Value =
+                    serde_json::from_slice(&request[body_start..]).unwrap();
+
+                if stage == 0 {
+                    assert_eq!(request_json["method"], "server/discover");
+                    let response_body = serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": request_json["id"],
+                        "result": {
+                            "resultType": "complete",
+                            "supportedVersions": ["2026-07-28"],
+                            "capabilities": {},
+                            "ttlMs": 0,
+                            "cacheScope": "private"
+                        }
+                    })
+                    .to_string();
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        response_body.len(),
+                        response_body
+                    );
+                    stream.write_all(response.as_bytes()).unwrap();
+                } else {
+                    assert_eq!(request_json["method"], "tools/list");
+                    let _ = stream.write_all(response_for_server.as_bytes());
+                }
+            }
+        });
+
+        let registry_store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(registry_store));
+        let id = McpServerId::new("negative-listing").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Negative listing fixture",
+                endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+        let catalog = McpToolCatalogService::new(
+            Arc::new(MemoryMcpToolCatalogStore::default()),
+            registry.clone(),
+        );
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(discover_streamable_http_tools(
+            registry.clone(),
+            catalog.clone(),
+            permit,
+        ));
+        server_thread.join().unwrap();
+
+        assert!(
+            catalog.list_for_server(&id).unwrap().is_empty(),
+            "failed remote listings must never partially enter the review catalog"
+        );
+        let still_disabled = registry.get_server(&id).unwrap().unwrap();
+        assert_eq!(
+            still_disabled.state(),
+            capri_domain::mcp::McpServerState::Disabled
+        );
+        result.map(|_| ())
+    }
+
+    fn listing_http_response(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        )
+    }
+
+    #[test]
+    fn unauthorized_mcp_response_fails_closed_without_sending_credentials() {
+        let body = "{}";
+        let response = listing_http_response("401 Unauthorized", body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
+        );
+    }
+
+    #[test]
+    fn oversized_tools_list_response_is_rejected_without_catalog_commit() {
+        let description = "x".repeat(MAX_JSON_RESPONSE_BYTES + 16 * 1024);
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "resultType": "complete",
+                "nextCursor": null,
+                "ttlMs": 0,
+                "cacheScope": "private",
+                "tools": [{
+                    "name": "oversized",
+                    "description": description,
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": false
+                    }
+                }]
+            }
+        })
+        .to_string();
+        assert!(body.len() > MAX_JSON_RESPONSE_BYTES);
+
+        let response = listing_http_response("200 OK", &body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
+        );
+    }
+
     #[test]
     fn loopback_http_is_limited_to_loopback_resolution() {
         let endpoint = endpoint("http://127.0.0.1:3000/mcp");
