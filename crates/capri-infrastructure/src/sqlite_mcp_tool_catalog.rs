@@ -10,8 +10,7 @@ use capri_application::mcp_catalog::{
 };
 use capri_domain::mcp::McpServerId;
 use capri_domain::mcp_catalog::{
-    McpDiscoveredResource, McpDiscoveredResourceFailure, McpDiscoveredTool,
-    McpDiscoveredToolFailure, McpToolReviewState,
+    McpDiscoveredResource, McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewState,
 };
 use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk};
