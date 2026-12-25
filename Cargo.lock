@@ -661,6 +661,7 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rusqlite",
+ "rustls",
  "rustix",
  "seaworthy-fsguard",
  "serde_json",

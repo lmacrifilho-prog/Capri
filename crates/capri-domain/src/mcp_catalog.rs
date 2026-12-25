@@ -76,6 +76,9 @@ impl McpDiscoveredTool {
         {
             return Err(McpDiscoveredToolFailure::InvalidRemoteName);
         }
+        // A present-but-empty description has no semantic content. Canonicalize
+        // it to None so old persisted fingerprints remain stable.
+        let description = description.filter(|value| !value.is_empty());
         if description.as_ref().is_some_and(|value| {
             value.len() > MAX_REMOTE_TOOL_DESCRIPTION_BYTES || value.chars().any(char::is_control)
         }) {
@@ -506,15 +509,47 @@ mod tests {
         .unwrap()
     }
 
-    fn candidate(server: &McpServerRegistration, description: &str) -> McpDiscoveredTool {
+    fn candidate_with_description(
+        server: &McpServerRegistration,
+        description: Option<&str>,
+    ) -> McpDiscoveredTool {
         McpDiscoveredTool::new_pending(
             server.id().clone(),
             server.revision(),
             "search",
-            Some(description.to_owned()),
+            description.map(str::to_owned),
             r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
         )
         .unwrap()
+    }
+
+    fn candidate(server: &McpServerRegistration, description: &str) -> McpDiscoveredTool {
+        candidate_with_description(server, Some(description))
+    }
+
+    #[test]
+    fn empty_descriptions_are_canonicalized_to_absent_without_invalidating_review() {
+        let server = server();
+        let without_description = candidate_with_description(&server, None);
+        let with_empty_description = candidate_with_description(&server, Some(""));
+
+        assert_eq!(with_empty_description.description(), None);
+        assert_eq!(
+            without_description.content_fingerprint(),
+            with_empty_description.content_fingerprint()
+        );
+
+        let approved = without_description
+            .reviewed(
+                without_description.revision(),
+                without_description.content_fingerprint(),
+                McpToolReviewDecision::Approve,
+            )
+            .unwrap();
+        let refreshed = approved.refreshed(with_empty_description).unwrap();
+
+        assert_eq!(refreshed.review_state(), McpToolReviewState::Approved);
+        assert_eq!(refreshed.revision(), approved.revision());
     }
 
     #[test]

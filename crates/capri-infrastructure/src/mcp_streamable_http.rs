@@ -497,6 +497,103 @@ mod tests {
         );
     }
 
+    // Self-signed test certificate for wrong.localhost. The client targets
+    // https://localhost and must reject this untrusted, mismatched certificate.
+    const TEST_TLS_CERT_DER: &[u8] = &[
+        0x30, 0x82, 0x01, 0xa6, 0x30, 0x82, 0x01, 0x4b, 0xa0, 0x03, 0x02, 0x01, 0x02, 0x02, 0x14,
+        0x77, 0xb7, 0xdf, 0x19, 0x8b, 0x6c, 0xc8, 0x40, 0x91, 0x24, 0xcf, 0x51, 0x7e, 0x62, 0x8b,
+        0xba, 0x02, 0x42, 0xf7, 0xfe, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04,
+        0x03, 0x02, 0x30, 0x1a, 0x31, 0x18, 0x30, 0x16, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x0f,
+        0x77, 0x72, 0x6f, 0x6e, 0x67, 0x2e, 0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68, 0x6f, 0x73, 0x74,
+        0x30, 0x1e, 0x17, 0x0d, 0x32, 0x36, 0x31, 0x32, 0x32, 0x35, 0x30, 0x30, 0x35, 0x35, 0x35,
+        0x32, 0x5a, 0x17, 0x0d, 0x33, 0x36, 0x31, 0x32, 0x32, 0x32, 0x30, 0x30, 0x35, 0x35, 0x35,
+        0x32, 0x5a, 0x30, 0x1a, 0x31, 0x18, 0x30, 0x16, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x0f,
+        0x77, 0x72, 0x6f, 0x6e, 0x67, 0x2e, 0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68, 0x6f, 0x73, 0x74,
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08,
+        0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04, 0xfc, 0xbd, 0xac,
+        0xfa, 0xbf, 0x53, 0xa8, 0xf5, 0xec, 0x45, 0x7e, 0x87, 0xda, 0x97, 0xa7, 0xcc, 0x25, 0x4c,
+        0x2a, 0x6c, 0x3b, 0x8e, 0x2b, 0xac, 0x2f, 0x55, 0x59, 0x8c, 0x60, 0x26, 0x64, 0x23, 0x19,
+        0x31, 0x59, 0x46, 0x93, 0x32, 0x1d, 0x7b, 0xde, 0x96, 0x05, 0xb8, 0xf1, 0xad, 0x43, 0xe3,
+        0x38, 0x0c, 0xfa, 0xd0, 0x1e, 0xa1, 0xe6, 0xbc, 0xed, 0x2f, 0xda, 0xb7, 0xea, 0x98, 0xbf,
+        0xbb, 0xa3, 0x6f, 0x30, 0x6d, 0x30, 0x1d, 0x06, 0x03, 0x55, 0x1d, 0x0e, 0x04, 0x16, 0x04,
+        0x14, 0x10, 0xc0, 0x68, 0x01, 0x59, 0xc4, 0xd5, 0x83, 0x23, 0x54, 0x65, 0x42, 0xc0, 0x8e,
+        0xea, 0xb0, 0xc9, 0x78, 0xd8, 0x04, 0x30, 0x1f, 0x06, 0x03, 0x55, 0x1d, 0x23, 0x04, 0x18,
+        0x30, 0x16, 0x80, 0x14, 0x10, 0xc0, 0x68, 0x01, 0x59, 0xc4, 0xd5, 0x83, 0x23, 0x54, 0x65,
+        0x42, 0xc0, 0x8e, 0xea, 0xb0, 0xc9, 0x78, 0xd8, 0x04, 0x30, 0x0f, 0x06, 0x03, 0x55, 0x1d,
+        0x13, 0x01, 0x01, 0xff, 0x04, 0x05, 0x30, 0x03, 0x01, 0x01, 0xff, 0x30, 0x1a, 0x06, 0x03,
+        0x55, 0x1d, 0x11, 0x04, 0x13, 0x30, 0x11, 0x82, 0x0f, 0x77, 0x72, 0x6f, 0x6e, 0x67, 0x2e,
+        0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68, 0x6f, 0x73, 0x74, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86,
+        0x48, 0xce, 0x3d, 0x04, 0x03, 0x02, 0x03, 0x49, 0x00, 0x30, 0x46, 0x02, 0x21, 0x00, 0xd7,
+        0x03, 0xb1, 0x2a, 0x86, 0x05, 0x3a, 0x6d, 0xbd, 0x4f, 0x6f, 0x60, 0xaa, 0x18, 0xde, 0x09,
+        0x99, 0x2d, 0x11, 0x20, 0xea, 0x49, 0x62, 0x2a, 0x54, 0x25, 0xa0, 0x5e, 0xec, 0x51, 0xa3,
+        0xfb, 0x02, 0x21, 0x00, 0xec, 0x3c, 0x5b, 0x47, 0x2b, 0xfc, 0x3a, 0x5b, 0xd2, 0x41, 0xde,
+        0xda, 0xde, 0x90, 0xd9, 0x5e, 0x1b, 0xc7, 0xaf, 0x0f, 0x5c, 0xa7, 0x64, 0x1a, 0xb7, 0x1e,
+        0x6b, 0x09, 0x6b, 0xdd, 0x78, 0xab,
+    ];
+
+    const TEST_TLS_KEY_DER: &[u8] = &[
+        0x30, 0x77, 0x02, 0x01, 0x01, 0x04, 0x20, 0xc9, 0x6f, 0xe8, 0x92, 0x6c, 0x40, 0x9e, 0xb7,
+        0x1f, 0xa4, 0xe5, 0x70, 0x30, 0x8b, 0xb5, 0xe7, 0x6b, 0xf7, 0x04, 0x9c, 0x26, 0x00, 0xdb,
+        0x72, 0xb0, 0xc9, 0x8c, 0x09, 0x05, 0x1b, 0x11, 0xe0, 0xa0, 0x0a, 0x06, 0x08, 0x2a, 0x86,
+        0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0xa1, 0x44, 0x03, 0x42, 0x00, 0x04, 0xfc, 0xbd, 0xac,
+        0xfa, 0xbf, 0x53, 0xa8, 0xf5, 0xec, 0x45, 0x7e, 0x87, 0xda, 0x97, 0xa7, 0xcc, 0x25, 0x4c,
+        0x2a, 0x6c, 0x3b, 0x8e, 0x2b, 0xac, 0x2f, 0x55, 0x59, 0x8c, 0x60, 0x26, 0x64, 0x23, 0x19,
+        0x31, 0x59, 0x46, 0x93, 0x32, 0x1d, 0x7b, 0xde, 0x96, 0x05, 0xb8, 0xf1, 0xad, 0x43, 0xe3,
+        0x38, 0x0c, 0xfa, 0xd0, 0x1e, 0xa1, 0xe6, 0xbc, 0xed, 0x2f, 0xda, 0xb7, 0xea, 0x98, 0xbf,
+        0xbb,
+    ];
+
+    #[test]
+    fn reqwest_client_rejects_an_untrusted_and_mismatched_tls_certificate() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![rustls::pki_types::CertificateDer::from(
+                TEST_TLS_CERT_DER.to_vec(),
+            )],
+            rustls::pki_types::PrivateKeyDer::Sec1(rustls::pki_types::PrivateSec1KeyDer::from(
+                TEST_TLS_KEY_DER.to_vec(),
+            )),
+        )
+        .unwrap();
+        let server = thread::spawn(move || {
+            let (socket, _) = listener.accept().unwrap();
+            let connection = rustls::ServerConnection::new(Arc::new(server_config)).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, socket);
+            let mut request_byte = [0_u8; 1];
+            let _ = stream.read(&mut request_byte);
+        });
+
+        let uri = format!("https://localhost:{}/mcp", address.port());
+        let parsed_endpoint = endpoint(&uri);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(async {
+            let client =
+                build_pinned_http_client(&parsed_endpoint, Some("localhost"), &[address]).unwrap();
+            client.get(uri).send().await
+        });
+
+        assert!(
+            result.is_err(),
+            "the client must reject an untrusted certificate instead of accepting the TLS peer"
+        );
+        server.join().unwrap();
+    }
+
     #[test]
     fn reqwest_client_does_not_follow_http_redirects() {
         use std::io::{Read, Write};
@@ -553,7 +650,7 @@ mod tests {
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\na")
                 .unwrap();
-            thread::sleep(Duration::from_secs(3));
+            thread::sleep(Duration::from_secs(6));
         });
 
         let uri = format!("http://127.0.0.1:{}/mcp", address.port());
@@ -567,8 +664,8 @@ mod tests {
                 &parsed_endpoint,
                 None,
                 &[address],
-                Duration::from_secs(2),
-                Duration::from_secs(2),
+                Duration::from_secs(10),
+                Duration::from_secs(5),
             )
             .unwrap();
             let response = client.get(uri).send().await.unwrap();
@@ -1154,6 +1251,195 @@ mod tests {
         assert_eq!(
             still_disabled.state(),
             capri_domain::mcp::McpServerState::Disabled
+        );
+    }
+
+    fn run_discovery_with_listing_response(
+        listing_response: String,
+    ) -> Result<(), McpStreamableHttpFailure> {
+        use crate::sqlite_mcp_server_registry::SqliteMcpServerRegistryStore;
+        use capri_domain::mcp::McpServerId;
+        use rusqlite::Connection;
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::Arc;
+        use std::thread;
+
+        fn read_http_request(stream: &mut TcpStream) -> Vec<u8> {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 4096];
+            let mut header_end = None;
+            let mut content_length = 0_usize;
+
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(count > 0, "HTTP client closed before completing a request");
+                request.extend_from_slice(&buffer[..count]);
+                if header_end.is_none()
+                    && let Some(position) =
+                        request.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    let headers = String::from_utf8_lossy(&request[..position]);
+                    content_length = headers
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())
+                                .flatten()
+                        })
+                        .expect("RMCP request should carry Content-Length");
+                    header_end = Some(position + 4);
+                }
+                if let Some(end) = header_end
+                    && request.len() >= end + content_length
+                {
+                    return request;
+                }
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let response_for_server = listing_response.clone();
+        let server_thread = thread::spawn(move || {
+            for stage in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let request = read_http_request(&mut stream);
+                let header_end = request
+                    .windows(4)
+                    .position(|window| window == b"\r\n\r\n")
+                    .unwrap();
+                let headers = String::from_utf8_lossy(&request[..header_end]).to_ascii_lowercase();
+                assert!(
+                    !headers.lines().any(|line| {
+                        line.starts_with("authorization:") || line.starts_with("cookie:")
+                    }),
+                    "the unauthenticated integration must not send credential material"
+                );
+                let body_start = header_end + 4;
+                let request_json: serde_json::Value =
+                    serde_json::from_slice(&request[body_start..]).unwrap();
+
+                if stage == 0 {
+                    assert_eq!(request_json["method"], "server/discover");
+                    let response_body = serde_json::json!({
+                        "jsonrpc": "2.0",
+                        "id": request_json["id"],
+                        "result": {
+                            "resultType": "complete",
+                            "supportedVersions": ["2026-07-28"],
+                            "capabilities": {},
+                            "ttlMs": 0,
+                            "cacheScope": "private"
+                        }
+                    })
+                    .to_string();
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        response_body.len(),
+                        response_body
+                    );
+                    stream.write_all(response.as_bytes()).unwrap();
+                } else {
+                    assert_eq!(request_json["method"], "tools/list");
+                    let _ = stream.write_all(response_for_server.as_bytes());
+                }
+            }
+        });
+
+        let registry_store =
+            SqliteMcpServerRegistryStore::new(Connection::open_in_memory().unwrap()).unwrap();
+        let registry = McpServerRegistryService::new(Arc::new(registry_store));
+        let id = McpServerId::new("negative-listing").unwrap();
+        let server = registry
+            .register_disabled(
+                id.clone(),
+                "Negative listing fixture",
+                endpoint(&format!("http://127.0.0.1:{}/mcp", address.port())),
+            )
+            .unwrap();
+        let permit = registry
+            .authorize_connection_probe(&id, server.revision())
+            .unwrap();
+        let catalog = McpToolCatalogService::new(
+            Arc::new(MemoryMcpToolCatalogStore::default()),
+            registry.clone(),
+        );
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = runtime.block_on(discover_streamable_http_tools(
+            registry.clone(),
+            catalog.clone(),
+            permit,
+        ));
+        server_thread.join().unwrap();
+
+        assert!(
+            catalog.list_for_server(&id).unwrap().is_empty(),
+            "failed remote listings must never partially enter the review catalog"
+        );
+        let still_disabled = registry.get_server(&id).unwrap().unwrap();
+        assert_eq!(
+            still_disabled.state(),
+            capri_domain::mcp::McpServerState::Disabled
+        );
+        result.map(|_| ())
+    }
+
+    fn listing_http_response(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        )
+    }
+
+    #[test]
+    fn unauthorized_mcp_response_fails_closed_without_sending_credentials() {
+        let body = "{}";
+        let response = listing_http_response("401 Unauthorized", body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
+        );
+    }
+
+    #[test]
+    fn oversized_tools_list_response_is_rejected_without_catalog_commit() {
+        let description = "x".repeat(MAX_JSON_RESPONSE_BYTES + 16 * 1024);
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "resultType": "complete",
+                "nextCursor": null,
+                "ttlMs": 0,
+                "cacheScope": "private",
+                "tools": [{
+                    "name": "oversized",
+                    "description": description,
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": false
+                    }
+                }]
+            }
+        })
+        .to_string();
+        assert!(body.len() > MAX_JSON_RESPONSE_BYTES);
+
+        let response = listing_http_response("200 OK", &body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
         );
     }
 

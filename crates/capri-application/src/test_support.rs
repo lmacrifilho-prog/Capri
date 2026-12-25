@@ -5,12 +5,15 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
+use crate::mcp_catalog::{McpToolCatalogStore, McpToolCatalogStoreFailure};
 use crate::mcp_servers::{McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure};
 use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
 };
 use capri_domain::mcp::{McpServerId, McpServerRegistration, McpServerState};
+use capri_domain::mcp_catalog::{McpDiscoveredTool, McpToolReviewState};
+use capri_domain::mcp_policy::McpToolExecutionPolicy;
 use capri_domain::skills::SkillPackage;
 use capri_domain::tools::{
     ToolId, ToolManifest, ToolOrigin, ToolPermission, ToolRisk, ToolSchema, ToolValue, ToolVersion,
@@ -108,6 +111,160 @@ pub fn runtime_with_mcp_server_registry() -> (ApplicationRuntime, McpServerRegis
         .expect("test runtime should compose the MCP registry")
         .clone();
     (runtime, registry)
+}
+
+#[derive(Default)]
+struct InMemoryMcpToolCatalogStore {
+    entries: std::sync::Mutex<BTreeMap<McpServerId, Vec<McpDiscoveredTool>>>,
+    policies: std::sync::Mutex<BTreeMap<(McpServerId, String), McpToolExecutionPolicy>>,
+}
+
+impl McpToolCatalogStore for InMemoryMcpToolCatalogStore {
+    fn list_for_server(
+        &self,
+        server_id: &McpServerId,
+    ) -> Result<Vec<McpDiscoveredTool>, McpToolCatalogStoreFailure> {
+        self.entries
+            .lock()
+            .map(|entries| entries.get(server_id).cloned().unwrap_or_default())
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn replace_snapshot(
+        &self,
+        server_id: &McpServerId,
+        server_revision: u64,
+        entries: &[McpDiscoveredTool],
+    ) -> Result<(), McpToolCatalogStoreFailure> {
+        let mut seen = BTreeSet::new();
+        if entries.iter().any(|entry| {
+            entry.server_id() != server_id
+                || entry.server_revision() != server_revision
+                || !seen.insert(entry.remote_name().to_owned())
+        }) {
+            return Err(McpToolCatalogStoreFailure::CorruptData);
+        }
+        self.entries
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+            .insert(server_id.clone(), entries.to_vec());
+        self.policies
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?
+            .retain(|(policy_server_id, remote_name), _| {
+                policy_server_id != server_id
+                    || entries.iter().any(|entry| {
+                        entry.remote_name() == remote_name
+                            && entry.review_state() == McpToolReviewState::Approved
+                    })
+            });
+        Ok(())
+    }
+
+    fn update_review(
+        &self,
+        entry: &McpDiscoveredTool,
+        expected_revision: u64,
+        expected_fingerprint: &str,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        let mut entries = self
+            .entries
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        let Some(current) = entries.get_mut(entry.server_id()).and_then(|items| {
+            items
+                .iter_mut()
+                .find(|item| item.remote_name() == entry.remote_name())
+        }) else {
+            return Ok(false);
+        };
+        if current.revision() != expected_revision
+            || current.content_fingerprint() != expected_fingerprint
+            || current.review_state() != McpToolReviewState::Pending
+        {
+            return Ok(false);
+        }
+        *current = entry.clone();
+        Ok(true)
+    }
+
+    fn get_execution_policy(
+        &self,
+        server_id: &McpServerId,
+        remote_name: &str,
+    ) -> Result<Option<McpToolExecutionPolicy>, McpToolCatalogStoreFailure> {
+        self.policies
+            .lock()
+            .map(|policies| {
+                policies
+                    .get(&(server_id.clone(), remote_name.to_owned()))
+                    .cloned()
+            })
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn put_execution_policy(
+        &self,
+        policy: &McpToolExecutionPolicy,
+        expected_revision: Option<u64>,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        let key = (policy.server_id().clone(), policy.remote_name().to_owned());
+        let mut policies = self
+            .policies
+            .lock()
+            .map_err(|_| McpToolCatalogStoreFailure::Unavailable)?;
+        match (policies.get(&key), expected_revision) {
+            (None, None) if policy.revision() == 1 => {
+                policies.insert(key, policy.clone());
+                Ok(true)
+            }
+            (Some(current), Some(expected))
+                if current.revision() == expected
+                    && expected.checked_add(1) == Some(policy.revision()) =>
+            {
+                policies.insert(key, policy.clone());
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+}
+
+/// Provides a disabled local server and two Pending remote-tool summaries for GPUI review tests.
+pub fn runtime_with_reviewable_mcp_tools() -> (ApplicationRuntime, String) {
+    let (runtime, registry) = runtime_with_mcp_server_registry();
+    let server = registry
+        .register_disabled_from_values(
+            "mcp-review-ui",
+            "MCP review fixture",
+            "https://mcp.example.com/rpc",
+        )
+        .expect("test server registration should be valid");
+    let runtime =
+        runtime.with_mcp_tool_catalog_store(Arc::new(InMemoryMcpToolCatalogStore::default()));
+    let catalog = runtime
+        .mcp_tool_catalog()
+        .expect("test runtime should compose the MCP catalogue")
+        .clone();
+    let server_id = McpServerId::new(server.server_id.clone()).expect("test server ID is valid");
+    let description = "Untrusted remote metadata for UI review".to_owned();
+    let tools = ["search", "lookup"]
+        .into_iter()
+        .map(|remote_name| {
+            McpDiscoveredTool::new_pending(
+                server_id.clone(),
+                server.revision,
+                remote_name,
+                Some(description.clone()),
+                r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}"#,
+            )
+            .expect("test MCP tool metadata should be valid")
+        })
+        .collect();
+    catalog
+        .replace_discovery_snapshot(&server_id, server.revision, tools)
+        .expect("test MCP inventory should be stored as Pending");
+    (runtime, server.server_id)
 }
 
 struct ReviewFixtureExecutor;
