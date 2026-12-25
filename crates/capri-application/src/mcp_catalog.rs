@@ -55,6 +55,45 @@ impl ReviewedMcpToolContract {
 }
 
 pub const MAX_DISCOVERED_TOOLS_PER_SERVER: usize = 128;
+pub const MAX_MCP_INPUT_SCHEMA_BYTES: usize = 65_536;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpToolReviewDisplayState {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+/// Bounded presentation contract for remote tool metadata.
+/// The schema is kept as inert JSON text; this DTO grants no execution capability.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDiscoveredToolSummary {
+    pub remote_name: String,
+    pub description: Option<String>,
+    pub input_schema_json: String,
+    pub content_fingerprint: String,
+    pub entry_revision: u64,
+    pub server_revision: u64,
+    pub review_state: McpToolReviewDisplayState,
+}
+
+impl From<&McpDiscoveredTool> for McpDiscoveredToolSummary {
+    fn from(entry: &McpDiscoveredTool) -> Self {
+        Self {
+            remote_name: entry.remote_name().to_owned(),
+            description: entry.description().map(str::to_owned),
+            input_schema_json: entry.input_schema_json().to_owned(),
+            content_fingerprint: entry.content_fingerprint().to_owned(),
+            entry_revision: entry.revision(),
+            server_revision: entry.server_revision(),
+            review_state: match entry.review_state() {
+                McpToolReviewState::Pending => McpToolReviewDisplayState::Pending,
+                McpToolReviewState::Approved => McpToolReviewDisplayState::Approved,
+                McpToolReviewState::Rejected => McpToolReviewDisplayState::Rejected,
+            },
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpToolCatalogStoreFailure {
@@ -106,6 +145,7 @@ pub enum McpToolCatalogFailure {
     Conflict,
     CorruptData,
     ServerNotFound,
+    InvalidServerId,
     ServerRevoked,
     ServerRevisionMismatch,
     InvalidSnapshot,
@@ -236,6 +276,16 @@ impl McpToolCatalogService {
         server_id: &McpServerId,
     ) -> Result<Vec<McpDiscoveredTool>, McpToolCatalogFailure> {
         self.store.list_for_server(server_id).map_err(Into::into)
+    }
+
+    /// Returns bounded UI summaries without exposing executable manifests or grants.
+    pub fn list_tool_summaries_by_server_id(
+        &self,
+        server_id: &str,
+    ) -> Result<Vec<McpDiscoveredToolSummary>, McpToolCatalogFailure> {
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        self.list_for_server(&id)
+            .map(|entries| entries.iter().map(McpDiscoveredToolSummary::from).collect())
     }
 
     /// Builds a local, non-executable contract from an explicitly reviewed
@@ -447,6 +497,32 @@ impl McpToolCatalogService {
             return Err(McpToolCatalogFailure::PolicyConflict);
         }
         self.validate_reviewed_contract(contract)
+    }
+
+    /// Records a UI decision using text identifiers at the Application boundary.
+    /// Approval changes catalog review state only; it does not register or enable execution.
+    pub fn review_tool_by_values(
+        &self,
+        server_id: &str,
+        remote_name: &str,
+        expected_entry_revision: u64,
+        expected_fingerprint: &str,
+        approve: bool,
+    ) -> Result<McpDiscoveredToolSummary, McpToolCatalogFailure> {
+        let id = McpServerId::new(server_id).map_err(|_| McpToolCatalogFailure::InvalidServerId)?;
+        let decision = if approve {
+            McpToolReviewDecision::Approve
+        } else {
+            McpToolReviewDecision::Reject
+        };
+        self.review_tool(
+            &id,
+            remote_name,
+            expected_entry_revision,
+            expected_fingerprint,
+            decision,
+        )
+        .map(|entry| McpDiscoveredToolSummary::from(&entry))
     }
 
     /// Records an explicit local human decision. This does not grant a
