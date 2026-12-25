@@ -7,7 +7,8 @@
 use crate::mcp_servers::{McpServerRegistryFailure, McpServerRegistryService};
 use capri_domain::mcp::{McpServerId, McpServerState};
 use capri_domain::mcp_catalog::{
-    McpDiscoveredTool, McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
+    McpDiscoveredResource, McpDiscoveredResourceFailure, McpDiscoveredTool,
+    McpDiscoveredToolFailure, McpToolReviewDecision, McpToolReviewState,
 };
 use capri_domain::mcp_policy::{McpToolExecutionPolicy, McpToolExecutionPolicyFailure};
 use capri_domain::tools::{ToolId, ToolPermission, ToolRisk, ToolSchema};
@@ -55,6 +56,7 @@ impl ReviewedMcpToolContract {
 }
 
 pub const MAX_DISCOVERED_TOOLS_PER_SERVER: usize = 128;
+pub const MAX_DISCOVERED_RESOURCES_PER_SERVER: usize = 128;
 pub const MAX_MCP_INPUT_SCHEMA_BYTES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +89,42 @@ impl From<&McpDiscoveredTool> for McpDiscoveredToolSummary {
             entry_revision: entry.revision(),
             server_revision: entry.server_revision(),
             review_state: match entry.review_state() {
+                McpToolReviewState::Pending => McpToolReviewDisplayState::Pending,
+                McpToolReviewState::Approved => McpToolReviewDisplayState::Approved,
+                McpToolReviewState::Rejected => McpToolReviewDisplayState::Rejected,
+            },
+        }
+    }
+}
+
+/// Bounded presentation data for resource metadata. It contains no resource body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDiscoveredResourceSummary {
+    pub uri: String,
+    pub name: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub mime_type: Option<String>,
+    pub size_hint: Option<u64>,
+    pub content_fingerprint: String,
+    pub entry_revision: u64,
+    pub server_revision: u64,
+    pub review_state: McpToolReviewDisplayState,
+}
+
+impl From<&McpDiscoveredResource> for McpDiscoveredResourceSummary {
+    fn from(resource: &McpDiscoveredResource) -> Self {
+        Self {
+            uri: resource.uri().to_owned(),
+            name: resource.name().to_owned(),
+            title: resource.title().map(str::to_owned),
+            description: resource.description().map(str::to_owned),
+            mime_type: resource.mime_type().map(str::to_owned),
+            size_hint: resource.size_hint(),
+            content_fingerprint: resource.content_fingerprint().to_owned(),
+            entry_revision: resource.revision(),
+            server_revision: resource.server_revision(),
+            review_state: match resource.review_state() {
                 McpToolReviewState::Pending => McpToolReviewDisplayState::Pending,
                 McpToolReviewState::Approved => McpToolReviewDisplayState::Approved,
                 McpToolReviewState::Rejected => McpToolReviewDisplayState::Rejected,
@@ -137,6 +175,32 @@ pub trait McpToolCatalogStore: Send + Sync {
         policy: &McpToolExecutionPolicy,
         expected_revision: Option<u64>,
     ) -> Result<bool, McpToolCatalogStoreFailure>;
+
+    /// Resource metadata is stored separately from tool schemas and resource bodies.
+    fn list_resources_for_server(
+        &self,
+        _server_id: &McpServerId,
+    ) -> Result<Vec<McpDiscoveredResource>, McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn replace_resource_snapshot(
+        &self,
+        _server_id: &McpServerId,
+        _server_revision: u64,
+        _entries: &[McpDiscoveredResource],
+    ) -> Result<(), McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
+
+    fn update_resource_review(
+        &self,
+        _entry: &McpDiscoveredResource,
+        _expected_revision: u64,
+        _expected_fingerprint: &str,
+    ) -> Result<bool, McpToolCatalogStoreFailure> {
+        Err(McpToolCatalogStoreFailure::Unavailable)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +220,9 @@ pub enum McpToolCatalogFailure {
     PolicyConflict,
     InvalidPolicy(McpToolExecutionPolicyFailure),
     InvalidTool(McpDiscoveredToolFailure),
+    DuplicateResourceUri,
+    ResourceNotFound,
+    InvalidResource(McpDiscoveredResourceFailure),
 }
 
 impl From<McpToolCatalogStoreFailure> for McpToolCatalogFailure {
