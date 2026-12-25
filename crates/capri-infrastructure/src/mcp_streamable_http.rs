@@ -391,8 +391,7 @@ pub async fn discover_streamable_http_tools(
     }
 }
 
-type EndpointResolution =
-    Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
+type EndpointResolution = Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
 
 async fn await_dns_resolution(
     task: tokio::task::JoinHandle<EndpointResolution>,
@@ -727,32 +726,25 @@ mod tests {
             });
             await_dns_resolution(task, Duration::from_millis(1)).await
         });
-        assert_eq!(
-            result,
-            Err(McpStreamableHttpFailure::DnsResolutionTimeout)
-        );
+        assert_eq!(result, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
     }
 
     #[test]
     fn managed_runtime_drop_does_not_wait_indefinitely_for_blocking_work() {
-        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::thread;
         use std::time::Instant;
 
         let adapter = TokioMcpStreamableHttpDiscoveryAdapter::new().unwrap();
         let worker_started = Arc::new(AtomicBool::new(false));
         let worker_started_in_task = worker_started.clone();
-        adapter
-            .runtime
-            .as_ref()
-            .unwrap()
-            .block_on(async move {
-                tokio::task::spawn_blocking(move || {
-                    worker_started_in_task.store(true, Ordering::SeqCst);
-                    thread::sleep(Duration::from_secs(2));
-                });
+        adapter.runtime.as_ref().unwrap().block_on(async move {
+            tokio::task::spawn_blocking(move || {
+                worker_started_in_task.store(true, Ordering::SeqCst);
+                thread::sleep(Duration::from_secs(2));
             });
+        });
 
         let wait_started = Instant::now();
         while !worker_started.load(Ordering::SeqCst)
