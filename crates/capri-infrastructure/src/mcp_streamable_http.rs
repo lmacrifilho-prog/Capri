@@ -555,8 +555,8 @@ mod tests {
                 vec![rustls::pki_types::CertificateDer::from(
                     TEST_TLS_CERT_DER.to_vec(),
                 )],
-                rustls::pki_types::PrivateKeyDer::Pkcs8(
-                    rustls::pki_types::PrivatePkcs8KeyDer::from(TEST_TLS_KEY_DER.to_vec()),
+                rustls::pki_types::PrivateKeyDer::Sec1(
+                    rustls::pki_types::PrivateSec1KeyDer::from(TEST_TLS_KEY_DER.to_vec()),
                 ),
             )
             .unwrap();
