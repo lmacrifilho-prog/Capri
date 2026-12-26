@@ -1,4 +1,5 @@
 use super::*;
+use crate::owner::OwnerThread;
 use std::cell::RefCell;
 
 /// Filter context matching every resource type (`COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL`).
@@ -13,9 +14,9 @@ pub(crate) unsafe fn add_requested_filter(
     webview: &ICoreWebView2,
     uri: impl Param<PCWSTR>,
 ) -> Result<()> {
-    // This filter is a security boundary. Never fall back to the deprecated
-    // API, which omits cross-origin iframe and worker request sources.
-    let webview = webview.cast::<ICoreWebView2_22>()?;
+    // The request filter is a security boundary. Do not fall back to the
+    // deprecated API, which does not cover cross-origin iframe/worker sources.
+    let webview = unsafe { webview.cast::<ICoreWebView2_22>()? };
     unsafe {
         webview
             .AddWebResourceRequestedFilterWithRequestSourceKinds(
@@ -29,8 +30,7 @@ pub(crate) unsafe fn add_requested_filter(
 
 /// Removes a filter registered with [`add_requested_filter`].
 pub(crate) unsafe fn remove_requested_filter(webview: &ICoreWebView2, uri: impl Param<PCWSTR>) {
-    // A registration can only be retained after ICoreWebView2_22 succeeded.
-    if let Ok(webview) = webview.cast::<ICoreWebView2_22>() {
+    if let Ok(webview) = unsafe { webview.cast::<ICoreWebView2_22>() } {
         let _ = unsafe {
             webview.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
                 uri,
@@ -38,43 +38,6 @@ pub(crate) unsafe fn remove_requested_filter(webview: &ICoreWebView2, uri: impl 
                 WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
             )
         };
-    }
-}
-
-/// Details about an intercepted resource request, delivered to
-/// [`WebView::on_web_resource_requested_with_args`].
-///
-/// To respond after the callback returns, take a [`Deferral`] during the callback and retain these
-/// args. Set the response before completing or dropping the deferral. Without a response, WebView2
-/// continues its normal request handling.
-///
-/// Args and deferrals stay on the owning UI STA. Workers may build a [`WebResourceResponse`], but
-/// the application must dispatch it back to that STA to set the response and complete the deferral.
-/// Keep the event registration alive until pending responses are complete. Removing it also removes
-/// the request filter and can interrupt pending requests even if deferral completion succeeds.
-/// During shutdown, release pending args and deferrals on the STA before uninitializing COM.
-pub struct WebResourceRequestedArgs {
-    args: ICoreWebView2WebResourceRequestedEventArgs,
-    environment: ICoreWebView2Environment,
-}
-
-impl WebResourceRequestedArgs {
-    /// Returns the intercepted request.
-    pub fn request(&self) -> Result<WebResourceRequest> {
-        Ok(WebResourceRequest(unsafe { self.args.Request()? }))
-    }
-
-    /// Sets the response from memory. Does not complete an outstanding deferral.
-    ///
-    /// Native response creation and assignment errors are returned to the caller.
-    pub fn set_response(&self, response: WebResourceResponse) -> Result<()> {
-        let response = unsafe { response.into_response(&self.environment)? };
-        unsafe { self.args.SetResponse(&response) }.ok()
-    }
-
-    /// Keeps the request pending after the callback returns. Call this during the callback.
-    pub fn defer(&self) -> Result<Deferral> {
-        Ok(Deferral::new(unsafe { self.args.GetDeferral()? }))
     }
 }
 
@@ -116,10 +79,10 @@ impl WebResourceRequest {
     }
 }
 
-/// A response that fulfills a resource request from memory. Return it from a
-/// [`WebView::on_web_resource_requested`] handler or pass it to
-/// [`WebResourceRequestedArgs::set_response`]. Defaults to `200 OK` with no headers; add a
-/// [`content_type`](Self::content_type) so the page interprets the body correctly.
+/// The response returned from a [`WebView::on_web_resource_requested`] handler
+/// to fulfill a request from memory. Defaults to `200 OK` with no headers; add a
+/// [`content_type`](Self::content_type) so the page interprets the body
+/// correctly.
 pub struct WebResourceResponse {
     body: Vec<u8>,
     status_code: i32,
@@ -189,34 +152,28 @@ impl WebResourceResponse {
     }
 }
 
-implement_decl_sta! {
-    impl WebResourceRequested as pub(crate) WebResourceRequested_Impl:
-        [ICoreWebView2WebResourceRequestedEventHandler]
-}
 /// Adapts a Rust request handler to WebView2's COM event interface.
-pub(crate) struct WebResourceRequested {
-    handler: RefCell<Box<dyn FnMut(WebResourceRequestedArgs) -> Result<()>>>,
+#[implement(ICoreWebView2WebResourceRequestedEventHandler, Agile = false)]
+pub(crate) struct WebResourceRequested(OwnerThread<RequestHandler>);
+
+struct RequestHandler {
+    handler: RefCell<Box<dyn FnMut(WebResourceRequest) -> Option<WebResourceResponse>>>,
     environment: ICoreWebView2Environment,
 }
-
-// Only non-agile interfaces escape; construction, native calls, and final release follow the
-// STA ownership contract in handler.rs.
-unsafe impl Send for WebResourceRequested {}
-unsafe impl Sync for WebResourceRequested {}
 
 impl WebResourceRequested {
     pub(crate) fn create<F>(
         environment: ICoreWebView2Environment,
         handler: F,
-    ) -> ICoreWebView2WebResourceRequestedEventHandler
+    ) -> Result<ICoreWebView2WebResourceRequestedEventHandler>
     where
-        F: FnMut(WebResourceRequestedArgs) -> Result<()> + 'static,
+        F: FnMut(WebResourceRequest) -> Option<WebResourceResponse> + 'static,
     {
-        Self {
+        Ok(Self(OwnerThread::new(RequestHandler {
             handler: RefCell::new(Box::new(handler)),
             environment,
-        }
-        .into()
+        })?)
+        .into())
     }
 }
 
@@ -226,13 +183,19 @@ impl ICoreWebView2WebResourceRequestedEventHandler_Impl for WebResourceRequested
         _sender: Ref<ICoreWebView2>,
         args: Ref<ICoreWebView2WebResourceRequestedEventArgs>,
     ) -> HRESULT {
-        args.ok()
-            .and_then(|args| {
-                (*self.handler.borrow_mut())(WebResourceRequestedArgs {
-                    args: args.clone(),
-                    environment: self.environment.clone(),
+        self.0.invoke(|state| {
+            args.ok()
+                .and_then(|args| {
+                    let request = WebResourceRequest(unsafe { args.Request()? });
+
+                    if let Some(response) = (*state.handler.borrow_mut())(request) {
+                        let response = unsafe { response.into_response(&state.environment)? };
+                        unsafe { args.SetResponse(&response).ok()? };
+                    }
+
+                    Ok(())
                 })
-            })
-            .into()
+                .into()
+        })
     }
 }
