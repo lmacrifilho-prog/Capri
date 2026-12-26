@@ -78,6 +78,13 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
 
 #[cfg(windows)]
 fn create_application_runtime() -> ApplicationRuntime {
+    create_application_runtime_without_browser().with_browser_launch_port(Arc::new(
+        capri_infrastructure::browser_webview::WebView2BrowserAdapter,
+    ))
+}
+
+#[cfg(windows)]
+fn create_application_runtime_without_browser() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
             Ok(repository) => repository,

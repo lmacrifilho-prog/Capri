@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agent_orchestration;
+pub mod browser;
 pub mod conversation;
 pub mod mcp_catalog;
 pub mod mcp_discovery;
@@ -564,6 +565,7 @@ pub struct ApplicationRuntime {
     mcp_server_registry: Option<mcp_servers::McpServerRegistryService>,
     mcp_tool_catalog: Option<mcp_catalog::McpToolCatalogService>,
     mcp_discovery: Option<mcp_discovery::McpDiscoveryService>,
+    browser_launch_service: Option<browser::BrowserLaunchService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -613,6 +615,7 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.mcp_tool_catalog.is_some(),
             )
             .field("mcp_discovery_configured", &self.mcp_discovery.is_some())
+            .field("browser_launch_configured", &self.browser_launch_service.is_some())
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
@@ -645,6 +648,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -673,6 +677,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -699,6 +704,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -736,6 +742,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -778,6 +785,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -815,6 +823,7 @@ impl ApplicationRuntime {
             mcp_server_registry: None,
             mcp_tool_catalog: None,
             mcp_discovery: None,
+            browser_launch_service: None,
         }
     }
 
@@ -867,6 +876,20 @@ impl ApplicationRuntime {
 
     pub fn mcp_discovery(&self) -> Option<&mcp_discovery::McpDiscoveryService> {
         self.mcp_discovery.as_ref()
+    }
+
+    /// Attaches the infrastructure adapter for an explicitly requested isolated
+    /// browser session. No browser is opened during runtime composition.
+    pub fn with_browser_launch_port(
+        mut self,
+        port: Arc<dyn browser::BrowserLaunchPort>,
+    ) -> Self {
+        self.browser_launch_service = Some(browser::BrowserLaunchService::new(port));
+        self
+    }
+
+    pub fn browser_launch_service(&self) -> Option<&browser::BrowserLaunchService> {
+        self.browser_launch_service.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure

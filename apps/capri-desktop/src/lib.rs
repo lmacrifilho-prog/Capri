@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
+use capri_application::browser::BrowserLaunchFailure;
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -6600,16 +6601,20 @@ impl CapriRootView {
 
         #[cfg(windows)]
         {
-            self.browser_notice =
-                match capri_infrastructure::browser_webview::launch_isolated_browser(&initial_url) {
-                    Ok(()) => Some(
-                        "Solicitação enviada. A sessão abrirá em janela própria, com perfil privado e isolado."
-                            .to_owned(),
-                    ),
-                    Err(error) => Some(format!(
-                        "Não foi possível iniciar a sessão isolada: {error:?}."
-                    )),
-                };
+            let result = self
+                .runtime
+                .browser_launch_service()
+                .ok_or(BrowserLaunchFailure::NotConfigured)
+                .and_then(|service| service.launch_isolated_session(&initial_url));
+            self.browser_notice = match result {
+                Ok(()) => Some(
+                    "Solicitação enviada. A sessão abrirá em janela própria, com perfil privado e isolado."
+                        .to_owned(),
+                ),
+                Err(error) => Some(format!(
+                    "Não foi possível iniciar a sessão isolada: {error:?}."
+                )),
+            };
         }
 
         #[cfg(not(windows))]
