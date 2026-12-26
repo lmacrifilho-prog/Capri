@@ -1,0 +1,154 @@
+# M0012 — Browser network-boundary and DNS enforcement design — 2026-12-26
+
+**Status:** `DESIGN_REQUIRED / NO_IMPLEMENTATION_APPROVED`  
+**Scope:** threat analysis and design gates for FR-014 Browser.  
+**Current branch inspected:** `mission/M0012-discovery-integration`, HEAD `e38b119ac9c9248cdc040594e0d8169dd34b9dac`.  
+**Current runtime evidence:** PR #26 / CI #1650 passed the isolated WebView2 smoke on Windows 11 Enterprise ARM64 host / x64 target.  
+**Do not interpret this document as a security acceptance or PASS.**
+
+## 1. Executive finding
+
+The Browser runtime smoke proves that a separate WebView2 window can open a known HTTPS page, complete top-level navigation, be captured and closed, and retain its profile with a verified protected DACL when WebView2 keeps files locked. It does **not** prove that all network requests made by page content are subjected to Capri's URL policy.
+
+A second, more immediate coverage gap was found in the current event adapter:
+
+- Capri calls `WebView::on_web_resource_requested("*", ...)` from `windows-webview 0.101.0`.
+- The published source for that wrapper shows `on_web_resource_requested` casting the control to the older `ICoreWebView2_2` interface before calling its internal request-filter helper. The wrapper accepts a synchronous callback returning `Option<WebResourceResponse>`; it does not expose the source-kind-aware filter or an asynchronous deferral API at this call site.
+- Microsoft's current WebView2 reference marks the old `AddWebResourceRequestedFilter` as deprecated and says it only raises the event for the main frame and same-origin iframes; cross-origin iframes are not covered by that old filter.
+- Microsoft's `ICoreWebView2_22` extension adds `AddWebResourceRequestedFilterWithRequestSourceKinds` specifically for service workers, shared workers and cross-origin iframe requests. The filter can be configured with `COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL`; it must be installed before the first navigation.
+
+Therefore, the current Browser event filter is **not a complete request boundary**. A cross-origin iframe (and worker request paths) can fall outside the callback that currently invokes `BrowserNavigationPolicy::permits_web_resource_url`. Until the event-coverage gap is closed and tested, Browser network filtering cannot be treated as an enforcement boundary.
+
+This is independent of DNS rebinding. Even a perfect DNS validator would not help a request that bypasses the callback entirely.
+
+## 2. Evidence and API compatibility
+
+### Current crate surface
+
+The lockfile pins `windows-webview 0.101.0`. Its published `WebView::on_web_resource_requested` API is synchronous:
+
+```rust
+FnMut(WebResourceRequest) -> Option<WebResourceResponse>
+```
+
+The published wrapper source for that method calls the internal filter helper using an `ICoreWebView2_2` cast, then subscribes to `add_WebResourceRequested`. The current Capri adapter uses precisely this method with a wildcard URI filter.
+
+Sources inspected:
+- `windows-webview 0.101.0` crate reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+- Published source method: https://docs.rs/windows-webview/0.101.0/src/windows_webview/webview.rs.html (see `on_web_resource_requested`, around source lines 471–497).
+- Wrapper docs identify its callback as a matching-resource interceptor that may fulfill from memory: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+
+### Microsoft API contract
+
+- Old `AddWebResourceRequestedFilter` is deprecated. Microsoft's Win32 API reference says it fires only for the main frame and same-origin iframes, and directs developers to the request-source-aware API for all iframes: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.4191.47
+- `ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds` adds filtering for service workers, shared workers and different-origin iframes; filters must be registered before main page navigation: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_22?view=webview2-1.0.4022.49
+- Request source kinds include `DOCUMENT`, `SHARED_WORKER`, `SERVICE_WORKER`, and `ALL`: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2webresourcerequestsourcekinds?view=webview2-winrt-1.0.3912.50
+- The event supports deferral; the request remains blocked until the deferral is completed. A filter is required for the event to fire: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2?view=webview2-winrt-1.0.4402.50
+- WebView2 documents request interception as a low-level API with performance and HTTP semantics implications: https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webresourcerequested
+
+### Implications
+
+1. The immediate adapter fix must use `ICoreWebView2_22` and `AddWebResourceRequestedFilterWithRequestSourceKinds`, with the broad supported source-kind mask and the full resource-context mask, installed before the initial navigation.
+2. If the installed WebView2 Runtime does not expose the required interface, the Browser session must fail closed before navigation; it must not silently fall back to the old filter.
+3. The current `windows-webview 0.101.0` convenience callback does not provide enough control for asynchronous host-mediated fetch/response. A compatible wrapper extension, a reviewed local fork, or a lower-level WebView2 host integration would be required before implementing a request broker.
+4. Correct event coverage does not by itself pin DNS answers to the actual socket. A handler that resolves a hostname and then returns `None` still lets WebView2 perform its own later DNS/connect sequence. That is a time-of-check/time-of-use gap.
+
+## 3. Security objective
+
+For every outbound request caused by the isolated Browser, Capri must be able to prove all of the following:
+
+- The request is observed before any external connection is made.
+- The canonical URI, scheme, hostname, port, method, resource context and request source are evaluated under one versioned policy.
+- All DNS CNAME traversal and all A/AAAA answers are resolved under a bounded timeout and maximum answer/chain count.
+- Every candidate address is classified; if any answer is forbidden, mixed public/private answers are rejected rather than choosing only a public address.
+- The transport connects to one exact approved `SocketAddr`; it does not perform a second hostname resolution.
+- TLS SNI and certificate verification use the original canonical hostname, not the pinned numeric address. Certificate validation must remain enabled.
+- Redirects create a new policy decision and a new resolution/pinning cycle. No redirect inherits the previous origin's approval.
+- No WebView2 sub-process can bypass the controlled path via direct TCP, UDP, QUIC/HTTP/3, WebSocket, WebRTC/STUN, DNS-over-HTTPS, preconnect, service workers or alternate protocols.
+- Any missing interface, unsupported source kind, broker timeout, malformed response, incomplete request context or enforcement failure rejects the request. There is no permissive fallback.
+
+## 4. Candidate architectures
+
+No architecture below is approved for production yet. The current evidence does not justify selecting one merely because it is technically possible.
+
+### A. Host-mediated WebResourceRequested broker — candidate for prototype
+
+Flow:
+1. Before first navigation, register `AddWebResourceRequestedFilterWithRequestSourceKinds("*", ALL, ALL)` and retain the event registration.
+2. On every request, take a WebView2 deferral immediately and capture request URI, method, headers, resource context, source kind, initiator/referrer and body stream where available.
+3. Perform policy evaluation and controlled DNS resolution outside the GPUI/UI thread.
+4. Reject all forbidden/malformed/unhandled cases with a controlled response; do not let WebView2 perform a direct network request.
+5. For approved requests, use a host HTTP transport that connects to the exact approved IP while performing TLS hostname/SNI and certificate validation against the original hostname.
+6. Build a WebView2 response from the verified HTTP response and complete the deferral exactly once.
+7. Keep memory, header count, body size, redirect count, decompression and total-time limits bounded.
+
+Required engineering work:
+- Extend or replace the current `windows-webview` wrapper to expose source-kind-aware filters, `GetDeferral`, event args, request body streams and response creation.
+- Decide how the host transport preserves cookie handling, Set-Cookie, CORS, Origin/Referer, fetch metadata, compression, range requests, caching, credentials mode and redirects. The Browser must not silently invent browser semantics.
+- Support methods and resource contexts deliberately. A first restrictive slice could allow only a documented subset (for example GET/HEAD and selected content types) and reject unsupported methods/features; it must not claim to be a general-purpose browser until coverage is complete.
+- Define bounded response buffering or a COM-safe streaming `IStream` implementation. Unbounded in-memory buffering is not acceptable.
+- Prove service-worker, shared-worker and cross-origin iframe coverage in the actual Evergreen Runtime.
+
+Advantages: the transport doing DNS resolution is the same transport opening the pinned socket, avoiding a DNS TOCTOU gap. It does not depend on undocumented Chromium proxy flags.
+
+Risks: WebResourceRequested is a low-level API; a host HTTP broker must preserve enough HTTP/browser behavior to avoid breaking websites or introducing new parser, cookie and CORS vulnerabilities. This is a substantial subsystem, not a one-line fix.
+
+### B. Local CONNECT proxy plus operating-system egress enforcement — alternative requiring feasibility proof
+
+Flow:
+- WebView2 connects only to a per-session loopback proxy.
+- The proxy validates DNS and pins the selected IP on the outbound socket while maintaining end-to-end TLS to the original hostname.
+- Windows Filtering Platform or an equivalently strong OS boundary prevents WebView2 browser processes from making direct external TCP/UDP/DNS connections, so proxy bypass is not possible.
+
+Open feasibility questions:
+- A supported, per-environment production way to configure the WebView2 proxy has not yet been established.
+- `CoreWebView2EnvironmentOptions.AdditionalBrowserArguments` accepts Chromium command-line arguments, but Microsoft explicitly warns WebView2 browser flags may be removed or altered and says production apps should not rely on them. Therefore `--proxy-server` cannot be the security boundary by itself.
+- WinINET/system proxy mutation is not an acceptable default because it can affect other applications and creates restoration/race problems.
+- WFP filtering must distinguish WebView2 browser subprocesses from the Capri broker, close all direct network paths, survive process restarts and be removed safely. No driver or privileged service should be introduced without a separate threat model and explicit approval.
+
+This option must remain design-only until the supported proxy configuration mechanism and WFP process identity/coverage are demonstrated on Windows 10 22H2 and Windows 11.
+
+### C. DNS validation followed by normal WebView2 navigation — rejected
+
+Resolving a hostname, checking its A/AAAA answers and then returning control to WebView2 does not pin the later connection to those addresses. DNS can change between check and connect; WebView2 can independently resolve the name. This is a TOCTOU gap and does not stop rebinding. Do not implement this as the mitigation.
+
+### D. Rely on the current wildcard filter — rejected
+
+The current wrapper uses the older request filter. Microsoft says it does not correctly cover cross-origin iframes and must be replaced with source-kind-aware filtering. The current callback also lets WebView2 continue normal networking when it returns `None`. This cannot be called complete request interception or DNS protection.
+
+## 5. Immediate remediation sequence
+
+1. **Fail closed / document scope:** mark the current Browser network policy as incomplete. Until the event-filter gap is fixed, restrict the Browser feature to an explicit non-general-purpose test slice; do not claim arbitrary website browsing is safe. Any production disablement or UI scope change must be made in a reviewed implementation PR, not by silently changing documentation alone.
+2. Add a lower-level wrapper API for source-kind-aware event filters using `ICoreWebView2_22`; no legacy fallback. Verify the deployed WebView2 Runtime version supports it (introduced in WebView2 1.0.2365.46) and reject startup otherwise.
+3. Add tests with a deterministic local HTTP fixture:
+   - main document and same-origin subresource;
+   - cross-origin iframe and its script/image/font/fetch requests;
+   - dedicated worker, shared worker and service worker;
+   - redirects from allowed to loopback/private/reserved addresses;
+   - A-only, AAAA-only, mixed A/AAAA, CNAME chain, CNAME loop and answer changes between lookups;
+   - IPv4-mapped IPv6, link-local, loopback, RFC1918, CGNAT, multicast, unspecified, broadcast, documentation and reserved ranges;
+   - IDN/punycode normalization, trailing dot, unusual ports, userinfo, encoded delimiters and IPv6 literals;
+   - DNS rebinding between authorization and connection;
+   - proxy bypass attempts, direct UDP/QUIC, WebRTC/STUN, DoH, preconnect and worker-originated requests.
+4. Choose A or B only after proof-of-concept and performance/security review. Validate one enforcement path with packet capture or OS network telemetry proving there is no direct browser egress.
+5. Add crash, timeout, cancellation, host shutdown, profile cleanup/retained-ACL and concurrent-session tests.
+6. Update FR-014, AC traceability, risk register and closeout readiness only after repeatable evidence and independent review.
+
+## 6. Gate posture
+
+- `FR-014`: Must, not PASS.
+- `M0012-R6`: OPEN — runtime smoke is partial; request-filter coverage and DNS enforcement remain blocking.
+- `M0012-R2/R8`: OPEN — DNS resolver cancellation/timeout and Browser network lifecycle are not fully proved.
+- `M0012-R5`: OPEN — RustSec advisories still fail the audit.
+- `CR-0001`: DRAFT — awaiting human decision.
+- Browser session is not approved for arbitrary untrusted-site browsing until the request boundary is demonstrably complete and DNS pinning is enforced.
+
+## 7. References
+
+- Microsoft, deprecated `AddWebResourceRequestedFilter` and iframe limitation: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.4191.47
+- Microsoft, `ICoreWebView2_22::AddWebResourceRequestedFilterWithRequestSourceKinds`: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_22?view=webview2-1.0.4022.49
+- Microsoft, request-source kinds `DOCUMENT`, `SHARED_WORKER`, `SERVICE_WORKER`, `ALL`: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2webresourcerequestsourcekinds?view=webview2-winrt-1.0.3912.50
+- Microsoft, `WebResourceRequested` deferral semantics: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2?view=webview2-winrt-1.0.4402.50
+- Microsoft, warning that browser flags are not for production: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/webview-features-flags
+- Docs.rs, `windows-webview 0.101.0` public request API: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+- Docs.rs, `windows-webview 0.101.0` published source: https://docs.rs/windows-webview/0.101.0/src/windows_webview/webview.rs.html
