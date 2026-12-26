@@ -139,15 +139,15 @@ pub enum ToolAuditStorageError {
 
 /// Creates one ephemeral WebView2 user-data folder below Capri's audited private LocalAppData.
 /// Existing folders are never repaired or adopted; creation and verification must both succeed.
-pub fn create_default_browser_profile_session_directory()
-    -> Result<PathBuf, ProviderProfileStorageError>
-{
+pub fn create_default_browser_profile_session_directory() -> Result<PathBuf, ProviderProfileStorageError> {
     static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
 
     let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
         .map_err(|_| ProviderProfileStorageError::LocalAppDataUnavailable)?;
     if !application_directory.is_absolute()
-        || application_directory.file_name().and_then(|name| name.to_str())
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
             != Some(APPLICATION_DIRECTORY)
     {
         return Err(ProviderProfileStorageError::InvalidApplicationPath);

@@ -6589,16 +6589,11 @@ impl CapriRootView {
         }
     }
 
-    fn launch_isolated_browser_from_input(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn launch_isolated_browser_from_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let initial_url = self.composer_text.trim().to_owned();
         if initial_url.is_empty() {
-            self.browser_notice = Some(
-                "Informe uma URL HTTPS completa antes de abrir o navegador.".to_owned(),
-            );
+            self.browser_notice =
+                Some("Informe uma URL HTTPS completa antes de abrir o navegador.".to_owned());
             cx.notify();
             return;
         }

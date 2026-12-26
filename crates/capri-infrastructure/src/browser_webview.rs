@@ -9,9 +9,7 @@ use crate::windows_provider_profile_storage::create_default_browser_profile_sess
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
-use windows_webview::{
-    ControllerOptions, EnvironmentOptions, PermissionState, WebViewWindow,
-};
+use windows_webview::{ControllerOptions, EnvironmentOptions, PermissionState, WebViewWindow};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserLaunchError {
