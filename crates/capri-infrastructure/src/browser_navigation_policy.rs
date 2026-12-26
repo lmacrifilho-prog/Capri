@@ -108,52 +108,60 @@ fn is_public_web_host(url: &Url) -> bool {
                     || domain.ends_with(".invalid")
                     || domain.ends_with(".example"))
         }
-        Some(Host::Ipv4(address)) => {
-            let [a, b, c, _] = address.octets();
-            !(a == 0
-                || address.is_private()
-                || address.is_loopback()
-                || address.is_link_local()
-                || address.is_broadcast()
-                || address.is_unspecified()
-                || address.is_multicast()
-                || (a == 100 && (64..=127).contains(&b))
-                || (a == 192 && b == 0 && c == 0)
-                || (a == 192 && b == 0 && c == 2)
-                || (a == 192 && b == 88 && c == 99)
-                || (a == 198 && (b == 18 || b == 19))
-                || (a == 198 && b == 51 && c == 100)
-                || (a == 203 && b == 0 && c == 113)
-                || a >= 224)
-        }
+        Some(Host::Ipv4(address)) => is_public_ipv4(address),
         Some(Host::Ipv6(address)) => {
-            let octets = address.octets();
-            let is_documentation_prefix =
-                octets[0] == 0x20 && octets[1] == 0x01 && octets[2] == 0x0d && octets[3] == 0xb8;
+            let segments = address.segments();
+            let is_documentation_prefix = (segments[0] == 0x2001 && segments[1] == 0x0db8)
+                || (segments[0] == 0x3fff && segments[1] <= 0x0fff);
+            let is_ipv4_compatible = segments[..6].iter().all(|segment| *segment == 0);
+            let is_ietf_protocol_assignment =
+                segments[0] == 0x2001 && segments[1] <= 0x01ff;
+            let is_6to4 = segments[0] == 0x2002;
+            let is_site_local = segments[0] & 0xffc0 == 0xfec0;
+            let is_discard_only =
+                segments[0] == 0x0100 && segments[1..4].iter().all(|segment| *segment == 0);
+            let is_nat64_well_known_prefix = segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0];
+            let is_nat64_local_use_prefix =
+                segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2] == 0x0001;
+
             !(address.is_loopback()
                 || address.is_unspecified()
                 || address.is_unique_local()
                 || address.is_unicast_link_local()
                 || address.is_multicast()
                 || is_documentation_prefix
-                || address.to_ipv4_mapped().is_some_and(|ipv4| {
-                    let [a, b, c, _] = ipv4.octets();
-                    a == 0
-                        || ipv4.is_private()
-                        || ipv4.is_loopback()
-                        || ipv4.is_link_local()
-                        || ipv4.is_broadcast()
-                        || ipv4.is_unspecified()
-                        || ipv4.is_multicast()
-                        || (a == 100 && (64..=127).contains(&b))
-                        || (a == 192 && (b == 0 || (b == 88 && c == 99)))
-                        || (a == 198 && (b == 18 || b == 19 || b == 51))
-                        || (a == 203 && b == 0 && c == 113)
-                        || a >= 224
-                }))
+                || is_ipv4_compatible
+                || is_ietf_protocol_assignment
+                || is_6to4
+                || is_site_local
+                || is_discard_only
+                || is_nat64_well_known_prefix
+                || is_nat64_local_use_prefix
+                || address
+                    .to_ipv4_mapped()
+                    .is_some_and(|ipv4| !is_public_ipv4(ipv4)))
         }
         None => false,
     }
+}
+
+fn is_public_ipv4(address: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = address.octets();
+    !(a == 0
+        || address.is_private()
+        || address.is_loopback()
+        || address.is_link_local()
+        || address.is_broadcast()
+        || address.is_unspecified()
+        || address.is_multicast()
+        || (a == 100 && (64..=127).contains(&b))
+        || (a == 192 && b == 0 && c == 0)
+        || (a == 192 && b == 0 && c == 2)
+        || (a == 192 && b == 88 && c == 99)
+        || (a == 198 && (b == 18 || b == 19))
+        || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113)
+        || a >= 224)
 }
 
 #[cfg(test)]
@@ -185,6 +193,15 @@ mod tests {
             "https://169.254.1.1/",
             "https://[::1]/",
             "https://[fc00::1]/",
+            "https://[::7f00:1]/",
+            "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
+            "https://[2001:20::1]/",
+            "https://[2002:7f00:1::1]/",
+            "https://[64:ff9b::7f00:1]/",
+            "https://[64:ff9b:1::7f00:1]/",
+            "https://[100::1]/",
+            "https://[3fff::1]/",
+            "https://[fec0::1]/",
         ] {
             assert_eq!(
                 BrowserNavigationPolicy::new(url),
@@ -244,6 +261,8 @@ mod tests {
         for url in [
             "https://cdn.example.net/app.js",
             "https://images.example.org/logo.svg",
+            "https://[2606:4700:4700::1111]/",
+            "https://[2001:4860:4860::8888]/",
         ] {
             assert!(BrowserNavigationPolicy::permits_web_resource_url(url));
         }
@@ -263,6 +282,15 @@ mod tests {
             "https://[::1]/",
             "https://[fc00::1]/",
             "https://[2001:db8::1]/",
+            "https://[::7f00:1]/",
+            "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/",
+            "https://[2001:20::1]/",
+            "https://[2002:7f00:1::1]/",
+            "https://[64:ff9b::7f00:1]/",
+            "https://[64:ff9b:1::7f00:1]/",
+            "https://[100::1]/",
+            "https://[3fff::1]/",
+            "https://[fec0::1]/",
         ] {
             assert!(
                 !BrowserNavigationPolicy::permits_web_resource_url(url),
