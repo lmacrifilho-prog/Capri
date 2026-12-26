@@ -35,7 +35,7 @@ use capri_application::tools::{
 };
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
+    App, Bounds, Context, Div, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, KeyBinding,
     PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString,
     TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
     size,
@@ -898,6 +898,244 @@ fn apply_conversation_progress_update_to_messages(
     }
 }
 
+struct BrowserAddressEditor {
+    text: String,
+    selection: Range<usize>,
+    marked_range: Option<Range<usize>>,
+    focus: FocusHandle,
+}
+
+impl BrowserAddressEditor {
+    fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            text: String::new(),
+            selection: 0..0,
+            marked_range: None,
+            focus: cx.focus_handle().tab_index(12).tab_stop(true),
+        }
+    }
+
+    fn replacement_range(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
+        match range_utf16 {
+            Some(range) => utf16_range_to_utf8(&self.text, &range),
+            None => self
+                .marked_range
+                .clone()
+                .unwrap_or_else(|| self.selection.clone()),
+        }
+    }
+
+    fn backspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.selection.clone();
+        if range.is_empty() && range.start > 0 {
+            let previous = self.text[..range.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0);
+            range = previous..range.start;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.text.replace_range(range, "");
+            self.selection = start..start;
+            self.marked_range = None;
+            window.notify_text_input_changed(&self.focus);
+            cx.notify();
+        }
+    }
+
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.selection.clone();
+        if range.is_empty() && range.end < self.text.len() {
+            let next = self.text[range.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| range.end + index + character.len_utf8())
+                .unwrap_or(self.text.len());
+            range = range.end..next;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.text.replace_range(range, "");
+            self.selection = start..start;
+            self.marked_range = None;
+            window.notify_text_input_changed(&self.focus);
+            cx.notify();
+        }
+    }
+
+    fn move_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.selection.is_empty() {
+            self.text[..self.selection.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0)
+        } else {
+            self.selection.start
+        };
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn move_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.selection.is_empty() {
+            self.text[self.selection.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| self.selection.end + index + character.len_utf8())
+                .unwrap_or(self.text.len())
+        } else {
+            self.selection.end
+        };
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection = 0..self.text.len();
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn insert_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let start = self.selection.start;
+        self.text.replace_range(self.selection.clone(), text);
+        let cursor = start + text.len();
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+}
+
+impl EntityInputHandler for BrowserAddressEditor {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let range_utf8 = self.replacement_range(Some(range));
+        *adjusted_range = Some(utf8_range_to_utf16(&self.text, &range_utf8));
+        self.text.get(range_utf8).map(str::to_owned)
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: utf8_range_to_utf16(&self.text, &self.selection),
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.marked_range
+            .as_ref()
+            .map(|range| utf8_range_to_utf16(&self.text, range))
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = utf16_range_to_utf8(&self.text, &range_utf16);
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(&self.text, self.text.len()))
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.replacement_range(range);
+        let start = replacement.start;
+        self.text.replace_range(replacement, text);
+        let cursor = start + text.len();
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.replacement_range(range);
+        let start = replacement.start;
+        self.text.replace_range(replacement, new_text);
+        let end = start + new_text.len();
+        self.marked_range = Some(start..end);
+        self.selection = match new_selected_range {
+            Some(selection) => {
+                let selected = utf16_range_to_utf8(new_text, &selection);
+                (start + selected.start)..(start + selected.end)
+            }
+            None => end..end,
+        };
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(&self.text, self.text.len()))
+    }
+}
+
 struct CapriRootView {
     runtime: ApplicationRuntime,
     skill_approval_port: Arc<UiSkillApprovalPort>,
@@ -918,6 +1156,7 @@ struct CapriRootView {
     pending_mcp_revocation: Option<String>,
     mcp_server_notice: Option<String>,
     browser_notice: Option<String>,
+    browser_address_editor: Entity<BrowserAddressEditor>,
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     pending_profile_edit: Option<String>,
@@ -991,6 +1230,7 @@ impl CapriRootView {
             .orchestration_session()
             .and_then(|handle| handle.snapshot().ok());
 
+        let browser_address_editor = cx.new(|cx| BrowserAddressEditor::new(cx));
         let view = Self {
             runtime,
             skill_approval_port,
@@ -1011,6 +1251,7 @@ impl CapriRootView {
             pending_mcp_revocation: None,
             mcp_server_notice: None,
             browser_notice: None,
+            browser_address_editor,
             provider_model_discovery,
             pending_profile_deletion: None,
             pending_profile_edit: None,
@@ -6591,7 +6832,7 @@ impl CapriRootView {
     }
 
     fn launch_isolated_browser_from_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let initial_url = self.composer_text.trim().to_owned();
+        let initial_url = self.browser_address_editor.read(cx).text.trim().to_owned();
         if initial_url.is_empty() {
             self.browser_notice =
                 Some("Informe uma URL HTTPS completa antes de abrir o navegador.".to_owned());
@@ -6615,6 +6856,16 @@ impl CapriRootView {
                     "Não foi possível iniciar a sessão isolada: {error:?}."
                 )),
             };
+            if result.is_ok() {
+                let focus = self.browser_address_editor.read(cx).focus.clone();
+                self.browser_address_editor.update(cx, |editor, cx| {
+                    editor.text.clear();
+                    editor.selection = 0..0;
+                    editor.marked_range = None;
+                    cx.notify();
+                });
+                window.notify_text_input_changed(&focus);
+            }
         }
 
         #[cfg(not(windows))]
@@ -6623,17 +6874,14 @@ impl CapriRootView {
                 Some("O navegador isolado está disponível somente no build Windows.".to_owned());
         }
 
-        self.composer_text.clear();
-        self.composer_selection = 0..0;
-        self.composer_marked_range = None;
-        window.notify_text_input_changed(&self.composer_focus);
         cx.notify();
     }
 
     fn browser_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let browser_text = self.composer_text.clone();
-        let browser_focus = self.composer_focus.clone();
-        let browser_entity = cx.entity();
+        let browser_text = self.browser_address_editor.read(cx).text.clone();
+        let browser_focus = self.browser_address_editor.read(cx).focus.clone();
+        let browser_focus_for_click = browser_focus.clone();
+        let browser_entity = self.browser_address_editor.clone();
         let displayed_address = if browser_text.is_empty() {
             "https://exemplo.com".to_owned()
         } else {
@@ -6677,7 +6925,7 @@ impl CapriRootView {
                 div()
                     .id("browser-address-input")
                     .key_context(COMPOSER_KEY_CONTEXT)
-                    .track_focus(&self.composer_focus)
+                    .track_focus(&browser_focus)
                     .tab_stop(true)
                     .aria_label("Endereço HTTPS para abrir no navegador isolado")
                     .flex()
@@ -6688,23 +6936,33 @@ impl CapriRootView {
                     .border_1()
                     .border_color(rgb(design_tokens::BORDER))
                     .bg(rgb(design_tokens::CANVAS))
-                    .on_click(cx.listener(|view, _event, window, cx| {
-                        window.focus(&view.composer_focus, cx);
+                    .on_click(cx.listener(move |_view, _event, window, cx| {
+                        window.focus(&browser_focus_for_click, cx);
                     }))
                     .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
-                        view.composer_backspace(window, cx);
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.backspace(window, cx);
+                        });
                     }))
                     .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
-                        view.composer_delete(window, cx);
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.delete(window, cx);
+                        });
                     }))
                     .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
-                        view.composer_move_left(window, cx);
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.move_left(window, cx);
+                        });
                     }))
                     .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
-                        view.composer_move_right(window, cx);
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.move_right(window, cx);
+                        });
                     }))
                     .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
-                        view.composer_select_all(window, cx);
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.select_all(window, cx);
+                        });
                     }))
                     .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
                         view.launch_isolated_browser_from_input(window, cx);
