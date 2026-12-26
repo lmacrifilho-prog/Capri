@@ -203,3 +203,12 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - **R5:** o audit no #1668 permanece vermelho por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). Os avisos são de crates não mantidos, sem versões corrigidas indicadas; `ttf-parser` é dependência ativa via GPUI, enquanto `paste` está no lockfile pela cadeia AVIF opcional e fora do grafo Windows x64 normal/build inspecionado. Manter `cargo audit --deny warnings`; sem waiver, allowlist ou ocultação.
 - **Segurança Browser:** o gate DNS rebinding/TOCTOU com pinning ao socket permanece aberto; também pendem redirects adversariais, service/shared workers, crash recovery, cobertura de Win10 22H2/host x64 Browser e cleanup real do perfil no BrowserSession após o novo helper.
 - **Governança:** PRs #23–#29 permanecem Draft/open. Nenhum merge foi executado. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; FR-014 continua Must; CR-0001 continua DRAFT — AWAITING HUMAN DECISION.
+
+
+## Reconciliação após CI #1668 e #1670 — 2026-12-26
+
+- CI #1668 / PR #23 / run `51988850828`: jobs Windows x64 e Windows 11 ARM64 host/x64 target SUCCESS; os testes do helper de cleanup para lock transitório e permissão passaram. RustSec/SBOM falhou apenas no audit; quatro SBOMs foram geradas, validadas e publicadas.
+- CI #1670 / PR #29 / run `51989459600`: jobs Windows x64 e ARM64 host/x64 target SUCCESS. A suíte `browser_navigation_policy` passou nos dois jobs, incluindo vetores IPv6 especiais/transição e IPv6 públicos. RustSec/SBOM foi o único job vermelho.
+- PR #26 avançou para HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde` com cobertura unitária de NotFound idempotente e esgotamento de nove tentativas. Não há execução CI associada ao SHA; a evidência de runtime #1650 pertence a um HEAD anterior. Cleanup físico no novo HEAD segue NOT_VERIFIED.
+- R5 permanece bloqueio: advisories sem versão corrigida para `paste` e `ttf-parser`; testar substitutos em branch isolada e validar a migração do stack GPUI antes de qualquer mudança. Sem waiver, allowlist ou redução do audit.
+- Nenhuma evidência acima autoriza concluir FR-014 Browser, aceitar CR-0001, ou marcar M0012 DONE. DNS pinning/rebinding, redirects, workers, crash recovery e matriz de SO ainda requerem evidência.
