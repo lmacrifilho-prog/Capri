@@ -119,7 +119,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
             // not retry ACL or other permission failures and never alter the DACL.
             if let Err(error) = remove_profile_directory_with_retry(
                 &cleanup_directory,
-                std::fs::remove_dir_all,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
             ) {
                 eprintln!(
                     "Capri isolated WebView2 profile cleanup was incomplete ({error}); protected folder retained."
