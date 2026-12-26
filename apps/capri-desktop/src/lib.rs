@@ -8526,10 +8526,22 @@ mod tests {
 
         view.update_in(cx, |view, window, _cx| {
             view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+        cx.update(|window, app| {
+            window.draw(app).clear(app);
+        });
+
+        // scroll_to_bottom needs the first layout pass to measure the content extent.
+        view.update_in(cx, |view, window, _cx| {
             view.content_scroll.scroll_to_bottom();
             window.refresh();
         });
         cx.run_until_parked();
+        cx.update(|window, app| {
+            window.draw(app).clear(app);
+        });
 
         assert_eq!(
             port.calls.load(std::sync::atomic::Ordering::SeqCst),
