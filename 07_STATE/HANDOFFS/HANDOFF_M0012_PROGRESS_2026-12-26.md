@@ -1,0 +1,115 @@
+# HANDOFF M0012 — progresso e revisão Browser — 2026-12-26
+
+**Tipo:** MISSION_INCOMPLETE  
+**Missão:** M0012 — Integração externa, navegador e MCP  
+**Produto:** Capri 1.0 — desktop Rust + GPUI  
+**Repositório:** lmacrifilho-prog/Capri  
+**Branch de missão:** mission/M0012-discovery-integration  
+**HEAD de base/implementação inspecionado:** e38b119ac9c9248cdc040594e0d8169dd34b9dac  
+**Branch desta atualização documental:** docs/M0012-browser-implementation-audit  
+**HEAD documental conhecido:** 981922d92c8f5b68309776fd7c10bbafe3e69d2c  
+**Main:** 4940282a88f95b113654cf379df26d96cdd484f2 (não alterada).  
+**Status:** IN_PROGRESS / NOT_READY_FOR_DONE.
+
+## 1. Estado executivo
+
+M0012 não foi encerrada. Os 7/7 Acceptance Criteria marcados PASS na missão cobrem somente o slice MCP delimitado: registry, Streamable HTTP discovery, inventário/revisão, revogação e guard no ToolDispatcher. Eles não significam que FR-014 Browser foi completado, nem que os gates do Definition of Done foram fechados.
+
+A implementação Browser foi parcialmente codificada no HEAD M0012: port Application, abertura explícita na UI, adapter Windows WebView2, perfil privado com ACL e algumas restrições de navegação/capabilities. Foi feita uma revisão estática e corrigidos os registros que diziam que não havia código Browser. A implementação não está validada end-to-end, e o risco de DNS rebinding para sub-recursos permanece porque a política não resolve DNS nem fixa IP ao socket.
+
+## 2. Branches e PRs verificadas
+
+| PR | Branch / destino | HEAD | Estado | Escopo |
+|---|---|---|---|---|
+| #22 | mission/M0012-capability-negotiation → branch de missão anterior | e38b119ac9c9248cdc040594e0d8169dd34b9dac | Draft/open | Incremento central M0012; MCP e parte do código Browser |
+| #23 | fix/M0012-webview2-package-hash → mission/M0012-discovery-integration | 8f8e3a524a1a65837e7071d89f7ff049c0308320 | Draft/open, mergeable na última consulta | Fallback seguro para SHA-512 do pacote WebView2 via metadados NuGet oficiais; filtro CI fix/** |
+| #24 | test/M0012-browser-ui-explicit-launch → mission/M0012-discovery-integration | 095816de4d75b16507a04e83c3e935bd91841bc1 | Draft/open, mergeable na última consulta | Teste GPUI Windows que valida clique explícito/port, sem rede e sem instanciar WebView2 real |
+| #25 | branch documental docs/M0012-browser-implementation-audit | consultar a branch antes de escrever | ainda não criada | esta revisão estática, correções de estado e handoff |
+
+Nenhuma PR foi mesclada ou fechada. Nenhuma foi convertida de Draft para Ready. Não houve force-push. Main permanece inalterada.
+
+**Cuidado de pilha:** #24 foi rebaseada via alteração do destino para mission/M0012-discovery-integration e contém incremento de código do loader e do teste UI. #23 também é Draft contra a mesma base. Antes de qualquer integração futura, comparar os diffs completos, commits e merge-bases para evitar duplicação ou perda do commit/CI filter. Não mesclar sem autorização humana.
+
+## 3. CI e testes conhecidos
+
+### PR #23 — CI #1634 / run 51937057660
+URL: https://github.com/lmacrifilho-prog/Capri/actions/runs/51937057660
+
+- HEAD validado: 8f8e3a524a1a65837e7071d89f7ff049c0308320.
+- Job RustSec/SBOM terminou FAIL. As quatro SBOMs CycloneDX 1.6 foram geradas e validadas: desktop 468 componentes, domain 58, application 59, infrastructure 153. Artifact 17908540288, SHA-256 d0a907e96fe924e89e89f2507bfa29b110c611bc5ba749d444eacbe0fb30e2e4.
+- cargo audit --file Cargo.lock --deny warnings encontrou RUSTSEC-2024-0436 (paste 1.0.15, unmaintained) e RUSTSEC-2026-0192 (ttf-parser 0.25.1, unmaintained). A saída atual do advisory declara “No fixed upgrade is available!” para ambos. O gate continua intacto.
+- Na última consulta, jobs Windows x64 e Windows 11 ARM64/target x64 ainda estavam in_progress; consultar estado/logs atualizados.
+- A alteração de loader precisa provar que o fallback NuGet retorna metadata válida e que SHA-512, size, PE architecture e Authenticode permanecem validados. Não assumir sucesso por o pacote ter baixado.
+
+### PR #24 — CI #1636 e #1637
+- #1636 / run 51937166538 falhou nos dois jobs Windows antes de compilar/executar testes, porque cargo fmt --all -- --check encontrou diferenças no teste novo. Foi aplicado o diff exigido pelo rustfmt.
+- #1637 / run 51937298104, HEAD 095816de4d75b16507a04e83c3e935bd91841bc1: na última consulta, jobs Windows x64, GUI Windows 11 ARM64/target x64 e RustSec/SBOM estavam in_progress. Consultar agora; não alegar PASS até conclusão.
+- O teste novo usa um recording port e verifica: render do workspace não chama o port; vazio e whitespace/tab não chamam; clique explícito com URL HTTPS aparada faz uma chamada; UI apresenta feedback e limpa o editor. Não testa rede, WebView2 real, DNS ou lifecycle de janela.
+
+### Histórico anterior
+- CI #1594: Windows x64 e GUI SUCCESS; supply-chain FAIL.
+- 7/7 AC-M0012 PASS dentro do slice MCP após CI #1577; não expande esse PASS ao Browser.
+- R5 continua OPEN — AUDIT BLOCKED; nenhuma advisory ignore/waiver foi criada.
+
+## 4. Revisão Browser — fatos estáticos
+
+Relatório detalhado: 07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md.
+
+Componentes inspecionados:
+- crates/capri-application/src/browser.rs: BrowserLaunchPort e BrowserLaunchService; rejeita entrada vazia e delega intenção explícita.
+- apps/capri-desktop/src/lib.rs: workspace Browser; abre por clique/Enter, não na renderização.
+- apps/capri-desktop/src/main.rs: compõe WebView2BrowserAdapter no Windows.
+- crates/capri-infrastructure/src/browser_webview.rs: nova janela WebView2 em thread separada, pasta de dados própria, private mode, SSO/extensões desabilitados, web messages/host objects/DevTools/autofill/password autosave/context menus/dialogs/external drop bloqueados, popups/downloads/permissões negados.
+- crates/capri-infrastructure/src/windows_provider_profile_storage.rs: cria LocalAppData/Capri/BrowserProfiles/Session-* com DACL privada aplicada atomicamente e audita ACL.
+- crates/capri-infrastructure/src/browser_navigation_policy.rs: exige HTTPS, nega userinfo e destino local/privado/reservado, permite nova origem top-level somente com gesto do usuário e nega redirects cross-origin.
+
+Limites obrigatórios:
+- permits_web_resource_url não resolve DNS, não valida todos os IPs e não fixa IP ao socket: DNS rebinding de sub-recurso permanece aberto.
+- Smoke atual da CI valida somente a janela principal Capri e rotas; não encontra/captura/fecha a janela WebView2 “Capri — Navegador isolado”.
+- Sem evidência end-to-end de WebView2 runtime disponível em Windows runners/Windows 10 22H2, sessão real, navegação, shutdown, cleanup e ACL após encerramento.
+- O adapter cria uma thread e descarta o join handle. Se diretório permanecer bloqueado após a sessão, é mantido ACL-protected e reportado; lifecycle automatizado ainda é necessário.
+- Downloads e permissões são negados, não há implementação segura de upload/download/auth/cookies. Browser pessoal não pode ser usado.
+- Não promover Browser para PASS a partir de inspeção estática ou do teste com recorder.
+
+## 5. Riscos e decisões abertas
+
+- R5 — supply chain: audit global bloqueado por dois advisories unmaintained; SBOM PASS, revisão de licenças ainda pendente (25 metadados transitivos não-SPDX e 4 crates próprias sem license). Não corrigir com allowlist, ignore, downgrade de --deny warnings ou falsa classificação de licença.
+- R2/R8 — DNS/runtime: resolver do SO bloqueante e não cancelável à força; timeout 5s, uma vaga global e bounded shutdown apenas limitam impacto, mas não provam cancelamento.
+- R6 — Browser: agora descrito corretamente como implementação parcial / não runtime-verified; DNS rebinding de sub-recurso permanece.
+- CR-0001: DRAFT — AWAITING HUMAN DECISION; propõe transferir Browser a uma missão futura mantendo FR-014 Must. Não aprovar, rejeitar ou alterar baseline sem decisão explícita.
+- B-008: GATED. Nenhum tools/call, resources/read, OAuth/bearer, STDIO/child process, sessões pessoais, cookies pessoais ou grants Sensitive/Destructive.
+
+## 6. Arquivos documentais atualizados nesta sessão
+
+Na branch docs/M0012-browser-implementation-audit:
+- Criado 07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md.
+- Atualizado 07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md para distinguir código parcial de entrega validada.
+- Atualizado 07_STATE/CHANGE_REQUESTS/CR-0001-DEFER-BROWSER-SLICE.md sem aprovar decisão.
+- Atualizado cabeçalho e adicionado seção à 05_MISSIONS/M0012_INTEGRACAO_EXTERNA_E_NAVEGADOR_MCP.md.
+- Acrescentado snapshot de risco em 07_STATE/RISK_REGISTER.md.
+- Prependido snapshot de 2026-12-26 a 07_STATE/CURRENT_CONTEXT.md, PROJECT_STATE.md e MISSION_BOARD.md.
+- Este handoff e 09_PROMPTS/NEXT_SESSION_PROMPT.md são os artefatos finais desta transferência.
+- A branch documental foi criada a partir do HEAD e38b119; não modificar a branch de missão diretamente. A CI/PR documental deve ser inspecionada depois da abertura.
+
+## 7. Próximas ações exatas
+
+1. Consultar PR #23, PR #24, branches e CI #1634/#1637 no GitHub antes de qualquer escrita; confirmar HEADs e status atuais.
+2. Abrir os logs completos dos jobs Windows que terminarem. No #1634, verificar se o fallback NuGet aparece e a assinatura/arquitetura passa. Se não funcionar, corrigir somente por feed oficial e verificações criptográficas completas.
+3. No #1637, verificar Rustfmt, Clippy, build e execução do teste browser_launch_requires_explicit_click_and_delegates_typed_https_url; corrigir falhas reais e disparar CI nova.
+4. Inspecionar status da auditoria R5; se os advisories permanecerem, manter gate aberto e investigar a cadeia transitiva/upstream de ttf-parser; não adicionar ignores.
+5. Implementar planejamento do smoke real da janela WebView2 em novo incremento isolado após o teste UI passar. Abrir janela separada, validar título/HWND e captura, executar somente URL fixture pública, fechar a janela, verificar cleanup/ACL e garantir que a sessão não persista.
+6. Projetar mitigação DNS robusta para top-level e sub-recursos com validação de todas respostas DNS e pinning ao socket; criar testes de rebinding/redirect. Não tratar a allowlist de URLs como DNS protection.
+7. Reconciliar a pilha de PRs e documentar merge-base/diff; sem merge/ready/close ou mudança de main sem aprovação.
+8. Revalidar documentos e CI no último HEAD integrado antes de qualquer decisão de encerramento.
+
+## 8. Regras operacionais
+
+- Ler AGENTS.md, AI_RULES.md, QUICK_REFERENCE.md, CURRENT_CONTEXT.md, PROJECT_STATE.md, MISSION_BOARD.md, RISK_REGISTER.md, BACKLOG.md, DECISION_REGISTER.md, 01_GOVERNANCE/DECISION_LOG.md, missão M0012 e governança antes de iniciar.
+- Antes de cada write: reler branch HEAD, arquivo, PR base/head e alterações de outros agentes. Usar SHA atual como lease; nunca force-push.
+- Preservar mudanças de outros agentes; não sobrescrever commits desconhecidos.
+- Não merge/fechar PR, converter Draft para Ready, alterar main, publicar release, aprovar CR ou aceitar risco sem autorização humana específica.
+- Uma missão por vez. Esta é retomada M0012; não iniciar missão futura.
+- Nunca transformar NOT_VERIFIED em PASS por inspeção, compilação parcial ou status mergeable=true.
+- Ao terminar a próxima sessão, atualizar Project State, Mission Board, Current Context, Risk Register, backlog se aplicável, novo handoff e NEXT_SESSION_PROMPT integral.
+
+**Primeiro passo do próximo chat:** consultar novamente o estado remoto e os logs dos workflows #1634 e #1637 nos HEADs indicados, reconciliar os resultados com este snapshot e só então escolher a próxima alteração.
