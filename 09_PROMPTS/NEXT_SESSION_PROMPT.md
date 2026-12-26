@@ -175,3 +175,18 @@ A execução #1640 da PR #24 foi substituída durante o teste pelo commit de vie
 5. R5 exige solução upstream/patch compatível ou decisão formal de risco. O advisory de paste oferece pastey como alternativa, mas não substitua transitiva sem provar macro/API e licenciamento. ttf-parser 0.25 é declarado diretamente por GPUI 0.3.0; RustSec sugere skrifa, mas não é drop-in. Não introduzir patches improvisados no core GPUI.
 6. O Browser smoke ainda não cobre DNS pinning/rebinding, conteúdo carregado ou crash recovery. Planejar enforcement de rede via proxy controlado com DNS validated + IP pinning para todas as requisições, ou restringir a capacidade fail-closed enquanto não existir arquitetura segura. Nunca considerar validação de hostname isoladamente como proteção DNS.
 7. Atualizar PR #25 e handoff com resultados finais; M0012 continua ativa até resolver DoD, R5, DNS residual, Browser runtime e decisão humana.
+
+
+
+## Snapshot live — 2026-12-26 — PRs #23–#26
+
+Estado consultado no GitHub:
+- PR #23 Draft/open, base `mission/M0012-discovery-integration`, HEAD `228b95695a488d9967de312311a25ff2c0ecb857`, mergeable. CI #1638 / run `51937937750`: **Windows x64 SUCCESS; Windows 11 ARM64 host / x64 target SUCCESS; RustSec/SBOM FAIL**. Os dois jobs Windows completaram. O log ARM64 confirma SHA-512 por metadados NuGet oficiais e DLL WebView2 x64 preparada com validação PE/Authenticode. Smoke da janela principal terminou ExitCode 0. O gate total permanece vermelho por RustSec.
+- PR #24 Draft/open, base M0012, HEAD `bdd3b3d71c5d55afc0e8d783d0c4f3f394b6c1dc`, mergeable. CI #1649 / run `51939990235` estava `in_progress`; audit R5 já falhou pelos advisories, e os dois jobs Windows ainda estavam ativos. O teste GPUI foi atualizado para fazer primeiro draw, scroll-to-bottom, segundo draw e então conferir painel/botão Browser. A falha #1644 (viewport/scroll sem primeiro layout) permanece no histórico, não como resultado do HEAD atual.
+- PR #25 Draft/open, base M0012, HEAD documental `ce5e18eacadea30c329bb93f20d53d939812b6cc`, mergeable. Contém revisão estática, correções factuais, handoff e prompt de continuidade; continua apenas documental.
+- PR #26 Draft/open, base `fix/M0012-webview2-package-hash`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`, mergeable. CI #1650 / run `51940109284` estava `in_progress`; RustSec/SBOM já falhou e os dois jobs Windows estavam ativos. O fixture exige janela WebView2 separada, NavigationCompleted success, origem HTTPS example.com/, título Example Domain, captura, WM_CLOSE sem encerrar janela principal e cleanup ou DACL protegida de perfil.
+- Main SHA `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma PR foi mesclada/fechada ou marcada Ready.
+
+### Gate de dependências R5
+
+O audit global continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`, unmaintained) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`, unmaintained). O lockfile associa `paste` ao grafo AVIF `rav1e`/imagem; `ttf-parser` está no grafo de renderização/fontes GPUI e outros renderizadores. Nenhuma allowlist, waiver ou redução de `--deny warnings` foi feita. Sem correção upstream compatível ou decisão humana formal, R5 permanece OPEN.
