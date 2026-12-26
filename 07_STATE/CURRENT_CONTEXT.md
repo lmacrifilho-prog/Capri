@@ -402,3 +402,7 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - CI #1671 / `52025075462`: cancelada depois de encontrar somente divergência rustfmt na primeira tentativa. CI #1672 / `52025228369`: cancelada por avanço da branch. CI #1673 / `52025293874`: valida o HEAD atual; último estado consultado: GUI, x64 e RustSec em andamento.
 - Cleanup físico do perfil ainda NOT_VERIFIED. A CI atual deve executar os novos testes unitários NotFound/max-nine e o BrowserSession real; apenas depois dos logs e artefatos decidir o status de cleanup.
 - PR #27 source-kind-aware continua separada e Draft; não presumir a implementação dentro da branch #26.
+
+## Snapshot CI #1673 — 2026-12-26 23:37 UTC
+
+HEAD #26 `7beddce1045a92380130376fce5897b361d8ac50`. Run `52025293874`: RustSec/SBOM job completed FAILURE only at `cargo audit --deny warnings`; the active Windows x64 dependency-path inspection passed. Four CycloneDX SBOMs passed validation and upload: desktop 468 components, domain 58, application 59, infrastructure 153; artifact ID `17942556477`. Audit reports exactly RUSTSEC-2024-0436 paste and RUSTSEC-2026-0192 ttf-parser. Windows x64 and Windows 11 ARM64 GUI jobs still IN_PROGRESS at the last query; do not assign their result or cleanup status yet. PR #26 remains Draft and mergeable=true.
