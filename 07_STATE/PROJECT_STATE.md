@@ -510,3 +510,9 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - R5 não está resolvido. RustSec ainda lista advisories sem versão corrigida para `paste` e `ttf-parser`; `pastey`/ `macro_paste` podem ser avaliados em branch experimental, enquanto `ttf-parser` requer migração do stack GPUI para `skrifa` ou upstream equivalente. Não aplicar override ou waiver sem teste e revisão.
 - A política DNS/IP literal da PR #29 reduz classes de endereço de transição, mas não resolve nomes nem fixa os IPs efetivos no socket. DNS rebinding/TOCTOU, redirects adversariais, workers, crash recovery e matriz adicional permanecem gates.
 - Nenhuma PR foi mesclada. PRs #23–#29 permanecem Draft/open; `main` inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 continua `IN_PROGRESS / NOT_READY_FOR_DONE`.
+
+## Atualização de branch e CI #1673 — 2026-12-26
+
+PR #26 foi sincronizada à base #23 com commit de dois pais `f1991bc666c3a7368ba93c13626ea7961b5cda7f`, mantendo o histórico da base e da implementação Browser. A verificação de compare agora mostra 17 commits à frente e zero atrás; GitHub informa `mergeable=true`. Após o runner detectar whitespace não formatado em #1671, foi aplicado rustfmt (`9f8459e94fa45f555020bca475be543b8880690b`) e a CI mais recente é #1673 / run `52025293874`, no HEAD `7beddce1045a92380130376fce5897b361d8ac50`. Os três jobs ainda estavam em execução no snapshot. #1671 e #1672 foram canceladas; não usar como evidência funcional. PR #26 segue Draft; nenhum merge.
+
+A nova evidência Microsoft reforça que browser flags não são recomendadas em produção e `proxy-server` cobre somente HTTP/HTTPS; request deferral no WebResourceRequested permite explorar um broker gerenciado pelo host, mas precisa tratar headers tardios e não prova protocolos/canais externos por si só. Ver a revisão no documento `BROWSER-DNS-ENFORCEMENT-DESIGN-2026-12-26.md`. A PR #27 source-kind-aware permanece Draft separada.
