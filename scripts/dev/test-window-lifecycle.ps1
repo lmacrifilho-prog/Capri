@@ -230,7 +230,7 @@ try {
     if ($BrowserSession -and [string]::IsNullOrWhiteSpace($ScreenshotPath)) {
         throw "BrowserSession requires ScreenshotPath so the isolated WebView2 window is captured."
     }
-    $browserProfileRoot = Join-Path $env:LOCALAPPDATA "Capri\BrowserProfiles"
+    $browserProfileRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Capri") "BrowserProfiles"
     $browserProfilesBefore = @()
     if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
         $browserProfilesBefore = @(
@@ -243,11 +243,13 @@ try {
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
     } elseif ($McpDiscovery) {
         $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
