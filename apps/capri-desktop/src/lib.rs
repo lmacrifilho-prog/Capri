@@ -8520,7 +8520,9 @@ mod tests {
         let port = Arc::new(RecordingBrowserLaunchPort::default());
         let runtime = ApplicationRuntime::start().with_browser_launch_port(port.clone());
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
-        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        // Browser is rendered after the MCP inventory in the same page. Give the
+        // test viewport enough height so its explicit action is mounted and hittable.
+        cx.simulate_resize(size(px(1600.0), px(4000.0)));
         cx.run_until_parked();
         cx.simulate_accessibility_activation();
 
@@ -8536,6 +8538,10 @@ mod tests {
             "rendering the Browser workspace must not launch a session"
         );
 
+        assert!(
+            cx.debug_bounds("mcp-isolated-browser-panel").is_some(),
+            "Browser panel should be mounted after navigating to Servidores MCP"
+        );
         let open_button = cx
             .debug_bounds("browser-open-session")
             .expect("Browser workspace should expose its explicit launch button");
