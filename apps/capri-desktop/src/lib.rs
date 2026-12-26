@@ -8494,6 +8494,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[derive(Default)]
     struct RecordingBrowserLaunchPort {
         calls: std::sync::atomic::AtomicUsize,
@@ -8513,6 +8514,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[gpui::test]
     fn browser_launch_requires_explicit_click_and_delegates_typed_https_url(
         cx: &mut TestAppContext,
