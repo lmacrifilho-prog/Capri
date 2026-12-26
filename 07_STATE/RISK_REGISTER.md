@@ -461,3 +461,19 @@ O audit global continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`, unmaint
 - #1650 / run 51940109284, PR #26: Windows x64 PASS, GUI ARM64/x64 PASS com Browser runtime smoke; RustSec FAIL. Artifact 17909895653, SHA-256 5b05150195c8da1fa3a20ef6849036cf9ae0daf9eeae000cfbc98cfc674a799c.
 - #1651 / run 51963505573, PR #24, HEAD dbc1b2bf864faa3575f12601507260a5478bc15a: em andamento na última consulta. Browser panel foi reposicionado antes do inventário MCP para tornar o teste de clique visível sem scroll sintético.
 - Nenhuma allowlist RustSec, waiver ou redução de --deny warnings foi introduzida. Nenhum PR foi mesclado; main permaneceu inalterada.
+
+## Atualização de implementação do filtro source-aware — PR #27 — 2026-12-26
+
+- PR #27 Draft/open, branch `fix/M0012-webview2-source-kind-fail-closed`, base `fix/M0012-webview2-package-hash`, HEAD atual `4a4c8c58f5bfec62480ce73bf3ea7efd91d6c764`.
+- Vendor local do `windows-webview 0.101.0` no snapshot upstream `microsoft/windows-rs@cdb96e7fe28ed59414ae756b7f5bd627a6d6f189`; licenças MIT/Apache preservadas.
+- A alteração em `protocol.rs` exige `ICoreWebView2_22` e usa `AddWebResourceRequestedFilterWithRequestSourceKinds` com source kinds ALL e resource context ALL; o erro QueryInterface agora propaga e não existe fallback para a API legada.
+- CI #1657 / run `51966455977` demonstrou uma falha de configuração do vendoring: faltavam features `std` e `proc-macros` de `windows-core`, provocando macros `implement_decl_sta` ausentes e erros COM em cascata. Ajustado o manifest para ativar essas features e normalizado o lockfile. Também removido o diagnóstico temporário e restaurados os comandos `--locked`.
+- CI #1658 / run `51967123207`, no HEAD atual, estava em execução nos jobs Windows x64, GUI ARM64/x64 e RustSec/SBOM na última consulta. Nenhum PASS do wrapper é reivindicado até compilar nos dois alvos e executar os testes.
+- A mudança remove o fallback legado, mas não prova ainda que iframe cross-origin/service workers/shared workers chegam ao callback no Runtime efetivo. A CI #1650 anterior validou apenas a navegação top-level `example.com`.
+
+## Atualização do teste de UI — PR #24 — 2026-12-26
+
+- A inspeção dos testes GPUI mostrou que `debug_bounds` requer `debug_selector`; `.id(...)` sozinho não cria o seletor consultável pelo teste.
+- O painel `mcp-isolated-browser-panel` e o botão `browser-open-session` agora têm seletores de depuração explícitos. O teste usa `runtime_with_reviewable_mcp_tools()`, o mesmo fixture da cobertura MCP que já passa, em vez do registro MCP vazio.
+- PR #24 continua Draft/open. CI #1656 / run `51966208078`, HEAD `3dda0b5512dac9bc1f6389f721e6c21f437f44d7`, ainda estava executando os dois jobs Windows; RustSec/SBOM falhou pelos advisories já conhecidos.
+- Não promover o teste de UI a PASS até que o teste `browser_launch_requires_explicit_click_and_delegates_typed_https_url` passe no x64 e no ARM64 host/x64 target.
