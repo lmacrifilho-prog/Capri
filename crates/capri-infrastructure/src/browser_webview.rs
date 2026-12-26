@@ -98,6 +98,43 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         }
                     })?;
 
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    let navigation_completed = {
+                        let result_path = std::env::var_os("CAPRI_CI_BROWSER_SESSION_RESULT_PATH")
+                            .map(std::path::PathBuf::from);
+                        let completed_webview = webview.clone();
+                        webview.on_navigation_completed(move |args| {
+                            if let Some(path) = result_path.as_ref() {
+                                let result = format!(
+                                    "success={}\nsource={}\ntitle={}\n",
+                                    args.is_success(),
+                                    completed_webview.source(),
+                                    completed_webview.document_title()
+                                );
+                                let temporary_path = path.with_extension("tmp");
+                                let write_result = std::fs::write(&temporary_path, result)
+                                    .and_then(|()| std::fs::rename(&temporary_path, path));
+                                if let Err(error) = write_result {
+                                    let _ = std::fs::remove_file(&temporary_path);
+                                    eprintln!(
+                                        "Could not atomically write CI Browser navigation result: {error}"
+                                    );
+                                }
+                            }
+                        })?
+                    };
+
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    window.host().retain_all([
+                        navigation,
+                        new_window,
+                        permissions,
+                        downloads,
+                        web_resources,
+                        navigation_completed,
+                    ]);
+
+                    #[cfg(not(feature = "ci-browser-session-smoke"))]
                     window.host().retain_all([
                         navigation,
                         new_window,
