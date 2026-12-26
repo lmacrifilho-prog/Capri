@@ -21,7 +21,7 @@
 
 | Gate | Estado | Evidência / ação exigida |
 |---|---|---|
-| DoD-01 — browser isolado | **OPEN** | FR-014 é Must e PD-M0002-05 permanece OPEN. A arquitetura exige perfil isolado, escopo de sessão, cookies, downloads/uploads e permissões por domínio. O item 5 da M0012 pede definir o perfil; não há implementação de perfil/browser na branch. Implementar ou aprovar CR-0001 antes de encerrar. |
+| DoD-01 — browser isolado | **OPEN — PARTIAL / NOT RUNTIME VERIFIED** | Retificação de 2026-12-26: o HEAD M0012 contém port Application, UI de abertura explícita e adapter WebView2 com perfil ACL privado e modo privado (revisão estática em `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md`). Isso corrige a afirmação anterior de ausência total de código, mas não comprova smoke real da janela WebView2 nem fecha DNS rebinding de sub-recursos; FR-014 continua Must e PD-M0002-05 OPEN. CR-0001 continua pendente. |
 | DoD-02 — supply chain | **OPEN** | R5 continua OPEN. Cargo.lock e versões exatas existem; a CI valida build locked e gera feature graph, mas não foi encontrada evidência de auditoria formal completa de todas as dependências transitivas, licenças/obrigações, advisories, fontes/actions e SBOM. Executar e registrar auditoria reproduzível. |
 | DoD-03 — risco DNS/runtime | **RESIDUAL / ACCEPTANCE REQUIRED** | Resolver do SO é bloqueante e não cancelável à força. Deadline de 5 s e gate global de uma vaga limitam o impacto, mas não eliminam a possibilidade de worker continuar preso. Rever M0012-R2/R8; mitigar adicionalmente ou obter aceitação explícita do risco residual. |
 | DoD-04 — cadeia de PRs | **OPEN** | PR #22 continua Draft/open e foi revalidada como `mergeable=true / clean` após a CI #1579. A cadeia empilhada #16–#22 ainda precisa de reconciliação ordenada; PR #16 permanece `mergeable=false / dirty` na consulta mais recente. Revalidar merge-bases/snapshots de todas as PRs antes de integrar; preservar commits e não usar force-push. PR #15 está fechada sem merge. |
@@ -62,3 +62,12 @@ Alternativa sem alteração de escopo: manter M0012 aberta e implementar o perfi
 **M0012 deve permanecer `IN_PROGRESS`.** Não marcar `DONE` somente porque os sete ACs estão PASS. O fechamento só é elegível depois que todos os gates aplicáveis acima forem resolvidos ou formalmente aceitos, a cadeia de PRs estiver reconciliada e o último HEAD tiver validação completa.
 
 `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma PR foi mesclada ou fechada por esta preparação.
+
+
+## Atualização factual — revisão Browser de 2026-12-26
+
+A inspeção do HEAD `e38b119ac9c9248cdc040594e0d8169dd34b9dac` demonstrou implementação parcial de Browser: port Application, solicitação somente por clique/Enter, adapter WebView2, diretório próprio com ACL protegida, modo privado e negação de popups/downloads/permissões. A revisão completa e os hashes de arquivos estão em `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md`.
+
+O código de filtragem de recursos não resolve DNS nem fixa endereços ao socket; o smoke atual da CI não abre a janela WebView2 separada. Portanto DoD-01 continua OPEN e o Browser não recebe PASS. PR #24 contém teste GPUI usando recorder, sem rede/WebView2 real; CI #1637 é a execução de validação do HEAD `095816de4d75b16507a04e83c3e935bd91841bc1` e estava em andamento na última consulta. PR #23 e CI #1634 validam o fallback de SHA-512 do pacote WebView2 e também estavam em andamento.
+
+Os gates DoD-02 (RustSec/licenças), DoD-03 (residual DNS resolver), DoD-04 (reconciliação da pilha PRs) e DoD-06 (revisão/integracão humana) permanecem abertos. M0012 segue `IN_PROGRESS / NOT_READY_FOR_DONE`; nenhuma CR foi aprovada, nenhum merge ocorreu e `main` não foi alterada.
