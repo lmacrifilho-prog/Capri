@@ -273,4 +273,34 @@ mod profile_cleanup_tests {
         assert_eq!(attempts, 1);
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
+    #[test]
+    fn treats_missing_profile_directory_as_success_without_retry() {
+        let directory = unique_test_directory();
+        assert!(!directory.exists());
+        let mut attempts = 0;
+
+        remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        })
+        .expect("a missing profile directory is already clean");
+
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn caps_transient_lock_retries_at_nine_attempts() {
+        let directory = unique_test_directory();
+        let mut attempts = 0;
+
+        let error = remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::from_raw_os_error(33))
+        })
+        .expect_err("persistent lock violations must exhaust the bounded retry");
+
+        assert_eq!(attempts, 9);
+        assert_eq!(error.raw_os_error(), Some(33));
+    }
+
 }
