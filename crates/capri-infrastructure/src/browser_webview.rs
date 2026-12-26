@@ -111,9 +111,13 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                                     completed_webview.source(),
                                     completed_webview.document_title()
                                 );
-                                if let Err(error) = std::fs::write(path, result) {
+                                let temporary_path = path.with_extension("tmp");
+                                let write_result = std::fs::write(&temporary_path, result)
+                                    .and_then(|()| std::fs::rename(&temporary_path, path));
+                                if let Err(error) = write_result {
+                                    let _ = std::fs::remove_file(&temporary_path);
                                     eprintln!(
-                                        "Could not write CI Browser navigation result: {error}"
+                                        "Could not atomically write CI Browser navigation result: {error}"
                                     );
                                 }
                             }
