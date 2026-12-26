@@ -99,6 +99,43 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         }
                     })?;
 
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    let navigation_completed = {
+                        let result_path = std::env::var_os("CAPRI_CI_BROWSER_SESSION_RESULT_PATH")
+                            .map(std::path::PathBuf::from);
+                        let completed_webview = webview.clone();
+                        webview.on_navigation_completed(move |args| {
+                            if let Some(path) = result_path.as_ref() {
+                                let result = format!(
+                                    "success={}\nsource={}\ntitle={}\n",
+                                    args.is_success(),
+                                    completed_webview.source(),
+                                    completed_webview.document_title()
+                                );
+                                let temporary_path = path.with_extension("tmp");
+                                let write_result = std::fs::write(&temporary_path, result)
+                                    .and_then(|()| std::fs::rename(&temporary_path, path));
+                                if let Err(error) = write_result {
+                                    let _ = std::fs::remove_file(&temporary_path);
+                                    eprintln!(
+                                        "Could not atomically write CI Browser navigation result: {error}"
+                                    );
+                                }
+                            }
+                        })?
+                    };
+
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    window.host().retain_all([
+                        navigation,
+                        new_window,
+                        permissions,
+                        downloads,
+                        web_resources,
+                        navigation_completed,
+                    ]);
+
+                    #[cfg(not(feature = "ci-browser-session-smoke"))]
                     window.host().retain_all([
                         navigation,
                         new_window,
@@ -153,6 +190,7 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
         })
     }
 }
+
 
 /// Removes a closed WebView2 session directory, retrying only transient Windows
 /// sharing/lock violations. The bounded retry never changes directory permissions.
@@ -235,4 +273,34 @@ mod profile_cleanup_tests {
         assert_eq!(attempts, 1);
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
+    #[test]
+    fn treats_missing_profile_directory_as_success_without_retry() {
+        let directory = unique_test_directory();
+        assert!(!directory.exists());
+        let mut attempts = 0;
+
+        remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        })
+        .expect("a missing profile directory is already clean");
+
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn caps_transient_lock_retries_at_nine_attempts() {
+        let directory = unique_test_directory();
+        let mut attempts = 0;
+
+        let error = remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::from_raw_os_error(33))
+        })
+        .expect_err("persistent lock violations must exhaust the bounded retry");
+
+        assert_eq!(attempts, 9);
+        assert_eq!(error.raw_os_error(), Some(33));
+    }
+
 }
