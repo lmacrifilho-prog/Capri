@@ -8523,16 +8523,19 @@ mod tests {
         let (runtime, _server_id) =
             capri_application::test_support::runtime_with_reviewable_mcp_tools();
         let runtime = runtime.with_browser_launch_port(port.clone());
-        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let mut view = CapriRootView::new(runtime, cx);
+            // Start on the target route so the Browser workspace is part of the
+            // first rendered tree; this test isolates launch intent, not navigation.
+            view.active_route = AppRoute::McpServers;
+            view
+        });
         cx.simulate_resize(size(px(1600.0), px(1800.0)));
         cx.run_until_parked();
         cx.simulate_accessibility_activation();
-
-        view.update_in(cx, |view, window, _cx| {
-            view.active_route = AppRoute::McpServers;
-            window.refresh();
+        cx.update(|window, app| {
+            window.draw(app).clear(app);
         });
-        cx.run_until_parked();
 
         assert_eq!(
             port.calls.load(std::sync::atomic::Ordering::SeqCst),
