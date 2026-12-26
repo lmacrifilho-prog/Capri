@@ -73,3 +73,10 @@ Apenas após decisão expressa: `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPT
 A revisão estática de `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md` encontrou código parcial de Browser no HEAD M0012. As referências anteriores desta CR a “nenhum perfil isolado” ou “browser não implementado” devem ser lidas como ausência de uma entrega completa/verificada, não como ausência total de código.
 
 A CR continua `DRAFT — AWAITING HUMAN DECISION`. Esta atualização não escolhe entre as alternativas A/B/C, não aprova o desdobramento, não altera FR-014 e não autoriza encerramento. FR-014 segue Must. O código parcial de Browser permanece NOT_RUNTIME_VERIFIED; DNS rebinding de sub-recursos e smoke real da janela WebView2 são gates abertos.
+
+
+## Estado de execução após CI #1668/#1670 — 2026-12-26
+
+As validações recentes não alteram as opções A/B/C desta CR e não constituem decisão do responsável do produto. O Browser avançou em testes de policy de IP literal (PR #29 / CI #1670, Windows x64 e ARM64 PASS) e em testes unitários do helper de cleanup (PR #23 / CI #1668, Windows PASS). PR #26 tem novos testes unitários adicionais em HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`, ainda sem CI associada; cleanup físico do perfil real segue NOT_VERIFIED. DNS rebinding/socket pinning, redirects adversariais, workers, crash recovery e matriz de SO continuam pendentes.
+
+**Decisão permanece pendente.** FR-014 continua Must. Esta anotação não escolhe nenhuma alternativa, não rebaixa requisito, não aceita risco e não autoriza encerrar M0012.
