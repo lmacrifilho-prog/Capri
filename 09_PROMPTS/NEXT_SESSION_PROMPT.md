@@ -36,10 +36,12 @@ Branch de missão: mission/M0012-discovery-integration.
 HEAD de missão inspecionado: e38b119ac9c9248cdc040594e0d8169dd34b9dac.  
 Main observada: 4940282a88f95b113654cf379df26d96cdd484f2; não foi alterada nesta sessão.
 
+PR #25: Draft/open, docs/M0012-browser-implementation-audit → mission/M0012-discovery-integration; branch documental criada e registrada neste handoff, head deve ser consultado no GitHub.
+
 Branches e PRs observadas:
 - PR #22: Draft/open, código principal M0012, head e38b119ac9c9248cdc040594e0d8169dd34b9dac, base mission/M0012-capability-negotiation.
-- PR #23: Draft/open, branch fix/M0012-webview2-package-hash, base mission/M0012-discovery-integration, head 8f8e3a524a1a65837e7071d89f7ff049c0308320, mergeable na última consulta.
-- PR #24: Draft/open, branch test/M0012-browser-ui-explicit-launch, base mission/M0012-discovery-integration, head 095816de4d75b16507a04e83c3e935bd91841bc1, mergeable na última consulta.
+- PR #23: Draft/open, branch fix/M0012-webview2-package-hash, base mission/M0012-discovery-integration, head 228b95695a488d9967de312311a25ff2c0ecb857, adiciona captura correta do resultado de script PowerShell; CI #1638 está em execução.
+- PR #24: Draft/open, branch test/M0012-browser-ui-explicit-launch, base mission/M0012-discovery-integration, head 9efd54f0894ac02df2aa7d3dd668941467f18a8f, adiciona teste GPUI e captura correta do resultado de script PowerShell; CI #1639 está em execução.
 - PR documental #25 ainda não foi criada. Branch de documentação docs/M0012-browser-implementation-audit, cujo HEAD deve ser consultado; último commit observado d9c880815b0622a24fe1849f2d921c559fec6d7f. Ela foi criada a partir do HEAD e38b119. Não faça force-push.
 
 A PR #24 contém mudanças incrementais do loader e teste UI e a PR #23 também modifica loader e o filtro CI. Antes de integração, comparar commits, merge-bases e diffs completos para evitar duplicação/perda. Não presumir que as PRs estão numa cadeia perfeitamente linear.
@@ -58,7 +60,7 @@ O job RustSec/SBOM terminou FAIL:
 
 ### PR #24 — workflow #1636 e #1637
 - #1636, run 51937166538, falhou nos dois ambientes Windows **antes de build/test**: cargo fmt --all -- --check identificou diferença de formatação no teste GPUI.
-- O teste foi formatado conforme o diff exato do Rustfmt e foi criado novo commit HEAD 095816de4d75b16507a04e83c3e935bd91841bc1.
+- O teste foi formatado conforme o diff exato do Rustfmt e foi criado novo commit HEAD 9efd54f0894ac02df2aa7d3dd668941467f18a8f.
 - #1637, run 51937298104, nessa HEAD estava in_progress nos jobs Windows x64, Windows 11 ARM64 host/target x64 e RustSec/SBOM. Consultar o resultado e os logs. Se falhar, corrigir e repetir com CI no HEAD mais recente.
 
 ### Histórico
@@ -142,3 +144,11 @@ Leia antes de escrever, na ordem e de forma integral quando relevante:
 Ao interromper ou concluir a retomada M0012, atualize estado, riscos, evidências, Project State, Mission Board, Current Context, handoff novo e este NEXT_SESSION_PROMPT integralmente. Se M0012 continuar bloqueada/incompleta, o tipo de transferência permanece MISSION_INCOMPLETE ou BLOCKED, nunca MISSION_COMPLETE.
 
 **Primeiro passo concreto:** consultar o resultado atual das execuções #1634 e #1637 e abrir os logs dos jobs Windows correspondentes antes de escolher qualquer write.
+
+
+## Revalidação CI e correção do wrapper PowerShell — 2026-12-26
+
+- Runs antigos #1634 (PR #23) e #1637 (PR #24) foram concluídos/cancelados após atualização de commit. Em #1634, o fallback NuGet comprovou SHA-512 e preparou WebView2Loader.dll x64 com SHA-256 DD047A017443D2464760E48A135908E95A87D4B2A08E12E2B60CE54D94596044. A falha imediata era o wrapper ler LASTEXITCODE após invocar um .ps1, reutilizando código nativo anterior, apesar da invocação ter terminado com PASS.
+- Corrigido nos branches #23 e #24: o workflow captura $? imediatamente após a invocação do prepare-webview2-loader.ps1 e testa o booleano capturado, sem remover verificações internas do script.
+- Novas execuções no HEAD atualizado: #1638 / run 51937937750 para PR #23 (head 228b95695a488d9967de312311a25ff2c0ecb857) e #1639 / run 51937944787 para PR #24 (head 9efd54f0894ac02df2aa7d3dd668941467f18a8f). As duas estavam in_progress na última consulta.
+- #1634 e #1637 tiveram RustSec/SBOM FAIL por RUSTSEC-2024-0436 e RUSTSEC-2026-0192; SBOMs foram geradas nos dois. #1638/#1639 precisam provar novamente jobs Windows e manter R5 aberto enquanto audit negar.
