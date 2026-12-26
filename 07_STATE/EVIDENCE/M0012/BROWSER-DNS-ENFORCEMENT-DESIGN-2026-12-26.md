@@ -17,7 +17,7 @@ A second, more immediate coverage gap was found in the current event adapter:
 - Microsoft's current WebView2 reference marks the old `AddWebResourceRequestedFilter` as deprecated and says it only raises the event for the main frame and same-origin iframes; cross-origin iframes are not covered by that old filter.
 - Microsoft's `ICoreWebView2_22` extension adds `AddWebResourceRequestedFilterWithRequestSourceKinds` specifically for service workers, shared workers and cross-origin iframe requests. The filter can be configured with `COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL`; it must be installed before the first navigation.
 
-Therefore, the current Browser event filter is **not a complete request boundary**. A cross-origin iframe (and worker request paths) can fall outside the callback that currently invokes `BrowserNavigationPolicy::permits_web_resource_url`. Until the event-coverage gap is closed and tested, Browser network filtering cannot be treated as an enforcement boundary.
+Therefore, the current Browser event filter is **conditionally source-aware but not fail-closed or runtime-proven**. When QueryInterface for `ICoreWebView2_22` succeeds, the wrapper registers source kinds ALL; if it fails, the wrapper silently falls back to the deprecated filter, and cross-origin iframe/worker paths can fall outside `BrowserNavigationPolicy::permits_web_resource_url`. CI #1650 did not include a cross-origin iframe/worker fixture and did not report which QueryInterface branch was used. Until the fallback is removed and coverage is tested, Browser network filtering cannot be treated as a proven enforcement boundary.
 
 This is independent of DNS rebinding. Even a perfect DNS validator would not help a request that bypasses the callback entirely.
 
@@ -25,19 +25,25 @@ This is independent of DNS rebinding. Even a perfect DNS validator would not hel
 
 ### Current crate surface
 
-The lockfile pins `windows-webview 0.101.0`. Its published `WebView::on_web_resource_requested` API is synchronous:
+The lockfile and upstream manifest identify `windows-webview 0.101.0`. It exposes two public event APIs:
 
 ```rust
 on_web_resource_requested: FnMut(WebResourceRequest) -> Option<WebResourceResponse>
-on_web_resource_requested_with_args: FnMut(WebResourceRequestedArgs), with `defer()` for asynchronous completion
+on_web_resource_requested_with_args: FnMut(WebResourceRequestedArgs)
 ```
 
-The current source's `protocol::add_requested_filter` first queries `ICoreWebView2_22`; when supported, it registers source kinds ALL and resource context ALL. If the query fails, it silently falls back to the older ICoreWebView2_2 filter. The helper also exposes `on_web_resource_requested_with_args` and `WebResourceRequestedArgs::defer()`. The current Capri adapter uses the synchronous convenience method; it does not expose diagnostics indicating which filter branch was activated.
+The args API supports `WebResourceRequestedArgs::defer()` and later `set_response()`, with `Deferral::complete()` after dispatch back to the owning STA. The deferral primitive is already present; the previous design note incorrectly stated that the wrapper lacked it.
+
+The upstream helper `protocol::add_requested_filter` first queries `ICoreWebView2_22`; when supported, it calls `AddWebResourceRequestedFilterWithRequestSourceKinds` using source kinds ALL and resource context ALL. If QueryInterface fails, it silently falls back to `ICoreWebView2_2::AddWebResourceRequestedFilter`, the deprecated filter. The current Capri adapter uses the synchronous convenience method, so it does not defer requests or provide a log/assertion proving which registration branch was selected.
+
+The public `WebResourceRequest` currently exposes URI, method and headers. It does not expose native request source kind/resource context or request body; a host broker must either extend the wrapper or explicitly reject unsupported method/context combinations.
 
 Sources inspected:
-- `windows-webview 0.101.0` crate reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
-- Published crate reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
-- Upstream implementation (same crate version in the current Microsoft/windows-rs tree): https://github.com/microsoft/windows-rs/tree/master/crates/libs/webview (see `protocol.rs` and `webview.rs` for QueryInterface/fallback and deferral API).
+- `windows-webview 0.101.0` API reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+- `WebResourceRequestedArgs` API reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebResourceRequestedArgs.html
+- Upstream request filter helper: https://github.com/microsoft/windows-rs/blob/master/crates/libs/webview/src/protocol.rs
+- Upstream WebView request event APIs: https://github.com/microsoft/windows-rs/blob/master/crates/libs/webview/src/webview.rs
+- Upstream manifest/version: https://github.com/microsoft/windows-rs/blob/master/crates/libs/webview/Cargo.toml
 
 ### Microsoft API contract
 
@@ -51,7 +57,7 @@ Sources inspected:
 
 1. The immediate wrapper fix must remove the silent legacy fallback (or add a strict source-aware registration API), require `ICoreWebView2_22`, and register source kinds ALL + resource context ALL before initial navigation.
 2. If QueryInterface for `ICoreWebView2_22` fails on the installed WebView2 Runtime, Browser startup must fail before navigation; it must not fall back to the deprecated filter.
-3. The existing args/deferral API can support asynchronous decisions. A reviewed wrapper change is still needed to expose native source kind/context and request body (or to restrict supported methods and reject unsupported contexts under a deliberately limited browser profile).
+3. The existing args/deferral API can support asynchronous decisions. A reviewed wrapper change is needed to make source-kind-aware registration strict (no legacy fallback), and to expose native source kind/context and request body (or to restrict supported methods and reject unsupported contexts under a deliberately limited browser profile).
 4. Correct event coverage does not by itself pin DNS answers to the actual socket. A handler that resolves a hostname and then returns `None` still lets WebView2 perform its own later DNS/connect sequence. That is a time-of-check/time-of-use gap.
 
 ## 3. Security objective
@@ -84,7 +90,7 @@ Flow:
 7. Keep memory, header count, body size, redirect count, decompression and total-time limits bounded.
 
 Required engineering work:
-- Extend or replace the current `windows-webview` wrapper to expose strict source-kind-aware filter registration (no legacy fallback), native resource context/source kind and request-body handling. `GetDeferral`, event args and response creation already exist in `0.101.0`.
+- Extend or locally fork the current `windows-webview` wrapper so source-kind-aware filter registration is strict (no legacy fallback) and fail-closed. `GetDeferral`, event args and response creation already exist in `0.101.0`; extend metadata/request-body surfaces or reject methods that cannot be safely handled.
 - Decide how the host transport preserves cookie handling, Set-Cookie, CORS, Origin/Referer, fetch metadata, compression, range requests, caching, credentials mode and redirects. The Browser must not silently invent browser semantics.
 - Support methods and resource contexts deliberately. A first restrictive slice could allow only a documented subset (for example GET/HEAD and selected content types) and reject unsupported methods/features; it must not claim to be a general-purpose browser until coverage is complete.
 - Define bounded response buffering or a COM-safe streaming `IStream` implementation. Unbounded in-memory buffering is not acceptable.
@@ -152,4 +158,4 @@ The current wrapper uses the older request filter. Microsoft says it does not co
 - Microsoft, `WebResourceRequested` deferral semantics: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2?view=webview2-winrt-1.0.4402.50
 - Microsoft, warning that browser flags are not for production: https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/webview-features-flags
 - Docs.rs, `windows-webview 0.101.0` public request API: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
-- Docs.rs, `windows-webview 0.101.0` published source: https://docs.rs/windows-webview/0.101.0/src/windows_webview/webview.rs.html
+- Microsoft/windows-rs upstream `windows-webview 0.101.0` source: https://github.com/microsoft/windows-rs/tree/master/crates/libs/webview
