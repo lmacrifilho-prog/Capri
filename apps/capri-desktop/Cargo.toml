@@ -8,6 +8,7 @@ publish = false
 ci-skill-review-smoke = []
 ci-agent-recovery-smoke = []
 ci-mcp-discovery-smoke = []
+ci-browser-session-smoke = []
 
 [lib]
 path = "src/lib.rs"
