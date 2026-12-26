@@ -8551,7 +8551,28 @@ mod tests {
 
         view.update_in(cx, |view, _window, cx| {
             view.browser_address_editor.update(cx, |editor, cx| {
-                editor.text = "https://example.com/".to_owned();
+                editor.text = "   \\t  ".to_owned();
+                editor.selection = editor.text.len()..editor.text.len();
+                editor.marked_range = None;
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser launch action should remain visible for a whitespace-only address");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "whitespace-only addresses must not reach the browser adapter"
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.browser_address_editor.update(cx, |editor, cx| {
+                editor.text = "  https://example.com/  ".to_owned();
                 editor.selection = editor.text.len()..editor.text.len();
                 editor.marked_range = None;
                 cx.notify();
