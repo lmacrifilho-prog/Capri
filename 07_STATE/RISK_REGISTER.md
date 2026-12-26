@@ -396,5 +396,5 @@ Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`
 | M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL / NO CHANGE** | Resolver bloqueante pode continuar após deadline/shutdown; não declarar cancelamento forçado nem encerrar o risco sem teste ou aceitação explícita. |
 
 - PR #23 Draft: fix do SHA-512 do pacote WebView2, com fallback para metadados NuGet oficiais mantendo SHA-512, tamanho, identidade, arquitetura PE e Authenticode; CI #1634 aguardando.
-- PR #24 Draft: teste GPUI Windows com port recorder para clique explícito e rejeição de vazio/whitespace; CI #1637 aguardando. A falha anterior #1636 foi Rustfmt antes de build/test e foi corrigida; não converter em PASS até #1637 concluir.
+- PR #24 Draft: teste GPUI Windows com port recorder para clique explícito e rejeição de vazio/whitespace. CI #1637: RustSec/SBOM FAIL pelos mesmos RUSTSEC-2024-0436 e RUSTSEC-2026-0192; SBOMs geradas e artifact `17908242046` (SHA-256 `5bbd7eb5f690131a4de32fc9730b5c2422a5b18fe86e5376948e8e7618a1bffa`). Jobs Windows ainda estavam em andamento. A falha anterior #1636 foi Rustfmt antes de build/test e foi corrigida; não converter em PASS até os jobs Windows terminarem.
 - PRs #23/#24 não foram mescladas; branch principal M0012 e `main` não alteradas por estas mudanças. CR-0001 continua aguardando decisão. B-008 continua GATED.
