@@ -320,6 +320,18 @@ fn seed_ci_mcp_discovery_fixture(runtime: &ApplicationRuntime) -> Result<(), Str
     Ok(())
 }
 
+#[cfg(all(windows, feature = "ci-browser-session-smoke"))]
+fn start_ci_browser_session_smoke(runtime: &ApplicationRuntime) -> Result<(), String> {
+    let service = runtime
+        .browser_launch_service()
+        .ok_or_else(|| "Browser launch port is not configured in the Windows CI runtime.".to_owned())?;
+    service
+        .launch_isolated_session("https://example.com/")
+        .map_err(|failure| format!("Could not start the isolated WebView2 CI fixture: {failure:?}"))?;
+    eprintln!("CI M0012 Browser fixture requested: isolated WebView2 session for https://example.com/.");
+    Ok(())
+}
+
 fn main() {
     #[cfg(feature = "ci-agent-recovery-smoke")]
     let runtime = if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
@@ -352,6 +364,13 @@ fn main() {
     if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
         if let Err(error) = seed_ci_skill_review(&runtime) {
             eprintln!("Failed to prepare CI Skill review screenshot: {error}");
+            std::process::exit(1);
+        }
+    }
+    #[cfg(all(windows, feature = "ci-browser-session-smoke"))]
+    if std::env::var_os("CAPRI_CI_BROWSER_SESSION_SMOKE").is_some() {
+        if let Err(error) = start_ci_browser_session_smoke(&runtime) {
+            eprintln!("Failed to start CI M0012 isolated Browser session: {error}");
             std::process::exit(1);
         }
     }
