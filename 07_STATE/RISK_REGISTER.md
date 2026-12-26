@@ -560,3 +560,9 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - **Risco DNS/Browser:** PR #29 passou a CI nos dois targets e a suíte `browser_navigation_policy` cobriu os novos vetores IPv6. Isso endurece somente IPs literais; não fecha resolução DNS, rebinding/TOCTOU ou pinning ao socket. Redirects, workers, crash recovery e matriz de SO permanecem abertos.
 - **Cleanup/lifecycle:** PR #26 HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde` acrescentou dois testes unitários de limite/idempotência, mas não há CI para esse SHA. A prova física de remoção do perfil continua NOT_VERIFIED; o runner #1650 observou perfil retido com DACL protegida.
 - **Governança:** CR-0001 continua DRAFT — AWAITING HUMAN DECISION; FR-014 continua Must. Nenhum risco crítico foi aceito ou rebaixado.
+
+## Atualização de risco PR #26 e WebView2 proxy — 2026-12-26
+
+- PR #26 voltou a `mergeable=true` após sincronização sem perda de histórico; HEAD atual `7beddce1045a92380130376fce5897b361d8ac50`. CI #1673 / run `52025293874` é a validação atual, ainda em execução no snapshot. Falha rustfmt #1671 corrigida; #1671/#1672 canceladas. Cleanup real segue NOT_VERIFIED.
+- Browser proxy: Microsoft não recomenda browser flags em produção; `proxy-server` afeta só HTTP/HTTPS e `proxy-bypass-list` permite bypass direto para hosts listados. Não usar flag Chromium como fronteira única. WebResourceRequested suporta `GetDeferral` e resposta fornecida pelo host, mas Request pode estar sem alguns headers tardios; relay completo precisa preservar semântica HTTP e bloquear canais fora da API.
+- PR #27 tem source-kind-aware filter sem fallback legado e CI #1665 passou nos dois alvos, mas o código está em branch Draft separada. Integração runtime e BrowserSession abrangente seguem por provar.
