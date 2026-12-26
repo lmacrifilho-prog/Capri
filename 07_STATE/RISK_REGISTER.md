@@ -566,3 +566,15 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - PR #26 voltou a `mergeable=true` após sincronização sem perda de histórico; HEAD atual `7beddce1045a92380130376fce5897b361d8ac50`. CI #1673 / run `52025293874` é a validação atual, ainda em execução no snapshot. Falha rustfmt #1671 corrigida; #1671/#1672 canceladas. Cleanup real segue NOT_VERIFIED.
 - Browser proxy: Microsoft não recomenda browser flags em produção; `proxy-server` afeta só HTTP/HTTPS e `proxy-bypass-list` permite bypass direto para hosts listados. Não usar flag Chromium como fronteira única. WebResourceRequested suporta `GetDeferral` e resposta fornecida pelo host, mas Request pode estar sem alguns headers tardios; relay completo precisa preservar semântica HTTP e bloquear canais fora da API.
 - PR #27 tem source-kind-aware filter sem fallback legado e CI #1665 passou nos dois alvos, mas o código está em branch Draft separada. Integração runtime e BrowserSession abrangente seguem por provar.
+
+## R5 — análise precisa do caminho de dependências — 2026-12-26
+
+A inspeção do manifesto publicado de `gpui 0.3.0` em Docs.rs corrigiu a hipótese inicial sobre AVIF:
+
+- GPUI declara `image 0.25.1` com `default-features = false` e habilita explicitamente bmp/dds/exr/ff/gif/hdr/ico/jpeg/png/pnm/qoi/rayon/tga/tiff/webp; **não habilita `avif`**. Fonte: https://docs.rs/crate/gpui/0.3.0/source/Cargo.toml, bloco `[dependencies.image]`.
+- O manifesto do `image 0.25.10` define `default-formats` incluindo `avif`, e `avif` habilita `ravif`; mas GPUI desliga os defaults e não pede AVIF. Fonte: https://docs.rs/crate/image/0.25.10/source/Cargo.toml.
+- Por isso, o caminho `gpui -> image -> ravif -> rav1e -> paste` está registrado no Cargo.lock por dependências opcionais, mas não é ativado pelo conjunto de features do GPUI 0.3.0. Isto é consistente com a inspeção do grafo de produção Windows x64 na CI. **Não remover nem substituir `paste` só por causa deste ramo opcional sem validar também todos os demais feature sets**; o audit de lockfile continuará sinalizando o pacote.
+- Em contraste, GPUI depende diretamente de `ttf-parser = "0.25"`, sem opcionalidade. Fonte: mesmo manifesto GPUI, bloco `[dependencies.ttf-parser]`. O advisory RustSec não informa versão corrigida e recomenda `skrifa` como alternativa, mas não é uma troca drop-in comprovada para o font stack atual.
+- RustSec classifica ambos advisories como INFO/unmaintained e registra nenhuma versão patched: [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) e [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192).
+
+**Decisão operacional R5:** não introduzir waiver, ignore, allowlist, override ou downgrade da auditoria. Classificar `paste` como pacote presente no lockfile por feature opcional não ativada no GPUI 0.3.0; continuar tentando resolver a origem de lockfile de modo upstream/compatível, e manter `ttf-parser` como dependência ativa de GPUI bloqueadora de R5 até migração/adaptação upstream para parser mantido ou decisão formal de risco.
