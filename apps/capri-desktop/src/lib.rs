@@ -916,6 +916,7 @@ struct CapriRootView {
     mcp_tool_notice: Option<String>,
     pending_mcp_revocation: Option<String>,
     mcp_server_notice: Option<String>,
+    browser_notice: Option<String>,
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     pending_profile_edit: Option<String>,
@@ -1008,6 +1009,7 @@ impl CapriRootView {
             mcp_tool_notice: None,
             pending_mcp_revocation: None,
             mcp_server_notice: None,
+            browser_notice: None,
             provider_model_discovery,
             pending_profile_deletion: None,
             pending_profile_edit: None,
@@ -6587,6 +6589,180 @@ impl CapriRootView {
         }
     }
 
+    fn launch_isolated_browser_from_input(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let initial_url = self.composer_text.trim().to_owned();
+        if initial_url.is_empty() {
+            self.browser_notice = Some(
+                "Informe uma URL HTTPS completa antes de abrir o navegador.".to_owned(),
+            );
+            cx.notify();
+            return;
+        }
+
+        #[cfg(windows)]
+        {
+            self.browser_notice =
+                match capri_infrastructure::browser_webview::launch_isolated_browser(&initial_url) {
+                    Ok(()) => Some(
+                        "Solicitação enviada. A sessão abrirá em janela própria, com perfil privado e isolado."
+                            .to_owned(),
+                    ),
+                    Err(error) => Some(format!(
+                        "Não foi possível iniciar a sessão isolada: {error:?}."
+                    )),
+                };
+        }
+
+        #[cfg(not(windows))]
+        {
+            self.browser_notice =
+                Some("O navegador isolado está disponível somente no build Windows.".to_owned());
+        }
+
+        self.composer_text.clear();
+        self.composer_selection = 0..0;
+        self.composer_marked_range = None;
+        window.notify_text_input_changed(&self.composer_focus);
+        cx.notify();
+    }
+
+    fn browser_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let browser_text = self.composer_text.clone();
+        let browser_focus = self.composer_focus.clone();
+        let browser_entity = cx.entity();
+        let displayed_address = if browser_text.is_empty() {
+            "https://exemplo.com".to_owned()
+        } else {
+            browser_text.clone()
+        };
+        let notice = self.browser_notice.clone().unwrap_or_else(|| {
+            "A sessão usa um diretório próprio com ACL privada. Cookies pessoais, SSO, extensões, downloads, pop-ups e permissões de sites não são reutilizados."
+                .to_owned()
+        });
+
+        div()
+            .id("mcp-isolated-browser-panel")
+            .accessibility_id("capri.browser.isolated-panel")
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::PAGE_EYEBROW))
+                    .child("NAVEGAÇÃO WEB"),
+            )
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child("Navegador isolado"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(
+                        "Abre uma janela WebView2 separada da Capri. Somente HTTPS; novas origens exigem navegação iniciada pelo usuário e redirecionamentos para origens não aprovadas são bloqueados.",
+                    ),
+            )
+            .child(
+                div()
+                    .id("browser-address-input")
+                    .key_context(COMPOSER_KEY_CONTEXT)
+                    .track_focus(&self.composer_focus)
+                    .tab_stop(true)
+                    .aria_label("Endereço HTTPS para abrir no navegador isolado")
+                    .flex()
+                    .w_full()
+                    .min_h(px(48.))
+                    .p_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(design_tokens::BORDER))
+                    .bg(rgb(design_tokens::CANVAS))
+                    .on_click(cx.listener(|view, _event, window, cx| {
+                        window.focus(&view.composer_focus, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                        view.composer_backspace(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                        view.composer_delete(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                        view.composer_move_left(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                        view.composer_move_right(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                        view.composer_select_all(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerSend, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(if browser_text.is_empty() {
+                                design_tokens::TEXT_SECONDARY
+                            } else {
+                                design_tokens::TEXT_PRIMARY
+                            }))
+                            .child(displayed_address),
+                    )
+                    .child(canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, app| {
+                            window.handle_input(
+                                &browser_focus,
+                                ElementInputHandler::new(bounds, browser_entity.clone()),
+                                app,
+                            );
+                        },
+                    ).size_full()),
+            )
+            .child(
+                div()
+                    .id("browser-open-session")
+                    .accessibility_id("capri.browser.open-isolated-session")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Abrir navegador em perfil isolado")
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::ACCENT))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .on_click(cx.listener(|view, _event, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .child("Abrir sessão isolada"),
+            )
+            .child(
+                div()
+                    .id("browser-isolated-status")
+                    .role(Role::Status)
+                    .accessibility_id("capri.browser.isolated-status")
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice),
+            )
+    }
+
+
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
@@ -6801,6 +6977,7 @@ impl CapriRootView {
                     "Gerencie o inventário local, inspecione ferramentas remotas como dados não confiáveis e registre revisões humanas. Revogação é permanente; revisão não habilita execução.",
                 ))
                 .child(self.mcp_server_inventory_panel(cx))
+                .child(self.browser_workspace(cx))
                 .child(Self::render_feedback(ViewState::Empty));
         } else if self.active_route == AppRoute::Agents {
             page = page

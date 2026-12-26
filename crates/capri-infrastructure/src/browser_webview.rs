@@ -1,0 +1,119 @@
+//! Windows-only isolated WebView2 session.
+//!
+//! No GPUI HWND, browser profile, cookies, OS SSO or host-object bridge is shared.
+//! Every window gets a fresh, ACL-audited user-data directory and runs in private
+//! mode. Downloads, popups, site permissions and dev tools fail closed.
+
+use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
+use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::thread;
+use windows_webview::{
+    ControllerOptions, EnvironmentOptions, PermissionState, WebViewWindow,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserLaunchError {
+    InvalidOrUnsafeUrl,
+    PrivateStorageUnavailable,
+    BrowserThreadUnavailable,
+}
+
+pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchError> {
+    let policy = BrowserNavigationPolicy::new(initial_url)
+        .map_err(|_| BrowserLaunchError::InvalidOrUnsafeUrl)?;
+    let initial_url = initial_url.to_owned();
+    let profile_directory = create_default_browser_profile_session_directory()
+        .map_err(|_| BrowserLaunchError::PrivateStorageUnavailable)?;
+    let cleanup_directory = profile_directory.clone();
+    let user_data_folder = profile_directory.to_string_lossy().into_owned();
+
+    let spawned = thread::Builder::new()
+        .name("capri-isolated-webview2".to_owned())
+        .spawn(move || {
+            let result = WebViewWindow::new("Capri — Navegador isolado")
+                .size(1180, 780)
+                .environment_options(
+                    EnvironmentOptions::new()
+                        .user_data_folder(user_data_folder)
+                        .allow_single_sign_on_using_os_primary_account(false)
+                        .are_browser_extensions_enabled(false),
+                )
+                .controller_options(
+                    ControllerOptions::new()
+                        .profile_name("CapriIsolatedSession")
+                        .in_private_mode(true),
+                )
+                .run(move |window| {
+                    let webview = window.webview();
+                    let settings = webview.settings()?;
+
+                    settings.set_is_script_enabled(true)?;
+                    settings.set_is_web_message_enabled(false)?;
+                    settings.set_are_host_objects_allowed(false)?;
+                    settings.set_are_dev_tools_enabled(false)?;
+                    settings.set_are_default_context_menus_enabled(false)?;
+                    settings.set_are_default_script_dialogs_enabled(false)?;
+                    settings.set_is_general_autofill_enabled(false)?;
+                    settings.set_is_password_autosave_enabled(false)?;
+                    window.controller().set_allow_external_drop(false)?;
+
+                    let policy = Rc::new(RefCell::new(policy));
+                    let navigation_policy = Rc::clone(&policy);
+                    let navigation = webview.on_navigation_starting(move |args| {
+                        let decision = navigation_policy.borrow_mut().decide(
+                            &args.uri(),
+                            args.is_user_initiated(),
+                            args.is_redirected(),
+                        );
+                        if decision == NavigationDecision::Block {
+                            let _ = args.set_cancel(true);
+                        }
+                    })?;
+
+                    let new_window = webview.on_new_window_requested(|args| {
+                        let _ = args.set_handled(true);
+                    })?;
+
+                    let permissions = webview.on_permission_requested(|args| {
+                        let _ = args.set_state(PermissionState::Deny);
+                    })?;
+
+                    let downloads = webview.on_download_starting(|args| {
+                        let _ = args.set_cancel(true);
+                        let _ = args.set_handled(true);
+                    })?;
+
+                    window.host().retain_all([
+                        navigation,
+                        new_window,
+                        permissions,
+                        downloads,
+                    ]);
+
+                    webview.navigate(&initial_url)
+                });
+
+            if let Err(error) = result {
+                eprintln!("Capri isolated WebView2 session ended with an error: {error:?}");
+            }
+
+            // Private-mode browsing data is not retained intentionally. If WebView2
+            // still holds a profile file, leave the ACL-protected folder in place;
+            // never broaden permissions or fall back to an unprotected temp path.
+            if let Err(error) = std::fs::remove_dir_all(&cleanup_directory) {
+                eprintln!(
+                    "Capri isolated WebView2 profile cleanup was incomplete ({error}); protected folder retained."
+                );
+            }
+        });
+
+    match spawned {
+        Ok(_join_handle) => Ok(()),
+        Err(_) => {
+            let _ = std::fs::remove_dir_all(&profile_directory);
+            Err(BrowserLaunchError::BrowserThreadUnavailable)
+        }
+    }
+}
