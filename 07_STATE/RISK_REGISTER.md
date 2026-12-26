@@ -578,3 +578,14 @@ A inspeção do manifesto publicado de `gpui 0.3.0` em Docs.rs corrigiu a hipót
 - RustSec classifica ambos advisories como INFO/unmaintained e registra nenhuma versão patched: [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) e [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192).
 
 **Decisão operacional R5:** não introduzir waiver, ignore, allowlist, override ou downgrade da auditoria. Classificar `paste` como pacote presente no lockfile por feature opcional não ativada no GPUI 0.3.0; continuar tentando resolver a origem de lockfile de modo upstream/compatível, e manter `ttf-parser` como dependência ativa de GPUI bloqueadora de R5 até migração/adaptação upstream para parser mantido ou decisão formal de risco.
+
+## R5 — follow-up upstream font stack — 2026-12-26
+
+A análise do upstream revelou uma rota verificável para remover `ttf-parser` do grafo de texto sem substituir APIs manualmente:
+
+- O GPUI atual no commit `dae5f99965b8da7f845223060411f6ad9058de72` já usa `skrifa 0.50` e `resvg/usvg 0.51`; seu manifesto não tem mais dependência direta `ttf-parser`. Ainda assim, seu Cargo.lock inclui `ttf-parser 0.25.1` por `cosmic-text 0.19.0 -> fontdb 0.23.0` (usado pelo text backend WGPU/cosmic-text).
+- A upstream cosmic-text PR [#526 — chore: bump fontdb to 0.24](https://github.com/pop-os/cosmic-text/pull/526) foi mergeada em 20-09-2026. O manifesto atual de cosmic-text na branch main declara `fontdb = "0.24"`; a mudança do fontdb 0.24 remove sua dependência em `ttf-parser`. A release publicada `cosmic-text 0.19.0` consultada ainda declara `fontdb 0.23`, portanto apontar somente para a release não basta.
+- **Candidato a teste isolado:** pin de GPUI e cosmic-text para revisões upstream explícitas que contenham, respectivamente, migração para skrifa/usvg 0.51 e merge #526. Exige atualizar Cargo.lock e executar matriz Windows/Linux/macOS, incluindo screenshot e text-system golden tests. Não implementar via override sem lockfile regenerado e provas.
+- `paste` permanece diferente: o caminho de `ravif/rav1e` é opcional e desativado no GPUI por `image default-features=false` e formatos explícitos sem AVIF; mas o pacote opcional ainda aparece no Cargo.lock e o audit estrito o sinaliza. A solução para o audit completo requer upstream remover/modernizar essa aresta do manifesto de `image` ou estratégia equivalente revisada; não fingir que a ausência no target Windows equivale a remoção do lock.
+
+O commit upstream GPUI consultado é uma referência de investigação, não atualização incorporada à Capri.
