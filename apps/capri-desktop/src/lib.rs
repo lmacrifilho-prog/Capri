@@ -6886,6 +6886,7 @@ impl CapriRootView {
 
         div()
             .id("mcp-isolated-browser-panel")
+            .debug_selector(|| "mcp-isolated-browser-panel".to_string())
             .accessibility_id("capri.browser.isolated-panel")
             .flex()
             .flex_col()
@@ -6986,6 +6987,7 @@ impl CapriRootView {
             .child(
                 div()
                     .id("browser-open-session")
+                    .debug_selector(|| "browser-open-session".to_string())
                     .accessibility_id("capri.browser.open-isolated-session")
                     .role(Role::Button)
                     .focusable()
