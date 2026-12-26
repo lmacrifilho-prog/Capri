@@ -113,3 +113,11 @@ Na branch docs/M0012-browser-implementation-audit:
 - Ao terminar a próxima sessão, atualizar Project State, Mission Board, Current Context, Risk Register, backlog se aplicável, novo handoff e NEXT_SESSION_PROMPT integral.
 
 **Primeiro passo do próximo chat:** consultar novamente o estado remoto e os logs dos workflows #1634 e #1637 nos HEADs indicados, reconciliar os resultados com este snapshot e só então escolher a próxima alteração.
+
+
+## Revalidação CI e correção do wrapper PowerShell — 2026-12-26
+
+- Runs antigos #1634 (PR #23) e #1637 (PR #24) foram concluídos/cancelados após atualização de commit. Em #1634, o fallback NuGet comprovou SHA-512 e preparou WebView2Loader.dll x64 com SHA-256 DD047A017443D2464760E48A135908E95A87D4B2A08E12E2B60CE54D94596044. A falha imediata era o wrapper ler LASTEXITCODE após invocar um .ps1, reutilizando código nativo anterior, apesar da invocação ter terminado com PASS.
+- Corrigido nos branches #23 e #24: o workflow captura $? imediatamente após a invocação do prepare-webview2-loader.ps1 e testa o booleano capturado, sem remover verificações internas do script.
+- Novas execuções no HEAD atualizado: #1638 / run 51937937750 para PR #23 (head 228b95695a488d9967de312311a25ff2c0ecb857) e #1639 / run 51937944787 para PR #24 (head 9efd54f0894ac02df2aa7d3dd668941467f18a8f). As duas estavam in_progress na última consulta.
+- #1634 e #1637 tiveram RustSec/SBOM FAIL por RUSTSEC-2024-0436 e RUSTSEC-2026-0192; SBOMs foram geradas nos dois. #1638/#1639 precisam provar novamente jobs Windows e manter R5 aberto enquanto audit negar.
