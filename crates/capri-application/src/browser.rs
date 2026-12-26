@@ -15,10 +15,7 @@ pub enum BrowserLaunchFailure {
 
 /// Port de Infrastructure para abrir uma sessão privada, isolada e explícita.
 pub trait BrowserLaunchPort: Send + Sync {
-    fn launch_isolated_session(
-        &self,
-        initial_url: &str,
-    ) -> Result<(), BrowserLaunchFailure>;
+    fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure>;
 }
 
 #[derive(Clone)]
@@ -39,10 +36,7 @@ impl BrowserLaunchService {
 
     /// Delega uma intenção explícita; validação final e controles do browser
     /// permanecem obrigatórios no adaptador Windows.
-    pub fn launch_isolated_session(
-        &self,
-        initial_url: &str,
-    ) -> Result<(), BrowserLaunchFailure> {
+    pub fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure> {
         if initial_url.trim().is_empty() {
             return Err(BrowserLaunchFailure::InvalidOrUnsafeUrl);
         }
@@ -64,10 +58,7 @@ mod tests {
     }
 
     impl BrowserLaunchPort for RecordingBrowserPort {
-        fn launch_isolated_session(
-            &self,
-            initial_url: &str,
-        ) -> Result<(), BrowserLaunchFailure> {
+        fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             *self.last_url.lock().unwrap() = Some(initial_url.to_owned());
             Ok(())

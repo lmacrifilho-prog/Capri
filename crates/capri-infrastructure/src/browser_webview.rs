@@ -4,8 +4,8 @@
 //! Every window gets a fresh, ACL-audited user-data directory and runs in private
 //! mode. Downloads, popups, site permissions and dev tools fail closed.
 
-use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
 use capri_application::browser::BrowserLaunchFailure;
+use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
 use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -123,10 +123,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
 pub struct WebView2BrowserAdapter;
 
 impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
-    fn launch_isolated_session(
-        &self,
-        initial_url: &str,
-    ) -> Result<(), BrowserLaunchFailure> {
+    fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure> {
         launch_isolated_browser(initial_url).map_err(|failure| match failure {
             BrowserLaunchError::InvalidOrUnsafeUrl => BrowserLaunchFailure::InvalidOrUnsafeUrl,
             BrowserLaunchError::PrivateStorageUnavailable => {

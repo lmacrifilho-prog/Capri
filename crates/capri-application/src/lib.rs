@@ -615,7 +615,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.mcp_tool_catalog.is_some(),
             )
             .field("mcp_discovery_configured", &self.mcp_discovery.is_some())
-            .field("browser_launch_configured", &self.browser_launch_service.is_some())
+            .field(
+                "browser_launch_configured",
+                &self.browser_launch_service.is_some(),
+            )
             .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
@@ -880,10 +883,7 @@ impl ApplicationRuntime {
 
     /// Attaches the infrastructure adapter for an explicitly requested isolated
     /// browser session. No browser is opened during runtime composition.
-    pub fn with_browser_launch_port(
-        mut self,
-        port: Arc<dyn browser::BrowserLaunchPort>,
-    ) -> Self {
+    pub fn with_browser_launch_port(mut self, port: Arc<dyn browser::BrowserLaunchPort>) -> Self {
         self.browser_launch_service = Some(browser::BrowserLaunchService::new(port));
         self
     }
