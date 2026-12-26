@@ -15,7 +15,7 @@ pub(crate) unsafe fn add_requested_filter(
 ) -> Result<()> {
     // This filter is a security boundary. Never fall back to the deprecated
     // API, which omits cross-origin iframe and worker request sources.
-    let webview = unsafe { webview.cast::<ICoreWebView2_22>()? };
+    let webview = webview.cast::<ICoreWebView2_22>()?;
     unsafe {
         webview
             .AddWebResourceRequestedFilterWithRequestSourceKinds(
@@ -30,7 +30,7 @@ pub(crate) unsafe fn add_requested_filter(
 /// Removes a filter registered with [`add_requested_filter`].
 pub(crate) unsafe fn remove_requested_filter(webview: &ICoreWebView2, uri: impl Param<PCWSTR>) {
     // A registration can only be retained after ICoreWebView2_22 succeeded.
-    if let Ok(webview) = unsafe { webview.cast::<ICoreWebView2_22>() } {
+    if let Ok(webview) = webview.cast::<ICoreWebView2_22>() {
         let _ = unsafe {
             webview.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
                 uri,
