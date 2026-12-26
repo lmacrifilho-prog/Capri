@@ -8494,6 +8494,97 @@ mod tests {
         );
     }
 
+    #[derive(Default)]
+    struct RecordingBrowserLaunchPort {
+        calls: std::sync::atomic::AtomicUsize,
+        last_url: std::sync::Mutex<Option<String>>,
+    }
+
+    impl capri_application::browser::BrowserLaunchPort for RecordingBrowserLaunchPort {
+        fn launch_isolated_session(
+            &self,
+            initial_url: &str,
+        ) -> Result<(), BrowserLaunchFailure> {
+            self.calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            *self.last_url.lock().expect("recording port lock should be available") =
+                Some(initial_url.to_owned());
+            Ok(())
+        }
+    }
+
+    #[gpui::test]
+    fn browser_launch_requires_explicit_click_and_delegates_typed_https_url(
+        cx: &mut TestAppContext,
+    ) {
+        let port = Arc::new(RecordingBrowserLaunchPort::default());
+        let runtime = ApplicationRuntime::start().with_browser_launch_port(port.clone());
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "rendering the Browser workspace must not launch a session"
+        );
+
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser workspace should expose its explicit launch button");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "an empty address must not reach the browser adapter"
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.browser_address_editor.update(cx, |editor, cx| {
+                editor.text = "https://example.com/".to_owned();
+                editor.selection = editor.text.len()..editor.text.len();
+                editor.marked_range = None;
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser launch action should remain visible after entering the address");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "one explicit activation must produce exactly one launch request"
+        );
+        assert_eq!(
+            port.last_url
+                .lock()
+                .expect("recording port lock should be available")
+                .as_deref(),
+            Some("https://example.com/")
+        );
+        let (notice, address) = view.read_with(cx, |view, cx| {
+            (
+                view.browser_notice.clone().unwrap_or_default(),
+                view.browser_address_editor.read(cx).text.clone(),
+            )
+        });
+        assert!(notice.contains("Solicitação enviada"));
+        assert!(address.is_empty(), "successful launch should clear the address editor");
+    }
+
     #[gpui::test]
     fn mcp_discovery_requires_explicit_click_and_refreshes_both_inventories(
         cx: &mut TestAppContext,
