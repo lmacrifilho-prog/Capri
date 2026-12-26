@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+ci-browser-session-smoke = []
+
 [dependencies]
 capri-application = { path = "../capri-application" }
 capri-domain = { path = "../capri-domain" }
