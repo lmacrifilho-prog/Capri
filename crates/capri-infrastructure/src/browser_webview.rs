@@ -106,7 +106,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         webview.on_navigation_completed(move |args| {
                             if let Some(path) = result_path.as_ref() {
                                 let result = format!(
-                                    "success={}\\nsource={}\\ntitle={}\\n",
+                                    "success={}\nsource={}\ntitle={}\n",
                                     args.is_success(),
                                     completed_webview.source(),
                                     completed_webview.document_title()
