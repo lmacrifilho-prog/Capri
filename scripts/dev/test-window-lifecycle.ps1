@@ -10,7 +10,8 @@ param(
     [string]$ScreenshotPath = "",
     [switch]$SkillReview,
     [switch]$AgentRecovery,
-    [switch]$McpDiscovery
+    [switch]$McpDiscovery,
+    [switch]$BrowserSession
 )
 
 $ErrorActionPreference = "Stop"
@@ -218,8 +219,24 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
-    if (($SkillReview -and $AgentRecovery) -or ($SkillReview -and $McpDiscovery) -or ($AgentRecovery -and $McpDiscovery)) {
+    $fixtureModes = @()
+    if ($SkillReview) { $fixtureModes += "SkillReview" }
+    if ($AgentRecovery) { $fixtureModes += "AgentRecovery" }
+    if ($McpDiscovery) { $fixtureModes += "McpDiscovery" }
+    if ($BrowserSession) { $fixtureModes += "BrowserSession" }
+    if ($fixtureModes.Count -gt 1) {
         throw "Only one dedicated CI screenshot fixture can run per process."
+    }
+    if ($BrowserSession -and [string]::IsNullOrWhiteSpace($ScreenshotPath)) {
+        throw "BrowserSession requires ScreenshotPath so the isolated WebView2 window is captured."
+    }
+    $browserProfileRoot = Join-Path $env:LOCALAPPDATA "Capri\BrowserProfiles"
+    $browserProfilesBefore = @()
+    if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
+        $browserProfilesBefore = @(
+            Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                Select-Object -ExpandProperty FullName
+        )
     }
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
@@ -236,11 +253,19 @@ try {
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+    } elseif ($BrowserSession) {
+        $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
     } else {
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
@@ -442,6 +467,137 @@ try {
             "KeyboardTargetHWND=0x$($windowHandle.ToInt64().ToString('X'))",
             "ForegroundActivationGranted=$activated"
         ) | Add-Content -LiteralPath "$ScreenshotPath.metrics.txt" -Encoding utf8
+    }
+
+    if ($BrowserSession) {
+        $browserWindowHandle = [IntPtr]::Zero
+        $browserDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $browserDeadline) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                break
+            }
+            $browserWindowHandle = [CapriWindowProbe]::FindVisibleWindow(
+                $process.Id,
+                "Capri — Navegador isolado"
+            )
+            if ($browserWindowHandle -ne [IntPtr]::Zero) {
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+
+        if ($browserWindowHandle -eq [IntPtr]::Zero) {
+            $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { "" }
+            $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { "" }
+            throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
+        }
+
+        $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        $newBrowserProfiles = @()
+        while ([DateTime]::UtcNow -lt $browserProfileDeadline) {
+            if (Test-Path -LiteralPath $browserProfileRoot -PathType Container) {
+                $newBrowserProfiles = @(
+                    Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                        Where-Object { $browserProfilesBefore -notcontains $_.FullName } |
+                        Select-Object -ExpandProperty FullName
+                )
+            }
+            if ($newBrowserProfiles.Count -eq 1) {
+                break
+            }
+            if ($newBrowserProfiles.Count -gt 1) {
+                throw "Browser smoke created more than one isolated profile directory."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($newBrowserProfiles.Count -ne 1) {
+            throw "Browser smoke did not create exactly one fresh Session-* profile directory."
+        }
+
+        $mainWindowHandle = $windowHandle
+        $windowHandle = $browserWindowHandle
+        $browserBounds = [CapriWindowProbe]::GetBounds($browserWindowHandle)
+        $browserWidth = $browserBounds[2] - $browserBounds[0]
+        $browserHeight = $browserBounds[3] - $browserBounds[1]
+        if ($browserWidth -lt 200 -or $browserHeight -lt 120) {
+            throw ("Isolated WebView2 window bounds are too small: {0}x{1}." -f $browserWidth, $browserHeight)
+        }
+        $browserScreenshotPath = "$ScreenshotPath.browser.png"
+        Save-CapriWindowCapture -Path $browserScreenshotPath -ExpectedWidth $browserWidth -ExpectedHeight $browserHeight
+        Write-Host ("PASS: separate isolated WebView2 HWND captured. PID={0}; HWND=0x{1:X}; bounds={2}x{3}." -f $process.Id, $browserWindowHandle.ToInt64(), $browserWidth, $browserHeight)
+        $windowHandle = $mainWindowHandle
+
+        if (-not [CapriWindowProbe]::CloseWindow($browserWindowHandle)) {
+            throw ("WM_CLOSE failed for isolated WebView2 HWND 0x{0:X}." -f $browserWindowHandle.ToInt64())
+        }
+        $browserCloseDeadline = [DateTime]::UtcNow.AddSeconds($ShutdownTimeoutSeconds)
+        $browserStillVisible = $true
+        while ([DateTime]::UtcNow -lt $browserCloseDeadline) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited when only the isolated Browser window was closed."
+            }
+            $remainingBrowserWindow = [CapriWindowProbe]::FindVisibleWindow(
+                $process.Id,
+                "Capri — Navegador isolado"
+            )
+            if ($remainingBrowserWindow -eq [IntPtr]::Zero) {
+                $browserStillVisible = $false
+                break
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($browserStillVisible) {
+            throw "Isolated WebView2 window remained visible after WM_CLOSE."
+        }
+
+        $profileDirectory = [System.IO.Path]::GetFullPath($newBrowserProfiles[0])
+        $profileRootFull = [System.IO.Path]::GetFullPath($browserProfileRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+        if (-not $profileDirectory.StartsWith($profileRootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "New Browser profile escaped the expected private BrowserProfiles root."
+        }
+
+        $cleanupDeadline = [DateTime]::UtcNow.AddSeconds($ShutdownTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $cleanupDeadline -and (Test-Path -LiteralPath $profileDirectory)) {
+            Start-Sleep -Milliseconds 250
+        }
+        if (Test-Path -LiteralPath $profileDirectory) {
+            $acl = Get-Acl -LiteralPath $profileDirectory
+            if (-not $acl.AreAccessRulesProtected) {
+                throw "Retained Browser profile DACL is not protected; refusing to accept unsafe cleanup fallback."
+            }
+
+            $requiredSids = @(
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
+                "S-1-5-18",
+                "S-1-5-32-544"
+            )
+            $actualSids = @(
+                foreach ($rule in $acl.Access) {
+                    try {
+                        $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+                    }
+                    catch {
+                        throw "Could not resolve a SID from the retained Browser profile DACL."
+                    }
+                }
+            )
+            foreach ($sid in $requiredSids) {
+                if ($actualSids -notcontains $sid) {
+                    throw ("Retained Browser profile DACL is missing required SID {0}." -f $sid)
+                }
+            }
+            foreach ($sid in $actualSids) {
+                if ($requiredSids -notcontains $sid) {
+                    throw ("Retained Browser profile DACL contains an unexpected principal {0}." -f $sid)
+                }
+            }
+            Write-Warning ("WebView2 retained its profile folder after close; verified protected DACL and required principals. Path={0}" -f $profileDirectory)
+            Write-Host "PASS: retained Browser profile remains restricted to the current user, SYSTEM, and Administrators."
+        } else {
+            Write-Host "PASS: isolated Browser profile directory was removed after WebView2 closed."
+        }
     }
 
     if (-not [CapriWindowProbe]::CloseWindow($windowHandle)) {
