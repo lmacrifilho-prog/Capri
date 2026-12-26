@@ -81,6 +81,7 @@ $cacheRoot = if ($env:LOCALAPPDATA) {
 }
 $packagePath = Join-Path $cacheRoot $PackageFile
 $hashPath = "$packagePath.sha512"
+$zipPath = Join-Path $cacheRoot "$PackageIdLower.$PackageVersion.zip"
 $extractRoot = Join-Path $cacheRoot "package"
 $sourceDll = Join-Path $extractRoot ($RelativeLoaderPath -replace "/", "\")
 $destination = [System.IO.Path]::GetFullPath($DestinationDirectory)
@@ -103,6 +104,9 @@ try {
 catch {
     throw "NuGet retornou um SHA-512 inválido para $PackageFile."
 }
+if ($publishedHashBytes.Length -ne 64) {
+    throw "O SHA-512 publicado pelo NuGet não tem 64 bytes."
+}
 $packageBytes = [System.IO.File]::ReadAllBytes($packagePath)
 $actualHashBytes = [System.Security.Cryptography.SHA512]::HashData($packageBytes)
 $actualHash = [Convert]::ToBase64String($actualHashBytes)
@@ -116,7 +120,8 @@ if (-not (Test-Path -LiteralPath $sourceDll -PathType Leaf)) {
         Remove-Item -LiteralPath $extractRoot -Recurse -Force
     }
     New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
-    Expand-Archive -LiteralPath $packagePath -DestinationPath $extractRoot -Force
+    Copy-Item -LiteralPath $packagePath -Destination $zipPath -Force
+    Expand-Archive -LiteralPath $zipPath -DestinationPath $extractRoot -Force
 }
 
 Assert-MicrosoftSignedLoader -Path $sourceDll -Machine $ExpectedMachine
