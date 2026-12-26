@@ -31,34 +31,34 @@ Esse PASS **não** significa que o requisito FR-014 Browser esteja concluído, n
 ## 3. Repositório e estado Git conhecido
 
 Repositório correto: https://github.com/lmacrifilho-prog/Capri  
-Conta GitHub conectada correta: lmacrifilho-prog-prog? Não. O owner real é lmacrifilho-prog; repo real é lmacrifilho-prog/Capri.  
+Conta GitHub conectada correta: owner lmacrifilho-prog; repositório real lmacrifilho-prog/Capri.  
 Branch de missão: mission/M0012-discovery-integration.  
 HEAD de missão inspecionado: e38b119ac9c9248cdc040594e0d8169dd34b9dac.  
 Main observada: 4940282a88f95b113654cf379df26d96cdd484f2; não foi alterada nesta sessão.
 
-PR #25: Draft/open, docs/M0012-browser-implementation-audit → mission/M0012-discovery-integration; branch documental criada e registrada neste handoff, head deve ser consultado no GitHub.
+PR #25: Draft/open, docs/M0012-browser-implementation-audit → mission/M0012-discovery-integration; head documental observado 527ae539a42e33ef7e2443e233fc9e9fcecc6e2d, mergeable=true na última consulta. Consultar HEAD atual.
 
 Branches e PRs observadas:
 - PR #22: Draft/open, código principal M0012, head e38b119ac9c9248cdc040594e0d8169dd34b9dac, base mission/M0012-capability-negotiation.
 - PR #23: Draft/open, branch fix/M0012-webview2-package-hash, base mission/M0012-discovery-integration, head 228b95695a488d9967de312311a25ff2c0ecb857, adiciona captura correta do resultado de script PowerShell; CI #1638 está em execução.
 - PR #24: Draft/open, branch test/M0012-browser-ui-explicit-launch, base mission/M0012-discovery-integration, head 9efd54f0894ac02df2aa7d3dd668941467f18a8f, adiciona teste GPUI e captura correta do resultado de script PowerShell; CI #1639 está em execução.
-- PR documental #25 ainda não foi criada. Branch de documentação docs/M0012-browser-implementation-audit, cujo HEAD deve ser consultado; último commit observado d9c880815b0622a24fe1849f2d921c559fec6d7f. Ela foi criada a partir do HEAD e38b119. Não faça force-push.
+- PR documental #25 está aberta Draft e contém os documentos desta atualização. Branch docs/M0012-browser-implementation-audit, criada a partir do HEAD e38b119; consultar HEAD atual antes de qualquer write. Não faça force-push.
 
 A PR #24 contém mudanças incrementais do loader e teste UI e a PR #23 também modifica loader e o filtro CI. Antes de integração, comparar commits, merge-bases e diffs completos para evitar duplicação/perda. Não presumir que as PRs estão numa cadeia perfeitamente linear.
 
 ## 4. CI observada — reconfirmar agora
 
-### PR #23 — workflow #1634
-URL: https://github.com/lmacrifilho-prog/Capri/actions/runs/51937057660  
-HEAD: 8f8e3a524a1a65837e7071d89f7ff049c0308320.
+### PR #23 — workflow #1634 (substituído) e #1638 (atual)
+URL antiga: https://github.com/lmacrifilho-prog/Capri/actions/runs/51937057660  
+HEAD atual PR #23: 228b95695a488d9967de312311a25ff2c0ecb857. Novo run: https://github.com/lmacrifilho-prog/Capri/actions/runs/51937937750.
 
-O job RustSec/SBOM terminou FAIL:
+O job RustSec/SBOM do run #1634 terminou FAIL. O run #1634 foi substituído após os commits de correção; o novo run #1638 precisa ser avaliado. No log #1634,
 - quatro SBOMs CycloneDX 1.6 geradas/validadas: desktop 468, domain 58, application 59, infrastructure 153 componentes;
 - artifact 17908540288, SHA-256 d0a907e96fe924e89e89f2507bfa29b110c611bc5ba749d444eacbe0fb30e2e4;
 - cargo audit --file Cargo.lock --deny warnings negou RUSTSEC-2024-0436 (paste 1.0.15) e RUSTSEC-2026-0192 (ttf-parser 0.25.1), ambos advisory como unmaintained e sem fixed upgrade disponível na saída consultada.
-- Na última leitura, jobs Windows x64 e Windows 11 ARM64 host / x64 target ainda estavam in_progress. Consultar agora os dois jobs e seus logs. Não afirmar que o fallback de download funcionou sem log de validação SHA-512 + size + Authenticode + PE architecture.
+- O fallback NuGet foi comprovado no Windows 11 ARM64 host / x64 target: log mostra “Package SHA-512 verified using nuget.org-package-metadata” e “PASS: WebView2Loader.dll 1.0.4443.33 (x64) staged beside the executable”, SHA-256 DD047A017443D2464760E48A135908E95A87D4B2A08E12E2B60CE54D94596044. O workflow abortou logo depois porque verificou LASTEXITCODE após chamar script .ps1, apesar do script concluir com PASS. Corrigido nas branches #23 e #24 para capturar $? imediatamente. Run novo #1638 está em andamento e precisa provar o wrapper.
 
-### PR #24 — workflow #1636 e #1637
+### PR #24 — workflows #1636/#1637 (substituídos) e #1639 (atual)
 - #1636, run 51937166538, falhou nos dois ambientes Windows **antes de build/test**: cargo fmt --all -- --check identificou diferença de formatação no teste GPUI.
 - O teste foi formatado conforme o diff exato do Rustfmt e foi criado novo commit HEAD 9efd54f0894ac02df2aa7d3dd668941467f18a8f.
 - #1637, run 51937298104, nessa HEAD estava in_progress nos jobs Windows x64, Windows 11 ARM64 host/target x64 e RustSec/SBOM. Consultar o resultado e os logs. Se falhar, corrigir e repetir com CI no HEAD mais recente.
