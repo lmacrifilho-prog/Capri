@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP (registry, catálogo, review, Streamable HTTP, UI e registro guardado no ToolDispatcher) com 7/7 AC PASS apenas no escopo delimitado; CI PR #1594 / run `51859224284` passou Windows x64 e GUI (2/3 jobs), mas o gate RustSec falhou. `paste` não aparece no grafo normal/build Windows x64; `ttf-parser` permanece ativo via GPUI. Browser FR-014 Must, auditoria supply-chain, residual DNS/R2-R8 e CR-0001 continuam pendentes.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Existe implementação parcial de Browser/WebView2 (PR #22), com adapter e perfil ACL privado, mas sem smoke runtime de janela separada e sem proteção DNS rebinding para sub-recursos. PRs #23/#24 e CI #1634/#1637 em validação. Gate RustSec/licenças R5, residual DNS/runtime R2/R8 e decisão CR-0001 continuam pendentes; FR-014 segue Must.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -235,3 +235,52 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Grafo normal/build Windows x64 exclui `paste`, mas inclui `ttf-parser` através do GPUI/renderer. O `cargo audit` global continua bloqueado por ambos no Cargo.lock; nenhuma allowlist/ignore foi criada.
 - Revisão de metadados de licenças permanece aberta (25 ocorrências não-SPDX, quatro crates Capri sem `license`). M0012 segue IN_PROGRESS; 7/7 AC PASS é somente o slice MCP aprovado. Browser/CR-0001, R2/R8 e supply chain impedem DONE.
 - PR #16 reconciliada, `mergeable=true`; head `43cf5721079c94f94a420580bf6d3895a2c23625`; CI #1596 GUI PASS e x64 pendente. CI #1595 x64 pendente na última consulta. Main inalterada.
+
+## 22. Revisão parcial do Browser e validação pendente — 2026-12-26
+
+- A revisão estática de `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md` identifica no HEAD `e38b119ac9c9248cdc040594e0d8169dd34b9dac` uma implementação parcial: port Application, ação explícita na UI, adapter WebView2, diretório novo com ACL privada e modo privado, negação de popups/downloads/permissões e policy de navegação HTTPS.
+- Essa inspeção corrige descrições antigas de “nenhum código Browser”, mas não promove FR-014 ou ACs de Browser para PASS. O filtro de sub-recursos não resolve DNS nem fixa IPs no socket; DNS rebinding permanece risco aberto. A CI de janela atual não abre a janela WebView2 separada, portanto runtime/browser lifecycle continua NOT_VERIFIED.
+- PR #23: fallback do SHA-512 WebView2 com metadados do NuGet oficial, hash/size/arquitetura/Authenticode fail-closed e filtro de CI para PRs empilhadas sobre `fix/**`. HEAD `8f8e3a524a1a65837e7071d89f7ff049c0308320`; CI #1634/run `51937057660` em execução na última consulta.
+- PR #24: teste GPUI Windows para comprovar que renderização, endereço vazio e whitespace não iniciam; clique explícito com HTTPS aparada em uma chamada ao port recorder. Não abre browser real. HEAD `095816de4d75b16507a04e83c3e935bd91841bc1`; CI #1637/run `51937298104`: job RustSec/SBOM FAIL pelos mesmos dois advisories; quatro SBOMs geradas (artifact `17908242046`). Jobs Windows ainda estavam em execução na última consulta. CI #1636 falhou antes de compilar/executar testes por Rustfmt; estilo corrigido no HEAD atual.
+- Ambas as PRs estão Draft e abertas; nenhuma foi mesclada. `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`. CR-0001 segue pendente; R5 e R2/R8 continuam bloqueios; B-008 GATED. Não habilitar execução MCP remota, OAuth, STDIO, browser pessoal ou grants Sensitive/Destructive.
+
+## Estado atualizado das PRs e CI — 2026-12-26
+
+| PR | Branch | HEAD | Base | Estado |
+|---|---|---|---|---|
+| #22 | mission/M0012-capability-negotiation | e38b119ac9c9248cdc040594e0d8169dd34b9dac | branch M0012 anterior | Draft/open |
+| #23 | fix/M0012-webview2-package-hash | 228b95695a488d9967de312311a25ff2c0ecb857 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #24 | test/M0012-browser-ui-explicit-launch | f6964aefed04d463d886ea8eee9d889bf595e509 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #25 | docs/M0012-browser-implementation-audit | 8cee03fdc8d89ce4621150aa65f37d15bca51932 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #26 | test/M0012-browser-runtime-smoke | b19195f0dbb73da4ed48fce91b698b3f67dfc57b | fix/M0012-webview2-package-hash | Draft/open, mergeable |
+
+A branch main permanece em SHA 4940282a88f95b113654cf379df26d96cdd484f2. Não houve merge, fechamento ou mudança de Draft para Ready.
+
+### Novas validações
+
+- **#1638 / run 51937937750**, PR #23, HEAD 228b95695a488d9967de312311a25ff2c0ecb857: RustSec/SBOM FAIL pelos advisories paste 1.0.15 e ttf-parser 0.25.1; jobs Windows x64 e Windows 11 ARM64/target x64 ainda in_progress.
+- **#1644 / run 51939185954**, PR #24, HEAD f6964aefed04d463d886ea8eee9d889bf595e509: jobs Windows x64, Windows 11 GUI ARM64/target x64 e RustSec/SBOM in_progress na última consulta. O teste UI agora usa viewport normal 1600x1800 e content_scroll.scroll_to_bottom() antes de exigir o painel e o botão Browser.
+- **#1643 / run 51938790851**, PR #26, HEAD b19195f0dbb73da4ed48fce91b698b3f67dfc57b: RustSec/SBOM FAIL pelos advisories conhecidos; jobs Windows x64 e GUI ARM64/target x64 in_progress na última consulta. O job GUI precisa executar -BrowserSession, capturar a janela WebView2 isolada, fechá-la e validar remoção ou DACL protegida do perfil.
+- A saída de logs de jobs ainda in_progress pode não estar disponível. Não inferir sucesso por ausência de log nem de status final.
+
+### Escopo da PR #26
+
+A feature ci-browser-session-smoke e variável CAPRI_CI_BROWSER_SESSION_SMOKE fazem o composition root solicitar a abertura de uma sessão https://example.com/ somente no build/runner CI. O script identifica o HWND pelo título “Capri — Navegador isolado” e pelo PID, captura essa janela separadamente, envia WM_CLOSE, verifica que a janela principal continua ativa e aguarda cleanup do diretório Session-*. Se persistir, só aceita DACL protegida com usuário atual, SYSTEM e Administrators; não remove manualmente nem amplia permissões.
+
+Esse smoke não valida DNS pinning/rebinding, conteúdo da página, autenticação, cookies nem crash recovery. A PR #24 continua responsável pelo teste UI→Application via recorder. FR-014 e Browser continuam sem PASS até resolver residual DNS e concluir os testes runtime.
+
+
+
+## Snapshot live — 2026-12-26 — PRs #23–#26
+
+Estado consultado no GitHub:
+- PR #23 Draft/open, base `mission/M0012-discovery-integration`, HEAD `228b95695a488d9967de312311a25ff2c0ecb857`, mergeable. CI #1638 / run `51937937750`: **Windows x64 SUCCESS; Windows 11 ARM64 host / x64 target SUCCESS; RustSec/SBOM FAIL**. Os dois jobs Windows completaram. O log ARM64 confirma SHA-512 por metadados NuGet oficiais e DLL WebView2 x64 preparada com validação PE/Authenticode. Smoke da janela principal terminou ExitCode 0. O gate total permanece vermelho por RustSec.
+- PR #24 Draft/open, base M0012, HEAD `bdd3b3d71c5d55afc0e8d783d0c4f3f394b6c1dc`, mergeable. CI #1649 / run `51939990235` estava `in_progress`; audit R5 já falhou pelos advisories, e os dois jobs Windows ainda estavam ativos. O teste GPUI foi atualizado para fazer primeiro draw, scroll-to-bottom, segundo draw e então conferir painel/botão Browser. A falha #1644 (viewport/scroll sem primeiro layout) permanece no histórico, não como resultado do HEAD atual.
+- PR #25 Draft/open, base M0012, HEAD documental `ce5e18eacadea30c329bb93f20d53d939812b6cc`, mergeable. Contém revisão estática, correções factuais, handoff e prompt de continuidade; continua apenas documental.
+- PR #26 Draft/open, base `fix/M0012-webview2-package-hash`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`, mergeable. CI #1650 / run `51940109284` estava `in_progress`; RustSec/SBOM já falhou e os dois jobs Windows estavam ativos. O fixture exige janela WebView2 separada, NavigationCompleted success, origem HTTPS example.com/, título Example Domain, captura, WM_CLOSE sem encerrar janela principal e cleanup ou DACL protegida de perfil.
+- Main SHA `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma PR foi mesclada/fechada ou marcada Ready.
+
+### Gate de dependências R5
+
+O audit global continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`, unmaintained) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`, unmaintained). O lockfile associa `paste` ao grafo AVIF `rav1e`/imagem; `ttf-parser` está no grafo de renderização/fontes GPUI e outros renderizadores. Nenhuma allowlist, waiver ou redução de `--deny warnings` foi feita. Sem correção upstream compatível ou decisão humana formal, R5 permanece OPEN.

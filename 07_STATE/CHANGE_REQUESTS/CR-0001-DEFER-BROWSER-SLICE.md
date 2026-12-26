@@ -10,12 +10,12 @@
 
 FR-014 está classificado como Must e cobre browser/MCP explicitamente. PD-M0002-05 continua OPEN. A arquitetura `03_ARCHITECTURE/MCP_AND_BROWSER_INTEGRATION.md` determina perfis isolados, escopo de sessão, downloads/uploads, cookies, autenticação e permissões por domínio. O item 5 da M0012 também prevê definir perfil de browser.
 
-A entrega atual valida o primeiro slice MCP (registry, Streamable HTTP discovery, catálogo/revisão, revogação e guard no Dispatcher), mas não contém perfil/browser isolado. O risco M0012-R6 permanece OPEN. Marcar M0012 DONE sem implementar ou reatribuir formalmente essa parcela deixaria um requisito Must sem caminho de entrega.
+A entrega atual valida o primeiro slice MCP (registry, Streamable HTTP discovery, catálogo/revisão, revogação e guard no Dispatcher). Desde o HEAD `e38b119`, também existe uma implementação parcial de Browser (port Application, UI explícita, adapter WebView2 e perfil ACL privado). Ela ainda não tem smoke real de janela WebView2 nem enforcement DNS/pinning para sub-recursos; portanto não satisfaz FR-014-BROWSER e M0012-R6 permanece OPEN. Marcar M0012 DONE sem completar ou reatribuir formalmente essa parcela deixaria um requisito Must sem caminho de entrega.
 
 ## Estado atual
 
 - M0012: 7/7 AC PASS para o slice MCP documentado, mas a missão permanece IN_PROGRESS.
-- Browser pessoal não é usado; não há perfil isolado, sessão, cookies, downloads/uploads ou navegação implementados.
+- Browser pessoal não é usado. Existe código parcial de perfil isolado/sessão WebView2 no HEAD M0012; não há comprovação runtime end-to-end, proteção DNS rebinding para sub-recursos, downloads/uploads controlados nem ciclo de vida integral validado. Ver `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md`.
 - PR #22 está Draft e empilhada sobre PRs anteriores da M0012.
 - DEC-020 permanece aprovada para o primeiro slice MCP; esta CR não altera OAuth, credentials, STDIO, execução remota ou política de segurança.
 
@@ -66,3 +66,10 @@ O browser isolado não estará disponível até a conclusão da missão futura. 
 ## Arquivos/IDs atualizados após aprovação
 
 Apenas após decisão expressa: `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`, `04_ROADMAP/ROADMAP.md`, `04_ROADMAP/PHASE_GATES.md`, `07_STATE/MISSION_BOARD.md`, M0012 e a nova missão futura. Até lá, nenhuma baseline é alterada.
+
+
+## Retificação factual — 2026-12-26
+
+A revisão estática de `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md` encontrou código parcial de Browser no HEAD M0012. As referências anteriores desta CR a “nenhum perfil isolado” ou “browser não implementado” devem ser lidas como ausência de uma entrega completa/verificada, não como ausência total de código.
+
+A CR continua `DRAFT — AWAITING HUMAN DECISION`. Esta atualização não escolhe entre as alternativas A/B/C, não aprova o desdobramento, não altera FR-014 e não autoriza encerramento. FR-014 segue Must. O código parcial de Browser permanece NOT_RUNTIME_VERIFIED; DNS rebinding de sub-recursos e smoke real da janela WebView2 são gates abertos.
