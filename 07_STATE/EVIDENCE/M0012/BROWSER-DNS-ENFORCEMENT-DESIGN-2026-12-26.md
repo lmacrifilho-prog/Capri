@@ -13,7 +13,7 @@ The Browser runtime smoke proves that a separate WebView2 window can open a know
 A second, more immediate coverage gap was found in the current event adapter:
 
 - Capri calls `WebView::on_web_resource_requested("*", ...)` from `windows-webview 0.101.0`.
-- The published source for that wrapper shows `on_web_resource_requested` casting the control to the older `ICoreWebView2_2` interface before calling its internal request-filter helper. The wrapper accepts a synchronous callback returning `Option<WebResourceResponse>`; it does not expose the source-kind-aware filter or an asynchronous deferral API at this call site.
+- The current upstream source for `windows-webview 0.101.0` contains a source-aware request-filter helper: it queries `ICoreWebView2_22` and, when available, calls `AddWebResourceRequestedFilterWithRequestSourceKinds` with resource context ALL and request source kinds ALL. However, it silently falls back to the deprecated `ICoreWebView2_2::AddWebResourceRequestedFilter` when QueryInterface for `ICoreWebView2_22` fails.
 - Microsoft's current WebView2 reference marks the old `AddWebResourceRequestedFilter` as deprecated and says it only raises the event for the main frame and same-origin iframes; cross-origin iframes are not covered by that old filter.
 - Microsoft's `ICoreWebView2_22` extension adds `AddWebResourceRequestedFilterWithRequestSourceKinds` specifically for service workers, shared workers and cross-origin iframe requests. The filter can be configured with `COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL`; it must be installed before the first navigation.
 
@@ -28,15 +28,16 @@ This is independent of DNS rebinding. Even a perfect DNS validator would not hel
 The lockfile pins `windows-webview 0.101.0`. Its published `WebView::on_web_resource_requested` API is synchronous:
 
 ```rust
-FnMut(WebResourceRequest) -> Option<WebResourceResponse>
+on_web_resource_requested: FnMut(WebResourceRequest) -> Option<WebResourceResponse>
+on_web_resource_requested_with_args: FnMut(WebResourceRequestedArgs), with `defer()` for asynchronous completion
 ```
 
-The published wrapper source for that method calls the internal filter helper using an `ICoreWebView2_2` cast, then subscribes to `add_WebResourceRequested`. The current Capri adapter uses precisely this method with a wildcard URI filter.
+The current source's `protocol::add_requested_filter` first queries `ICoreWebView2_22`; when supported, it registers source kinds ALL and resource context ALL. If the query fails, it silently falls back to the older ICoreWebView2_2 filter. The helper also exposes `on_web_resource_requested_with_args` and `WebResourceRequestedArgs::defer()`. The current Capri adapter uses the synchronous convenience method; it does not expose diagnostics indicating which filter branch was activated.
 
 Sources inspected:
 - `windows-webview 0.101.0` crate reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
-- Published source method: https://docs.rs/windows-webview/0.101.0/src/windows_webview/webview.rs.html (see `on_web_resource_requested`, around source lines 471–497).
-- Wrapper docs identify its callback as a matching-resource interceptor that may fulfill from memory: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+- Published crate reference: https://docs.rs/windows-webview/0.101.0/windows_webview/struct.WebView.html
+- Upstream implementation (same crate version in the current Microsoft/windows-rs tree): https://github.com/microsoft/windows-rs/tree/master/crates/libs/webview (see `protocol.rs` and `webview.rs` for QueryInterface/fallback and deferral API).
 
 ### Microsoft API contract
 
@@ -48,9 +49,9 @@ Sources inspected:
 
 ### Implications
 
-1. The immediate adapter fix must use `ICoreWebView2_22` and `AddWebResourceRequestedFilterWithRequestSourceKinds`, with the broad supported source-kind mask and the full resource-context mask, installed before the initial navigation.
-2. If the installed WebView2 Runtime does not expose the required interface, the Browser session must fail closed before navigation; it must not silently fall back to the old filter.
-3. The current `windows-webview 0.101.0` convenience callback does not provide enough control for asynchronous host-mediated fetch/response. A compatible wrapper extension, a reviewed local fork, or a lower-level WebView2 host integration would be required before implementing a request broker.
+1. The immediate wrapper fix must remove the silent legacy fallback (or add a strict source-aware registration API), require `ICoreWebView2_22`, and register source kinds ALL + resource context ALL before initial navigation.
+2. If QueryInterface for `ICoreWebView2_22` fails on the installed WebView2 Runtime, Browser startup must fail before navigation; it must not fall back to the deprecated filter.
+3. The existing args/deferral API can support asynchronous decisions. A reviewed wrapper change is still needed to expose native source kind/context and request body (or to restrict supported methods and reject unsupported contexts under a deliberately limited browser profile).
 4. Correct event coverage does not by itself pin DNS answers to the actual socket. A handler that resolves a hostname and then returns `None` still lets WebView2 perform its own later DNS/connect sequence. That is a time-of-check/time-of-use gap.
 
 ## 3. Security objective
@@ -75,7 +76,7 @@ No architecture below is approved for production yet. The current evidence does 
 
 Flow:
 1. Before first navigation, register `AddWebResourceRequestedFilterWithRequestSourceKinds("*", ALL, ALL)` and retain the event registration.
-2. On every request, take a WebView2 deferral immediately and capture request URI, method, headers, resource context, source kind, initiator/referrer and body stream where available.
+2. On every request, take a WebView2 deferral immediately and capture all available request metadata. The current public wrapper only provides URI, method and headers; source kind, resource context, initiator/referrer and body access require wrapper extensions or a deliberately restricted method/context policy.
 3. Perform policy evaluation and controlled DNS resolution outside the GPUI/UI thread.
 4. Reject all forbidden/malformed/unhandled cases with a controlled response; do not let WebView2 perform a direct network request.
 5. For approved requests, use a host HTTP transport that connects to the exact approved IP while performing TLS hostname/SNI and certificate validation against the original hostname.
@@ -83,7 +84,7 @@ Flow:
 7. Keep memory, header count, body size, redirect count, decompression and total-time limits bounded.
 
 Required engineering work:
-- Extend or replace the current `windows-webview` wrapper to expose source-kind-aware filters, `GetDeferral`, event args, request body streams and response creation.
+- Extend or replace the current `windows-webview` wrapper to expose strict source-kind-aware filter registration (no legacy fallback), native resource context/source kind and request-body handling. `GetDeferral`, event args and response creation already exist in `0.101.0`.
 - Decide how the host transport preserves cookie handling, Set-Cookie, CORS, Origin/Referer, fetch metadata, compression, range requests, caching, credentials mode and redirects. The Browser must not silently invent browser semantics.
 - Support methods and resource contexts deliberately. A first restrictive slice could allow only a documented subset (for example GET/HEAD and selected content types) and reject unsupported methods/features; it must not claim to be a general-purpose browser until coverage is complete.
 - Define bounded response buffering or a COM-safe streaming `IStream` implementation. Unbounded in-memory buffering is not acceptable.
