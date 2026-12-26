@@ -394,3 +394,11 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - PR #26 HEAD atual `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`: dois testes adicionais cobrem NotFound idempotente e limite de nove tentativas. Nenhuma CI está associada a esse SHA; a remoção física do perfil Browser continua NOT_VERIFIED. A evidência #1650 refere-se a HEAD anterior e só aprovou fallback DACL após o perfil persistir.
 - R5 permanece aberto: RustSec não publica versão corrigida para `paste` nem `ttf-parser`. `pastey` e `macro_paste` são candidatos para experimento de compatibilidade isolado; GPUI 0.3.0 continua dependendo de `ttf-parser ^0.25`, e migração para `skrifa` exige adaptação upstream. Nenhuma exceção, waiver ou override foi introduzido.
 - PRs #23–#29 continuam Draft/open; nenhum merge foi executado. `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; FR-014 Must; CR-0001 pendente.
+
+## Estado PR #26 sincronizado e CI #1673 — 2026-12-26
+
+- PR #26 atual HEAD `7beddce1045a92380130376fce5897b361d8ac50`; base compare com PR #23 HEAD `a2432abe8d40a36840a37d5da512141892ced9f0`: `ahead_by=17`, `behind_by=0`; GitHub API `mergeable=true`, Draft permanece.
+- Commit de sincronização `f1991bc666c3a7368ba93c13626ea7961b5cda7f` preservou ambos os históricos (base #23 e branch #26); formatação corrigida em `9f8459e94fa45f555020bca475be543b8880690b`. Commit atual de CI-only `7beddce1045a92380130376fce5897b361d8ac50` mantém a mesma árvore de código formatada.
+- CI #1671 / `52025075462`: cancelada depois de encontrar somente divergência rustfmt na primeira tentativa. CI #1672 / `52025228369`: cancelada por avanço da branch. CI #1673 / `52025293874`: valida o HEAD atual; último estado consultado: GUI, x64 e RustSec em andamento.
+- Cleanup físico do perfil ainda NOT_VERIFIED. A CI atual deve executar os novos testes unitários NotFound/max-nine e o BrowserSession real; apenas depois dos logs e artefatos decidir o status de cleanup.
+- PR #27 source-kind-aware continua separada e Draft; não presumir a implementação dentro da branch #26.
