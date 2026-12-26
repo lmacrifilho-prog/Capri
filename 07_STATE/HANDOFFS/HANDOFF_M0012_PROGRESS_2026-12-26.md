@@ -253,3 +253,21 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - **R5:** o audit no #1668 permanece vermelho por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). Os avisos são de crates não mantidos, sem versões corrigidas indicadas; `ttf-parser` é dependência ativa via GPUI, enquanto `paste` está no lockfile pela cadeia AVIF opcional e fora do grafo Windows x64 normal/build inspecionado. Manter `cargo audit --deny warnings`; sem waiver, allowlist ou ocultação.
 - **Segurança Browser:** o gate DNS rebinding/TOCTOU com pinning ao socket permanece aberto; também pendem redirects adversariais, service/shared workers, crash recovery, cobertura de Win10 22H2/host x64 Browser e cleanup real do perfil no BrowserSession após o novo helper.
 - **Governança:** PRs #23–#29 permanecem Draft/open. Nenhum merge foi executado. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; FR-014 continua Must; CR-0001 continua DRAFT — AWAITING HUMAN DECISION.
+
+
+## Handoff revisado — resultados finais #1668/#1670 e HEAD #26 — 2026-12-26
+
+### Evidências concluídas
+- PR #23 / CI #1668 / run `51988850828`: Windows x64 + Windows 11 ARM64 host/x64 target SUCCESS. O job GUI executou e aprovou `does_not_retry_permission_errors` e `retries_transient_sharing_violations_until_profile_is_removed`. RustSec/SBOM: audit FAIL; SBOMs completas e publicadas.
+- PR #29 / CI #1670 / run `51989459600`: Windows x64 + Windows 11 ARM64 host/x64 target SUCCESS. Ambos executaram os testes da policy IPv6, todos PASS. RustSec/SBOM é o único job em failure.
+
+### Estado não verificado
+- PR #26 HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`: adicionados testes de NotFound idempotente e retry limitado a nove tentativas para Win32 32/33. Ainda sem CI associada ao SHA. Não declarar esses testes executados; solicitar novo run pelo GitHub Actions/trigger disponível fora da integração atual. CI #1650 prova somente o HEAD anterior; perfil ficou retido e DACL protegida foi validada.
+- DNS policy da PR #29 só filtra endereços IP literais; domínio público ainda pode resolver para IP privado ou mudar resposta entre verificação e conexão. É necessária fronteira de rede que controle a conexão efetiva, não somente pre-resolve ou callbacks WebView2.
+
+### Gates ativos
+1. R5 RustSec: `paste 1.0.15` e `ttf-parser 0.25.1` sem patched release. Avaliar `pastey`/ `macro_paste` isoladamente; GPUI 0.3.0 requer `ttf-parser ^0.25`, portanto migração para `skrifa` precisa de adaptação de font stack/upstream. Não aplicar waiver/override ad hoc.
+2. Browser: DNS rebinding/socket pinning, redirects adversariais, service/shared workers, crash recovery, Windows 10 22H2 e host Windows x64.
+3. Governance: FR-014 Must; CR-0001 aguarda decisão; M0012 permanece IN_PROGRESS / NOT_READY_FOR_DONE.
+
+Nenhuma PR foi mesclada. As PRs #23–#29 permanecem Draft/open; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
