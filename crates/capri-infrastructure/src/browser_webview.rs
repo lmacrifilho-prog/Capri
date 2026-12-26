@@ -10,7 +10,9 @@ use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
-use windows_webview::{ControllerOptions, EnvironmentOptions, PermissionState, WebViewWindow};
+use windows_webview::{
+    ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserLaunchError {
@@ -84,11 +86,24 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         let _ = args.set_handled(true);
                     })?;
 
+                    let web_resources = webview.on_web_resource_requested("*", |request| {
+                        if BrowserNavigationPolicy::permits_web_resource_url(&request.uri()) {
+                            None
+                        } else {
+                            Some(
+                                WebResourceResponse::new(Vec::new())
+                                    .status(403, "Forbidden")
+                                    .content_type("text/plain"),
+                            )
+                        }
+                    })?;
+
                     window.host().retain_all([
                         navigation,
                         new_window,
                         permissions,
                         downloads,
+                        web_resources,
                     ]);
 
                     webview.navigate(&initial_url)

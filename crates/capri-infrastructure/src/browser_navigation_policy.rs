@@ -35,6 +35,13 @@ impl BrowserNavigationPolicy {
         })
     }
 
+    /// Returns whether a network resource uses HTTPS and a non-local, non-reserved host.
+    /// This check is intentionally independent of the top-level origin allowlist so public CDN
+    /// resources can load; it does not resolve DNS or protect against rebinding.
+    pub fn permits_web_resource_url(value: &str) -> bool {
+        parse_secure_web_url(value).is_ok()
+    }
+
     /// Evaluate a top-level navigation. A new origin requires a direct user
     /// gesture and cannot be introduced by a redirect.
     pub fn decide(
@@ -87,18 +94,24 @@ fn is_public_web_host(url: &Url) -> bool {
     match url.host() {
         Some(Host::Domain(domain)) => {
             let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-            !(domain == "localhost"
-                || domain.ends_with(".localhost")
-                || domain.ends_with(".local")
-                || domain.ends_with(".internal")
-                || domain.ends_with(".home.arpa")
-                || domain.ends_with(".test")
-                || domain.ends_with(".invalid")
-                || domain.ends_with(".example"))
+            domain.contains('.')
+                && !(domain == "localhost"
+                    || domain.ends_with(".localhost")
+                    || domain.ends_with(".local")
+                    || domain.ends_with(".lan")
+                    || domain.ends_with(".home")
+                    || domain.ends_with(".corp")
+                    || domain.ends_with(".intranet")
+                    || domain.ends_with(".internal")
+                    || domain.ends_with(".home.arpa")
+                    || domain.ends_with(".test")
+                    || domain.ends_with(".invalid")
+                    || domain.ends_with(".example"))
         }
         Some(Host::Ipv4(address)) => {
             let [a, b, c, _] = address.octets();
-            !(address.is_private()
+            !(a == 0
+                || address.is_private()
                 || address.is_loopback()
                 || address.is_link_local()
                 || address.is_broadcast()
@@ -114,17 +127,31 @@ fn is_public_web_host(url: &Url) -> bool {
                 || a >= 224)
         }
         Some(Host::Ipv6(address)) => {
+            let octets = address.octets();
+            let is_documentation_prefix = octets[0] == 0x20
+                && octets[1] == 0x01
+                && octets[2] == 0x0d
+                && octets[3] == 0xb8;
             !(address.is_loopback()
                 || address.is_unspecified()
                 || address.is_unique_local()
                 || address.is_unicast_link_local()
                 || address.is_multicast()
+                || is_documentation_prefix
                 || address.to_ipv4_mapped().is_some_and(|ipv4| {
-                    ipv4.is_private()
+                    let [a, b, c, _] = ipv4.octets();
+                    a == 0
+                        || ipv4.is_private()
                         || ipv4.is_loopback()
                         || ipv4.is_link_local()
+                        || ipv4.is_broadcast()
                         || ipv4.is_unspecified()
                         || ipv4.is_multicast()
+                        || (a == 100 && (64..=127).contains(&b))
+                        || (a == 192 && (b == 0 || (b == 88 && c == 99)))
+                        || (a == 198 && (b == 18 || b == 19 || b == 51))
+                        || (a == 203 && b == 0 && c == 113)
+                        || a >= 224
                 }))
         }
         None => false,
@@ -212,6 +239,39 @@ mod tests {
             policy.decide("https://not-approved.example.org/", true, true),
             NavigationDecision::Block
         );
+    }
+
+
+    #[test]
+    fn subresource_policy_allows_only_https_public_resources() {
+        for url in [
+            "https://cdn.example.net/app.js",
+            "https://images.example.org/logo.svg",
+        ] {
+            assert!(BrowserNavigationPolicy::permits_web_resource_url(url));
+        }
+
+        for url in [
+            "http://cdn.example.net/app.js",
+            "file:///C:/Windows/win.ini",
+            "https://localhost/script.js",
+            "https://service.lan/script.js",
+            "https://printer.local/image.png",
+            "https://127.0.0.1/",
+            "https://10.0.0.7/",
+            "https://100.64.0.1/",
+            "https://192.0.2.7/",
+            "https://198.51.100.7/",
+            "https://203.0.113.7/",
+            "https://[::1]/",
+            "https://[fc00::1]/",
+            "https://[2001:db8::1]/",
+        ] {
+            assert!(
+                !BrowserNavigationPolicy::permits_web_resource_url(url),
+                "unexpectedly allowed resource {url}"
+            );
+        }
     }
 
     #[test]
