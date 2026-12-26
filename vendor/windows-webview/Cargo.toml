@@ -1,0 +1,57 @@
+[package]
+name = "windows-webview"
+version = "0.101.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "Windows WebView2 library (Capri strict request-source fork)"
+repository = "https://github.com/lmacrifilho-prog/Capri"
+categories = ["os::windows-apis"]
+readme = "readme.md"
+
+[features]
+default = ["system"]
+system = ["dep:windows-window"]
+reactor = ["dep:windows-reactor"]
+
+[dependencies]
+windows-core = { version = "=0.101.0", default-features = false, features = ["std", "proc-macros"] }
+
+[dependencies.windows-reactor]
+version = "=0.101.0"
+default-features = false
+optional = true
+
+[dependencies.windows-window]
+version = "=0.101.0"
+default-features = false
+optional = true
+
+[workspace]
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(windows_slim_errors, windows_cast_diagnostics)'] }
+missing_unsafe_on_extern = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
+[workspace.lints.clippy]
+derive_partial_eq_without_eq = "warn"
+significant_drop_in_scrutinee = "warn"
+checked_conversions = "warn"
+explicit_into_iter_loop = "warn"
+unnested_or_patterns = "warn"
+unnecessary_semicolon = "warn"
+redundant_else = "warn"
+self_named_module_files = "warn"
+type_complexity = "allow"
+manual_c_str_literals = "allow"
+try_from_instead_of_from_str = "allow"
+
+[package.metadata.docs.rs]
+default-target = "x86_64-pc-windows-msvc"
+targets = []
+features = ["reactor", "system"]
+no-default-features = true

@@ -16,3 +16,6 @@ edition = "2024"
 [workspace.dependencies]
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+
+[patch.crates-io]
+windows-webview = { path = "vendor/windows-webview" }

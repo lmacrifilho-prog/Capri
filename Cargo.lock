@@ -661,8 +661,8 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rusqlite",
- "rustls",
  "rustix",
+ "rustls",
  "seaworthy-fsguard",
  "serde_json",
  "sha2",
@@ -6896,11 +6896,9 @@ dependencies = [
 [[package]]
 name = "windows-webview"
 version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a03ae89339eea9d1ea9bfc1c822b080bdca66275234b5bb9d763f909ce2c7e6a"
 dependencies = [
  "windows-core 0.101.0",
- "windows-window 0.101.0",
+ "windows-window",
 ]
 [[package]]
 name = "windows-window"
