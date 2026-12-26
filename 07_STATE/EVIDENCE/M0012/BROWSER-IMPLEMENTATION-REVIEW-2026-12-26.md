@@ -123,3 +123,11 @@ Nenhuma allowlist/ignore/waiver foi criada; `cargo audit --deny warnings` perman
 - PR #28: fixture CI-only injeta iframe `https://example.org/` depois de carregar `https://example.com/`. O callback da policy cria marcador e responde HTML estático local; o PowerShell exige o marcador/URI exata. CI #1664 / run `51968734796` ainda estava em andamento na última consulta.
 - A evidência do #1650 continua limitada à navegação top-level e lifecycle normal de janela em Windows 11 ARM64 host/x64 target. O fixture #28 é a primeira prova explícita de iframe cross-origin e ainda precisa passar.
 - Mesmo com o filtro source-aware, DNS resolver/connection TOCTOU persiste enquanto a conexão final for resolvida independentemente pelo WebView2; DNS pinning e enforcement de todos os canais (workers, WebSocket, QUIC/UDP, DoH, preconnect) não estão implementados.
+
+
+## Atualização de evidência CI #1668/#1670 e cleanup #26 — 2026-12-26
+
+- PR #23 / CI #1668: ambos os alvos Windows concluíram SUCCESS. Logs GUI confirmam teste de retry para sharing violation e fail-fast para erro de permissão no helper de cleanup. Isso é teste unitário do helper, não prova de remoção de perfil real na sessão Browser.
+- PR #29 / CI #1670: ambos os alvos Windows concluíram SUCCESS e executaram todos os testes listados de `browser_navigation_policy`, incluindo os novos vetores IPv6. Isso permanece apenas política para IP literal; DNS resolution/pinning ao socket está fora da prova.
+- PR #26 recebeu dois testes unitários adicionais no HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`: NotFound idempotente e retry máximo nove tentativas. Nenhuma CI está associada ao HEAD atual. A remoção física real segue NOT_VERIFIED; CI #1650 do HEAD anterior observou perfil retido com DACL protegida.
+- R5 permanece bloqueio pelo audit estrito; as SBOMs de #1668 e #1670 foram concluídas. Não houve waiver, allowlist, patch transitivo ou relaxamento.
