@@ -261,7 +261,7 @@ impl WebView {
         handler: F,
     ) -> Result<()> {
         let javascript = HSTRING::from(javascript);
-        let handler = handler::ExecuteScriptCompleted::create(handler);
+        let handler = handler::ExecuteScriptCompleted::create(handler)?;
         unsafe { self.0.ExecuteScript(&javascript, &handler) }.ok()
     }
 
@@ -276,7 +276,7 @@ impl WebView {
     ) -> Result<()> {
         let method = HSTRING::from(method);
         let params = HSTRING::from(params_json);
-        let handler = handler::CallDevToolsProtocolMethodCompleted::create(handler);
+        let handler = handler::CallDevToolsProtocolMethodCompleted::create(handler)?;
         unsafe {
             self.0
                 .CallDevToolsProtocolMethod(&method, &params, &handler)
@@ -297,7 +297,7 @@ impl WebView {
     {
         let event_name = HSTRING::from(event_name);
         let receiver = unsafe { self.0.GetDevToolsProtocolEventReceiver(&event_name)? };
-        let handler = handler::DevToolsProtocolEventReceived::create(handler);
+        let handler = handler::DevToolsProtocolEventReceived::create(handler)?;
         let mut token = Default::default();
         unsafe {
             receiver
@@ -319,7 +319,7 @@ impl WebView {
     ) -> Result<()> {
         let javascript = HSTRING::from(javascript);
         let handler =
-            handler::AddScriptCompleted::create(move |result| handler(result.map(ScriptId)));
+            handler::AddScriptCompleted::create(move |result| handler(result.map(ScriptId)))?;
         unsafe {
             self.0
                 .AddScriptToExecuteOnDocumentCreated(&javascript, &handler)
@@ -360,7 +360,7 @@ impl WebView {
         &self,
         handler: F,
     ) -> Result<EventRegistration> {
-        let handler = handler::ContainsFullScreenElementChanged::create(handler);
+        let handler = handler::ContainsFullScreenElementChanged::create(handler)?;
         let mut token = Default::default();
         unsafe {
             self.0
@@ -417,7 +417,7 @@ impl WebView {
         &self,
         handler: F,
     ) -> Result<EventRegistration> {
-        let handler = handler::WindowCloseRequested::create(handler);
+        let handler = handler::WindowCloseRequested::create(handler)?;
         let mut token = Default::default();
         unsafe { self.0.add_WindowCloseRequested(&handler, &mut token).ok()? };
         let source = self.0.clone();
@@ -453,7 +453,7 @@ impl WebView {
         handler: F,
     ) -> Result<EventRegistration> {
         let source: ICoreWebView2_4 = self.0.cast()?;
-        let handler = handler::DownloadStarting::create(handler);
+        let handler = handler::DownloadStarting::create(handler)?;
         let mut token = Default::default();
         unsafe { source.add_DownloadStarting(&handler, &mut token).ok()? };
         Ok(EventRegistration::new(move || {
@@ -462,57 +462,17 @@ impl WebView {
     }
 
     /// Subscribes to matching resource requests and optionally fulfills them from memory.
-    ///
-    /// For responses produced after the callback returns, use
-    /// [`on_web_resource_requested_with_args`](Self::on_web_resource_requested_with_args).
     pub fn on_web_resource_requested<F>(
-        &self,
-        uri_filter: &str,
-        mut handler: F,
-    ) -> Result<EventRegistration>
-    where
-        F: FnMut(WebResourceRequest) -> Option<WebResourceResponse> + 'static,
-    {
-        self.subscribe_web_resource_requested(uri_filter, move |args| {
-            if let Some(response) = handler(args.request()?) {
-                args.set_response(response)?;
-            }
-            Ok(())
-        })
-    }
-
-    /// Subscribes to matching resource requests with access to the event args.
-    ///
-    /// Set a response with [`WebResourceRequestedArgs::set_response`], or leave the request to
-    /// WebView2. To respond later, call [`WebResourceRequestedArgs::defer`] during the callback
-    /// and retain the args and deferral on the owning UI STA. The application owns dispatch back
-    /// to that thread and cleanup of pending requests during shutdown. Keep the registration alive
-    /// until pending responses are complete.
-    pub fn on_web_resource_requested_with_args<F>(
-        &self,
-        uri_filter: &str,
-        mut handler: F,
-    ) -> Result<EventRegistration>
-    where
-        F: FnMut(WebResourceRequestedArgs) + 'static,
-    {
-        self.subscribe_web_resource_requested(uri_filter, move |args| {
-            handler(args);
-            Ok(())
-        })
-    }
-
-    fn subscribe_web_resource_requested<F>(
         &self,
         uri_filter: &str,
         handler: F,
     ) -> Result<EventRegistration>
     where
-        F: FnMut(WebResourceRequestedArgs) -> Result<()> + 'static,
+        F: FnMut(WebResourceRequest) -> Option<WebResourceResponse> + 'static,
     {
         let environment = unsafe { self.0.cast::<ICoreWebView2_2>()?.Environment()? };
         let filter = HSTRING::from(uri_filter);
-        let handler = protocol::WebResourceRequested::create(environment, handler);
+        let handler = protocol::WebResourceRequested::create(environment, handler)?;
         unsafe { protocol::add_requested_filter(&self.0, &filter)? };
         let mut token = Default::default();
         if let Err(err) = unsafe { self.0.add_WebResourceRequested(&handler, &mut token) }.ok() {
