@@ -37,3 +37,11 @@ DEC-012 ratifica a baseline e seus limites. Os detalhes em aberto permanecem con
 
 
 PD-M0002-01 foi aprovada pela DEC-013. Os demais itens de PD-M0002 permanecem no estado indicado individualmente em OPEN_PRODUCT_DECISIONS.md.
+
+
+## Proposta de mudança pendente — CR-0001
+
+- Documento: `07_STATE/CHANGE_REQUESTS/CR-0001-DEFER-BROWSER-SLICE.md`.
+- Tema: desdobrar a entrega Browser do FR-014 mantendo o requisito Must da Capri 1.0.
+- Estado: DRAFT / AWAITING HUMAN DECISION; não é decisão aprovada e não altera a baseline.
+- Não atualizar rastreabilidade, roadmap ou missões até receber aprovação expressa.

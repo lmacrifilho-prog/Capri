@@ -125,6 +125,7 @@ pub enum ToolPolicyFailure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolRegistryFailure {
     DuplicateTool,
+    McpRequiresGuard,
 }
 
 #[derive(Clone, Default)]
@@ -147,6 +148,12 @@ impl ToolRegistry {
 
     /// Registration is deterministic and never silently replaces an entry.
     pub fn register(&mut self, manifest: ToolManifest) -> Result<(), ToolRegistryFailure> {
+        // MCP IDs are a reserved namespace. A remote descriptor may never enter
+        // the ordinary registry or inherit the generic executor by accident.
+        if manifest.origin() == ToolOrigin::McpServer || manifest.id().as_str().starts_with("mcp-")
+        {
+            return Err(ToolRegistryFailure::McpRequiresGuard);
+        }
         let id = manifest.id().clone();
         match self.entries.entry(id) {
             std::collections::btree_map::Entry::Vacant(entry) => {
@@ -629,6 +636,9 @@ pub enum ToolDispatchFailure {
     OutputTooLarge,
     AuditUnavailable,
     AuditFailedAfterExecution,
+    McpBindingInvalid,
+    McpRegistrationRejected,
+    McpExecutionDisabled,
 }
 
 struct ActiveWorkerGuard(Arc<AtomicUsize>);
@@ -639,8 +649,20 @@ impl Drop for ActiveWorkerGuard {
     }
 }
 
+pub(crate) trait ToolDispatchGuard: Send + Sync {
+    /// Revalidates the exact reviewed MCP contract and persisted local policy.
+    fn is_current(&self) -> bool;
+}
+
+#[derive(Clone)]
+struct GuardedMcpTool {
+    manifest: ToolManifest,
+    guard: Arc<dyn ToolDispatchGuard>,
+}
+
 pub struct ToolDispatcher {
     registry: Arc<ToolRegistry>,
+    guarded_mcp_tools: RwLock<BTreeMap<ToolId, GuardedMcpTool>>,
     policy: ToolPolicyEngine,
     approvals: ToolApprovalLedger,
     approval_service: Arc<Mutex<Option<ToolApprovalService>>>,
@@ -665,6 +687,7 @@ impl ToolDispatcher {
     ) -> Self {
         Self {
             registry: Arc::new(registry),
+            guarded_mcp_tools: RwLock::new(BTreeMap::new()),
             policy,
             approvals,
             approval_service: Arc::new(Mutex::new(None)),
@@ -674,13 +697,48 @@ impl ToolDispatcher {
         }
     }
 
+    /// Registers an MCP manifest only with a catalog-owned, revalidating guard.
+    /// The guard is checked at dispatch and MCP is still denied before executor
+    /// invocation until a separate remote-execution gate is implemented.
+    pub(crate) fn register_guarded_mcp_tool(
+        &self,
+        manifest: ToolManifest,
+        guard: Arc<dyn ToolDispatchGuard>,
+    ) -> Result<(), ToolDispatchFailure> {
+        if manifest.origin() != ToolOrigin::McpServer || !manifest.id().as_str().starts_with("mcp-")
+        {
+            return Err(ToolDispatchFailure::McpBindingInvalid);
+        }
+        if self.registry.get(manifest.id()).is_some() {
+            return Err(ToolDispatchFailure::McpRegistrationRejected);
+        }
+        let mut entries = self
+            .guarded_mcp_tools
+            .write()
+            .map_err(|_| ToolDispatchFailure::McpBindingInvalid)?;
+        if entries.contains_key(manifest.id()) {
+            return Err(ToolDispatchFailure::McpRegistrationRejected);
+        }
+        entries.insert(manifest.id().clone(), GuardedMcpTool { manifest, guard });
+        Ok(())
+    }
+
     /// Returns an immutable manifest snapshot for capability review.
     pub fn manifest(&self, id: &ToolId) -> Option<ToolManifest> {
-        self.registry.get(id).cloned()
+        self.guarded_mcp_tools
+            .read()
+            .ok()
+            .and_then(|entries| entries.get(id).map(|entry| entry.manifest.clone()))
+            .or_else(|| self.registry.get(id).cloned())
     }
 
     pub fn manifests(&self) -> Vec<ToolManifest> {
-        self.registry.manifests()
+        let mut manifests = self.registry.manifests();
+        if let Ok(entries) = self.guarded_mcp_tools.read() {
+            manifests.extend(entries.values().map(|entry| entry.manifest.clone()));
+        }
+        manifests.sort_by(|left, right| left.id().cmp(right.id()));
+        manifests
     }
 
     /// Replaces Model grants explicitly. Task scopes still narrow these grants,
@@ -742,11 +800,20 @@ impl ToolDispatcher {
         if cancellation.is_requested() {
             return Err(ToolDispatchFailure::CancelledBeforeExecution);
         }
-        let manifest = self
-            .registry
+        let guarded_mcp = self
+            .guarded_mcp_tools
+            .read()
+            .map_err(|_| ToolDispatchFailure::McpBindingInvalid)?
             .get(invocation.tool_id())
-            .ok_or(ToolDispatchFailure::UnknownTool)?
-            .clone();
+            .cloned();
+        let manifest = match &guarded_mcp {
+            Some(entry) => entry.manifest.clone(),
+            None => self
+                .registry
+                .get(invocation.tool_id())
+                .ok_or(ToolDispatchFailure::UnknownTool)?
+                .clone(),
+        };
         if manifest.version() != invocation.version {
             return Err(ToolDispatchFailure::VersionMismatch);
         }
@@ -759,6 +826,38 @@ impl ToolDispatcher {
             .input_schema()
             .validate(&invocation.input, MAX_SCHEMA_DEPTH)
             .map_err(ToolDispatchFailure::InvalidInput)?;
+
+        // A guarded MCP manifest is visible for review, but it is not an
+        // execution capability. Revalidate the binding and local policy on
+        // every attempt, audit the rejection, and stop before human approval,
+        // worker creation, network I/O, or the generic ToolExecutor.
+        if let Some(entry) = guarded_mcp {
+            if !entry.guard.is_current() {
+                self.record_event(
+                    &manifest,
+                    principal,
+                    ToolAuditOutcome::Rejected,
+                    input_bytes,
+                    0,
+                    0,
+                )
+                .map_err(|_| ToolDispatchFailure::AuditUnavailable)?;
+                return Err(ToolDispatchFailure::McpBindingInvalid);
+            }
+            self.policy
+                .authorize(&manifest, principal)
+                .map_err(ToolDispatchFailure::PermissionDenied)?;
+            self.record_event(
+                &manifest,
+                principal,
+                ToolAuditOutcome::Rejected,
+                input_bytes,
+                0,
+                0,
+            )
+            .map_err(|_| ToolDispatchFailure::AuditUnavailable)?;
+            return Err(ToolDispatchFailure::McpExecutionDisabled);
+        }
 
         self.policy
             .authorize(&manifest, principal)

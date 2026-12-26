@@ -9,7 +9,8 @@ param(
     [int]$ShutdownTimeoutSeconds = 20,
     [string]$ScreenshotPath = "",
     [switch]$SkillReview,
-    [switch]$AgentRecovery
+    [switch]$AgentRecovery,
+    [switch]$McpDiscovery
 )
 
 $ErrorActionPreference = "Stop"
@@ -217,21 +218,29 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
-    if ($SkillReview -and $AgentRecovery) {
-        throw "SkillReview and AgentRecovery fixtures must run in separate processes."
+    if (($SkillReview -and $AgentRecovery) -or ($SkillReview -and $McpDiscovery) -or ($AgentRecovery -and $McpDiscovery)) {
+        throw "Only one dedicated CI screenshot fixture can run per process."
     }
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+    } elseif ($McpDiscovery) {
+        $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
     } else {
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
@@ -273,14 +282,14 @@ try {
         $bounds = [CapriWindowProbe]::GetBounds($windowHandle)
         $width = $bounds[2] - $bounds[0]
         $height = $bounds[3] - $bounds[1]
-        if ($SkillReview -or $AgentRecovery) {
-            # Keep the complete approval/recovery controls in the dedicated capture.
+        if ($SkillReview -or $AgentRecovery -or $McpDiscovery) {
+            # Keep the complete review/recovery controls in the dedicated capture.
             [CapriWindowProbe]::ResizeWindow($windowHandle, 1600, 1000)
             Start-Sleep -Milliseconds 900
             $reviewBounds = [CapriWindowProbe]::GetBounds($windowHandle)
             $width = $reviewBounds[2] - $reviewBounds[0]
             $height = $reviewBounds[3] - $reviewBounds[1]
-            Write-Host ("Skill review capture viewport: {0}x{1}" -f $width, $height)
+            Write-Host ("Dedicated fixture capture viewport: {0}x{1}" -f $width, $height)
         }
         if ($width -lt 200 -or $height -lt 120) {
             throw ("Capri window bounds are too small for visual evidence: {0}x{1}." -f $width, $height)
@@ -347,6 +356,9 @@ try {
         Save-CapriWindowCapture -Path $ScreenshotPath -ExpectedWidth $width -ExpectedHeight $height
         if ($AgentRecovery) {
             Write-Host "PASS: M0011 recovered Agents screen captured; no approval or denial control was activated."
+        }
+        if ($McpDiscovery) {
+            Write-Host "PASS: M0012 MCP servers page captured with a Disabled fixture; no discovery or review action was clicked."
         }
 
         $smallWidth = [Math]::Max(520, [int]($width * 0.78))

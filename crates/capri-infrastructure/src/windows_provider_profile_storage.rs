@@ -21,7 +21,8 @@ use seaworthy_fsguard::acl::{DIRECTORY_WRITE_RIGHTS, WriterPolicy};
 use seaworthy_fsguard::windows::{
     SecurityDescriptor, audit_directory, create_directory, process_user,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const APPLICATION_DIRECTORY: &str = "Capri";
@@ -134,6 +135,48 @@ pub enum ToolAuditStorageError {
     DirectoryCreationFailed,
     DirectoryNotPrivate,
     DatabaseUnavailable,
+}
+
+/// Creates one ephemeral WebView2 user-data folder below Capri's audited private LocalAppData.
+/// Existing folders are never repaired or adopted; creation and verification must both succeed.
+pub fn create_default_browser_profile_session_directory()
+-> Result<PathBuf, ProviderProfileStorageError> {
+    static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+
+    let application_directory = win_desktop_utils::local_app_data(APPLICATION_DIRECTORY)
+        .map_err(|_| ProviderProfileStorageError::LocalAppDataUnavailable)?;
+    if !application_directory.is_absolute()
+        || application_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            != Some(APPLICATION_DIRECTORY)
+    {
+        return Err(ProviderProfileStorageError::InvalidApplicationPath);
+    }
+
+    let user_sid = process_user()
+        .map_err(|_| ProviderProfileStorageError::ProcessIdentityUnavailable)?
+        .ok_or(ProviderProfileStorageError::ProcessIdentityUnavailable)?;
+    ensure_private_application_directory(&application_directory, &user_sid)?;
+
+    let browser_root = application_directory.join("BrowserProfiles");
+    ensure_private_application_directory(&browser_root, &user_sid)?;
+
+    let unix_nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| ProviderProfileStorageError::DirectoryCreationFailed)?
+        .as_nanos();
+    let sequence = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    let session_directory = browser_root.join(format!("Session-{unix_nanos}-{sequence}"));
+
+    // The DACL is applied atomically on creation. A collision or an existing
+    // attacker-controlled directory is refused rather than repaired.
+    ensure_private_application_directory(&session_directory, &user_sid)?;
+    audit_private_directory(&application_directory, &user_sid)?;
+    audit_private_directory(&browser_root, &user_sid)?;
+    audit_private_directory(&session_directory, &user_sid)?;
+
+    Ok(session_directory)
 }
 
 /// Opens the tool audit database under the same protected LocalAppData directory

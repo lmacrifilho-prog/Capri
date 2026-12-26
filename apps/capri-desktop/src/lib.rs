@@ -14,6 +14,7 @@ use capri_application::ProviderProfileSummary;
 use capri_application::agent_orchestration::{
     OrchestrationSessionHandleFailure, OrchestrationSessionSnapshot,
 };
+use capri_application::browser::BrowserLaunchFailure;
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
@@ -34,10 +35,10 @@ use capri_application::tools::{
 };
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Div, ElementInputHandler, EntityInputHandler, FocusHandle, KeyBinding,
-    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString,
-    TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
-    size,
+    App, Bounds, Context, Div, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
+    KeyBinding, PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle,
+    SharedString, TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas,
+    div, px, rgb, size,
 };
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -897,6 +898,234 @@ fn apply_conversation_progress_update_to_messages(
     }
 }
 
+struct BrowserAddressEditor {
+    text: String,
+    selection: Range<usize>,
+    marked_range: Option<Range<usize>>,
+    focus: FocusHandle,
+}
+
+impl BrowserAddressEditor {
+    fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            text: String::new(),
+            selection: 0..0,
+            marked_range: None,
+            focus: cx.focus_handle().tab_index(12).tab_stop(true),
+        }
+    }
+
+    fn replacement_range(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
+        match range_utf16 {
+            Some(range) => utf16_range_to_utf8(&self.text, &range),
+            None => self
+                .marked_range
+                .clone()
+                .unwrap_or_else(|| self.selection.clone()),
+        }
+    }
+
+    fn backspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.selection.clone();
+        if range.is_empty() && range.start > 0 {
+            let previous = self.text[..range.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0);
+            range = previous..range.start;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.text.replace_range(range, "");
+            self.selection = start..start;
+            self.marked_range = None;
+            window.notify_text_input_changed(&self.focus);
+            cx.notify();
+        }
+    }
+
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut range = self.selection.clone();
+        if range.is_empty() && range.end < self.text.len() {
+            let next = self.text[range.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| range.end + index + character.len_utf8())
+                .unwrap_or(self.text.len());
+            range = range.end..next;
+        }
+        if !range.is_empty() {
+            let start = range.start;
+            self.text.replace_range(range, "");
+            self.selection = start..start;
+            self.marked_range = None;
+            window.notify_text_input_changed(&self.focus);
+            cx.notify();
+        }
+    }
+
+    fn move_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.selection.is_empty() {
+            self.text[..self.selection.start]
+                .char_indices()
+                .next_back()
+                .map(|(index, _)| index)
+                .unwrap_or(0)
+        } else {
+            self.selection.start
+        };
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn move_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let cursor = if self.selection.is_empty() {
+            self.text[self.selection.end..]
+                .char_indices()
+                .next()
+                .map(|(index, character)| self.selection.end + index + character.len_utf8())
+                .unwrap_or(self.text.len())
+        } else {
+            self.selection.end
+        };
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.selection = 0..self.text.len();
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+}
+
+impl EntityInputHandler for BrowserAddressEditor {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let range_utf8 = self.replacement_range(Some(range));
+        *adjusted_range = Some(utf8_range_to_utf16(&self.text, &range_utf8));
+        self.text.get(range_utf8).map(str::to_owned)
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: utf8_range_to_utf16(&self.text, &self.selection),
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        self.marked_range
+            .as_ref()
+            .map(|range| utf8_range_to_utf16(&self.text, range))
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selection = utf16_range_to_utf8(&self.text, &range_utf16);
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(&self.text, self.text.len()))
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.replacement_range(range);
+        let start = replacement.start;
+        self.text.replace_range(replacement, text);
+        let cursor = start + text.len();
+        self.selection = cursor..cursor;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        new_text: &str,
+        new_selected_range: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let replacement = self.replacement_range(range);
+        let start = replacement.start;
+        self.text.replace_range(replacement, new_text);
+        let end = start + new_text.len();
+        self.marked_range = Some(start..end);
+        self.selection = match new_selected_range {
+            Some(selection) => {
+                let selected = utf16_range_to_utf8(new_text, &selection);
+                (start + selected.start)..(start + selected.end)
+            }
+            None => end..end,
+        };
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        element_bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(element_bounds)
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _point: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(utf8_offset_to_utf16(&self.text, self.text.len()))
+    }
+}
+
 struct CapriRootView {
     runtime: ApplicationRuntime,
     skill_approval_port: Arc<UiSkillApprovalPort>,
@@ -916,6 +1145,8 @@ struct CapriRootView {
     mcp_tool_notice: Option<String>,
     pending_mcp_revocation: Option<String>,
     mcp_server_notice: Option<String>,
+    browser_notice: Option<String>,
+    browser_address_editor: Entity<BrowserAddressEditor>,
     provider_model_discovery: ProviderModelDiscoveryState,
     pending_profile_deletion: Option<String>,
     pending_profile_edit: Option<String>,
@@ -989,6 +1220,9 @@ impl CapriRootView {
             .orchestration_session()
             .and_then(|handle| handle.snapshot().ok());
 
+        let browser_address_editor = cx.new(BrowserAddressEditor::new);
+        cx.observe(&browser_address_editor, |_, _, cx| cx.notify())
+            .detach();
         let view = Self {
             runtime,
             skill_approval_port,
@@ -1008,6 +1242,8 @@ impl CapriRootView {
             mcp_tool_notice: None,
             pending_mcp_revocation: None,
             mcp_server_notice: None,
+            browser_notice: None,
+            browser_address_editor,
             provider_model_discovery,
             pending_profile_deletion: None,
             pending_profile_edit: None,
@@ -1044,7 +1280,11 @@ impl CapriRootView {
             focused_route: Some(AppRoute::Overview),
         };
 
-        #[cfg(any(feature = "ci-skill-review-smoke", feature = "ci-agent-recovery-smoke"))]
+        #[cfg(any(
+            feature = "ci-skill-review-smoke",
+            feature = "ci-agent-recovery-smoke",
+            feature = "ci-mcp-discovery-smoke"
+        ))]
         let mut view = view;
         #[cfg(feature = "ci-skill-review-smoke")]
         if std::env::var_os("CAPRI_CI_SKILL_REVIEW_SMOKE").is_some() {
@@ -1065,6 +1305,11 @@ impl CapriRootView {
         #[cfg(feature = "ci-agent-recovery-smoke")]
         if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
             view.active_route = AppRoute::Agents;
+        }
+
+        #[cfg(feature = "ci-mcp-discovery-smoke")]
+        if std::env::var_os("CAPRI_CI_MCP_DISCOVERY_SMOKE").is_some() {
+            view.active_route = AppRoute::McpServers;
         }
 
         let approval_port_for_poll = Arc::clone(&tool_approval_port);
@@ -3140,6 +3385,98 @@ impl CapriRootView {
         .detach();
     }
 
+    fn discover_mcp_server(
+        &mut self,
+        server_id: String,
+        expected_server_revision: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(discovery) = self.runtime.mcp_discovery().cloned() else {
+            self.mcp_tool_notice = Some(
+                "A descoberta remota MCP não está composta neste runtime. Nenhuma conexão foi aberta."
+                    .to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+        let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
+            self.mcp_tool_notice = Some(
+                "O catálogo local MCP está indisponível. Nenhuma conexão foi aberta.".to_owned(),
+            );
+            cx.notify();
+            return;
+        };
+
+        self.mcp_tool_inventory = McpToolInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_resource_inventory = McpResourceInventory::Loading {
+            server_id: server_id.clone(),
+        };
+        self.mcp_tool_notice = Some(
+            "Conexão explícita em andamento. A descoberta registra somente metadados pendentes."
+                .to_owned(),
+        );
+        cx.notify();
+
+        let task_server_id = server_id.clone();
+        let task = cx.background_executor().spawn(async move {
+            // The adapter owns its managed Tokio runtime. This blocking boundary
+            // runs on GPUI's background executor, never on the render thread.
+            let result = discovery.discover_server(&task_server_id, expected_server_revision);
+            let tools = catalog.list_tool_summaries_by_server_id(&task_server_id);
+            let resources = catalog.list_resource_summaries_by_server_id(&task_server_id);
+            (result, tools, resources)
+        });
+
+        cx.spawn(async move |this, cx| {
+            let (result, tools, resources) = task.await;
+            let _ = this.update(cx, |view, cx| {
+                let tools_request_is_current = matches!(
+                    &view.mcp_tool_inventory,
+                    McpToolInventory::Loading { server_id: current } if current == &server_id
+                );
+                let resources_request_is_current = matches!(
+                    &view.mcp_resource_inventory,
+                    McpResourceInventory::Loading { server_id: current } if current == &server_id
+                );
+                if !tools_request_is_current || !resources_request_is_current {
+                    return;
+                }
+
+                view.mcp_tool_inventory = match tools {
+                    Ok(tools) => McpToolInventory::Loaded {
+                        server_id: server_id.clone(),
+                        tools,
+                    },
+                    Err(_) => McpToolInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_resource_inventory = match resources {
+                    Ok(resources) => McpResourceInventory::Loaded {
+                        server_id: server_id.clone(),
+                        resources,
+                    },
+                    Err(_) => McpResourceInventory::Unavailable {
+                        server_id: server_id.clone(),
+                    },
+                };
+                view.mcp_tool_notice = Some(match result {
+                    Ok(summary) => format!(
+                        "Descoberta concluída: {} ferramenta(s) e {} recurso(s) em revisão. Nenhuma ferramenta foi executada; conteúdo de recursos não foi lido.",
+                        summary.tools_discovered, summary.resources_discovered
+                    ),
+                    Err(_) => {
+                        "A descoberta MCP falhou ou foi rejeitada pela política. Nenhuma capacidade de execução foi criada.".to_owned()
+                    }
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn load_mcp_tool_inventory(&mut self, server_id: String, cx: &mut Context<Self>) {
         let Some(catalog) = self.runtime.mcp_tool_catalog().cloned() else {
             self.mcp_tool_inventory = McpToolInventory::NotConfigured;
@@ -3969,6 +4306,41 @@ impl CapriRootView {
             );
 
         if server.state == McpServerDisplayState::Disabled {
+            if self.runtime.mcp_discovery().is_some() {
+                let discovery_server_id = server_id.clone();
+                let discovery_server_revision = server.revision;
+                row = row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "mcp-server-discover-{server_id}"
+                        )))
+                        .debug_selector({
+                            let selector = format!("mcp-server-discover-{server_id}");
+                            move || selector.clone()
+                        })
+                        .role(Role::Button)
+                        .focusable()
+                        .tab_stop(true)
+                        .aria_label(format!(
+                            "Conectar explicitamente ao servidor {} e descobrir metadados MCP",
+                            server.display_name
+                        ))
+                        .on_click(cx.listener(move |view, _event, _window, cx| {
+                            view.discover_mcp_server(
+                                discovery_server_id.clone(),
+                                discovery_server_revision,
+                                cx,
+                            );
+                        }))
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                        .child("Descobrir / atualizar inventário"),
+                );
+            }
             if self.runtime.mcp_tool_catalog().is_some() {
                 let catalog_server_id = server_id.clone();
                 row = row.child(
@@ -6451,6 +6823,195 @@ impl CapriRootView {
         }
     }
 
+    fn launch_isolated_browser_from_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let initial_url = self.browser_address_editor.read(cx).text.trim().to_owned();
+        if initial_url.is_empty() {
+            self.browser_notice =
+                Some("Informe uma URL HTTPS completa antes de abrir o navegador.".to_owned());
+            cx.notify();
+            return;
+        }
+
+        #[cfg(windows)]
+        {
+            let result = self
+                .runtime
+                .browser_launch_service()
+                .ok_or(BrowserLaunchFailure::NotConfigured)
+                .and_then(|service| service.launch_isolated_session(&initial_url));
+            self.browser_notice = match result {
+                Ok(()) => Some(
+                    "Solicitação enviada. A sessão abrirá em janela própria, com perfil privado e isolado."
+                        .to_owned(),
+                ),
+                Err(error) => Some(format!(
+                    "Não foi possível iniciar a sessão isolada: {error:?}."
+                )),
+            };
+            if result.is_ok() {
+                let focus = self.browser_address_editor.read(cx).focus.clone();
+                self.browser_address_editor.update(cx, |editor, cx| {
+                    editor.text.clear();
+                    editor.selection = 0..0;
+                    editor.marked_range = None;
+                    cx.notify();
+                });
+                window.notify_text_input_changed(&focus);
+            }
+        }
+
+        #[cfg(not(windows))]
+        {
+            self.browser_notice =
+                Some("O navegador isolado está disponível somente no build Windows.".to_owned());
+        }
+
+        cx.notify();
+    }
+
+    fn browser_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let browser_text = self.browser_address_editor.read(cx).text.clone();
+        let browser_focus = self.browser_address_editor.read(cx).focus.clone();
+        let browser_focus_for_click = browser_focus.clone();
+        let browser_entity = self.browser_address_editor.clone();
+        let displayed_address = if browser_text.is_empty() {
+            "https://exemplo.com".to_owned()
+        } else {
+            browser_text.clone()
+        };
+        let notice = self.browser_notice.clone().unwrap_or_else(|| {
+            "A sessão usa um diretório próprio com ACL privada. Cookies pessoais, SSO, extensões, downloads, pop-ups e permissões de sites não são reutilizados."
+                .to_owned()
+        });
+
+        div()
+            .id("mcp-isolated-browser-panel")
+            .accessibility_id("capri.browser.isolated-panel")
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .rounded_lg()
+            .bg(rgb(design_tokens::SURFACE))
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(design_tokens::PAGE_EYEBROW))
+                    .child("NAVEGAÇÃO WEB"),
+            )
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .text_color(rgb(design_tokens::CARD_TITLE))
+                    .child("Navegador isolado"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(
+                        "Abre uma janela WebView2 separada da Capri. Somente HTTPS; novas origens exigem navegação iniciada pelo usuário e redirecionamentos para origens não aprovadas são bloqueados.",
+                    ),
+            )
+            .child(
+                div()
+                    .id("browser-address-input")
+                    .key_context(COMPOSER_KEY_CONTEXT)
+                    .track_focus(&browser_focus)
+                    .tab_stop(true)
+                    .aria_label("Endereço HTTPS para abrir no navegador isolado")
+                    .flex()
+                    .w_full()
+                    .min_h(px(48.))
+                    .p_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(design_tokens::BORDER))
+                    .bg(rgb(design_tokens::CANVAS))
+                    .on_click(cx.listener(move |_view, _event, window, cx| {
+                        window.focus(&browser_focus_for_click, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerBackspace, window, cx| {
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.backspace(window, cx);
+                        });
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerDelete, window, cx| {
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.delete(window, cx);
+                        });
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerMoveLeft, window, cx| {
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.move_left(window, cx);
+                        });
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerMoveRight, window, cx| {
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.move_right(window, cx);
+                        });
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerSelectAll, window, cx| {
+                        view.browser_address_editor.update(cx, |editor, cx| {
+                            editor.select_all(window, cx);
+                        });
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerNewline, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .on_action(cx.listener(|view, _: &ComposerSend, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(rgb(if browser_text.is_empty() {
+                                design_tokens::TEXT_SECONDARY
+                            } else {
+                                design_tokens::TEXT_PRIMARY
+                            }))
+                            .child(displayed_address),
+                    )
+                    .child(canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, app| {
+                            window.handle_input(
+                                &browser_focus,
+                                ElementInputHandler::new(bounds, browser_entity.clone()),
+                                app,
+                            );
+                        },
+                    ).size_full()),
+            )
+            .child(
+                div()
+                    .id("browser-open-session")
+                    .accessibility_id("capri.browser.open-isolated-session")
+                    .role(Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .aria_label("Abrir navegador em perfil isolado")
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .bg(rgb(design_tokens::ACCENT))
+                    .text_color(rgb(design_tokens::CANVAS))
+                    .on_click(cx.listener(|view, _event, window, cx| {
+                        view.launch_isolated_browser_from_input(window, cx);
+                    }))
+                    .child("Abrir sessão isolada"),
+            )
+            .child(
+                div()
+                    .id("browser-isolated-status")
+                    .role(Role::Status)
+                    .accessibility_id("capri.browser.isolated-status")
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(notice),
+            )
+    }
+
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
@@ -6665,6 +7226,7 @@ impl CapriRootView {
                     "Gerencie o inventário local, inspecione ferramentas remotas como dados não confiáveis e registre revisões humanas. Revogação é permanente; revisão não habilita execução.",
                 ))
                 .child(self.mcp_server_inventory_panel(cx))
+                .child(self.browser_workspace(cx))
                 .child(Self::render_feedback(ViewState::Empty));
         } else if self.active_route == AppRoute::Agents {
             page = page
@@ -7929,6 +8491,76 @@ mod tests {
         assert!(
             cx.debug_bounds("mcp-server-revoke-mcp-ui-server").is_none(),
             "revoked server must not expose a reactivation/revocation action"
+        );
+    }
+
+    #[gpui::test]
+    fn mcp_discovery_requires_explicit_click_and_refreshes_both_inventories(
+        cx: &mut TestAppContext,
+    ) {
+        let (runtime, server_id) =
+            capri_application::test_support::runtime_with_reviewable_mcp_tools();
+        let (calls, discovery_port) =
+            capri_application::test_support::recording_mcp_discovery_port();
+        let runtime = runtime.with_mcp_discovery_port(discovery_port);
+        let registry = runtime
+            .mcp_server_registry()
+            .expect("fixture should compose an MCP registry")
+            .clone();
+
+        let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        view.update_in(cx, |view, window, _cx| {
+            view.active_route = AppRoute::McpServers;
+            window.refresh();
+        });
+        cx.run_until_parked();
+
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "rendering the MCP page must not open a network connection"
+        );
+        let discover = cx
+            .debug_bounds("mcp-server-discover-mcp-review-ui")
+            .expect("disabled server should expose explicit discovery action");
+        cx.simulate_click(discover.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let (tools_loaded, resources_loaded, notice) = view.read_with(cx, |view, _cx| {
+            let tools_loaded = matches!(
+                &view.mcp_tool_inventory,
+                McpToolInventory::Loaded { tools, .. } if tools.len() == 2
+            );
+            let resources_loaded = matches!(
+                &view.mcp_resource_inventory,
+                McpResourceInventory::Loaded { resources, .. } if resources.len() == 2
+            );
+            (tools_loaded, resources_loaded, view.mcp_tool_notice.clone())
+        });
+        assert!(tools_loaded);
+        assert!(resources_loaded);
+        assert!(
+            notice
+                .as_deref()
+                .is_some_and(|value| value.contains("Descoberta concluída"))
+        );
+        assert!(
+            notice
+                .as_deref()
+                .is_some_and(|value| value.contains("conteúdo de recursos não foi lido"))
+        );
+        assert_eq!(
+            registry
+                .get_server_summary(&server_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            McpServerDisplayState::Disabled,
+            "discovery must not activate or enable the server"
         );
     }
 

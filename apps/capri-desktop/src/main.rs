@@ -78,6 +78,13 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
 
 #[cfg(windows)]
 fn create_application_runtime() -> ApplicationRuntime {
+    create_application_runtime_without_browser().with_browser_launch_port(Arc::new(
+        capri_infrastructure::browser_webview::WebView2BrowserAdapter,
+    ))
+}
+
+#[cfg(windows)]
+fn create_application_runtime_without_browser() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
             Ok(repository) => repository,
@@ -143,6 +150,12 @@ fn create_application_runtime() -> ApplicationRuntime {
             capri_infrastructure::windows_provider_profile_storage::open_default_mcp_tool_catalog_store()
         {
             runtime = runtime.with_mcp_tool_catalog_store(Arc::new(catalog_store));
+            if runtime.mcp_tool_catalog().is_some()
+                && let Ok(discovery_adapter) =
+                    capri_infrastructure::mcp_streamable_http::TokioMcpStreamableHttpDiscoveryAdapter::new()
+            {
+                runtime = runtime.with_mcp_discovery_port(Arc::new(discovery_adapter));
+            }
         }
     }
     runtime
@@ -272,6 +285,41 @@ fn create_ci_agent_recovery_runtime() -> Result<ApplicationRuntime, String> {
     Ok(runtime)
 }
 
+#[cfg(all(windows, feature = "ci-mcp-discovery-smoke"))]
+fn seed_ci_mcp_discovery_fixture(runtime: &ApplicationRuntime) -> Result<(), String> {
+    if runtime.mcp_discovery().is_none() {
+        return Err("MCP discovery adapter is not composed in the CI desktop runtime.".to_owned());
+    }
+    let registry = runtime.mcp_server_registry().ok_or_else(|| {
+        "MCP server registry is unavailable in the CI desktop runtime.".to_owned()
+    })?;
+    let server_id = "ci-mcp-discovery";
+    let expected_endpoint = "https://mcp.example.invalid/mcp";
+    let server = match registry.get_server_summary(server_id) {
+        Ok(Some(server)) => server,
+        Ok(None) => registry
+            .register_disabled_from_values(server_id, "CI MCP discovery fixture", expected_endpoint)
+            .map_err(|error| format!("Could not seed the MCP screenshot fixture: {error:?}"))?,
+        Err(error) => {
+            return Err(format!(
+                "Could not read the MCP screenshot fixture: {error:?}"
+            ));
+        }
+    };
+    if server.state != capri_application::mcp_servers::McpServerDisplayState::Disabled
+        || server.endpoint != expected_endpoint
+    {
+        return Err(
+            "Existing MCP screenshot fixture is not the expected Disabled endpoint.".to_owned(),
+        );
+    }
+    eprintln!(
+        "CI M0012 fixture ready: server={}, state=Disabled, network=not started.",
+        server.server_id
+    );
+    Ok(())
+}
+
 fn main() {
     #[cfg(feature = "ci-agent-recovery-smoke")]
     let runtime = if std::env::var_os("CAPRI_CI_AGENT_RECOVERY_SMOKE").is_some() {
@@ -287,6 +335,16 @@ fn main() {
     };
     #[cfg(not(feature = "ci-agent-recovery-smoke"))]
     let runtime = create_application_runtime();
+    #[cfg(all(windows, feature = "ci-mcp-discovery-smoke"))]
+    let runtime = if std::env::var_os("CAPRI_CI_MCP_DISCOVERY_SMOKE").is_some() {
+        if let Err(error) = seed_ci_mcp_discovery_fixture(&runtime) {
+            eprintln!("Failed to prepare CI M0012 MCP discovery screenshot: {error}");
+            std::process::exit(1);
+        }
+        runtime
+    } else {
+        runtime
+    };
     #[cfg(feature = "ci-agent-recovery-smoke")]
     let recovery_fixture_directory =
         std::env::var_os("CAPRI_CI_AGENT_RECOVERY_DIR").map(std::path::PathBuf::from);

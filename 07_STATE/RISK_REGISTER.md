@@ -304,3 +304,84 @@ A CI #1228 / run `51631009468` terminou 2/2 SUCCESS no HEAD `5277ef69fd32baa4185
 - M0012-R3 permanece OPEN: OAuth/segredos não implementados; nenhuma credencial será usada no primeiro protótipo.
 - M0012-R6 permanece OPEN: browser isolado não implementado; perfil pessoal está fora de escopo.
 - M0012-R8 — runtime Tokio versus ciclo de vida GPUI: runtime/threads podem bloquear UI, vazar worker ou não encerrar conexões corretamente. Mitigação: runtime de backend único e gerenciado, cancelamento/shutdown testados; sem runtime por chamada; nenhuma rede no render thread. Estado OPEN.
+
+
+## M0012 — reavaliação após CI #1565 (2026-12-25)
+
+| ID | Estado | Evidência / residual |
+|---|---|---|
+| M0012-R1 | MITIGATED FOR MCP METADATA ONLY | Prompt injection em descrição permanece Pending/inutilizável; schemas remotos são limitados/fail-closed. Browser e execução remota seguem fora do slice. |
+| M0012-R2 | MITIGATED WITH RESIDUAL | DNS validado/pinado, Host preservado, redirects/proxies off, TLS e timeouts testados. Não há simulação completa de autoridade DNS maliciosa. Resolver ToSocketAddrs bloqueante não é abortável à força; gate global limita a uma vaga. |
+| M0012-R3 | MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED | DEC-020 não permite OAuth/bearer/credenciais. 401 falha sem pass-through. Auth futura exige decisão e lifecycle/secrets tests próprios. |
+| M0012-R4 | MITIGATED BY SCOPE | STDIO/child process fora do primeiro slice. |
+| M0012-R5 | **OPEN — AUDIT BLOCKED** | CI #1588 gerou/validou 4 SBOMs CycloneDX 1.6, mas `cargo audit --deny warnings` negou RUSTSEC-2024-0436 (`paste 1.0.15`, unmaintained) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`, unmaintained). 25 ocorrências de metadados transitivos sem expressão SPDX e 4 crates Capri sem licença declarada; grafo efetivo Windows e notices ainda pendentes. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-51857840875-SUPPLY-CHAIN-2026-12-25.md`. Nenhum advisory foi ignorado; licença do produto não presumida. |
+| M0012-R6 | OPEN — BROWSER NOT IMPLEMENTED | Perfil dedicado ainda não existe; nunca usar sessão pessoal. |
+| M0012-R7 | MITIGATED WITH EVIDENCE | Fingerprint/revisão invalidam approval e policy após refresh/alteração/revogação; integração final ToolDispatcher pendente (AC-02). |
+| M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | Runtime único, I/O fora do render thread, DNS deadline 5 s, gate uma vaga, shutdown 250 ms. Resolver bloqueante pode continuar até retornar; não afirmar cancelamento forçado. |
+
+CI #1565 / run `51790390208` terminou 2/2 SUCCESS no HEAD `cc17f9a96cab2f7c22298982a71eb0877ff44a04`; relatório em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`. ACs M0012: 5/7 PASS; AC-02 e AC-07 permanecem NOT_VERIFIED. Missão IN_PROGRESS.
+
+
+## M0012 — reavaliação após CI #1572 e registro guardado no Dispatcher (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Descrições hostis continuam Pending/inutilizáveis; schema remoto segue subset fechado. Browser e execução remota não existem. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado ao socket, Host preservado, redirect/proxy off, TLS e timeouts testados no CI. Sem teste end-to-end de autoridade DNS maliciosa; resolver bloqueante do SO não pode ser abortado à força; gate global limita a uma vaga. |
+| M0012-R3 | **MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED** | DEC-020 exclui OAuth/bearer/credenciais; HTTP 401 falha sem pass-through. Não há tokens/segredos. Auth futura exige decisão e testes de expiração/refresh. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — SUPPLY-CHAIN REVIEW PENDING** | Lockfile e feature graph por package inspecionados na CI, mas auditoria formal completa de licenças, advisories e SBOM ainda pendente. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil dedicado não existe; sessão pessoal permanece fora de escopo. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados para construir manifest; ToolRegistry comum bloqueia MCP; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP continua desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
+
+CI #1572 / run `51827529052` terminou 2/2 SUCCESS no HEAD `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`; relatório `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`. ACs M0012: **6/7 PASS**, AC-07 NOT_VERIFIED. Missão IN_PROGRESS.
+
+
+## M0012 — reavaliação após CI #1577 e AC-07 (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Prompt injection em descrição permanece Pending/inutilizável; schemas remotos seguem subset fechado. Browser e execução remota não existem. Teste de injection revalidado no CI #1577. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado ao socket, Host preservado, redirect/proxy off, TLS e timeouts testados. Resolver bloqueante do SO não pode ser abortado à força; gate global limita a uma vaga. |
+| M0012-R3 | **MITIGATED BY SCOPE + EXPIRED-CHALLENGE NEGATIVE TEST** | DEC-020 exclui OAuth/bearer/credenciais. CI #1577 valida 401 com desafio Bearer `invalid_token`/token expirado; cliente falha fechado sem Authorization/Cookie e sem retry/refresh. Nenhum token real é enviado; lifecycle de autenticação continua não implementado e exige decisão própria. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — SUPPLY-CHAIN REVIEW PENDING** | Lockfile e feature graph por package inspecionados na CI, mas auditoria formal completa de licenças, advisories e SBOM ainda pendente. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil dedicado não existe; sessão pessoal permanece fora de escopo. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados para construir manifest; ToolRegistry comum bloqueia MCP; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP continua desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
+
+- CI #1577 / run `51832659455`: **2/2 SUCCESS**, HEAD `1a0a82943f717a9d26d911eafe9f09683620265c`; 361 testes workspace por target, Rustfmt, Clippy `-D warnings`, Release, smoke Ollama real x64 e artefato GUI Windows 11 inspecionado.
+- AC-M0012-01..07: **7/7 PASS**. AC-07 é limitado ao tratamento fail-closed do desafio de token expirado; não implica OAuth/token lifecycle.
+- M0012 permanece `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain continuam pendentes. B-008 permanece GATED.
+
+
+## M0012 — revisão de prontidão de encerramento (2026-12-25)
+
+- R1: mitigado apenas para metadados MCP; browser e conteúdo de página não cobertos.
+- R2/R8: mitigados parcialmente; resolver OS bloqueante não pode ser cancelado à força. Deadline DNS 5 s, gate global de uma vaga e shutdown bounded limitam impacto; restante exige decisão de mitigação/aceitação explícita antes de `DONE`.
+- R3: OAuth/bearer/credentials permanecem fora do primeiro slice por DEC-020; não alegar lifecycle de token.
+- R4: STDIO/child process fora do escopo, não habilitado.
+- R5: permanece OPEN até auditoria reproduzível de dependências transitivas, licenças/obrigações, advisories e SBOM.
+- R6: permanece OPEN; browser isolado ausente. CR-0001 propõe transferir a entrega (não o requisito Must) para missão futura, aguardando aprovação.
+- R7: mitigado para review/fingerprint/policy + guard Dispatcher; execução MCP continua negada.
+- B-008 continua GATED; nenhum Sensitive/Destructive.
+
+Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`. Não declarar risco aceito por inferência.
+
+
+## M0012 — atualização dos riscos após CI #1594 (2026-12-25)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R1 | **MITIGATED FOR MCP METADATA ONLY** | Metadados remotos continuam não confiáveis/Pending até revisão; a captura GUI confirma que o fixture permanece Disabled e sem conexão. Browser e conteúdo de página não estão cobertos. |
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | DNS validado/pinado, Host preservado, redirects/proxies off, TLS/timeouts testados. Resolver do SO via `ToSocketAddrs` continua bloqueante e não pode ser abortado à força; timeout 5 s, uma vaga global e shutdown 250 ms apenas limitam o impacto. |
+| M0012-R3 | **MITIGATED BY SCOPE — AUTH NOT IMPLEMENTED** | DEC-020 exclui OAuth/bearer/credenciais reais. Teste 401 com desafio `invalid_token` falha fechado, sem Authorization/Cookie e sem retry/refresh; lifecycle de auth continua fora do escopo. |
+| M0012-R4 | **MITIGATED BY SCOPE** | STDIO/child process não está habilitado. |
+| M0012-R5 | **OPEN — AUDIT BLOCKED** | CI #1594: SBOMs CycloneDX 1.6 e upload PASS; `cargo audit --deny warnings` FAIL por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). `paste` ausente do grafo normal/build Windows x64, mas continua no scan global Cargo.lock; `ttf-parser` aparece no grafo de produção. 25 metadados transitivos não-SPDX e quatro crates próprias sem `license` declarado mantêm revisão jurídica/licenças aberta. |
+| M0012-R6 | **OPEN — BROWSER NOT IMPLEMENTED** | Perfil Browser dedicado isolado ainda não existe; sessão/cookies pessoais não podem ser usados. FR-014 segue Must; CR-0001 aguarda decisão. |
+| M0012-R7 | **MITIGATED WITH DISPATCHER GUARD** | Approval/fingerprint/revisão + policy local são validados; guard revalida no dispatch e rejeita stale/revogado antes do executor. Execução MCP permanece desabilitada. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; não afirmar cancelamento forçado. |
+
+- CI #1594 / run `51859224284`: Windows x64 e GUI **SUCCESS**; supply-chain **FAIL**. Evidência detalhada em `07_STATE/EVIDENCE/M0012/CI-RUN-51859224284-SUPPLY-CHAIN-2026-12-25.md`.
+- Nenhum advisory foi ignorado ou aceito. Nenhuma licença foi atribuída ao produto por inferência. B-008 permanece GATED.

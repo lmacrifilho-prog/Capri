@@ -111,7 +111,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo clippy falhou." }
           cargo +1.100.1 test --workspace --all-targets --locked --target $target
           if ($LASTEXITCODE -ne 0) { throw "cargo test falhou." }
-          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke"
+          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke capri-desktop/ci-mcp-discovery-smoke"
           if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
 
       - name: Capture the Capri window on the Windows 11 desktop and close it
@@ -120,12 +120,17 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
+          $prepareWebView2Loader = Join-Path $PWD "scripts\dev\prepare-webview2-loader.ps1"
+          & $prepareWebView2Loader -Architecture x64 -DestinationDirectory (Split-Path -Parent $exe)
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao preparar WebView2Loader.dll para o executável x64 no host ARM64." }
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
           $agentRecoveryShot = Join-Path $env:RUNNER_TEMP "capri-agents-recovery-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $agentRecoveryShot -AgentRecovery
-          # Both fixtures are inactive/recovered; no approval, denial, resume, or tool action is clicked.
+          $mcpDiscoveryShot = Join-Path $env:RUNNER_TEMP "capri-mcp-discovery-windows11-arm64.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $mcpDiscoveryShot -McpDiscovery
+          # MCP remains Disabled: no discovery, connection, approval, denial, or remote content read is activated.
 
       - name: Upload Windows 11 desktop screenshot
         if: always()
@@ -136,5 +141,91 @@ jobs:
             ${{ runner.temp }}\capri-window-windows11-arm64*
             ${{ runner.temp }}\capri-skills-review-windows11-arm64*
             ${{ runner.temp }}\capri-agents-recovery-windows11-arm64*
+            ${{ runner.temp }}\capri-mcp-discovery-windows11-arm64*
           if-no-files-found: error
           retention-days: 7
+
+  supply_chain:
+    name: RustSec audit and CycloneDX SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout validated branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+
+      - name: Install pinned supply-chain tools
+        run: |
+          cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
+          cargo +1.100.1 install cargo-cyclonedx --version 0.5.10 --locked
+
+      - name: Inspect active Windows x64 production dependency paths for RustSec advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="windows-x64-production-dependency-tree.txt"
+          : > "$report"
+          for package in paste ttf-parser; do
+            {
+              echo "## $package"
+              echo "Target: x86_64-pc-windows-msvc"
+              echo "Root: capri-desktop"
+              echo "Edges: normal,build (dev-only edges excluded)"
+              cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "$package"
+              echo
+            } 2>&1 | tee -a "$report"
+          done
+
+      - name: Generate and validate CycloneDX 1.6 SBOMs
+        run: |
+          cargo +1.100.1 cyclonedx --format json --spec-version 1.6 --license-strict
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          manifests = [
+              Path("apps/capri-desktop/Cargo.toml"),
+              Path("crates/capri-domain/Cargo.toml"),
+              Path("crates/capri-application/Cargo.toml"),
+              Path("crates/capri-infrastructure/Cargo.toml"),
+          ]
+          sboms = [manifest.parent / f"{manifest.parent.name}.cdx.json" for manifest in manifests]
+          missing = [str(path) for path in sboms if not path.is_file()]
+          if missing:
+              raise SystemExit(f"SBOM ausente para manifest(s): {', '.join(missing)}")
+
+          for path in sboms:
+              document = json.loads(path.read_text(encoding="utf-8"))
+              if document.get("bomFormat") != "CycloneDX" or document.get("specVersion") != "1.6":
+                  raise SystemExit(f"Formato/versão CycloneDX inesperado: {path}")
+              component_count = len(document.get("components", []))
+              if component_count == 0:
+                  raise SystemExit(f"SBOM sem componentes: {path}")
+              print(f"PASS: {path} — {component_count} componentes")
+          PY
+        shell: bash
+
+      - name: Audit locked dependencies against RustSec
+        run: cargo +1.100.1 audit --file Cargo.lock --deny warnings
+
+      - name: Upload CycloneDX SBOMs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-cyclonedx-sbom-${{ github.run_id }}
+          path: |
+            apps/capri-desktop/capri-desktop.cdx.json
+            crates/capri-domain/capri-domain.cdx.json
+            crates/capri-application/capri-application.cdx.json
+            crates/capri-infrastructure/capri-infrastructure.cdx.json
+            windows-x64-production-dependency-tree.txt
+          if-no-files-found: error
+          retention-days: 30

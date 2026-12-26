@@ -5,8 +5,12 @@
 //! não precisem importar diretamente tipos internos de outras camadas.
 
 use crate::ApplicationRuntime;
-use crate::mcp_catalog::{McpToolCatalogStore, McpToolCatalogStoreFailure};
-use crate::mcp_servers::{McpServerRegistryService, McpServerRegistryStore, McpServerStoreFailure};
+use crate::mcp_catalog::{McpToolCatalogService, McpToolCatalogStore, McpToolCatalogStoreFailure};
+use crate::mcp_discovery::{McpDiscoveryFailure, McpDiscoveryPort, McpDiscoverySummary};
+use crate::mcp_servers::{
+    McpServerConnectionPermit, McpServerRegistryService, McpServerRegistryStore,
+    McpServerStoreFailure,
+};
 use crate::tools::{
     ToolApprovalLedger, ToolAuditEvent, ToolAuditFailure, ToolAuditSink, ToolCancellation,
     ToolDispatcher, ToolExecutionFailure, ToolExecutor, ToolPolicyEngine, ToolRegistry,
@@ -20,6 +24,7 @@ use capri_domain::tools::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Default)]
 struct InMemoryMcpServerRegistryStore {
@@ -346,6 +351,56 @@ pub fn runtime_with_reviewable_mcp_tools() -> (ApplicationRuntime, String) {
         .replace_resource_discovery_snapshot(&server_id, server.revision, resources)
         .expect("test MCP resources should be stored as Pending");
     (runtime, server.server_id)
+}
+
+/// Fake discovery port for GPUI tests. The fake lives in Application test
+/// support so the desktop presentation layer never imports Domain contracts.
+struct CountingMcpDiscoveryPort {
+    calls: Arc<AtomicUsize>,
+}
+
+impl McpDiscoveryPort for CountingMcpDiscoveryPort {
+    fn discover(
+        &self,
+        registry: McpServerRegistryService,
+        catalog: McpToolCatalogService,
+        server_id: McpServerId,
+        permit: McpServerConnectionPermit,
+    ) -> Result<McpDiscoverySummary, McpDiscoveryFailure> {
+        registry
+            .consume_connection_probe(permit)
+            .map_err(McpDiscoveryFailure::from)?;
+        self.calls.fetch_add(1, Ordering::SeqCst);
+
+        let server = registry
+            .get_server(&server_id)
+            .map_err(McpDiscoveryFailure::from)?
+            .ok_or(McpDiscoveryFailure::ServerNotFound)?;
+        assert_eq!(server.state(), McpServerState::Disabled);
+
+        let tools = catalog
+            .list_tool_summaries_by_server_id(server_id.as_str())
+            .map_err(|_| McpDiscoveryFailure::CatalogUnavailable)?;
+        let resources = catalog
+            .list_resource_summaries_by_server_id(server_id.as_str())
+            .map_err(|_| McpDiscoveryFailure::CatalogUnavailable)?;
+
+        Ok(McpDiscoverySummary {
+            tools_discovered: tools.len(),
+            resources_discovered: resources.len(),
+        })
+    }
+}
+
+/// Returns a fake adapter plus its observable invocation counter for
+/// presentation-layer tests. It consumes the same one-shot permit as the
+/// production adapter but performs no network I/O.
+pub fn recording_mcp_discovery_port() -> (Arc<AtomicUsize>, Arc<dyn McpDiscoveryPort>) {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let adapter: Arc<dyn McpDiscoveryPort> = Arc::new(CountingMcpDiscoveryPort {
+        calls: calls.clone(),
+    });
+    (calls, adapter)
 }
 
 struct ReviewFixtureExecutor;

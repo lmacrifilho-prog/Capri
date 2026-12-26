@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — primeiro slice de registro MCP implementado e validado pela CI #1228 (2/2 SUCCESS); 0/7 AC PASS; transporte/UI externos ainda não implementados.  
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP (registry, catálogo, review, Streamable HTTP, UI e registro guardado no ToolDispatcher) com 7/7 AC PASS apenas no escopo delimitado; CI PR #1594 / run `51859224284` passou Windows x64 e GUI (2/3 jobs), mas o gate RustSec falhou. `paste` não aparece no grafo normal/build Windows x64; `ttf-parser` permanece ativo via GPUI. Browser FR-014 Must, auditoria supply-chain, residual DNS/R2-R8 e CR-0001 continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -61,27 +61,27 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 8. Critérios de aceitação
 
-- [ ] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
+- [x] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-02:** Tools/resources são revisados e registrados antes de uso.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-02:** Tools/resources são revisados e registrados antes de uso.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-03:** Auth/transport e secrets seguem policy.
+  - Estado em 2026-12-25: `PASS`; contrato humano-aprovado e policy local obrigatórios antes do registro guardado no ToolDispatcher; ver `07_STATE/EVIDENCE/M0012/AC-M0012-02.md`.
+- [x] **AC-M0012-03:** Auth/transport e secrets seguem policy.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-04:** Redirects, TLS e timeouts são tratados corretamente.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-04:** Redirects, TLS e timeouts são tratados corretamente.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-05:** Conteúdo externo é tratado como dado não confiável.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-06:** Integração pode ser desativada/revogada.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-06:** Integração pode ser desativada/revogada.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0012-07:** Testes negativos cobrem injection, output grande, falha e auth expirada.
-  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-07.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Estado em 2026-12-25: `PASS`; consulte a revisão consolidada em `07_STATE/EVIDENCE/M0012/AC-REVIEW-2026-12-25.md`.
+- [x] **AC-M0012-07:** Testes negativos cobrem injection, output grande, falha e auth expirada.
+  - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-07.md`.
+  - Estado em 2026-12-25: `PASS` — desafio remoto `WWW-Authenticate: Bearer error=invalid_token` indicando token expirado é rejeitado fail-closed, sem Authorization/Cookie e sem retry. Limite: não há token real no request nem lifecycle OAuth, excluídos pela DEC-020; a evidência cobre o caminho de resposta negativa.
 
 ## 9. Plano de validação
 
@@ -102,17 +102,17 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## Relatório de execução (preencher ao concluir)
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/7
+- Data/ambiente: 2026-12-25; GitHub Actions Windows Server 2022 x64 e Windows 11 Enterprise ARM64/target x64.
+- Repo/branch/commit: `lmacrifilho-prog/Capri`, `mission/M0012-discovery-integration`, HEAD de código validado `1a0a82943f717a9d26d911eafe9f09683620265c`.
+- Resumo: CI #1577 2/2 SUCCESS; novo teste de desafio Bearer expirado executado nos dois ambientes; captura MCP Windows 11 inspecionada.
+- Arquivos/artefatos alterados: evidência AC-07 e CI #1577; atualização do estado e do handoff.
+- Validações executadas e resultados: Rustfmt, Clippy `-D warnings`, 361 testes de workspace por ambiente, Release build; smoke Ollama real 1/1 no x64; captura GUI finalizada com ExitCode 0.
+- Critérios aprovados: 7/7 (AC-07 PASS limitado à rejeição de resposta de autenticação expirada; sem lifecycle OAuth/token).
 - Critérios reprovados: 0
-- Critérios não verificados: 7
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Critérios não verificados: 0 dentro do escopo dos ACs atuais.
+- Riscos residuais: browser isolado, execução MCP remota e auditoria formal de supply chain; auth/OAuth permanece não implementada por DEC-020; resolução DNS bloqueante tem residual documentado.
+- Decisões/CRs: DEC-020 mantida, sem ampliação de escopo de credenciais.
+- Estado final proposto: `IN_PROGRESS`; `DONE` não é proposto enquanto os demais entregáveis e gates da missão permanecerem pendentes.
 
 ## 12. Encerramento
 
@@ -172,3 +172,66 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - RMCP/reqwest não foram adicionados ao workspace; Cargo.lock não foi alterado. Próximo gate é protótipo isolado com Cargo.lock, runtime Tokio gerenciado fora do thread GPUI, servidor MCP local e testes negativos de pinning, redirects, TLS, timeout e limites.
 - Último snapshot documental: 206a02d2c1c37c5758eca0a52cbc9ac826350b24; o novo commit de handoff deve ser revalidado pela CI antes de qualquer promoção.
 - Estado: M0012 IN_PROGRESS; AC 0/7 PASS, 7/7 NOT_VERIFIED; B-008 GATED; PR #14 Draft; main inalterada.
+
+
+## 17. Atualização técnica e validação CI #1565 — 2026-12-25
+
+- HEAD validado: `cc17f9a96cab2f7c22298982a71eb0877ff44a04`; branch `mission/M0012-discovery-integration`; PR #22 Draft, base `mission/M0012-capability-negotiation`; `main` inalterada.
+- Streamable HTTP está integrado com DNS/IP validados e pinados ao socket, redirects/proxies desabilitados, TLS Rustls, limites JSON/SSE/erro e deadlines. DNS tem timeout de 5 s e gate global de uma vaga; a vaga permanece com o worker bloqueante até ele terminar.
+- GPUI executa discovery apenas por clique e permit one-shot; capabilities tools/resources são negociadas separadamente; inventário permanece Pending; nenhum `tools/call`/`resources/read`.
+- CI #1565 / run `51790390208`: **2/2 SUCCESS**, 358 testes do workspace por job, smoke Ollama real aprovado e captura MCP dedicada Windows 11 inspecionada. Evidência em `07_STATE/EVIDENCE/M0012/CI-RUN-51790390208-2026-12-25.md`.
+- AC-01/03/04/05/06: PASS. AC-02 NOT_VERIFIED por ausência de ToolManifest/ToolDispatcher binding; AC-07 NOT_VERIFIED por falta de teste de autenticação expirada. Total **5/7 PASS; 0 FAIL; 2 NOT_VERIFIED**.
+- Browser isolado e execução MCP remota não implementados. OAuth/segredos não habilitados. B-008 continua GATED. Missão permanece IN_PROGRESS.
+
+
+## 18. Registro guardado no ToolDispatcher e CI #1572 — 2026-12-25
+
+- HEAD validado: `06cfc2c2df8701a7c1723a9dec16895aeda48f8a`; branch `mission/M0012-discovery-integration`; PR #22 Draft, base `mission/M0012-capability-negotiation`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #1572 / run `51827529052`: **2/2 SUCCESS**. Windows x64 MSVC e Windows 11 ARM64 host/target x64; Rustfmt, Clippy `-D warnings`, 360 testes workspace por job e Release build aprovados. Smoke toolchain 1/1; Ollama real 1/1 no x64.
+- A aplicação converte contrato MCP aprovado + policy local persistida em ToolManifest de origem `McpServer`, registrado num conjunto protegido do ToolDispatcher. ToolRegistry comum rejeita origem e namespace MCP.
+- O guard revalida contrato/policy a cada dispatch. Binding stale/revogado é rejeitado como `McpBindingInvalid`; binding atual é rejeitado como `McpExecutionDisabled` antes de worker/executor. Testes confirmam zero chamadas ao executor e audit Rejected.
+- AC-M0012-02 passa no escopo de revisão e registro guardado antes do uso. A aprovação UI isolada não gera grant nem executa; registro é uma operação de aplicação separada, que exige policy local. Resources continuam no catálogo próprio e não têm caminho `resources/read`.
+- AC-M0012-01..06: **PASS**. AC-M0012-07: **NOT_VERIFIED**, pela ausência de auth expirada (OAuth continua ausente por DEC-020). Total **6/7 PASS; 0 FAIL; 1 NOT_VERIFIED**.
+- Artefato Windows 11 #17865681566: 875.432 bytes; SHA-256 `d96cf024e4ae419f72ca66b4d91309f9c051c97f4c4164145d4ece85404509ae`. Captura MCP inspecionada; fixture Disabled, nenhum botão de discovery/review acionado. Ver `07_STATE/EVIDENCE/M0012/CI-RUN-51827529052-2026-12-25.md`.
+- M0012 continua `IN_PROGRESS`: browser/perfil isolado, execução remota e auditoria completa de supply chain não entregues. B-008 segue GATED, sem grants Sensitive/Destructive.
+
+
+## 19. AC-07 — desafio Bearer expirado e CI #1577 — 2026-12-25
+
+- HEAD de código validado: `1a0a82943f717a9d26d911eafe9f09683620265c`; CI PR #1577 / run `51832659455`: **2/2 SUCCESS** ([run completa](https://github.com/lmacrifilho-prog/Capri/actions/runs/51832659455)).
+- Teste novo: `mcp_streamable_http::tests::expired_bearer_challenge_fails_closed_without_credentials_or_retry`. Fixture responde HTTP 401 com `WWW-Authenticate: Bearer error="invalid_token", error_description="The access token expired"`.
+- O harness verifica que os requests enviados não contêm `Authorization` nem `Cookie` e que não há terceira conexão/retry após o desafio. Resultado esperado e observado: `ToolListingFailed`; nenhuma credencial é enviada e não há refresh/retry.
+- O cenário é executado em Windows x64 e Windows 11 ARM64/target x64. Em cada ambiente, os grupos de teste do workspace passaram: **144 + 33 + 2 + 66 + 116 = 361 testes, zero falhas**. Rustfmt, Clippy `-D warnings` e Release build passaram. Smoke Ollama real 1/1 no x64.
+- Artefato Windows 11: [#17867094258](https://github.com/lmacrifilho-prog/Capri/actions/runs/51832659455/artifacts/17867094258), 875.428 bytes, SHA-256 `10c1da2133b964d583c072cec9128b94cf67ce3f2e907987906689c5dd268c50`. Captura MCP inspecionada: fixture `CI MCP discovery fixture` permanece Disabled, sem discovery/review/revogação acionados. Windows 11 build 26200, 1044×788, 96 DPI; foreground activation não foi concedida pelo runner, mas o processo encerrou com ExitCode 0.
+- **Limite do PASS:** autenticação/OAuth não está implementada e nenhum token real foi enviado; DEC-020 permanece vigente. O PASS valida a rejeição fail-closed de uma resposta remota que declara `invalid_token`/expiração, sem credenciais e sem retry. Não comprova detecção de expiração de um token apresentado, refresh, revogação de token ou armazenamento de secrets.
+- Resultado atualizado: **AC-M0012-01..07 = 7/7 PASS; 0 FAIL; 0 NOT_VERIFIED** dentro dos critérios atuais. M0012 continua `IN_PROGRESS`; browser, execução remota e auditoria formal de supply chain permanecem pendentes. B-008 continua GATED.
+
+
+## 20. Preparação para encerramento e CI #1579 — 2026-12-25
+
+- Relatório de prontidão: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0012_PROGRESS_2026-12-25.md`.
+- CI #1579 / run `51837092615`: **2/2 SUCCESS** no snapshot documental `823129e6adc67558a09f21c3784aa0266201013b`. Os dois ambientes passaram Rustfmt, Clippy `-D warnings`, build Release e 361 testes centrais do workspace; passou também 1 teste de importação do catálogo em cada ambiente. O x64 ainda passou smoke real Ollama.
+- O job Windows 11 capturou a página MCP com fixture Disabled e percorreu navegação por teclado (Tab/Enter). Nenhum botão MCP de discovery/review/revocation foi clicado; foreground activation não foi concedida. Artefato #17869705103 e SHA-256 estão registrados na evidência da CI.
+- CI #1578 / run `51835691410` foi CANCELLED por supersessão, sem falha de teste.
+- CR-0001 permanece em rascunho; preserva FR-014 como Must e propõe separar Browser para missão futura. Nenhuma mudança de requisito/baseline está aprovada.
+- DoD continua bloqueado: perfil Browser não implementado, auditoria formal supply-chain pendente, R2/R8 requerem mitigação ou aceitação explícita e a pilha PR #16–#22 precisa ser reconciliada. PR #22 foi revalidada mergeable clean; PR #16 continua dirty.
+- **Estado permanece `IN_PROGRESS`; não marcar `DONE` antes de resolver os gates.** Nenhum merge/fechamento de PR, execução remota ou grant Sensitive/Destructive foi autorizado.
+
+## 21. Evidência CI #1579
+
+- Relatório detalhado: `07_STATE/EVIDENCE/M0012/CI-RUN-51837092615-2026-12-25.md`.
+- Último HEAD validado: `823129e6adc67558a09f21c3784aa0266201013b`. A atualização desta evidência cria um novo snapshot documental, que exige CI própria antes da integração final.
+- B-008 continua GATED; `tools/call`, `resources/read`, OAuth/bearer, STDIO e browser pessoal permanecem desabilitados.
+
+
+
+## 18. Revalidação da CI #1594 e evidência gráfica — 2026-12-25
+
+- HEAD: `7d5847ad7ac6a79680861241a03f270d1e0db6f4`; PR #22 Draft/open, mergeable.
+- CI PR #1594 / run `51859224284`: Windows x64 `160330078520` SUCCESS e Windows 11 GUI `160330078266` SUCCESS; RustSec/SBOM `160330078687` FAIL. Total 2/3 jobs SUCCESS; não é workflow verde.
+- Cada target aprovou 361 testes workspace + `skill_catalog_import`; x64 também aprovou integração Ollama real e streaming; GUI aprovou Release, navegação/captura/resize e encerramento limpo.
+- Artifact GUI `17878020993`, 28 arquivos, SHA-256 `0c8a2226d1c1c7026c32352ec4a20c4e01cc3921ceda21e56a6d2275a06ea4e8`. A captura da rota MCP mostra fixture Disabled e nenhuma conexão; nenhum botão de discovery, review ou revoke foi acionado. A tela de Agents separa Aprovar, Negar e Retomar. Foreground activation não concedida.
+- Quatro SBOMs CycloneDX 1.6 (468/58/59/153 componentes) e upload passaram; artifact `17877342119`. `cargo audit --deny warnings` negou `paste 1.0.15` (RUSTSEC-2024-0436) e `ttf-parser 0.25.1` (RUSTSEC-2026-0192).
+- Grafo normal/build Windows x64 exclui `paste`, mas inclui `ttf-parser` através do GPUI/renderer. O `cargo audit` global continua bloqueado por ambos no Cargo.lock; nenhuma allowlist/ignore foi criada.
+- Revisão de metadados de licenças permanece aberta (25 ocorrências não-SPDX, quatro crates Capri sem `license`). M0012 segue IN_PROGRESS; 7/7 AC PASS é somente o slice MCP aprovado. Browser/CR-0001, R2/R8 e supply chain impedem DONE.
+- PR #16 reconciliada, `mergeable=true`; head `43cf5721079c94f94a420580bf6d3895a2c23625`; CI #1596 GUI PASS e x64 pendente. CI #1595 x64 pendente na última consulta. Main inalterada.

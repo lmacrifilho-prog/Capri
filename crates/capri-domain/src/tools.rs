@@ -92,6 +92,7 @@ pub enum ToolPermission {
 pub enum ToolOrigin {
     BuiltIn,
     ApprovedExtension,
+    McpServer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

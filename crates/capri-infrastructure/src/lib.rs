@@ -11,7 +11,11 @@ pub mod windows_secret_store;
 
 pub mod skill_package_directory_reader;
 
+pub mod browser_navigation_policy;
 pub mod mcp_streamable_http;
+
+#[cfg(windows)]
+pub mod browser_webview;
 pub mod sqlite_agent_run_store;
 pub mod sqlite_conversation_repository;
 pub mod sqlite_mcp_server_registry;

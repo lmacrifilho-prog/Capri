@@ -77,6 +77,7 @@ pub fn text_metrics_dispatcher(
         .register(text_metrics_manifest().map_err(|_| ToolRuntimeBuildFailure::InvalidManifest)?)
         .map_err(|error: ToolRegistryFailure| match error {
             ToolRegistryFailure::DuplicateTool => ToolRuntimeBuildFailure::DuplicateRegistration,
+            ToolRegistryFailure::McpRequiresGuard => ToolRuntimeBuildFailure::InvalidManifest,
         })?;
     Ok(ToolDispatcher::new(
         registry,

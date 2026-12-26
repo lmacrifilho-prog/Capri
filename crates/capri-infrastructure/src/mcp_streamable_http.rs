@@ -5,11 +5,17 @@
 //! registros no dispatcher ou capacidades de execução remota.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+use tokio::sync::Semaphore;
 
 use capri_application::mcp_catalog::{
     MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
     MAX_MCP_INPUT_SCHEMA_BYTES, McpDiscoveredToolSummary, McpToolCatalogService,
+};
+use capri_application::mcp_discovery::{
+    McpDiscoveryFailure, McpDiscoveryPort, McpDiscoverySummary,
 };
 use capri_application::mcp_servers::{
     McpServerConnectionPermit, McpServerRegistryFailure, McpServerRegistryService,
@@ -27,6 +33,9 @@ use url::{Host, Url};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const DNS_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONCURRENT_DNS_RESOLUTIONS: usize = 1;
+const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -46,6 +55,7 @@ pub enum McpStreamableHttpFailure {
     RegistryUnavailable,
     InvalidEndpoint,
     DnsResolutionFailed,
+    DnsResolutionTimeout,
     DnsReturnedNoAddresses,
     UnsafeResolvedAddress,
     HttpClientBuildFailed,
@@ -82,12 +92,8 @@ pub async fn probe_streamable_http_server(
         .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
-    let endpoint_for_resolution = endpoint.clone();
-    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
-        resolve_and_validate_endpoint(&endpoint_for_resolution)
-    })
-    .await
-    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+    let (host_to_pin, resolved_addresses) =
+        resolve_endpoint_with_deadline(endpoint.clone(), DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -159,12 +165,8 @@ pub async fn discover_streamable_http_tools(
         .map_err(map_registry_failure)?;
 
     let endpoint = server.endpoint().clone();
-    let endpoint_for_resolution = endpoint.clone();
-    let (host_to_pin, resolved_addresses) = tokio::task::spawn_blocking(move || {
-        resolve_and_validate_endpoint(&endpoint_for_resolution)
-    })
-    .await
-    .map_err(|_| McpStreamableHttpFailure::RuntimeUnavailable)??;
+    let (host_to_pin, resolved_addresses) =
+        resolve_endpoint_with_deadline(endpoint.clone(), DNS_RESOLUTION_TIMEOUT).await?;
 
     let transport =
         build_streamable_http_transport(&endpoint, host_to_pin.as_deref(), &resolved_addresses)?;
@@ -385,6 +387,54 @@ pub async fn discover_streamable_http_tools(
     }
 }
 
+type EndpointResolution = Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
+
+fn dns_resolution_gate() -> Arc<Semaphore> {
+    static GATE: OnceLock<Arc<Semaphore>> = OnceLock::new();
+    GATE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_RESOLUTIONS)))
+        .clone()
+}
+
+async fn resolve_endpoint_with_deadline(
+    endpoint: McpServerEndpoint,
+    timeout: Duration,
+) -> EndpointResolution {
+    await_bounded_blocking_resolution(dns_resolution_gate(), timeout, move || {
+        resolve_and_validate_endpoint(&endpoint)
+    })
+    .await
+}
+
+async fn await_bounded_blocking_resolution<F>(
+    gate: Arc<Semaphore>,
+    timeout: Duration,
+    resolve: F,
+) -> EndpointResolution
+where
+    F: FnOnce() -> EndpointResolution + Send + 'static,
+{
+    let deadline = tokio::time::Instant::now() + timeout;
+    let permit = match tokio::time::timeout_at(deadline, gate.acquire_owned()).await {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(_)) => return Err(McpStreamableHttpFailure::RuntimeUnavailable),
+        Err(_) => return Err(McpStreamableHttpFailure::DnsResolutionTimeout),
+    };
+
+    let task = tokio::task::spawn_blocking(move || {
+        // A timed-out resolver cannot be forcibly cancelled. Keep the slot
+        // occupied until it exits so repeated requests cannot accumulate
+        // detached blocking resolver workers.
+        let _permit = permit;
+        resolve()
+    });
+
+    match tokio::time::timeout_at(deadline, task).await {
+        Err(_) => Err(McpStreamableHttpFailure::DnsResolutionTimeout),
+        Ok(Err(_)) => Err(McpStreamableHttpFailure::RuntimeUnavailable),
+        Ok(Ok(result)) => result,
+    }
+}
+
 fn map_registry_failure(failure: McpServerRegistryFailure) -> McpStreamableHttpFailure {
     match failure {
         McpServerRegistryFailure::NotFound => McpStreamableHttpFailure::ServerNotFound,
@@ -522,6 +572,71 @@ fn build_pinned_http_client_with_timeouts(
         .map_err(|_| McpStreamableHttpFailure::HttpClientBuildFailed)
 }
 
+/// Owns one managed Tokio runtime for MCP discovery operations.
+///
+/// The desktop invokes the Application use case from a GPUI background task.
+/// Network I/O therefore never runs on the render thread, and the runtime is
+/// created once during composition rather than once per discovery call.
+pub struct TokioMcpStreamableHttpDiscoveryAdapter {
+    runtime: Option<tokio::runtime::Runtime>,
+}
+
+impl std::fmt::Debug for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("TokioMcpStreamableHttpDiscoveryAdapter([managed-runtime])")
+    }
+}
+
+impl TokioMcpStreamableHttpDiscoveryAdapter {
+    pub fn new() -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("capri-mcp-discovery")
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            runtime: Some(runtime),
+        })
+    }
+}
+
+impl Drop for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+        }
+    }
+}
+
+impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
+    fn discover(
+        &self,
+        registry: McpServerRegistryService,
+        catalog: McpToolCatalogService,
+        server_id: capri_domain::mcp::McpServerId,
+        permit: McpServerConnectionPermit,
+    ) -> Result<McpDiscoverySummary, McpDiscoveryFailure> {
+        let runtime = self
+            .runtime
+            .as_ref()
+            .ok_or(McpDiscoveryFailure::AdapterUnavailable)?;
+        let tools = runtime
+            .block_on(discover_streamable_http_tools(
+                registry,
+                catalog.clone(),
+                permit,
+            ))
+            .map_err(|_| McpDiscoveryFailure::DiscoveryFailed)?;
+        let resources = catalog
+            .list_resource_summaries_by_server_id(server_id.as_str())
+            .map_err(|_| McpDiscoveryFailure::CatalogUnavailable)?;
+        Ok(McpDiscoverySummary {
+            tools_discovered: tools.len(),
+            resources_discovered: resources.len(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,6 +664,61 @@ mod tests {
     }
 
     #[test]
+    fn reqwest_connects_to_the_explicitly_pinned_hostname_address() {
+        use std::io::{Read, Write};
+        use std::net::{IpAddr, Ipv4Addr, TcpListener};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let endpoint = endpoint(&format!("http://localhost:{}/mcp", address.port()));
+        let pinned = [address];
+        let client = build_pinned_http_client(&endpoint, Some("localhost"), &pinned).unwrap();
+        let expected_host = format!("host: localhost:{}", address.port());
+
+        let server_thread = thread::spawn(move || {
+            let (mut stream, peer) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            assert_eq!(peer.ip(), IpAddr::V4(Ipv4Addr::LOCALHOST));
+
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            loop {
+                let count = stream.read(&mut buffer).unwrap();
+                assert!(
+                    count > 0,
+                    "HTTP client closed before sending request headers"
+                );
+                request.extend_from_slice(&buffer[..count]);
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
+            assert!(request.starts_with("get /mcp http/1.1"));
+            assert!(
+                request.lines().any(|line| line == expected_host.as_str()),
+                "the HTTP Host header must retain the configured hostname"
+            );
+
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .unwrap();
+        });
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let status = runtime
+            .block_on(async { client.get(endpoint.as_str()).send().await.unwrap().status() });
+        server_thread.join().unwrap();
+        assert_eq!(status, reqwest::StatusCode::OK);
+    }
+
+    #[test]
     fn transport_preparation_does_not_open_a_socket() {
         use std::net::TcpListener;
 
@@ -569,6 +739,129 @@ mod tests {
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock,
             "preparing a transport must not initiate a TCP connection"
+        );
+    }
+
+    #[test]
+    fn dns_resolution_waiter_times_out_without_spawning_another_blocking_worker() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let gate = Arc::new(Semaphore::new(1));
+            let held = gate.clone().acquire_owned().await.unwrap();
+            let started = Arc::new(AtomicBool::new(false));
+            let started_in_task = started.clone();
+
+            let result = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(10),
+                move || {
+                    started_in_task.store(true, Ordering::SeqCst);
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+
+            assert_eq!(result, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+            assert!(!started.load(Ordering::SeqCst));
+            drop(held);
+
+            let result = await_bounded_blocking_resolution(gate, Duration::from_secs(1), || {
+                Ok((None, Vec::new()))
+            })
+            .await;
+            assert_eq!(result, Ok((None, Vec::new())));
+        });
+    }
+
+    #[test]
+    fn timed_out_dns_worker_keeps_global_slot_until_resolver_returns() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+        use std::time::Instant;
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let gate = Arc::new(Semaphore::new(1));
+            let started = Arc::new(AtomicBool::new(false));
+            let started_in_task = started.clone();
+
+            let first = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(5),
+                move || {
+                    started_in_task.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(100));
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+            assert_eq!(first, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+
+            let wait_started = Instant::now();
+            while !started.load(Ordering::SeqCst) && wait_started.elapsed() < Duration::from_secs(1)
+            {
+                thread::yield_now();
+            }
+            assert!(started.load(Ordering::SeqCst));
+
+            let second_started = Arc::new(AtomicBool::new(false));
+            let second_started_in_task = second_started.clone();
+            let second = await_bounded_blocking_resolution(
+                gate.clone(),
+                Duration::from_millis(5),
+                move || {
+                    second_started_in_task.store(true, Ordering::SeqCst);
+                    Ok((None, Vec::new()))
+                },
+            )
+            .await;
+            assert_eq!(second, Err(McpStreamableHttpFailure::DnsResolutionTimeout));
+            assert!(!second_started.load(Ordering::SeqCst));
+            assert_eq!(gate.available_permits(), 0);
+
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            assert_eq!(gate.available_permits(), 1);
+        });
+    }
+
+    #[test]
+    fn managed_runtime_drop_does_not_wait_indefinitely_for_blocking_work() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::thread;
+        use std::time::Instant;
+
+        let adapter = TokioMcpStreamableHttpDiscoveryAdapter::new().unwrap();
+        let worker_started = Arc::new(AtomicBool::new(false));
+        let worker_started_in_task = worker_started.clone();
+        adapter.runtime.as_ref().unwrap().block_on(async move {
+            tokio::task::spawn_blocking(move || {
+                worker_started_in_task.store(true, Ordering::SeqCst);
+                thread::sleep(Duration::from_secs(2));
+            });
+        });
+
+        let wait_started = Instant::now();
+        while !worker_started.load(Ordering::SeqCst)
+            && wait_started.elapsed() < Duration::from_secs(1)
+        {
+            thread::yield_now();
+        }
+        assert!(worker_started.load(Ordering::SeqCst));
+
+        let shutdown_started = Instant::now();
+        drop(adapter);
+        assert!(
+            shutdown_started.elapsed() < Duration::from_millis(1500),
+            "managed runtime shutdown must have a finite upper bound"
         );
     }
 
@@ -1492,6 +1785,23 @@ mod tests {
                     let _ = stream.write_all(response_for_server.as_bytes());
                 }
             }
+
+            if response_for_server.contains("The access token expired") {
+                listener.set_nonblocking(true).unwrap();
+                let retry_deadline = std::time::Instant::now() + Duration::from_millis(300);
+                loop {
+                    match listener.accept() {
+                        Ok(_) => panic!("unexpected retry after expired-auth challenge"),
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            if std::time::Instant::now() >= retry_deadline {
+                                break;
+                            }
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(error) => panic!("retry-check failed: {error}"),
+                    }
+                }
+            }
         });
 
         let registry_store =
@@ -1537,8 +1847,12 @@ mod tests {
     }
 
     fn listing_http_response(status: &str, body: &str) -> String {
+        listing_http_response_with_headers(status, "", body)
+    }
+
+    fn listing_http_response_with_headers(status: &str, extra_headers: &str, body: &str) -> String {
         format!(
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "HTTP/1.1 {status}\r\n{extra_headers}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
             body
         )
@@ -1548,6 +1862,21 @@ mod tests {
     fn unauthorized_mcp_response_fails_closed_without_sending_credentials() {
         let body = "{}";
         let response = listing_http_response("401 Unauthorized", body);
+        assert_eq!(
+            run_discovery_with_listing_response(response),
+            Err(McpStreamableHttpFailure::ToolListingFailed)
+        );
+    }
+
+    #[test]
+    fn expired_bearer_challenge_fails_closed_without_credentials_or_retry() {
+        let body = "{}";
+        let challenge = concat!(
+            "WWW-Authenticate: Bearer error=\"invalid_token\", ",
+            "error_description=\"The access token expired\"\r\n"
+        );
+        let response = listing_http_response_with_headers("401 Unauthorized", challenge, body);
+
         assert_eq!(
             run_discovery_with_listing_response(response),
             Err(McpStreamableHttpFailure::ToolListingFailed)
