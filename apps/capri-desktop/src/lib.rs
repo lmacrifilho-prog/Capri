@@ -7225,8 +7225,8 @@ impl CapriRootView {
                     "Servidores MCP",
                     "Gerencie o inventário local, inspecione ferramentas remotas como dados não confiáveis e registre revisões humanas. Revogação é permanente; revisão não habilita execução.",
                 ))
-                .child(self.mcp_server_inventory_panel(cx))
                 .child(self.browser_workspace(cx))
+                .child(self.mcp_server_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
         } else if self.active_route == AppRoute::Agents {
             page = page
@@ -8526,16 +8526,6 @@ mod tests {
 
         view.update_in(cx, |view, window, _cx| {
             view.active_route = AppRoute::McpServers;
-            window.refresh();
-        });
-        cx.run_until_parked();
-        cx.update(|window, app| {
-            window.draw(app).clear(app);
-        });
-
-        // scroll_to_bottom needs the first layout pass to measure the content extent.
-        view.update_in(cx, |view, window, _cx| {
-            view.content_scroll.scroll_to_bottom();
             window.refresh();
         });
         cx.run_until_parked();
