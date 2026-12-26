@@ -10,6 +10,7 @@ use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
+use std::time::Duration;
 use windows_webview::{
     ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
 };
@@ -150,10 +151,13 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                 eprintln!("Capri isolated WebView2 session ended with an error: {error:?}");
             }
 
-            // Private-mode browsing data is not retained intentionally. If WebView2
-            // still holds a profile file, leave the ACL-protected folder in place;
-            // never broaden permissions or fall back to an unprotected temp path.
-            if let Err(error) = std::fs::remove_dir_all(&cleanup_directory) {
+            // WebView2 may release profile handles shortly after the window loop
+            // returns. Retry only transient Windows sharing/lock violations; do
+            // not retry ACL or other permission failures and never alter the DACL.
+            if let Err(error) = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            ) {
                 eprintln!(
                     "Capri isolated WebView2 profile cleanup was incomplete ({error}); protected folder retained."
                 );
@@ -184,5 +188,89 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
                 BrowserLaunchFailure::BrowserThreadUnavailable
             }
         })
+    }
+}
+
+
+/// Removes a closed WebView2 session directory, retrying only transient Windows
+/// sharing/lock violations. The bounded retry never changes directory permissions.
+fn remove_profile_directory_with_retry<F>(
+    directory: &std::path::Path,
+    mut remove: F,
+) -> std::io::Result<()>
+where
+    F: FnMut(&std::path::Path) -> std::io::Result<()>,
+{
+    const MAX_ATTEMPTS: u8 = 9;
+    const RETRY_DELAY: Duration = Duration::from_millis(250);
+
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        match remove(directory) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error)
+                if attempt < MAX_ATTEMPTS
+                    && matches!(error.raw_os_error(), Some(32) | Some(33)) =>
+            {
+                thread::sleep(RETRY_DELAY);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod profile_cleanup_tests {
+    use super::remove_profile_directory_with_retry;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(1);
+
+    fn unique_test_directory() -> std::path::PathBuf {
+        let sequence = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "capri-webview-cleanup-test-{}-{sequence}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn retries_transient_sharing_violations_until_profile_is_removed() {
+        let directory = unique_test_directory();
+        std::fs::create_dir_all(&directory).expect("create isolated test directory");
+        std::fs::write(directory.join("profile.dat"), b"test").expect("create test profile file");
+        let mut attempts = 0;
+
+        remove_profile_directory_with_retry(&directory, |path| {
+            attempts += 1;
+            if attempts < 3 {
+                return Err(std::io::Error::from_raw_os_error(32));
+            }
+            std::fs::remove_dir_all(path)
+        })
+        .expect("transient profile lock should be retried");
+
+        assert_eq!(attempts, 3);
+        assert!(!directory.exists());
+    }
+
+    #[test]
+    fn does_not_retry_permission_errors() {
+        let directory = unique_test_directory();
+        let mut attempts = 0;
+
+        let error = remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "simulated ACL failure",
+            ))
+        })
+        .expect_err("permission errors must remain failures");
+
+        assert_eq!(attempts, 1);
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
 }
