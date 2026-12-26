@@ -513,3 +513,10 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - PR #26: HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`, com dois testes de cleanup adicionais; sem CI associada ao SHA. Remoção física do perfil no runtime Browser ainda NOT_VERIFIED; #1650 é evidência do HEAD anterior com fallback DACL.
 - R5, DNS rebinding/TOCTOU, redirects, service/shared workers e crash recovery permanecem OPEN. CR-0001 aguarda decisão humana; FR-014 segue Must.
 - PRs #23–#29 continuam Draft/open; sem merge; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 não está pronta para DONE.
+
+## Atualização de branch PR #26 — CI #1673 — 2026-12-26
+
+- PR #26 HEAD `7beddce1045a92380130376fce5897b361d8ac50`; branch reconciliada com a base #23, `ahead_by=17 / behind_by=0`, GitHub `mergeable=true`, Draft.
+- CI #1671 cancelada após encontrar whitespace de rustfmt; fix no commit `9f8459e94fa45f555020bca475be543b8880690b`. CI #1672 cancelada durante novo avanço de branch. CI #1673 / run `52025293874` é a validação mais recente e estava em andamento no último snapshot.
+- Cleanup de perfil permanece NOT_VERIFIED até CI #1673 demonstrar remoção física ou fallback DACL segura, com logs/artefatos correspondentes.
+- PR #27 source-kind-aware não está integrada na branch #26. FR-014 Must; M0012 NOT_READY_FOR_DONE.
