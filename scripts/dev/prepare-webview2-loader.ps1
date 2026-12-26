@@ -19,6 +19,7 @@ $PackageFile = "$PackageIdLower.$PackageVersion.nupkg"
 $PackageBaseUri = "https://api.nuget.org/v3-flatcontainer/$PackageIdLower/$PackageVersion"
 $PackageUri = "$PackageBaseUri/$PackageFile"
 $PackageHashUri = "$PackageUri.sha512"
+$PackageMetadataUri = "https://www.nuget.org/api/v2/Packages(Id='$PackageId',Version='$PackageVersion')"
 $RuntimeArchitecture = if ($Architecture -eq "x64") { "win-x64" } else { "win-arm64" }
 $ExpectedMachine = if ($Architecture -eq "x64") { [uint16]0x8664 } else { [uint16]0xAA64 }
 $RelativeLoaderPath = "runtimes/$RuntimeArchitecture/native/WebView2Loader.dll"
@@ -74,6 +75,88 @@ function Assert-MicrosoftSignedLoader {
     }
 }
 
+function Get-PublishedPackageHash {
+    param(
+        [Parameter(Mandatory = $true)][string]$FlatContainerHashUri,
+        [Parameter(Mandatory = $true)][string]$MetadataUri,
+        [Parameter(Mandatory = $true)][string]$ExpectedId,
+        [Parameter(Mandatory = $true)][string]$ExpectedVersion,
+        [Parameter(Mandatory = $true)][string]$CachePath
+    )
+
+    # Prefer the v3 flat-container hash file. Some package versions may be
+    # downloadable while this companion blob is absent, so fall back to the
+    # official nuget.org package metadata endpoint without bypassing verification.
+    $flatHashDownloaded = $false
+    try {
+        Invoke-WebRequest -Uri $FlatContainerHashUri -OutFile $CachePath
+        $flatHashDownloaded = $true
+    }
+    catch {
+        Remove-Item -LiteralPath $CachePath -Force -ErrorAction SilentlyContinue
+        Write-Warning "NuGet flat-container SHA-512 blob was unavailable; resolving the pinned package hash from nuget.org package metadata."
+    }
+
+    if ($flatHashDownloaded) {
+        $hash = (Get-Content -LiteralPath $CachePath -Raw).Trim()
+        if ([string]::IsNullOrWhiteSpace($hash)) {
+            throw "NuGet retornou um SHA-512 vazio para o pacote."
+        }
+        return [pscustomobject]@{
+            Hash = $hash
+            PackageSize = $null
+            Source = "v3-flat-container"
+        }
+    }
+
+    $metadataResponse = Invoke-WebRequest -Uri $MetadataUri
+    [xml]$metadataDocument = $metadataResponse.Content
+
+    $idNodes = $metadataDocument.SelectNodes("//*[local-name()='Id']")
+    $versionNodes = $metadataDocument.SelectNodes("//*[local-name()='Version']")
+    $hashNodes = $metadataDocument.SelectNodes("//*[local-name()='PackageHash']")
+    $algorithmNodes = $metadataDocument.SelectNodes("//*[local-name()='PackageHashAlgorithm']")
+    $sizeNodes = $metadataDocument.SelectNodes("//*[local-name()='PackageSize']")
+
+    if ($idNodes.Count -ne 1 -or $versionNodes.Count -ne 1 -or
+        $hashNodes.Count -ne 1 -or $algorithmNodes.Count -ne 1 -or
+        $sizeNodes.Count -ne 1) {
+        throw "Metadados NuGet incompletos ou ambíguos para $ExpectedId $ExpectedVersion."
+    }
+
+    if ($idNodes[0].InnerText -ine $ExpectedId -or
+        $versionNodes[0].InnerText -cne $ExpectedVersion) {
+        throw "A identidade do pacote retornada pelo NuGet não corresponde à versão fixada."
+    }
+
+    if ($algorithmNodes[0].InnerText -cne "SHA512") {
+        throw "O NuGet não publicou SHA512 para $ExpectedId $ExpectedVersion; algoritmo recebido: $($algorithmNodes[0].InnerText)."
+    }
+
+    $hash = $hashNodes[0].InnerText.Trim()
+    if ([string]::IsNullOrWhiteSpace($hash)) {
+        throw "NuGet retornou um SHA-512 vazio na metadata do pacote."
+    }
+
+    [long]$packageSize = 0
+    $parsedSize = [long]::TryParse(
+        $sizeNodes[0].InnerText,
+        [System.Globalization.NumberStyles]::None,
+        [System.Globalization.CultureInfo]::InvariantCulture,
+        [ref]$packageSize
+    )
+    if (-not $parsedSize -or $packageSize -le 0) {
+        throw "NuGet retornou um tamanho de pacote inválido para $ExpectedId $ExpectedVersion."
+    }
+
+    [System.IO.File]::WriteAllText($CachePath, $hash, [System.Text.Encoding]::ASCII)
+    return [pscustomobject]@{
+        Hash = $hash
+        PackageSize = $packageSize
+        Source = "nuget.org-package-metadata"
+    }
+}
+
 $cacheRoot = if ($env:LOCALAPPDATA) {
     Join-Path $env:LOCALAPPDATA "Capri\build-cache\Microsoft.Web.WebView2\$PackageVersion"
 } else {
@@ -83,21 +166,29 @@ $packagePath = Join-Path $cacheRoot $PackageFile
 $hashPath = "$packagePath.sha512"
 $zipPath = Join-Path $cacheRoot "$PackageIdLower.$PackageVersion.zip"
 $extractRoot = Join-Path $cacheRoot "package"
-$sourceDll = Join-Path $extractRoot ($RelativeLoaderPath -replace "/", "\")
+$sourceDll = Join-Path $extractRoot ($RelativeLoaderPath -replace "/", [string][System.IO.Path]::DirectorySeparatorChar)
 $destination = [System.IO.Path]::GetFullPath($DestinationDirectory)
 $destinationDll = Join-Path $destination "WebView2Loader.dll"
 
 New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 
-if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $hashPath -PathType Leaf)) {
+if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) {
     Write-Host "Downloading pinned Microsoft.Web.WebView2 $PackageVersion ($RuntimeArchitecture)."
     Invoke-WebRequest -Uri $PackageUri -OutFile $packagePath
-    Invoke-WebRequest -Uri $PackageHashUri -OutFile $hashPath
 }
 
-$publishedHash = (Get-Content -LiteralPath $hashPath -Raw).Trim()
+if (-not (Test-Path -LiteralPath $hashPath -PathType Leaf)) {
+    $hashMetadata = Get-PublishedPackageHash -FlatContainerHashUri $PackageHashUri -MetadataUri $PackageMetadataUri -ExpectedId $PackageId -ExpectedVersion $PackageVersion -CachePath $hashPath
+} else {
+    $hashMetadata = [pscustomobject]@{
+        Hash = (Get-Content -LiteralPath $hashPath -Raw).Trim()
+        PackageSize = $null
+        Source = "verified-cache"
+    }
+}
+
+$publishedHash = $hashMetadata.Hash
 try {
     $publishedHashBytes = [Convert]::FromBase64String($publishedHash)
 }
@@ -107,13 +198,20 @@ catch {
 if ($publishedHashBytes.Length -ne 64) {
     throw "O SHA-512 publicado pelo NuGet não tem 64 bytes."
 }
+
 $packageBytes = [System.IO.File]::ReadAllBytes($packagePath)
+if ($null -ne $hashMetadata.PackageSize -and
+    $packageBytes.LongLength -ne $hashMetadata.PackageSize) {
+    throw "O tamanho do pacote baixado diverge da metadata publicada pelo NuGet."
+}
 $actualHashBytes = [System.Security.Cryptography.SHA512]::HashData($packageBytes)
 $actualHash = [Convert]::ToBase64String($actualHashBytes)
 if ($actualHash -cne $publishedHash) {
     Remove-Item -LiteralPath $packagePath, $hashPath -Force -ErrorAction SilentlyContinue
     throw "SHA-512 do pacote NuGet não corresponde ao hash publicado pelo feed."
 }
+
+Write-Host ("Package SHA-512 verified using {0}." -f $hashMetadata.Source)
 
 if (-not (Test-Path -LiteralPath $sourceDll -PathType Leaf)) {
     if (Test-Path -LiteralPath $extractRoot) {
