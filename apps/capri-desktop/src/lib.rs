@@ -8551,7 +8551,7 @@ mod tests {
 
         view.update_in(cx, |view, _window, cx| {
             view.browser_address_editor.update(cx, |editor, cx| {
-                editor.text = "   \\t  ".to_owned();
+                editor.text = "   \t  ".to_owned();
                 editor.selection = editor.text.len()..editor.text.len();
                 editor.marked_range = None;
                 cx.notify();
