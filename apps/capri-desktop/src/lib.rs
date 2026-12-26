@@ -6757,7 +6757,6 @@ impl CapriRootView {
             )
     }
 
-
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
