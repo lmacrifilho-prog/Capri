@@ -278,3 +278,10 @@ Nenhuma PR foi mesclada. As PRs #23–#29 permanecem Draft/open; main permanece 
 - Run #1671 (`52025075462`) cancelada ao avançar branch, mas revelou rustfmt. Run #1672 (`52025228369`) cancelada após outro avanço. Run #1673 (`52025293874`) valida o HEAD atual; jobs x64, ARM64 GUI e RustSec estavam em andamento na última consulta.
 - Acompanhar #1673. Nos logs, conferir testes `profile_cleanup_tests::treats_missing_profile_directory_as_success_without_retry` e `caps_transient_lock_retries_at_nine_attempts`; conferir BrowserSession real: URL/título, janela, WM_CLOSE, processo host e perfil removido fisicamente ou DACL protegida. Não confundir fallback DACL com cleanup físico.
 - Não presumir source-kind filter da #27 dentro da #26. Proxy Chromium não é boundary de produção: browser flags são instáveis e `proxy-server` é limitado a HTTP/HTTPS; WebResourceRequested deferral é candidato a host relay, ainda sem cobertura de canais não HTTP.
+
+
+## R5 — direção upstream identificada — 2026-12-26
+
+A versão publicada GPUI 0.3.0 no Capri traz `ttf-parser` direto. A branch atual upstream GPUI (`dae5f99965b8da7f845223060411f6ad9058de72`) já moveu o parser principal para `skrifa 0.50` e usa `resvg/usvg 0.51`; o lock ainda recebe `ttf-parser` do `cosmic-text 0.19.0 -> fontdb 0.23`. A upstream cosmic-text PR [#526](https://github.com/pop-os/cosmic-text/pull/526) foi mergeada em 20-09-2026 e a branch main do cosmic-text já declara fontdb 0.24, que remove ttf-parser. A release publicada cosmic-text 0.19.0 ainda está em fontdb 0.23. Próximo passo seguro: avaliar pin upstream explícito em uma PR isolada, regenerar Cargo.lock via Cargo, executar text-system tests/goldens em Windows/Linux/macOS e auditar árvore completa. Não fazer atualização manual do lock nem aplicar waiver.
+
+Para `paste`, GPUI desativa AVIF, mas a aresta opcional image->ravif->rav1e continua no lock e o audit estrito acusa pacote; precisa de solução upstream para remover essa aresta do lock, não de waiver.
