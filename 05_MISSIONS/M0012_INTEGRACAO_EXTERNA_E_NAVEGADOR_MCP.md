@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP (registry, catálogo, review, Streamable HTTP, UI e registro guardado no ToolDispatcher) com 7/7 AC PASS apenas no escopo delimitado; CI PR #1594 / run `51859224284` passou Windows x64 e GUI (2/3 jobs), mas o gate RustSec falhou. `paste` não aparece no grafo normal/build Windows x64; `ttf-parser` permanece ativo via GPUI. Browser FR-014 Must, auditoria supply-chain, residual DNS/R2-R8 e CR-0001 continuam pendentes.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Existe implementação parcial de Browser/WebView2 (PR #22), com adapter e perfil ACL privado, mas sem smoke runtime de janela separada e sem proteção DNS rebinding para sub-recursos. PRs #23/#24 e CI #1634/#1637 em validação. Gate RustSec/licenças R5, residual DNS/runtime R2/R8 e decisão CR-0001 continuam pendentes; FR-014 segue Must.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -235,3 +235,12 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Grafo normal/build Windows x64 exclui `paste`, mas inclui `ttf-parser` através do GPUI/renderer. O `cargo audit` global continua bloqueado por ambos no Cargo.lock; nenhuma allowlist/ignore foi criada.
 - Revisão de metadados de licenças permanece aberta (25 ocorrências não-SPDX, quatro crates Capri sem `license`). M0012 segue IN_PROGRESS; 7/7 AC PASS é somente o slice MCP aprovado. Browser/CR-0001, R2/R8 e supply chain impedem DONE.
 - PR #16 reconciliada, `mergeable=true`; head `43cf5721079c94f94a420580bf6d3895a2c23625`; CI #1596 GUI PASS e x64 pendente. CI #1595 x64 pendente na última consulta. Main inalterada.
+
+## 22. Revisão parcial do Browser e validação pendente — 2026-12-26
+
+- A revisão estática de `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md` identifica no HEAD `e38b119ac9c9248cdc040594e0d8169dd34b9dac` uma implementação parcial: port Application, ação explícita na UI, adapter WebView2, diretório novo com ACL privada e modo privado, negação de popups/downloads/permissões e policy de navegação HTTPS.
+- Essa inspeção corrige descrições antigas de “nenhum código Browser”, mas não promove FR-014 ou ACs de Browser para PASS. O filtro de sub-recursos não resolve DNS nem fixa IPs no socket; DNS rebinding permanece risco aberto. A CI de janela atual não abre a janela WebView2 separada, portanto runtime/browser lifecycle continua NOT_VERIFIED.
+- PR #23: fallback do SHA-512 WebView2 com metadados do NuGet oficial, hash/size/arquitetura/Authenticode fail-closed e filtro de CI para PRs empilhadas sobre `fix/**`. HEAD `8f8e3a524a1a65837e7071d89f7ff049c0308320`; CI #1634/run `51937057660` em execução na última consulta.
+- PR #24: teste GPUI Windows para comprovar que renderização, endereço vazio e whitespace não iniciam; clique explícito com HTTPS aparada em uma chamada ao port recorder. Não abre browser real. HEAD `095816de4d75b16507a04e83c3e935bd91841bc1`; CI #1637/run `51937298104` em execução na última consulta. CI #1636 falhou antes de compilar/executar testes por Rustfmt; estilo corrigido no HEAD atual.
+- Ambas as PRs estão Draft e abertas; nenhuma foi mesclada. `main` continua em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`. CR-0001 segue pendente; R5 e R2/R8 continuam bloqueios; B-008 GATED. Não habilitar execução MCP remota, OAuth, STDIO, browser pessoal ou grants Sensitive/Destructive.
