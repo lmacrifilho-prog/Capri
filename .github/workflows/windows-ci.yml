@@ -120,6 +120,9 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
+          $prepareWebView2Loader = Join-Path $PWD "scripts\dev\prepare-webview2-loader.ps1"
+          & $prepareWebView2Loader -Architecture x64 -DestinationDirectory (Split-Path -Parent $exe)
+          if ($LASTEXITCODE -ne 0) { throw "Falha ao preparar WebView2Loader.dll para o executável x64 no host ARM64." }
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview

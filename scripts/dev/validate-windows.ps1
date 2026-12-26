@@ -197,6 +197,14 @@ try {
     if (-not (Test-Path $windowSmokeScript)) {
         throw "Smoke test de janela nativa não encontrado: $windowSmokeScript"
     }
+    $prepareWebView2Loader = Join-Path $RepoRoot "scripts\dev\prepare-webview2-loader.ps1"
+    if (-not (Test-Path -LiteralPath $prepareWebView2Loader -PathType Leaf)) {
+        throw "Preparação de WebView2Loader.dll ausente: $prepareWebView2Loader"
+    }
+    & $prepareWebView2Loader -Architecture x64 -DestinationDirectory (Split-Path -Parent $desktopExecutable)
+    if ($LASTEXITCODE -ne 0) {
+        throw "Falha ao preparar WebView2Loader.dll para Capri x64."
+    }
     & $windowSmokeScript -ExecutablePath $desktopExecutable
 }
 finally {
