@@ -7,15 +7,16 @@ pub struct Environment(pub(crate) ICoreWebView2Environment);
 impl Environment {
     /// Starts creating the default WebView2 environment.
     ///
-    /// Requires a COM STA with a message loop. `handler` receives the creation result at most once
-    /// on the calling thread and may run before this method returns. Errors can also return directly.
+    /// The calling thread must be a COM STA with a running message loop. `handler` runs at most
+    /// once on that thread after creation completes.
     pub fn create<F: FnOnce(Result<Self>) + 'static>(handler: F) -> Result<()> {
         create_environment(handler)
     }
 
     /// Starts creating a WebView2 environment configured by `options`.
     ///
-    /// Threading and error delivery follow [`Self::create`].
+    /// The calling thread must be a COM STA with a running message loop. `handler` runs at most
+    /// once on that thread after creation completes.
     pub fn create_with_options<F: FnOnce(Result<Self>) + 'static>(
         options: &EnvironmentOptions,
         handler: F,
@@ -27,13 +28,15 @@ impl Environment {
     ///
     /// `parent` must be a valid window handle owned by the calling thread. Keep it valid through
     /// completion and for the lifetime of the controller.
+    // HWND is an opaque handle; Rust does not dereference it.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn create_controller_for_hwnd<F: FnOnce(Result<Controller>) + 'static>(
         &self,
         parent: *mut core::ffi::c_void,
         handler: F,
     ) -> Result<()> {
         validate_parent(parent)?;
-        let handler = handler::ControllerCompleted::create(handler);
+        let handler = handler::ControllerCompleted::create(handler)?;
         unsafe { self.0.CreateCoreWebView2Controller(parent.cast(), &handler) }.ok()
     }
 
@@ -53,7 +56,7 @@ impl Environment {
 }
 
 fn create_environment<F: FnOnce(Result<Environment>) + 'static>(handler: F) -> Result<()> {
-    let handler = handler::EnvironmentCompleted::create(handler);
+    let handler = handler::EnvironmentCompleted::create(handler)?;
     unsafe { CreateCoreWebView2Environment(Interface::as_raw(&handler)).ok() }
 }
 
