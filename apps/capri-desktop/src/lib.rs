@@ -1004,15 +1004,6 @@ impl BrowserAddressEditor {
         cx.notify();
     }
 
-    fn insert_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let start = self.selection.start;
-        self.text.replace_range(self.selection.clone(), text);
-        let cursor = start + text.len();
-        self.selection = cursor..cursor;
-        self.marked_range = None;
-        window.notify_text_input_changed(&self.focus);
-        cx.notify();
-    }
 }
 
 impl EntityInputHandler for BrowserAddressEditor {
@@ -1230,7 +1221,7 @@ impl CapriRootView {
             .orchestration_session()
             .and_then(|handle| handle.snapshot().ok());
 
-        let browser_address_editor = cx.new(|cx| BrowserAddressEditor::new(cx));
+        let browser_address_editor = cx.new(BrowserAddressEditor::new);
         cx.observe(&browser_address_editor, |_, _, cx| cx.notify())
             .detach();
         let view = Self {
