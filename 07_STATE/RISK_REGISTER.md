@@ -446,3 +446,18 @@ Estado consultado no GitHub:
 ### Gate de dependências R5
 
 O audit global continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`, unmaintained) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`, unmaintained). O lockfile associa `paste` ao grafo AVIF `rav1e`/imagem; `ttf-parser` está no grafo de renderização/fontes GPUI e outros renderizadores. Nenhuma allowlist, waiver ou redução de `--deny warnings` foi feita. Sem correção upstream compatível ou decisão humana formal, R5 permanece OPEN.
+
+
+## Atualização M0012 — smoke Browser e upstream R5 — 2026-12-26
+
+| ID | Estado | Evidência / próximo controle |
+|---|---|---|
+| M0012-R5 | **OPEN — AUDIT BLOCKED / UPSTREAM REMEDIATION REQUIRED** | CI #1638 e #1650 geraram e validaram SBOMs, mas cargo audit --deny warnings falhou por RUSTSEC-2024-0436 (paste 1.0.15) e RUSTSEC-2026-0192 (ttf-parser 0.25.1). RustSec declara sem versão patched. O primeiro está no grafo AVIF/rav1e; o segundo é dependência GPUI 0.3.0. pastey é uma alternativa potencial que exige provar compatibilidade de macro/alias/licença; skrifa é alternativa para parser de fontes, mas não drop-in e requer migração upstream GPUI. Não adicionar patch/override ad hoc.
+| M0012-R6 | **PARTIALLY MITIGATED — RUNTIME SMOKE PASS / DNS OPEN** | CI #1650 / run 51940109284: janela WebView2 separada, NavigationCompleted success, https://example.com/, title Example Domain, captura e fechamento PASS no Windows 11 ARM64 host / x64 target. Perfil ficou retido por arquivos bloqueados; DACL protegida e principals permitidos foram verificados. DNS rebinding de sub-recursos, Win10 22H2, host x64 Browser e crash recovery seguem abertos.
+| M0012-R2/R8 | **OPEN — RESOLVER/CANCELATION RESIDUAL** | Smoke Browser não altera nem fecha o risco do resolvedor DNS do SO bloqueante. Requer arquitetura de rede que valide/pine IP por conexão e testes de cancelamento/crash. |
+
+### Execuções recentes
+- #1638 / run 51937937750, PR #23: Windows x64 PASS, Windows 11 ARM64 host/x64 target PASS; RustSec FAIL.
+- #1650 / run 51940109284, PR #26: Windows x64 PASS, GUI ARM64/x64 PASS com Browser runtime smoke; RustSec FAIL. Artifact 17909895653, SHA-256 5b05150195c8da1fa3a20ef6849036cf9ae0daf9eeae000cfbc98cfc674a799c.
+- #1651 / run 51963505573, PR #24, HEAD dbc1b2bf864faa3575f12601507260a5478bc15a: em andamento na última consulta. Browser panel foi reposicionado antes do inventário MCP para tornar o teste de clique visível sem scroll sintético.
+- Nenhuma allowlist RustSec, waiver ou redução de --deny warnings foi introduzida. Nenhum PR foi mesclado; main permaneceu inalterada.
