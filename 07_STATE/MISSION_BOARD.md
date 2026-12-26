@@ -504,3 +504,12 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - **R5:** o audit no #1668 permanece vermelho por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). Os avisos são de crates não mantidos, sem versões corrigidas indicadas; `ttf-parser` é dependência ativa via GPUI, enquanto `paste` está no lockfile pela cadeia AVIF opcional e fora do grafo Windows x64 normal/build inspecionado. Manter `cargo audit --deny warnings`; sem waiver, allowlist ou ocultação.
 - **Segurança Browser:** o gate DNS rebinding/TOCTOU com pinning ao socket permanece aberto; também pendem redirects adversariais, service/shared workers, crash recovery, cobertura de Win10 22H2/host x64 Browser e cleanup real do perfil no BrowserSession após o novo helper.
 - **Governança:** PRs #23–#29 permanecem Draft/open. Nenhum merge foi executado. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; FR-014 continua Must; CR-0001 continua DRAFT — AWAITING HUMAN DECISION.
+
+
+## Atualização live M0012 — 2026-12-26
+
+- CI #1668 / PR #23: Windows x64 e Windows 11 ARM64 host/x64 target PASS; testes do cleanup helper para lock transitório e permissão passaram no runner GUI. Audit RustSec FAIL; SBOMs geradas/validadas/publicadas.
+- CI #1670 / PR #29: Windows x64 e ARM64 host/x64 target PASS. Os logs confirmam execução e aprovação dos testes da policy IPv6; RustSec/SBOM foi o único job em failure.
+- PR #26: HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`, com dois testes de cleanup adicionais; sem CI associada ao SHA. Remoção física do perfil no runtime Browser ainda NOT_VERIFIED; #1650 é evidência do HEAD anterior com fallback DACL.
+- R5, DNS rebinding/TOCTOU, redirects, service/shared workers e crash recovery permanecem OPEN. CR-0001 aguarda decisão humana; FR-014 segue Must.
+- PRs #23–#29 continuam Draft/open; sem merge; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 não está pronta para DONE.
