@@ -385,3 +385,16 @@ Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`
 
 - CI #1594 / run `51859224284`: Windows x64 e GUI **SUCCESS**; supply-chain **FAIL**. Evidência detalhada em `07_STATE/EVIDENCE/M0012/CI-RUN-51859224284-SUPPLY-CHAIN-2026-12-25.md`.
 - Nenhum advisory foi ignorado ou aceito. Nenhuma licença foi atribuída ao produto por inferência. B-008 permanece GATED.
+
+## M0012 — revisão factual de Browser e validação CI — 2026-12-26
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R2 | **MITIGATED WITH RESIDUAL — NO CHANGE** | Resolver DNS do SO permanece bloqueante; deadline, gate de uma vaga e shutdown bounded limitam impacto, mas não comprovam cancelamento forçado. |
+| M0012-R5 | **OPEN — AUDIT BLOCKED / VALIDATION RUNNING** | No último snapshot concluído, `cargo audit --deny warnings` bloqueou por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`); SBOM CycloneDX havia passado. CI #1634/run `51937057660` ainda estava executando o job supply-chain; não inferir resultado final. |
+| M0012-R6 | **OPEN — PARTIAL BROWSER IMPLEMENTATION / NOT RUNTIME VERIFIED** | HEAD `e38b119` contém port Application, UI de abertura explícita, adapter WebView2 e diretório de sessão com ACL privada/modo privado. Não existe evidência de smoke real da janela WebView2 separada. A policy de sub-recursos não resolve DNS nem fixa IP; DNS rebinding permanece. Revisão: `07_STATE/EVIDENCE/M0012/BROWSER-IMPLEMENTATION-REVIEW-2026-12-26.md`. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL / NO CHANGE** | Resolver bloqueante pode continuar após deadline/shutdown; não declarar cancelamento forçado nem encerrar o risco sem teste ou aceitação explícita. |
+
+- PR #23 Draft: fix do SHA-512 do pacote WebView2, com fallback para metadados NuGet oficiais mantendo SHA-512, tamanho, identidade, arquitetura PE e Authenticode; CI #1634 aguardando.
+- PR #24 Draft: teste GPUI Windows com port recorder para clique explícito e rejeição de vazio/whitespace; CI #1637 aguardando. A falha anterior #1636 foi Rustfmt antes de build/test e foi corrigida; não converter em PASS até #1637 concluir.
+- PRs #23/#24 não foram mescladas; branch principal M0012 e `main` não alteradas por estas mudanças. CR-0001 continua aguardando decisão. B-008 continua GATED.
