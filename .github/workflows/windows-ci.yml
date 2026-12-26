@@ -14,6 +14,8 @@ on:
     branches:
       - main
       - "mission/**"
+      # Allow CI on stacked implementation PRs targeting a fix branch.
+      - "fix/**"
     paths:
       - "**"
       - "!**.md"
