@@ -4,9 +4,9 @@
 //! Every window gets a fresh, ACL-audited user-data directory and runs in private
 //! mode. Downloads, popups, site permissions and dev tools fail closed.
 
-use capri_application::browser::BrowserLaunchFailure;
 use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
 use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
+use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;

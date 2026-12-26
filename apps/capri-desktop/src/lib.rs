@@ -35,10 +35,10 @@ use capri_application::tools::{
 };
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, Div, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, KeyBinding,
-    PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle, SharedString,
-    TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas, div, px, rgb,
-    size,
+    App, Bounds, Context, Div, ElementInputHandler, Entity, EntityInputHandler, FocusHandle,
+    KeyBinding, PathPromptOptions, Pixels, Point, QuitMode, Render, Role, ScrollHandle,
+    SharedString, TitlebarOptions, UTF16Selection, Window, WindowBounds, WindowOptions, canvas,
+    div, px, rgb, size,
 };
 use std::collections::VecDeque;
 use std::ops::Range;
