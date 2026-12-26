@@ -8520,14 +8520,13 @@ mod tests {
         let port = Arc::new(RecordingBrowserLaunchPort::default());
         let runtime = ApplicationRuntime::start().with_browser_launch_port(port.clone());
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
-        // Browser is rendered after the MCP inventory in the same page. Give the
-        // test viewport enough height so its explicit action is mounted and hittable.
-        cx.simulate_resize(size(px(1600.0), px(4000.0)));
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
         cx.run_until_parked();
         cx.simulate_accessibility_activation();
 
         view.update_in(cx, |view, window, _cx| {
             view.active_route = AppRoute::McpServers;
+            view.content_scroll.scroll_to_bottom();
             window.refresh();
         });
         cx.run_until_parked();
