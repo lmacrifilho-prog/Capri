@@ -176,3 +176,12 @@ The current wrapper uses the older request filter. Microsoft says it does not co
 - O painel `mcp-isolated-browser-panel` e o botão `browser-open-session` agora têm seletores de depuração explícitos. O teste usa `runtime_with_reviewable_mcp_tools()`, o mesmo fixture da cobertura MCP que já passa, em vez do registro MCP vazio.
 - PR #24 continua Draft/open. CI #1656 / run `51966208078`, HEAD `3dda0b5512dac9bc1f6389f721e6c21f437f44d7`, ainda estava executando os dois jobs Windows; RustSec/SBOM falhou pelos advisories já conhecidos.
 - Não promover o teste de UI a PASS até que o teste `browser_launch_requires_explicit_click_and_delegates_typed_https_url` passe no x64 e no ARM64 host/x64 target.
+
+
+## Evidência atualizada — PRs #24, #27 e #28 — 2026-12-26
+
+- PR #24 / CI #1659: teste de abertura explícita por UI passou nos runners Windows x64 e Windows 11 ARM64 host/x64 target; 147 testes Application e 34 GPUI aprovados no runner GUI. O workflow só falha no audit RustSec.
+- PR #27: vendor agora usa o commit VCS exato do pacote publicado windows-webview 0.101.0 (`ac9f713f12ba61f08ad93636c7b5d602988b8320`). A alteração exige ICoreWebView2_22 no registro de filtros e propaga falha sem usar API legada. CI #1663 já passou a GUI ARM64 no HEAD anterior; x64 foi cancelado por novo commit de estilo. CI #1665 revalida o HEAD limpo `63cd645091e7848cf8b0f21d3bab06b55b951f7a` nos dois ambientes.
+- PR #28: fixture CI-only injeta iframe `https://example.org/` depois de carregar `https://example.com/`. O callback da policy cria marcador e responde HTML estático local; o PowerShell exige o marcador/URI exata. CI #1664 / run `51968734796` ainda estava em andamento na última consulta.
+- A evidência do #1650 continua limitada à navegação top-level e lifecycle normal de janela em Windows 11 ARM64 host/x64 target. O fixture #28 é a primeira prova explícita de iframe cross-origin e ainda precisa passar.
+- Mesmo com o filtro source-aware, DNS resolver/connection TOCTOU persiste enquanto a conexão final for resolvida independentemente pelo WebView2; DNS pinning e enforcement de todos os canais (workers, WebSocket, QUIC/UDP, DoH, preconnect) não estão implementados.
