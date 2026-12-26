@@ -322,13 +322,17 @@ fn seed_ci_mcp_discovery_fixture(runtime: &ApplicationRuntime) -> Result<(), Str
 
 #[cfg(all(windows, feature = "ci-browser-session-smoke"))]
 fn start_ci_browser_session_smoke(runtime: &ApplicationRuntime) -> Result<(), String> {
-    let service = runtime
-        .browser_launch_service()
-        .ok_or_else(|| "Browser launch port is not configured in the Windows CI runtime.".to_owned())?;
+    let service = runtime.browser_launch_service().ok_or_else(|| {
+        "Browser launch port is not configured in the Windows CI runtime.".to_owned()
+    })?;
     service
         .launch_isolated_session("https://example.com/")
-        .map_err(|failure| format!("Could not start the isolated WebView2 CI fixture: {failure:?}"))?;
-    eprintln!("CI M0012 Browser fixture requested: isolated WebView2 session for https://example.com/.");
+        .map_err(|failure| {
+            format!("Could not start the isolated WebView2 CI fixture: {failure:?}")
+        })?;
+    eprintln!(
+        "CI M0012 Browser fixture requested: isolated WebView2 session for https://example.com/."
+    );
     Ok(())
 }
 
