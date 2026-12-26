@@ -71,3 +71,28 @@ A inspeção do HEAD `e38b119ac9c9248cdc040594e0d8169dd34b9dac` demonstrou imple
 O código de filtragem de recursos não resolve DNS nem fixa endereços ao socket; o smoke atual da CI não abre a janela WebView2 separada. Portanto DoD-01 continua OPEN e o Browser não recebe PASS. PR #24 contém teste GPUI usando recorder, sem rede/WebView2 real; CI #1637 no HEAD `095816de4d75b16507a04e83c3e935bd91841bc1` teve RustSec/SBOM FAIL pelos mesmos dois advisories; as quatro SBOMs foram geradas no artifact `17908242046` (SHA-256 `5bbd7eb5f690131a4de32fc9730b5c2422a5b18fe86e5376948e8e7618a1bffa`). Os dois jobs Windows ainda estavam em execução na última consulta. PR #23 e CI #1634 também tiveram RustSec FAIL; jobs Windows seguem pendentes.
 
 Os gates DoD-02 (RustSec/licenças), DoD-03 (residual DNS resolver), DoD-04 (reconciliação da pilha PRs) e DoD-06 (revisão/integracão humana) permanecem abertos. M0012 segue `IN_PROGRESS / NOT_READY_FOR_DONE`; nenhuma CR foi aprovada, nenhum merge ocorreu e `main` não foi alterada.
+
+## Estado atualizado das PRs e CI — 2026-12-26
+
+| PR | Branch | HEAD | Base | Estado |
+|---|---|---|---|---|
+| #22 | mission/M0012-capability-negotiation | e38b119ac9c9248cdc040594e0d8169dd34b9dac | branch M0012 anterior | Draft/open |
+| #23 | fix/M0012-webview2-package-hash | 228b95695a488d9967de312311a25ff2c0ecb857 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #24 | test/M0012-browser-ui-explicit-launch | f6964aefed04d463d886ea8eee9d889bf595e509 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #25 | docs/M0012-browser-implementation-audit | 8cee03fdc8d89ce4621150aa65f37d15bca51932 | mission/M0012-discovery-integration | Draft/open, mergeable |
+| #26 | test/M0012-browser-runtime-smoke | b19195f0dbb73da4ed48fce91b698b3f67dfc57b | fix/M0012-webview2-package-hash | Draft/open, mergeable |
+
+A branch main permanece em SHA 4940282a88f95b113654cf379df26d96cdd484f2. Não houve merge, fechamento ou mudança de Draft para Ready.
+
+### Novas validações
+
+- **#1638 / run 51937937750**, PR #23, HEAD 228b95695a488d9967de312311a25ff2c0ecb857: RustSec/SBOM FAIL pelos advisories paste 1.0.15 e ttf-parser 0.25.1; jobs Windows x64 e Windows 11 ARM64/target x64 ainda in_progress.
+- **#1644 / run 51939185954**, PR #24, HEAD f6964aefed04d463d886ea8eee9d889bf595e509: jobs Windows x64, Windows 11 GUI ARM64/target x64 e RustSec/SBOM in_progress na última consulta. O teste UI agora usa viewport normal 1600x1800 e content_scroll.scroll_to_bottom() antes de exigir o painel e o botão Browser.
+- **#1643 / run 51938790851**, PR #26, HEAD b19195f0dbb73da4ed48fce91b698b3f67dfc57b: RustSec/SBOM FAIL pelos advisories conhecidos; jobs Windows x64 e GUI ARM64/target x64 in_progress na última consulta. O job GUI precisa executar -BrowserSession, capturar a janela WebView2 isolada, fechá-la e validar remoção ou DACL protegida do perfil.
+- A saída de logs de jobs ainda in_progress pode não estar disponível. Não inferir sucesso por ausência de log nem de status final.
+
+### Escopo da PR #26
+
+A feature ci-browser-session-smoke e variável CAPRI_CI_BROWSER_SESSION_SMOKE fazem o composition root solicitar a abertura de uma sessão https://example.com/ somente no build/runner CI. O script identifica o HWND pelo título “Capri — Navegador isolado” e pelo PID, captura essa janela separadamente, envia WM_CLOSE, verifica que a janela principal continua ativa e aguarda cleanup do diretório Session-*. Se persistir, só aceita DACL protegida com usuário atual, SYSTEM e Administrators; não remove manualmente nem amplia permissões.
+
+Esse smoke não valida DNS pinning/rebinding, conteúdo da página, autenticação, cookies nem crash recovery. A PR #24 continua responsável pelo teste UI→Application via recorder. FR-014 e Browser continuam sem PASS até resolver residual DNS e concluir os testes runtime.
