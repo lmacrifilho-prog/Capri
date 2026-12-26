@@ -117,7 +117,6 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     }
 }
 
-
 /// Adapter concreto WebView2; o composition root o injeta pela porta Application.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WebView2BrowserAdapter;
