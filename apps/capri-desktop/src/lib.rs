@@ -1231,6 +1231,8 @@ impl CapriRootView {
             .and_then(|handle| handle.snapshot().ok());
 
         let browser_address_editor = cx.new(|cx| BrowserAddressEditor::new(cx));
+        cx.observe(&browser_address_editor, |_, _, cx| cx.notify())
+            .detach();
         let view = Self {
             runtime,
             skill_approval_port,
