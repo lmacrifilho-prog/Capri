@@ -252,6 +252,7 @@ try {
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_CROSS_ORIGIN_REQUEST_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_CROSS_ORIGIN_REQUEST_PATH -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
@@ -259,6 +260,7 @@ try {
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_CROSS_ORIGIN_REQUEST_PATH -ErrorAction SilentlyContinue
     } elseif ($McpDiscovery) {
         $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
@@ -266,6 +268,7 @@ try {
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_CROSS_ORIGIN_REQUEST_PATH -ErrorAction SilentlyContinue
     } elseif ($BrowserSession) {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
         $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
@@ -281,6 +284,7 @@ try {
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_CROSS_ORIGIN_REQUEST_PATH -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
