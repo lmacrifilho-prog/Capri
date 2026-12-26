@@ -6886,6 +6886,7 @@ impl CapriRootView {
 
         div()
             .id("mcp-isolated-browser-panel")
+            .debug_selector(|| "mcp-isolated-browser-panel".to_string())
             .accessibility_id("capri.browser.isolated-panel")
             .flex()
             .flex_col()
@@ -6986,6 +6987,7 @@ impl CapriRootView {
             .child(
                 div()
                     .id("browser-open-session")
+                    .debug_selector(|| "browser-open-session".to_string())
                     .accessibility_id("capri.browser.open-isolated-session")
                     .role(Role::Button)
                     .focusable()
@@ -7225,8 +7227,8 @@ impl CapriRootView {
                     "Servidores MCP",
                     "Gerencie o inventário local, inspecione ferramentas remotas como dados não confiáveis e registre revisões humanas. Revogação é permanente; revisão não habilita execução.",
                 ))
-                .child(self.mcp_server_inventory_panel(cx))
                 .child(self.browser_workspace(cx))
+                .child(self.mcp_server_inventory_panel(cx))
                 .child(Self::render_feedback(ViewState::Empty));
         } else if self.active_route == AppRoute::Agents {
             page = page
@@ -8491,6 +8493,130 @@ mod tests {
         assert!(
             cx.debug_bounds("mcp-server-revoke-mcp-ui-server").is_none(),
             "revoked server must not expose a reactivation/revocation action"
+        );
+    }
+
+    #[cfg(windows)]
+    #[derive(Default)]
+    struct RecordingBrowserLaunchPort {
+        calls: std::sync::atomic::AtomicUsize,
+        last_url: std::sync::Mutex<Option<String>>,
+    }
+
+    impl capri_application::browser::BrowserLaunchPort for RecordingBrowserLaunchPort {
+        fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            *self
+                .last_url
+                .lock()
+                .expect("recording port lock should be available") = Some(initial_url.to_owned());
+            Ok(())
+        }
+    }
+
+    #[cfg(windows)]
+    #[gpui::test]
+    fn browser_launch_requires_explicit_click_and_delegates_typed_https_url(
+        cx: &mut TestAppContext,
+    ) {
+        let port = Arc::new(RecordingBrowserLaunchPort::default());
+        let (runtime, _server_id) =
+            capri_application::test_support::runtime_with_reviewable_mcp_tools();
+        let runtime = runtime.with_browser_launch_port(port.clone());
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let mut view = CapriRootView::new(runtime, cx);
+            // Start on the target route so the Browser workspace is part of the
+            // first rendered tree; this test isolates launch intent, not navigation.
+            view.active_route = AppRoute::McpServers;
+            view
+        });
+        cx.simulate_resize(size(px(1600.0), px(1800.0)));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        cx.update(|window, app| {
+            window.draw(app).clear(app);
+        });
+
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "rendering the Browser workspace must not launch a session"
+        );
+
+        assert!(
+            cx.debug_bounds("mcp-isolated-browser-panel").is_some(),
+            "Browser panel should be mounted after navigating to Servidores MCP"
+        );
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser workspace should expose its explicit launch button");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "an empty address must not reach the browser adapter"
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.browser_address_editor.update(cx, |editor, cx| {
+                editor.text = "   \t  ".to_owned();
+                editor.selection = editor.text.len()..editor.text.len();
+                editor.marked_range = None;
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser launch action should remain visible for a whitespace-only address");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "whitespace-only addresses must not reach the browser adapter"
+        );
+
+        view.update_in(cx, |view, _window, cx| {
+            view.browser_address_editor.update(cx, |editor, cx| {
+                editor.text = "  https://example.com/  ".to_owned();
+                editor.selection = editor.text.len()..editor.text.len();
+                editor.marked_range = None;
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        let open_button = cx
+            .debug_bounds("browser-open-session")
+            .expect("Browser launch action should remain visible after entering the address");
+        cx.simulate_click(open_button.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+
+        assert_eq!(
+            port.calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "one explicit activation must produce exactly one launch request"
+        );
+        assert_eq!(
+            port.last_url
+                .lock()
+                .expect("recording port lock should be available")
+                .as_deref(),
+            Some("https://example.com/")
+        );
+        let (notice, address) = view.read_with(cx, |view, cx| {
+            (
+                view.browser_notice.clone().unwrap_or_default(),
+                view.browser_address_editor.read(cx).text.clone(),
+            )
+        });
+        assert!(notice.contains("Solicitação enviada"));
+        assert!(
+            address.is_empty(),
+            "successful launch should clear the address editor"
         );
     }
 
