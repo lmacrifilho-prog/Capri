@@ -271,3 +271,10 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 3. Governance: FR-014 Must; CR-0001 aguarda decisão; M0012 permanece IN_PROGRESS / NOT_READY_FOR_DONE.
 
 Nenhuma PR foi mesclada. As PRs #23–#29 permanecem Draft/open; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+## Handoff incremental — PR #26 alinhada e CI #1673 — 2026-12-26
+
+- PR #26 HEAD `7beddce1045a92380130376fce5897b361d8ac50`; base #23 HEAD `a2432abe8d40a36840a37d5da512141892ced9f0`; `ahead_by=17`, `behind_by=0`, GitHub `mergeable=true`. Sincronização em `f1991bc666c3a7368ba93c13626ea7961b5cda7f` preservou histórico de ambos os lados; rustfmt corrigido em `9f8459e94fa45f555020bca475be543b8880690b`.
+- Run #1671 (`52025075462`) cancelada ao avançar branch, mas revelou rustfmt. Run #1672 (`52025228369`) cancelada após outro avanço. Run #1673 (`52025293874`) valida o HEAD atual; jobs x64, ARM64 GUI e RustSec estavam em andamento na última consulta.
+- Acompanhar #1673. Nos logs, conferir testes `profile_cleanup_tests::treats_missing_profile_directory_as_success_without_retry` e `caps_transient_lock_retries_at_nine_attempts`; conferir BrowserSession real: URL/título, janela, WM_CLOSE, processo host e perfil removido fisicamente ou DACL protegida. Não confundir fallback DACL com cleanup físico.
+- Não presumir source-kind filter da #27 dentro da #26. Proxy Chromium não é boundary de produção: browser flags são instáveis e `proxy-server` é limitado a HTTP/HTTPS; WebResourceRequested deferral é candidato a host relay, ainda sem cobertura de canais não HTTP.
