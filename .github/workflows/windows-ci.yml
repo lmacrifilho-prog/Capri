@@ -49,6 +49,14 @@ jobs:
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
 
+      - name: Diagnose WebView2 local patch lock delta (temporary)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none
+          if ($LASTEXITCODE -ne 0) { throw "Cargo x64 lock diagnostic failed." }
+          git diff -- Cargo.lock
+
       - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
         shell: pwsh
         run: ./scripts/dev/validate-windows.ps1
@@ -101,6 +109,14 @@ jobs:
           Get-Command cl.exe -ErrorAction Stop
           Get-Command link.exe -ErrorAction Stop
           Write-Host ("MSVC host/target: {0} / {1}" -f $env:VSCMD_ARG_HOST_ARCH, $env:VSCMD_ARG_TGT_ARCH)
+
+      - name: Diagnose WebView2 local patch lock delta (temporary)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke capri-desktop/ci-mcp-discovery-smoke"
+          if ($LASTEXITCODE -ne 0) { throw "Cargo ARM64-host/x64-target lock diagnostic failed." }
+          git diff -- Cargo.lock
 
       - name: Test and build Capri x64 on Windows 11 ARM64
         shell: pwsh
@@ -169,6 +185,13 @@ jobs:
         run: |
           cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
           cargo +1.100.1 install cargo-cyclonedx --version 0.5.10 --locked
+
+      - name: Diagnose WebView2 local patch lock delta (temporary)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none
+          git diff -- Cargo.lock
 
       - name: Inspect active Windows x64 production dependency paths for RustSec advisories
         shell: bash
