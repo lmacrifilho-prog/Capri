@@ -114,8 +114,7 @@ fn is_public_web_host(url: &Url) -> bool {
             let is_documentation_prefix = (segments[0] == 0x2001 && segments[1] == 0x0db8)
                 || (segments[0] == 0x3fff && segments[1] <= 0x0fff);
             let is_ipv4_compatible = segments[..6].iter().all(|segment| *segment == 0);
-            let is_ietf_protocol_assignment =
-                segments[0] == 0x2001 && segments[1] <= 0x01ff;
+            let is_ietf_protocol_assignment = segments[0] == 0x2001 && segments[1] <= 0x01ff;
             let is_6to4 = segments[0] == 0x2002;
             let is_site_local = segments[0] & 0xffc0 == 0xfec0;
             let is_discard_only =
