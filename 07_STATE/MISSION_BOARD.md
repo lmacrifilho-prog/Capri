@@ -520,3 +520,10 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - CI #1671 cancelada após encontrar whitespace de rustfmt; fix no commit `9f8459e94fa45f555020bca475be543b8880690b`. CI #1672 cancelada durante novo avanço de branch. CI #1673 / run `52025293874` é a validação mais recente e estava em andamento no último snapshot.
 - Cleanup de perfil permanece NOT_VERIFIED até CI #1673 demonstrar remoção física ou fallback DACL segura, com logs/artefatos correspondentes.
 - PR #27 source-kind-aware não está integrada na branch #26. FR-014 Must; M0012 NOT_READY_FOR_DONE.
+
+## CI #1673 — snapshot parcial — 2026-12-26
+
+- PR #26 HEAD `7beddce1045a92380130376fce5897b361d8ac50`, mergeable=true, Draft.
+- Run #1673 / `52025293874`: job RustSec/SBOM FAIL apenas no `cargo audit --deny warnings`; active Windows x64 production dependency inspection PASS; quatro SBOMs CycloneDX validadas e publicadas (468/58/59/153 componentes, artifact ID `17942556477`). Advisory list: paste e ttf-parser.
+- Jobs Windows x64 e Windows 11 ARM64 GUI ainda IN_PROGRESS na última leitura. Cleanup do perfil não pode receber PASS até a evidência do fixture real.
+- M0012 segue IN_PROGRESS / NOT_READY_FOR_DONE.
