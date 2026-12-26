@@ -152,3 +152,26 @@ Ao interromper ou concluir a retomada M0012, atualize estado, riscos, evidência
 - Corrigido nos branches #23 e #24: o workflow captura $? imediatamente após a invocação do prepare-webview2-loader.ps1 e testa o booleano capturado, sem remover verificações internas do script.
 - Novas execuções no HEAD atualizado: #1638 / run 51937937750 para PR #23 (head 228b95695a488d9967de312311a25ff2c0ecb857) e #1639 / run 51937944787 para PR #24 (head 9efd54f0894ac02df2aa7d3dd668941467f18a8f). As duas estavam in_progress na última consulta.
 - #1634 e #1637 tiveram RustSec/SBOM FAIL por RUSTSEC-2024-0436 e RUSTSEC-2026-0192; SBOMs foram geradas nos dois. #1638/#1639 precisam provar novamente jobs Windows e manter R5 aberto enquanto audit negar.
+
+
+## Atualização operacional — PRs #23–#26 e CI #1638/#1643/#1644 — 2026-12-26
+
+Estado remoto confirmado:
+- PR #23 Draft/open, HEAD 228b95695a488d9967de312311a25ff2c0ecb857, base mission/M0012-discovery-integration. O fallback NuGet teve sucesso no job GUI x64; o wrapper PowerShell foi corrigido para capturar $? imediatamente. Run #1638 / 51937937750 segue em andamento, com audit R5 já falhando pelos advisories e jobs Windows ainda ativos.
+- PR #24 Draft/open, HEAD f6964aefed04d463d886ea8eee9d889bf595e509, base mission/M0012-discovery-integration. O teste GPUI agora rola o content_scroll até o final e exige que o painel Browser esteja montado antes de clicar. Run #1644 / 51939185954 segue em andamento; consultar jobs Windows e logs após conclusão.
+- PR #25 Draft/open, HEAD anterior 8cee03fdc8d89ce4621150aa65f37d15bca51932 quando consultada; a branch foi atualizada em seguida com mais estado das PRs/runtime smoke. Consultar HEAD atual.
+- PR #26 Draft/open, HEAD b19195f0dbb73da4ed48fce91b698b3f67dfc57b, base fix/M0012-webview2-package-hash. Introduz feature CI-only para iniciar uma janela WebView2 isolada, localizar o HWND por PID/título, capturar a janela separada, fechar sem terminar a janela principal e validar cleanup ou DACL restrita do perfil. Run #1643 / 51938790851 segue em andamento; RustSec/SBOM já falhou, mas jobs Windows ainda estavam ativos.
+- A branch main continua 4940282a88f95b113654cf379df26d96cdd484f2; nenhuma PR foi mesclada ou marcada Ready.
+
+A execução #1640 da PR #24 foi substituída durante o teste pelo commit de viewport; não usar sua falha de upload de artifact como resultado funcional. Os logs ativos dos jobs não estavam disponíveis para leitura (BlobNotFound enquanto executando); consultar novamente após término. Não aguardar em silêncio: continuar inspeção/correção em branches que não conflitem com os agentes.
+
+
+## Próximas ações após a atualização de 2026-12-26
+
+1. Reconsultar PRs #23–#26 e HEADs reais. Confirmar workflows #1638 (loader), #1643 (runtime smoke) e #1644 (teste GPUI).
+2. Analisar logs do Windows x64 e Windows 11 ARM64/target x64. Se o WebView2 smoke não abrir a janela separada, corrigir o adapter/CI sem enfraquecer verificações.
+3. No #1644, confirmar se content_scroll.scroll_to_bottom monta o painel e permite clicar no botão; se falhar, inspecionar log e tornar o teste robusto sobre o comportamento real de scrolling.
+4. Reexecutar workflows no HEAD atual depois de qualquer fix. RustSec continuará FAIL enquanto paste/ttf-parser permanecerem no grafo.
+5. R5 exige solução upstream/patch compatível ou decisão formal de risco. O advisory de paste oferece pastey como alternativa, mas não substitua transitiva sem provar macro/API e licenciamento. ttf-parser 0.25 é declarado diretamente por GPUI 0.3.0; RustSec sugere skrifa, mas não é drop-in. Não introduzir patches improvisados no core GPUI.
+6. O Browser smoke ainda não cobre DNS pinning/rebinding, conteúdo carregado ou crash recovery. Planejar enforcement de rede via proxy controlado com DNS validated + IP pinning para todas as requisições, ou restringir a capacidade fail-closed enquanto não existir arquitetura segura. Nunca considerar validação de hostname isoladamente como proteção DNS.
+7. Atualizar PR #25 e handoff com resultados finais; M0012 continua ativa até resolver DoD, R5, DNS residual, Browser runtime e decisão humana.
