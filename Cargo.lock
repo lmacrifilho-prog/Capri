@@ -661,8 +661,8 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rusqlite",
- "rustls",
  "rustix",
+ "rustls",
  "seaworthy-fsguard",
  "serde_json",
  "sha2",
@@ -6898,7 +6898,7 @@ name = "windows-webview"
 version = "0.101.0"
 dependencies = [
  "windows-core 0.101.0",
- "windows-window 0.101.0",
+ "windows-window",
 ]
 [[package]]
 name = "windows-window"
