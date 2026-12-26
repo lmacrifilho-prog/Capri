@@ -128,10 +128,8 @@ fn is_public_web_host(url: &Url) -> bool {
         }
         Some(Host::Ipv6(address)) => {
             let octets = address.octets();
-            let is_documentation_prefix = octets[0] == 0x20
-                && octets[1] == 0x01
-                && octets[2] == 0x0d
-                && octets[3] == 0xb8;
+            let is_documentation_prefix =
+                octets[0] == 0x20 && octets[1] == 0x01 && octets[2] == 0x0d && octets[3] == 0xb8;
             !(address.is_loopback()
                 || address.is_unspecified()
                 || address.is_unique_local()
@@ -240,7 +238,6 @@ mod tests {
             NavigationDecision::Block
         );
     }
-
 
     #[test]
     fn subresource_policy_allows_only_https_public_resources() {
