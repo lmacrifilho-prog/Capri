@@ -39,7 +39,7 @@ URL: https://github.com/lmacrifilho-prog/Capri/actions/runs/51937057660
 - Job RustSec/SBOM terminou FAIL. As quatro SBOMs CycloneDX 1.6 foram geradas e validadas: desktop 468 componentes, domain 58, application 59, infrastructure 153. Artifact 17908540288, SHA-256 d0a907e96fe924e89e89f2507bfa29b110c611bc5ba749d444eacbe0fb30e2e4.
 - cargo audit --file Cargo.lock --deny warnings encontrou RUSTSEC-2024-0436 (paste 1.0.15, unmaintained) e RUSTSEC-2026-0192 (ttf-parser 0.25.1, unmaintained). A saída atual do advisory declara “No fixed upgrade is available!” para ambos. O gate continua intacto.
 - Na última consulta, jobs Windows x64 e Windows 11 ARM64/target x64 ainda estavam in_progress; consultar estado/logs atualizados.
-- A alteração de loader precisa provar que o fallback NuGet retorna metadata válida e que SHA-512, size, PE architecture e Authenticode permanecem validados. Não assumir sucesso por o pacote ter baixado.
+- O fallback de metadata/hash, PE architecture e Authenticode passou naquele job x64, mas o smoke foi abortado pelo wrapper. O run #1638 deve revalidar o caminho completo depois da correção.
 
 ### PR #24 — CI #1636 e #1637
 - #1636 / run 51937166538 falhou nos dois jobs Windows antes de compilar/executar testes, porque cargo fmt --all -- --check encontrou diferenças no teste novo. Foi aplicado o diff exigido pelo rustfmt.
