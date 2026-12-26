@@ -8502,14 +8502,12 @@ mod tests {
     }
 
     impl capri_application::browser::BrowserLaunchPort for RecordingBrowserLaunchPort {
-        fn launch_isolated_session(
-            &self,
-            initial_url: &str,
-        ) -> Result<(), BrowserLaunchFailure> {
-            self.calls
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            *self.last_url.lock().expect("recording port lock should be available") =
-                Some(initial_url.to_owned());
+        fn launch_isolated_session(&self, initial_url: &str) -> Result<(), BrowserLaunchFailure> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            *self
+                .last_url
+                .lock()
+                .expect("recording port lock should be available") = Some(initial_url.to_owned());
             Ok(())
         }
     }
@@ -8605,7 +8603,10 @@ mod tests {
             )
         });
         assert!(notice.contains("Solicitação enviada"));
-        assert!(address.is_empty(), "successful launch should clear the address editor");
+        assert!(
+            address.is_empty(),
+            "successful launch should clear the address editor"
+        );
     }
 
     #[gpui::test]
