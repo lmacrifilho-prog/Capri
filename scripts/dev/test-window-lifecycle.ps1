@@ -231,6 +231,10 @@ try {
         throw "BrowserSession requires ScreenshotPath so the isolated WebView2 window is captured."
     }
     $browserProfileRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Capri") "BrowserProfiles"
+    $browserNavigationResultPath = if ($BrowserSession) { "$ScreenshotPath.navigation.txt" } else { "" }
+    if ($BrowserSession) {
+        Remove-Item -LiteralPath $browserNavigationResultPath -Force -ErrorAction SilentlyContinue
+    }
     $browserProfilesBefore = @()
     if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
         $browserProfilesBefore = @(
@@ -244,20 +248,24 @@ try {
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($McpDiscovery) {
         $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($BrowserSession) {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
+        $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
@@ -268,6 +276,7 @@ try {
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
@@ -494,6 +503,40 @@ try {
             $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { "" }
             throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
         }
+
+        $navigationDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $navigationDeadline -and
+            -not (Test-Path -LiteralPath $browserNavigationResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before WebView2 navigation completed."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not (Test-Path -LiteralPath $browserNavigationResultPath -PathType Leaf)) {
+            throw "WebView2 did not report NavigationCompleted within the startup timeout."
+        }
+
+        $navigationResult = Get-Content -LiteralPath $browserNavigationResultPath -Raw
+        $successMatch = [regex]::Match($navigationResult, "(?m)^success=(true|false)$")
+        $sourceMatch = [regex]::Match($navigationResult, "(?m)^source=(.+)$")
+        $titleMatch = [regex]::Match($navigationResult, "(?m)^title=(.*)$")
+        if (-not $successMatch.Success -or $successMatch.Groups[1].Value -cne "true") {
+            throw ("WebView2 navigation did not complete successfully. Result: {0}" -f $navigationResult)
+        }
+        if (-not $sourceMatch.Success) {
+            throw ("WebView2 NavigationCompleted result omitted the source URL: {0}" -f $navigationResult)
+        }
+        $completedUri = [uri]$sourceMatch.Groups[1].Value
+        if ($completedUri.Scheme -cne "https" -or
+            $completedUri.Host -ine "example.com" -or
+            $completedUri.AbsolutePath -cne "/") {
+            throw ("WebView2 completed an unexpected URL: {0}" -f $completedUri.AbsoluteUri)
+        }
+        if (-not $titleMatch.Success -or $titleMatch.Groups[1].Value -cne "Example Domain") {
+            throw ("WebView2 document title was not Example Domain. Result: {0}" -f $navigationResult)
+        }
+        Write-Host ("PASS: WebView2 NavigationCompleted success; source={0}; title={1}." -f $completedUri.AbsoluteUri, $titleMatch.Groups[1].Value)
 
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
