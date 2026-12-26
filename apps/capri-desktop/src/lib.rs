@@ -8529,9 +8529,6 @@ mod tests {
             window.refresh();
         });
         cx.run_until_parked();
-        cx.update(|window, app| {
-            window.draw(app).clear(app);
-        });
 
         assert_eq!(
             port.calls.load(std::sync::atomic::Ordering::SeqCst),
