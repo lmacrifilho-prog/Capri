@@ -1003,7 +1003,6 @@ impl BrowserAddressEditor {
         window.notify_text_input_changed(&self.focus);
         cx.notify();
     }
-
 }
 
 impl EntityInputHandler for BrowserAddressEditor {
