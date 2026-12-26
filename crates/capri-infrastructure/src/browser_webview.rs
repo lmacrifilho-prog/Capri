@@ -48,14 +48,14 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                     let webview = window.webview();
                     let settings = webview.settings()?;
 
-                    settings.set_is_script_enabled(true)?;
-                    settings.set_is_web_message_enabled(false)?;
-                    settings.set_are_host_objects_allowed(false)?;
-                    settings.set_are_dev_tools_enabled(false)?;
-                    settings.set_are_default_context_menus_enabled(false)?;
-                    settings.set_are_default_script_dialogs_enabled(false)?;
-                    settings.set_is_general_autofill_enabled(false)?;
-                    settings.set_is_password_autosave_enabled(false)?;
+                    settings.set_script_enabled(true)?;
+                    settings.set_web_message_enabled(false)?;
+                    settings.set_host_objects_allowed(false)?;
+                    settings.set_dev_tools_enabled(false)?;
+                    settings.set_default_context_menus_enabled(false)?;
+                    settings.set_default_script_dialogs_enabled(false)?;
+                    settings.set_general_autofill_enabled(false)?;
+                    settings.set_password_autosave_enabled(false)?;
                     window.controller().set_allow_external_drop(false)?;
 
                     let policy = Rc::new(RefCell::new(policy));
