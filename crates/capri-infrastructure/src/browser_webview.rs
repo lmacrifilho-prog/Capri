@@ -154,7 +154,6 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
     }
 }
 
-
 /// Removes a closed WebView2 session directory, retrying only transient Windows
 /// sharing/lock violations. The bounded retry never changes directory permissions.
 fn remove_profile_directory_with_retry<F>(
