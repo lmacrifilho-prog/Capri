@@ -500,3 +500,13 @@ CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
 - **R5:** o audit no #1668 permanece vermelho por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`). Os avisos são de crates não mantidos, sem versões corrigidas indicadas; `ttf-parser` é dependência ativa via GPUI, enquanto `paste` está no lockfile pela cadeia AVIF opcional e fora do grafo Windows x64 normal/build inspecionado. Manter `cargo audit --deny warnings`; sem waiver, allowlist ou ocultação.
 - **Segurança Browser:** o gate DNS rebinding/TOCTOU com pinning ao socket permanece aberto; também pendem redirects adversariais, service/shared workers, crash recovery, cobertura de Win10 22H2/host x64 Browser e cleanup real do perfil no BrowserSession após o novo helper.
 - **Governança:** PRs #23–#29 permanecem Draft/open. Nenhum merge foi executado. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; FR-014 continua Must; CR-0001 continua DRAFT — AWAITING HUMAN DECISION.
+
+
+## Reconciliação live M0012 — 2026-12-26 — CI #1668/#1670
+
+- CI #1668 / run `51988850828` / PR #23: Windows x64 e Windows 11 ARM64 host/x64 target SUCCESS. No job GUI, passaram os testes do helper de cleanup para sharing/lock transitório e falha imediata por permissão. O job RustSec/SBOM falhou na auditoria; SBOMs foram geradas, validadas e enviadas.
+- CI #1670 / run `51989459600` / PR #29: os dois jobs Windows SUCCESS; os logs confirmam execução dos testes da `browser_navigation_policy`, incluindo os vetores IPv6 adicionados. RustSec/SBOM continuou sendo o único job com failure.
+- PR #26 recebeu HEAD `c6626b5d5a3589a2a49e63ee3f681e2ffdbc5bde`, com testes para diretório ausente idempotente e esgotamento das nove tentativas. Não existe run de CI associada ao SHA; cleanup físico do perfil em BrowserSession permanece NOT_VERIFIED. A CI #1650 é de HEAD anterior e registrou perfil retido com DACL restrita.
+- R5 não está resolvido. RustSec ainda lista advisories sem versão corrigida para `paste` e `ttf-parser`; `pastey`/ `macro_paste` podem ser avaliados em branch experimental, enquanto `ttf-parser` requer migração do stack GPUI para `skrifa` ou upstream equivalente. Não aplicar override ou waiver sem teste e revisão.
+- A política DNS/IP literal da PR #29 reduz classes de endereço de transição, mas não resolve nomes nem fixa os IPs efetivos no socket. DNS rebinding/TOCTOU, redirects adversariais, workers, crash recovery e matriz adicional permanecem gates.
+- Nenhuma PR foi mesclada. PRs #23–#29 permanecem Draft/open; `main` inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`. M0012 continua `IN_PROGRESS / NOT_READY_FOR_DONE`.
