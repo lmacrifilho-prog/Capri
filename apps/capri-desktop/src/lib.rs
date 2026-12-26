@@ -8518,7 +8518,9 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let port = Arc::new(RecordingBrowserLaunchPort::default());
-        let runtime = ApplicationRuntime::start().with_browser_launch_port(port.clone());
+        let (runtime, _registry) =
+            capri_application::test_support::runtime_with_mcp_server_registry();
+        let runtime = runtime.with_browser_launch_port(port.clone());
         let (view, cx) = cx.add_window_view(|_, cx| CapriRootView::new(runtime, cx));
         cx.simulate_resize(size(px(1600.0), px(1800.0)));
         cx.run_until_parked();
