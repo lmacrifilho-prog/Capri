@@ -128,3 +128,34 @@ O audit global continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`, unmaint
 - O painel `mcp-isolated-browser-panel` e o botão `browser-open-session` agora têm seletores de depuração explícitos. O teste usa `runtime_with_reviewable_mcp_tools()`, o mesmo fixture da cobertura MCP que já passa, em vez do registro MCP vazio.
 - PR #24 continua Draft/open. CI #1656 / run `51966208078`, HEAD `3dda0b5512dac9bc1f6389f721e6c21f437f44d7`, ainda estava executando os dois jobs Windows; RustSec/SBOM falhou pelos advisories já conhecidos.
 - Não promover o teste de UI a PASS até que o teste `browser_launch_requires_explicit_click_and_delegates_typed_https_url` passe no x64 e no ARM64 host/x64 target.
+
+
+
+## Atualização posterior — 2026-12-26 — Browser runtime #1650 e correção do teste UI
+
+### PR #26 — evidência runtime confirmada
+
+CI #1650 / run `51940109284`, HEAD `a696003658b1f41965212eb8ec06bd5d0899ee53`:
+- Job Windows 11 ARM64 host / x64 target: **SUCCESS**.
+- Job Windows x64 MSVC: **SUCCESS**.
+- Log: `PASS: WebView2 NavigationCompleted success; source=https://example.com/; title=Example Domain.`
+- Captura separada da janela Browser produzida.
+- WM_CLOSE fechou a janela Browser; processo principal saiu com ExitCode=0.
+- O perfil permaneceu no disco após o fechamento; script validou DACL protegida com apenas usuário atual, SYSTEM e Administrators. Isso comprova ACL segura, não cleanup efetivo.
+- Artifact GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/51940109284/artifacts/17909895653
+- RustSec/SBOM permanece FAIL; quatro SBOMs CycloneDX foram geradas e publicadas.
+
+### PR #24 — correção do teste GPUI
+
+- CI #1644 e #1649 falharam na asserção de que `mcp-isolated-browser-panel` estava montado; o teste tentava trocar de rota depois do primeiro render e depender de scroll/layout.
+- O teste agora inicializa `CapriRootView` diretamente em `AppRoute::McpServers`, desenha a árvore inicial e testa o contrato de lançamento explícito, sem pretender validar navegação lateral.
+- HEAD atual: `013149aa5155f1aca53082c187e24be0d3efd3be`.
+- CI #1659 / run `51967334595` foi criada para esse HEAD e estava queued na última consulta. Não declarar PASS até concluir os jobs Windows e inspecionar o teste específico.
+
+### Segurança e governança
+
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PRs #23–#26 continuam Draft; nenhuma mesclagem/Ready foi feita.
+- PR #26 comprova navegação top-level em runner, mas não DNS pinning/rebinding de sub-recursos, redirects adversariais, autenticação ou crash recovery.
+- R5 continua bloqueado por RUSTSEC-2024-0436 (`paste 1.0.15`) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`); não criar allowlist/waiver nem enfraquecer audit.
+- FR-014 e Browser não podem ser promovidos a PASS global antes da resolução do DNS residual e dos critérios de lifecycle/segurança.
