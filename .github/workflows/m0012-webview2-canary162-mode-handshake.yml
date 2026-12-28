@@ -1,4 +1,4 @@
-name: M0012 WebView2 Canary 162 mode-handshake diagnostic
+name: M0012 WebView2 Canary live-schema and file-chooser diagnostic
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   browser_file_chooser_preview:
-    name: WebView2 Canary 162 / mode parameter and browser-process event
+    name: WebView2 Canary / live CDP schema and browser-process event
     runs-on: windows-2022
     timeout-minutes: 75
     permissions:
@@ -42,7 +42,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $expectedVersion = "162.0.4482.0"
           $installerUri = "https://go.microsoft.com/fwlink/?linkid=2084649&Channel=Canary&language=en-us"
           $installer = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeCanarySetup.exe"
           Invoke-WebRequest -Uri $installerUri -OutFile $installer -TimeoutSec 300
@@ -57,50 +56,92 @@ jobs:
           $install = Start-Process -FilePath $installer -ArgumentList @("/silent", "/install") -Wait -PassThru
           if ($install.ExitCode -notin @(0, 3010)) { throw "Edge Canary setup failed: $($install.ExitCode)" }
 
+          # Discover the version actually installed by the moving Canary channel.
+          # Select only a same-version msedge.exe + msedgewebview2.exe pair from Edge SxS.
           $roots = @(
             (Join-Path $env:LOCALAPPDATA "Microsoft\Edge SxS\Application"),
             (Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft\Edge SxS\Application"),
             (Join-Path $env:ProgramFiles "Microsoft\Edge SxS\Application")
-          )
-          $webviewExecutable = $null
+          ) | Select-Object -Unique
+
+          $candidateDirectories = @()
           foreach ($root in $roots) {
             if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
-            $candidates = @()
-            $direct = Join-Path $root "msedgewebview2.exe"
-            if (Test-Path -LiteralPath $direct -PathType Leaf) { $candidates += $direct }
-            $candidates += Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
-              ForEach-Object { Join-Path $_.FullName "msedgewebview2.exe" }
-            foreach ($candidate in $candidates) {
-              if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-              if ((Get-Item -LiteralPath $candidate).VersionInfo.FileVersion -eq $expectedVersion) {
-                $webviewExecutable = $candidate
-                break
-              }
+            $candidateDirectories += Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue
+          }
+
+          $validatedCandidates = @()
+          $candidateInventory = @()
+          foreach ($directory in $candidateDirectories) {
+            $webviewCandidate = Join-Path $directory.FullName "msedgewebview2.exe"
+            $browserCandidate = Join-Path $directory.FullName "msedge.exe"
+            if (-not (Test-Path -LiteralPath $webviewCandidate -PathType Leaf)) { continue }
+
+            $webviewVersionText = (Get-Item -LiteralPath $webviewCandidate).VersionInfo.FileVersion
+            $browserVersionText = if (Test-Path -LiteralPath $browserCandidate -PathType Leaf) {
+              (Get-Item -LiteralPath $browserCandidate).VersionInfo.FileVersion
+            } else {
+              "missing"
             }
-            if ($webviewExecutable) { break }
+            $candidateInventory += "Candidate=$webviewCandidate; WebView2=$webviewVersionText; Edge=$browserVersionText"
+
+            if (-not (Test-Path -LiteralPath $browserCandidate -PathType Leaf)) { continue }
+            if ($browserVersionText -ne $webviewVersionText) { continue }
+
+            $parsedVersion = $null
+            if (-not [Version]::TryParse($webviewVersionText, [ref]$parsedVersion)) { continue }
+            if ($parsedVersion.Major -lt 162) { continue }
+
+            $webviewSignature = Get-AuthenticodeSignature -FilePath $webviewCandidate
+            $browserSignature = Get-AuthenticodeSignature -FilePath $browserCandidate
+            if ($webviewSignature.Status -ne "Valid" -or
+                -not $webviewSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) { continue }
+            if ($browserSignature.Status -ne "Valid" -or
+                -not $browserSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) { continue }
+
+            $validatedCandidates += [pscustomobject]@{
+              Version = $parsedVersion
+              VersionText = $webviewVersionText
+              Directory = $directory.FullName
+              WebViewExecutable = $webviewCandidate
+              BrowserExecutable = $browserCandidate
+              WebViewSigner = $webviewSignature.SignerCertificate.Subject
+              BrowserSigner = $browserSignature.SignerCertificate.Subject
+            }
           }
-          if (-not $webviewExecutable) { throw "Pinned Edge Canary WebView2 executable version $expectedVersion was not found." }
-          $browserFolder = Split-Path -Parent $webviewExecutable
-          $edgeExecutable = Join-Path $browserFolder "msedge.exe"
-          if (-not (Test-Path -LiteralPath $edgeExecutable -PathType Leaf)) { throw "Edge Canary msedge.exe is missing." }
-          if ((Get-Item -LiteralPath $edgeExecutable).VersionInfo.FileVersion -ne $expectedVersion) {
-            throw "Edge Canary and WebView2 executable versions do not match."
+
+          $selected = $validatedCandidates | Sort-Object -Property Version -Descending | Select-Object -First 1
+          if (-not $selected) {
+            Write-Host "No same-version, Microsoft-signed Canary Edge/WebView2 executable pair was found."
+            Write-Host "Searched roots:"
+            $roots | ForEach-Object { Write-Host $_ }
+            Write-Host "Discovered WebView2 candidates:"
+            $candidateInventory | ForEach-Object { Write-Host $_ }
+            throw "Microsoft-signed Canary WebView2 executable pair (major version 162 or later) was not found."
           }
+
+          $expectedVersion = $selected.VersionText
+          $browserFolder = $selected.Directory
+          $webviewExecutable = $selected.WebViewExecutable
+          $edgeExecutable = $selected.BrowserExecutable
           $runtimeSignature = Get-AuthenticodeSignature -FilePath $webviewExecutable
-          if ($runtimeSignature.Status -ne "Valid" -or -not $runtimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
-            throw "Installed Canary WebView2 runtime is not validly signed by Microsoft."
-          }
+          $edgeSignature = Get-AuthenticodeSignature -FilePath $edgeExecutable
 
           @(
             "Product=Microsoft Edge Canary",
             "WebView2PreviewRuntimeVersion=$expectedVersion",
+            "EdgeBrowserVersion=$((Get-Item -LiteralPath $edgeExecutable).VersionInfo.FileVersion)",
             "Architecture=x64",
             "InstallerSource=$installerUri",
+            "InstallerProductVersion=$installerVersion",
             "InstallerSHA256=$installerHash",
             "InstallerSigner=$($signature.SignerCertificate.Subject)",
             "RuntimeSigner=$($runtimeSignature.SignerCertificate.Subject)",
+            "BrowserSigner=$($edgeSignature.SignerCertificate.Subject)",
             "ChecksumProvenance=locally computed; Microsoft Canary API does not publish a checksum for this Windows x64 release",
-            "BrowserFolder=$browserFolder"
+            "BrowserFolder=$browserFolder",
+            "WebView2Executable=$webviewExecutable",
+            "BrowserExecutable=$edgeExecutable"
           ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-webview2-preview-runtime.txt") -Encoding utf8
           "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$browserFolder" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CAPRI_CI_BROWSER_RUNTIME_VERSION=$expectedVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
