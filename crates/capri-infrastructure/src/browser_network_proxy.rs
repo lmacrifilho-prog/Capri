@@ -123,7 +123,8 @@ async fn run_proxy(listener: TcpListener, mut shutdown: watch::Receiver<bool>) {
 
         // The listener is loopback-only. Reject unexpected peers defensively.
         if !peer.ip().is_loopback() {
-            reject(&mut { stream }, 403, "Forbidden").await;
+            let mut stream = stream;
+            reject(&mut stream, 403, "Forbidden").await;
             continue;
         }
 
@@ -262,46 +263,72 @@ async fn read_connect_authority(
 
         let header = std::str::from_utf8(&bytes[..end])
             .map_err(|_| ProxyRequestFailure::InvalidRequest)?;
-        let mut lines = header.split("\r\n");
-        let request_line = lines
-            .next()
-            .ok_or(ProxyRequestFailure::InvalidRequest)?;
-        let mut parts = request_line.split_ascii_whitespace();
-        let method = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
-        let authority = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
-        let version = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
-        if parts.next().is_some() {
-            return Err(ProxyRequestFailure::InvalidRequest);
-        }
-        if method != "CONNECT" {
-            return Err(ProxyRequestFailure::MethodNotAllowed);
-        }
-        if version != "HTTP/1.1" && version != "HTTP/1.0" {
-            return Err(ProxyRequestFailure::InvalidRequest);
-        }
+        return parse_connect_header(header);
+    }
+}
 
-        let mut header_count = 0usize;
-        for line in lines {
-            header_count += 1;
-            if header_count > 64
-                || (!line.is_empty()
-                    && (line.starts_with(' ') || line.starts_with('\t') || !line.contains(':')))
-            {
+fn parse_connect_header(header: &str) -> Result<String, ProxyRequestFailure> {
+    let mut lines = header.split("\r\n");
+    let request_line = lines.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
+    let mut parts = request_line.split_ascii_whitespace();
+    let method = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
+    let authority = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
+    let version = parts.next().ok_or(ProxyRequestFailure::InvalidRequest)?;
+    if parts.next().is_some() {
+        return Err(ProxyRequestFailure::InvalidRequest);
+    }
+    if method != "CONNECT" {
+        return Err(ProxyRequestFailure::MethodNotAllowed);
+    }
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return Err(ProxyRequestFailure::InvalidRequest);
+    }
+
+    let mut header_count = 0usize;
+    let mut host_header: Option<&str> = None;
+    let mut content_length_seen = false;
+    for line in lines {
+        header_count += 1;
+        if header_count > 64 {
+            return Err(ProxyRequestFailure::InvalidRequest);
+        }
+        if line.is_empty() {
+            continue;
+        }
+        let (name, value) = line
+            .split_once(':')
+            .ok_or(ProxyRequestFailure::InvalidRequest)?;
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || value
+                .chars()
+                .any(|character| character.is_control() && character != '\t')
+        {
+            return Err(ProxyRequestFailure::InvalidRequest);
+        }
+        if name.eq_ignore_ascii_case("host") {
+            if host_header.replace(value.trim()).is_some() {
                 return Err(ProxyRequestFailure::InvalidRequest);
             }
-            if let Some((name, value)) = line.split_once(':') {
-                if name.eq_ignore_ascii_case("content-length")
-                    && value.trim() != "0"
-                {
-                    return Err(ProxyRequestFailure::InvalidRequest);
-                }
-                if name.eq_ignore_ascii_case("transfer-encoding") {
-                    return Err(ProxyRequestFailure::InvalidRequest);
-                }
-            }
         }
-        return Ok(authority.to_owned());
+        if name.eq_ignore_ascii_case("content-length") {
+            if content_length_seen || value.trim() != "0" {
+                return Err(ProxyRequestFailure::InvalidRequest);
+            }
+            content_length_seen = true;
+        }
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return Err(ProxyRequestFailure::InvalidRequest);
+        }
     }
+
+    let supplied_host = host_header.ok_or(ProxyRequestFailure::InvalidRequest)?;
+    if !supplied_host.eq_ignore_ascii_case(authority) {
+        return Err(ProxyRequestFailure::InvalidRequest);
+    }
+    Ok(authority.to_owned())
 }
 
 fn parse_connect_target(authority: &str) -> Result<ConnectTarget, ProxyRequestFailure> {
@@ -430,7 +457,7 @@ async fn connect_to_validated_address(
             Ok(Ok(stream)) => {
                 // Connect directly to the validated SocketAddr. Never pass the
                 // hostname to a connector that could resolve it a second time.
-                if stream.peer_addr().map(|peer| peer.ip()) == Ok(address.ip()) {
+                if matches!(stream.peer_addr(), Ok(peer) if peer.ip() == address.ip()) {
                     return Ok(stream);
                 }
                 return Err(ProxyRequestFailure::UpstreamUnavailable);
