@@ -198,6 +198,11 @@ jobs:
               $env:PR_HEAD_REF -ne "fix/M0012-gpui-skrifa-migration") {
               throw "Refusing unexpected PR destination."
           }
+          $patentsPath = "vendor/rav1e/PATENTS"
+          $patents = [System.IO.File]::ReadAllText((Resolve-Path $patentsPath))
+          $patents = $patents.TrimEnd([char[]]@("`r", "`n")) + "`n"
+          [System.IO.File]::WriteAllText((Resolve-Path $patentsPath), $patents, [System.Text.UTF8Encoding]::new($false))
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- Cargo.toml Cargo.lock crates/capri-infrastructure/Cargo.toml vendor/rav1e
