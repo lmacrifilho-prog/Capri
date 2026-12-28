@@ -422,9 +422,7 @@ fn resolve_and_validate_target(
     Ok(addresses)
 }
 
-fn collect_bounded_unique_addresses<I>(
-    resolved: I,
-) -> Result<Vec<SocketAddr>, ProxyRequestFailure>
+fn collect_bounded_unique_addresses<I>(resolved: I) -> Result<Vec<SocketAddr>, ProxyRequestFailure>
 where
     I: IntoIterator<Item = SocketAddr>,
 {
@@ -718,12 +716,8 @@ mod tests {
     }
     #[test]
     fn dns_answer_collection_deduplicates_and_stops_at_the_configured_limit() {
-        let unique = (1..=MAX_DNS_ANSWERS as u8 + 1).map(|last| {
-            SocketAddr::new(
-                IpAddr::V4(Ipv4Addr::new(198, 51, 100, last)),
-                443,
-            )
-        });
+        let unique = (1..=MAX_DNS_ANSWERS as u8 + 1)
+            .map(|last| SocketAddr::new(IpAddr::V4(Ipv4Addr::new(198, 51, 100, last)), 443));
         assert_eq!(
             collect_bounded_unique_addresses(unique),
             Err(ProxyRequestFailure::ForbiddenDestination)
@@ -736,6 +730,4 @@ mod tests {
         assert!(result.contains(&duplicate));
         assert!(result.contains(&other));
     }
-
-
 }
