@@ -127,5 +127,16 @@ Sem merge, alteração de main, fechamento de PR, release, tools/call, resources
 2. Comparar o protocolo exposto pelo runtime Canary com a versão do CDP usada pelo WebView2 e verificar se o wrapper Rust mantém exatamente a mesma sessão de eventos e comandos. Não atribuir causa só pela versão e não liberar navegação.
 3. Pesquisar runtime/SDK ou extensão Chromium que realmente habilite o handler browser-process em WebView2; qualquer mudança deve demonstrar o evento novo, não apenas sucesso de comando.
 4. Cobrir individualmente `showOpenFilePicker`, `showSaveFilePicker` e `showDirectoryPicker` após prova inicial de browser-process, com secure context e user gesture.
-5. Poll CI #52384996971 do branch DNS. Inspecionar o teste de contenção do permit após timeout. Não descrever isso como cancelamento do DNS do SO.
+5. CI DNS #52391503285 passou em Windows x64 após ampliar para 10 s a espera do sinal de início do worker. O teste comprova somente contenção do permit/worker após timeout, sem cancelamento forçado do resolver do SO. Consulte 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
 6. Só depois de CI/testes aprovados, preparar um único commit documental integrado com evidências recentes; sempre revalidar branch HEAD/PR/main e usar expected-SHA. Sem merge ou alteração da baseline.
+
+ 
+## Evidência complementar — contenção do worker DNS após timeout (2026-12-28)
+
+- CI Windows x64: [run #52391503285](https://github.com/lmacrifilho-prog/Capri/actions/runs/52391503285), commit experimental 85abf345134205ac97d771bdbb39352a8ac170b6; conclusão **SUCCESS**.
+- Rustfmt, Clippy com -D warnings, testes do workspace e Release build passaram com Rust 1.100.1/MSVC x64. A suíte de capri-infrastructure passou **136/136** testes; o caso novo dns_timeout_keeps_the_single_worker_permit_until_the_os_lookup_exits passou.
+- O teste determinístico manteve o único permit ocupado enquanto o worker spawn_blocking aguardava liberação; uma segunda resolução não iniciou, o waiter expirou e, depois da liberação do primeiro worker, uma terceira chamada completou e o permit retornou ao estado disponível.
+- A primeira execução [#52384996971](https://github.com/lmacrifilho-prog/Capri/actions/runs/52384996971) falhou apenas porque o worker bloqueante não iniciou dentro da janela curta do teste. A janela do sinal de inicialização foi ampliada para 10 s; a segunda execução passou.
+- **Limite:** o teste usa um worker controlado por fixture. Ele comprova a posse do permit e evita fan-out de workers após timeout; não demonstra cancelamento de ToSocketAddrs, não força a interrupção do resolvedor do Windows e não substitui testes NRPT/VPN/split DNS ou de travamento real do resolver.
+- Código permanece na branch isolada research/M0012-dns-worker-bound; nada dessa pesquisa foi integrado à PR #32. R2/R8 permanecem **PARTIALLY MITIGATED / RESIDUAL** até validação mais ampla e decisão sobre resolver cancelável.
+- Evidência detalhada: 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
