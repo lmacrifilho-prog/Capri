@@ -450,6 +450,7 @@ fn start_file_chooser_cancel_probe(
             let probe_sync_failure_trigger_path = callback_trigger_path.clone();
             let probe_sync_failure_capability_path = callback_capability_path.clone();
             let probe_evidence = sync_evidence.clone();
+            let probe_sync_evidence = probe_evidence.clone();
 
             if let Err(error) = probe_webview.call_dev_tools_protocol_method(
                 "Runtime.evaluate",
@@ -503,7 +504,7 @@ fn start_file_chooser_cancel_probe(
                 }
                 write_file_chooser_capability_marker(
                     probe_sync_failure_capability_path.as_ref(),
-                    &format!("{probe_evidence}mode-cancel=accepted\nprobe=call-failed; error={error:?}\n"),
+                    &format!("{probe_sync_evidence}mode-cancel=accepted\nprobe=call-failed; error={error:?}\n"),
                 );
                 eprintln!("Capri Browser refused navigation: could not trigger chooser probe ({error:?}).");
             }
