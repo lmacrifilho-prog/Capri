@@ -37,7 +37,8 @@ impl BrowserNavigationPolicy {
 
     /// Returns whether a network resource uses HTTPS and a non-local, non-reserved host.
     /// This check is intentionally independent of the top-level origin allowlist so public CDN
-    /// resources can load; it does not resolve DNS or protect against rebinding.
+    /// resources can load. It validates URL syntax and literal IP ranges; the Browser egress
+    /// proxy separately validates every resolved address and pins the outbound socket.
     pub fn permits_web_resource_url(value: &str) -> bool {
         parse_secure_web_url(value).is_ok()
     }
