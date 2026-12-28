@@ -328,3 +328,14 @@
 - Testes unitários foram adicionados, mas ainda não estão verificados.
 - PR CI #1227 / run 51629636168: IN_PROGRESS (Windows x64 job 159585480226, Windows 11 ARM64/target x64 job 159585479634). Push #1226 / run 51629627444 IN_PROGRESS no job x64 159585450257; Windows 11 job skipped pelo evento push.
 - 0/7 AC PASS; 7 NOT_VERIFIED. B-008 GATED. Main inalterada `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+
+## Snapshot operacional vigente — M0012 / 2026-12-28
+
+- Repositório: `lmacrifilho-prog/Capri`; missão ativa M0012; PR integrada #32 Draft/open; branch `integration/M0012-browser-supply-chain`.
+- CI #1714 / run `52326132352`: Windows x64 SUCCESS; RustSec + quatro SBOMs CycloneDX 1.6 SUCCESS; Windows 11 GUI FAILURE no teste do seletor.
+- Runtime Evergreen testado: WebView2 `159.0.4402.78`. O evento `Page.fileChooserOpened` observado é legado (`backendNodeId`, sem `type`); a política falhou fechada e não iniciou navegação. Não declarar cobertura de File System Access pickers.
+- Browser isolado/proxy real e cleanup do perfil passaram nos estágios anteriores; a proteção integral do file chooser continua bloqueando o aceite.
+- Supply-chain advisory audit/SBOM passou, mas revisão de licenças/metadados continua aberta. DNS do SO permanece bloqueante e sem cancelamento forçado.
+- Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
+- Estado: **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 Draft, não mesclada. `main` não alterada. B-008 GATED; sem execução MCP remota, OAuth, STDIO ou grants Sensitive/Destructive.
