@@ -5,6 +5,7 @@
 //! mode. Downloads, popups, site permissions and dev tools fail closed.
 
 use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
+use crate::browser_network_proxy::BrowserDnsPinnedProxy;
 use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
 use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
@@ -34,11 +35,45 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     let spawned = thread::Builder::new()
         .name("capri-isolated-webview2".to_owned())
         .spawn(move || {
+            // Keep the egress proxy alive on Tokio worker threads while the WebView2
+            // COM STA owns its own synchronous message loop on this thread.
+            let proxy_runtime = match tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("capri-browser-egress")
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    eprintln!("Capri Browser refused to start: proxy runtime unavailable ({error}).");
+                    let _ = remove_profile_directory_with_retry(
+                        &cleanup_directory,
+                        |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+                    );
+                    return;
+                }
+            };
+
+            let proxy = match proxy_runtime.block_on(BrowserDnsPinnedProxy::start()) {
+                Ok(proxy) => proxy,
+                Err(error) => {
+                    eprintln!("Capri Browser refused to start: DNS-pinned proxy unavailable ({error:?}).");
+                    proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+                    let _ = remove_profile_directory_with_retry(
+                        &cleanup_directory,
+                        |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+                    );
+                    return;
+                }
+            };
+            let proxy_arguments = proxy.browser_arguments();
+
             let result = WebViewWindow::new("Capri — Navegador isolado")
                 .size(1180, 780)
                 .environment_options(
                     EnvironmentOptions::new()
                         .user_data_folder(user_data_folder)
+                        .additional_browser_arguments(proxy_arguments)
                         .allow_single_sign_on_using_os_primary_account(false)
                         .are_browser_extensions_enabled(false),
                 )
@@ -113,6 +148,12 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
             if let Err(error) = result {
                 eprintln!("Capri isolated WebView2 session ended with an error: {error:?}");
             }
+
+            // Stop accepting new CONNECT requests, cancel active tunnels, then
+            // bound runtime shutdown. A stuck system DNS resolver retains its
+            // single global slot until it exits and cannot spawn unbounded workers.
+            drop(proxy);
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
 
             // WebView2 may release profile handles shortly after the window loop
             // returns. Retry only transient Windows sharing/lock violations; do
