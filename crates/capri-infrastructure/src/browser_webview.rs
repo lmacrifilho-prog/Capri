@@ -693,7 +693,7 @@ mod file_chooser_policy_tests {
         summarize_live_cdp_domains,
     };
 
-        #[test]
+    #[test]
     fn records_only_domain_names_and_versions_from_live_webview_schema() {
         let response = r#"{ "domains": [
             { "name": "Page", "version": "1.4" },
@@ -714,7 +714,7 @@ mod file_chooser_policy_tests {
         assert!(summary.contains("live-cdp-page-domain=false"));
     }
 
-#[test]
+    #[test]
     fn recognizes_only_successful_protocol_command_responses() {
         assert!(confirms_protocol_command_success("{}"));
         assert!(confirms_protocol_command_success(r#"{ "result": {} }"#));
