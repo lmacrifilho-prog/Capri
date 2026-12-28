@@ -16,7 +16,7 @@ concurrency:
 jobs:
   browser_file_chooser_preview:
     name: WebView2 Canary 162 / browser-process file chooser
-    runs-on: windows-11-arm
+    runs-on: windows-2022
     timeout-minutes: 75
     permissions:
       contents: read
@@ -28,7 +28,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Install Rust 1.100.1 and x64 target
+      - name: Install Rust 1.100.1 on native x64 runner
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -106,7 +106,7 @@ jobs:
           "CAPRI_CI_BROWSER_RUNTIME_VERSION=$expectedVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host ("PASS: Microsoft-signed Edge Canary x64 / WebView2 Preview Runtime {0} installed and verified." -f $expectedVersion)
 
-      - name: Configure Visual Studio x64 cross-linker on ARM64 host
+      - name: Configure Visual Studio native x64 toolchain
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -115,9 +115,9 @@ jobs:
           $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "MSVC x86/x64 toolset not found." }
           $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
-          $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=arm64 && set' -f $vsDevCmd
+          $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsDevCmd
           $environmentLines = & $env:ComSpec /d /s /c $devCommand
-          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd failed to configure ARM64 host / x64 target." }
+          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd failed to configure native x64 MSVC." }
           foreach ($line in $environmentLines) {
             $separator = $line.IndexOf("=")
             if ($separator -le 0) { continue }
