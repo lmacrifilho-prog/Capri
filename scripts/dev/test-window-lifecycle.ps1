@@ -232,8 +232,10 @@ try {
     }
     $browserProfileRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Capri") "BrowserProfiles"
     $browserNavigationResultPath = if ($BrowserSession) { "$ScreenshotPath.navigation.txt" } else { "" }
+    $browserProxyResultPath = if ($BrowserSession) { "$ScreenshotPath.proxy.txt" } else { "" }
     if ($BrowserSession) {
         Remove-Item -LiteralPath $browserNavigationResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserProxyResultPath -Force -ErrorAction SilentlyContinue
     }
     $browserProfilesBefore = @()
     if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
@@ -249,6 +251,7 @@ try {
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
@@ -256,6 +259,7 @@ try {
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($McpDiscovery) {
         $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
@@ -263,9 +267,11 @@ try {
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($BrowserSession) {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
         $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
+        $env:CAPRI_CI_BROWSER_PROXY_RESULT_PATH = $browserProxyResultPath
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
@@ -277,6 +283,7 @@ try {
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
@@ -537,6 +544,24 @@ try {
             throw ("WebView2 document title was not Example Domain. Result: {0}" -f $navigationResult)
         }
         Write-Host ("PASS: WebView2 NavigationCompleted success; source={0}; title={1}." -f $completedUri.AbsoluteUri, $titleMatch.Groups[1].Value)
+
+        $proxyDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $proxyDeadline -and
+            -not (Test-Path -LiteralPath $browserProxyResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before the DNS-pinned proxy reported a CONNECT."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not (Test-Path -LiteralPath $browserProxyResultPath -PathType Leaf)) {
+            throw "WebView2 navigation completed without a CONNECT being recorded by the DNS-pinned proxy."
+        }
+        $proxyTargets = Get-Content -LiteralPath $browserProxyResultPath
+        if ($proxyTargets -notcontains "target=example.com:443") {
+            throw ("The DNS-pinned proxy did not confirm CONNECT example.com:443. Targets: {0}" -f ($proxyTargets -join ", "))
+        }
+        Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
 
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
