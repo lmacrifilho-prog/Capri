@@ -743,23 +743,25 @@ mod tests {
         runtime.block_on(async {
             let gate = Arc::new(Semaphore::new(1));
             let (started_sender, started_receiver) = std::sync::mpsc::channel();
-            let started_gate = Arc::clone(&gate);
+            let (first_result, started_result) = tokio::join!(
+                run_bounded_dns_lookup(
+                    Arc::clone(&gate),
+                    tokio::time::Instant::now() + Duration::from_millis(25),
+                    move || {
+                        started_sender.send(()).unwrap();
+                        std::thread::sleep(Duration::from_millis(150));
+                        Ok(Vec::new())
+                    },
+                ),
+                async {
+                    tokio::time::timeout(Duration::from_secs(1), started_receiver).await
+                }
+            );
 
-            let first = tokio::spawn(run_bounded_dns_lookup(
-                started_gate,
-                tokio::time::Instant::now() + Duration::from_millis(25),
-                move || {
-                    started_sender.send(()).unwrap();
-                    std::thread::sleep(Duration::from_millis(150));
-                    Ok(Vec::new())
-                },
-            ));
-
-            started_receiver
-                .recv_timeout(Duration::from_secs(1))
-                .expect("blocking resolver should start");
-
-            assert_eq!(first.await.unwrap(), Err(ProxyRequestFailure::DnsTimedOut));
+            started_result
+                .expect("blocking resolver should start before the test deadline")
+                .expect("blocking resolver start signal should be delivered");
+            assert_eq!(first_result, Err(ProxyRequestFailure::DnsTimedOut));
             assert_eq!(
                 gate.available_permits(),
                 0,
