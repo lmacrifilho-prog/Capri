@@ -373,7 +373,10 @@ fn confirms_protocol_command_success(response: &str) -> bool {
 /// Legacy renderer events are rejected and the initial URL remains unloaded.
 fn confirms_file_chooser_mode_json_error(response: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
-        value.pointer("/error/code").and_then(serde_json::Value::as_i64) == Some(-32602)
+        value
+            .pointer("/error/code")
+            .and_then(serde_json::Value::as_i64)
+            == Some(-32602)
             && value
                 .pointer("/error/message")
                 .and_then(serde_json::Value::as_str)
@@ -385,10 +388,7 @@ fn is_e_invalidarg_hresult(code: u32) -> bool {
     code == 0x8007_0057
 }
 
-fn write_file_chooser_capability_marker(
-    path: Option<&std::path::PathBuf>,
-    contents: &str,
-) {
+fn write_file_chooser_capability_marker(path: Option<&std::path::PathBuf>, contents: &str) {
     if let Some(path) = path {
         if let Err(error) = write_browser_ci_marker(path, contents) {
             eprintln!("Could not write Browser file chooser capability marker: {error}");
@@ -659,10 +659,9 @@ fn enable_file_chooser_cancellation(
     policy_result_path: Option<std::path::PathBuf>,
     trigger_result_path: Option<std::path::PathBuf>,
 ) -> windows_webview::Result<()> {
-    let capability_result_path = std::env::var_os(
-        "CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH",
-    )
-    .map(std::path::PathBuf::from);
+    let capability_result_path =
+        std::env::var_os("CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH")
+            .map(std::path::PathBuf::from);
     let page_webview = webview.clone();
     let callback_policy_path = policy_result_path.clone();
     let callback_trigger_path = trigger_result_path.clone();
@@ -671,10 +670,8 @@ fn enable_file_chooser_cancellation(
     let sync_failure_trigger_path = trigger_result_path.clone();
     let sync_failure_capability_path = capability_result_path.clone();
 
-    if let Err(error) = webview.call_dev_tools_protocol_method(
-        "Page.enable",
-        "{}",
-        move |page_result| {
+    if let Err(error) =
+        webview.call_dev_tools_protocol_method("Page.enable", "{}", move |page_result| {
             if let Err(error) = page_result {
                 let _ = write_file_chooser_policy_marker(callback_policy_path.as_ref(), false);
                 if let Some(path) = callback_trigger_path.as_ref() {
@@ -684,7 +681,9 @@ fn enable_file_chooser_cancellation(
                     callback_capability_path.as_ref(),
                     &format!("page-enable=failed; error={error:?}\n"),
                 );
-                eprintln!("Capri Browser refused navigation: could not enable Page domain ({error:?}).");
+                eprintln!(
+                    "Capri Browser refused navigation: could not enable Page domain ({error:?})."
+                );
                 return;
             }
             verify_file_chooser_mode_parameter(
