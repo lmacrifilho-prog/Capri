@@ -390,18 +390,37 @@ async fn resolve_target_with_deadline(
     }
 
     let deadline = tokio::time::Instant::now() + DNS_RESOLUTION_TIMEOUT;
-    let permit =
-        match tokio::time::timeout_at(deadline, dns_resolution_gate().acquire_owned()).await {
-            Ok(Ok(permit)) => permit,
-            Ok(Err(_)) => return Err(ProxyRequestFailure::DnsFailed),
-            Err(_) => return Err(ProxyRequestFailure::DnsTimedOut),
-        };
-
-    let task = tokio::task::spawn_blocking(move || {
+    run_bounded_dns_lookup(dns_resolution_gate(), deadline, move || {
         // The system resolver cannot be forcibly cancelled. Keep the single DNS
         // slot occupied until it exits so repeated timeouts cannot grow workers.
-        let _permit = permit;
         resolve_and_validate_target(&target)
+    })
+    .await
+}
+
+/// Runs one blocking system-resolver call under a shared concurrency gate.
+///
+/// The permit belongs to the blocking closure, not the async waiter. If the
+/// deadline expires, dropping the JoinHandle does not release the permit while
+/// the operating-system resolver is still executing. This bounds abandoned
+/// resolver workers even though the underlying call cannot be forcibly stopped.
+async fn run_bounded_dns_lookup<F>(
+    gate: Arc<Semaphore>,
+    deadline: tokio::time::Instant,
+    lookup: F,
+) -> Result<Vec<SocketAddr>, ProxyRequestFailure>
+where
+    F: FnOnce() -> Result<Vec<SocketAddr>, ProxyRequestFailure> + Send + 'static,
+{
+    let permit = match tokio::time::timeout_at(deadline, gate.acquire_owned()).await {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(_)) => return Err(ProxyRequestFailure::DnsFailed),
+        Err(_) => return Err(ProxyRequestFailure::DnsTimedOut),
+    };
+
+    let task = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        lookup()
     });
 
     match tokio::time::timeout_at(deadline, task).await {
@@ -714,6 +733,69 @@ mod tests {
             assert!(proxy.browser_arguments().contains("--disable-quic"));
         });
     }
+    #[test]
+    fn dns_timeout_keeps_the_single_worker_permit_until_the_os_lookup_exits() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        runtime.block_on(async {
+            let gate = Arc::new(Semaphore::new(1));
+            let (started_sender, started_receiver) = std::sync::mpsc::channel();
+            let started_gate = Arc::clone(&gate);
+
+            let first = tokio::spawn(run_bounded_dns_lookup(
+                started_gate,
+                tokio::time::Instant::now() + Duration::from_millis(25),
+                move || {
+                    started_sender.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(150));
+                    Ok(Vec::new())
+                },
+            ));
+
+            started_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("blocking resolver should start");
+
+            assert_eq!(first.await.unwrap(), Err(ProxyRequestFailure::DnsTimedOut));
+            assert_eq!(
+                gate.available_permits(),
+                0,
+                "timed-out async waiter must not release a permit owned by a live resolver"
+            );
+
+            let second_started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let second_started_in_lookup = Arc::clone(&second_started);
+            let second = run_bounded_dns_lookup(
+                Arc::clone(&gate),
+                tokio::time::Instant::now() + Duration::from_millis(25),
+                move || {
+                    second_started_in_lookup.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(Vec::new())
+                },
+            )
+            .await;
+            assert_eq!(second, Err(ProxyRequestFailure::DnsTimedOut));
+            assert!(
+                !second_started.load(std::sync::atomic::Ordering::SeqCst),
+                "a second blocking resolver must not start while the first call is still running"
+            );
+
+            tokio::time::sleep(Duration::from_millis(175)).await;
+            assert_eq!(gate.available_permits(), 1);
+
+            let recovered = run_bounded_dns_lookup(
+                Arc::clone(&gate),
+                tokio::time::Instant::now() + Duration::from_secs(1),
+                || Ok(Vec::new()),
+            )
+            .await;
+            assert_eq!(recovered, Ok(Vec::new()));
+        });
+    }
+
     #[test]
     fn dns_answer_collection_deduplicates_and_stops_at_the_configured_limit() {
         let unique = (1..=MAX_DNS_ANSWERS as u8 + 1)
