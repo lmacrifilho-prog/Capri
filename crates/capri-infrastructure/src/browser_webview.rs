@@ -5,6 +5,7 @@
 //! mode. Downloads, popups, site permissions and dev tools fail closed.
 
 use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
+use crate::browser_network_proxy::BrowserDnsPinnedProxy;
 use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
 use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
@@ -19,6 +20,7 @@ use windows_webview::{
 pub enum BrowserLaunchError {
     InvalidOrUnsafeUrl,
     PrivateStorageUnavailable,
+    NetworkPolicyUnavailable,
     BrowserThreadUnavailable,
 }
 
@@ -31,6 +33,41 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     let cleanup_directory = profile_directory.clone();
     let user_data_folder = profile_directory.to_string_lossy().into_owned();
 
+    // Start the network enforcement boundary before reporting that the browser
+    // launch has been accepted. Runtime/proxy failures are synchronous, explicit
+    // failures to the Application caller; no browser thread or direct-network
+    // fallback is created when the proxy cannot be started.
+    let proxy_runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("capri-browser-egress")
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: proxy runtime unavailable ({error}).");
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+
+    let proxy = match proxy_runtime.block_on(BrowserDnsPinnedProxy::start()) {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: DNS-pinned proxy unavailable ({error:?}).");
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+    let proxy_arguments = proxy.browser_arguments();
+
     let spawned = thread::Builder::new()
         .name("capri-isolated-webview2".to_owned())
         .spawn(move || {
@@ -39,6 +76,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                 .environment_options(
                     EnvironmentOptions::new()
                         .user_data_folder(user_data_folder)
+                        .additional_browser_arguments(proxy_arguments)
                         .allow_single_sign_on_using_os_primary_account(false)
                         .are_browser_extensions_enabled(false),
                 )
@@ -99,6 +137,43 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         }
                     })?;
 
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    let navigation_completed = {
+                        let result_path = std::env::var_os("CAPRI_CI_BROWSER_SESSION_RESULT_PATH")
+                            .map(std::path::PathBuf::from);
+                        let completed_webview = webview.clone();
+                        webview.on_navigation_completed(move |args| {
+                            if let Some(path) = result_path.as_ref() {
+                                let result = format!(
+                                    "success={}\nsource={}\ntitle={}\n",
+                                    args.is_success(),
+                                    completed_webview.source(),
+                                    completed_webview.document_title()
+                                );
+                                let temporary_path = path.with_extension("tmp");
+                                let write_result = std::fs::write(&temporary_path, result)
+                                    .and_then(|()| std::fs::rename(&temporary_path, path));
+                                if let Err(error) = write_result {
+                                    let _ = std::fs::remove_file(&temporary_path);
+                                    eprintln!(
+                                        "Could not atomically write CI Browser navigation result: {error}"
+                                    );
+                                }
+                            }
+                        })?
+                    };
+
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    window.host().retain_all([
+                        navigation,
+                        new_window,
+                        permissions,
+                        downloads,
+                        web_resources,
+                        navigation_completed,
+                    ]);
+
+                    #[cfg(not(feature = "ci-browser-session-smoke"))]
                     window.host().retain_all([
                         navigation,
                         new_window,
@@ -113,6 +188,12 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
             if let Err(error) = result {
                 eprintln!("Capri isolated WebView2 session ended with an error: {error:?}");
             }
+
+            // Stop accepting new CONNECT requests, cancel active tunnels, then
+            // bound runtime shutdown. A stuck system DNS resolver retains its
+            // single global slot until it exits and cannot spawn unbounded workers.
+            drop(proxy);
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
 
             // WebView2 may release profile handles shortly after the window loop
             // returns. Retry only transient Windows sharing/lock violations; do
@@ -146,6 +227,9 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
             BrowserLaunchError::InvalidOrUnsafeUrl => BrowserLaunchFailure::InvalidOrUnsafeUrl,
             BrowserLaunchError::PrivateStorageUnavailable => {
                 BrowserLaunchFailure::PrivateStorageUnavailable
+            }
+            BrowserLaunchError::NetworkPolicyUnavailable => {
+                BrowserLaunchFailure::NetworkPolicyUnavailable
             }
             BrowserLaunchError::BrowserThreadUnavailable => {
                 BrowserLaunchFailure::BrowserThreadUnavailable
