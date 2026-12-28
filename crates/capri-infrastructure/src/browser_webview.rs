@@ -375,8 +375,13 @@ fn confirms_file_chooser_mode_parameter(result: &windows_core::Result<String>) -
         return false;
     };
     serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
-        value.pointer("/error/code").and_then(serde_json::Value::as_i64) == Some(-32602)
-            && value.pointer("/error/message").and_then(serde_json::Value::as_str)
+        value
+            .pointer("/error/code")
+            .and_then(serde_json::Value::as_i64)
+            == Some(-32602)
+            && value
+                .pointer("/error/message")
+                .and_then(serde_json::Value::as_str)
                 == Some("Invalid mode: must be 'handle' or 'cancel'")
     })
 }
@@ -598,7 +603,8 @@ mod file_chooser_policy_tests {
     #[test]
     fn accepts_only_the_exact_cdp_invalid_mode_response() {
         assert!(confirms_file_chooser_mode_parameter(&Ok(
-            r#"{"error":{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'"}}"#.to_owned()
+            r#"{"error":{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'"}}"#
+                .to_owned()
         )));
         assert!(!confirms_file_chooser_mode_parameter(&Err(
             windows_core::Error::from_hresult(windows_core::HRESULT(0x8007_0057u32 as i32))
