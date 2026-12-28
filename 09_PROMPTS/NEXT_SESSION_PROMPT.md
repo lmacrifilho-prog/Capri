@@ -76,3 +76,25 @@ Continue diretamente a M0012 no GitHub. Repositório `lmacrifilho-prog/Capri`; b
 3. Se o probe retorna sucesso/ignora parâmetro, marcar runtime incapaz de provar mode e manter navegação bloqueada. Não inferir causa apenas pela versão.
 4. Executar protótipo separado do Rama DNS só quando disponível ambiente Cargo 1.100.1 com resolução de dependências e cargo audit; sem merge ou mudança no branch integrado até a avaliação do lock/audit.
 5. Manter o resolver atual e R2/R8 abertos enquanto o protótipo não passa em CI Windows e testes de DNS local/NRPT/VPN/split DNS/cancelamento.
+
+
+## Snapshot vigente — CI #1741 (2026-12-28), substitui as ações anteriores
+
+- Repo `lmacrifilho-prog/Capri`; branch `integration/M0012-browser-supply-chain`; HEAD `796b0715772c07461497fe0cd7f623f937e1fb29`; PR #32 Draft/open, sem merge; main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada.
+- CI #1741: Windows x64 SUCCESS (385 testes, Rustfmt, Clippy, Release, Ollama real); RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no file chooser. Feature graph #48 SUCCESS.
+- `cargo audit --deny warnings` passou; paste e ttf-parser ausentes; quatro SBOMs CycloneDX 1.6. R5 OPEN: 25 ocorrências não-SPDX e quatro crates internas sem licença.
+- GUI: WebView2 159.0.4402.78; comando `mode=cancel` sem erro, mas evento legado com backendNodeId e sem type; marker enabled=false, navegação não ocorreu. Artifact #18073453703 SHA-256 `65d4d3956d5972544bf81c6cab2e29f3a1dd242f37cec2e870e3edafdd0b0d84`. Evidência #1741 em `07_STATE/EVIDENCE/M0012/CI-RUN-52352022681-2026-12-28.md`.
+
+### Próximas ações prioritárias
+
+1. Reconfirmar branch/PR HEAD antes de cada escrita; agentes paralelos podem estar ativos. Nunca force-push.
+2. Investigar combinação exata WebView2 SDK/Runtime e suporte `Page.setInterceptFileChooserDialog(mode=cancel)`, separando CDP, wrapper `windows-webview` e Runtime. Sucesso do comando não basta.
+3. Avaliar `PermissionRequested/FileReadWrite` somente para acesso posterior no FSA, não como substituto de interceptação para HTML `input[type=file]` e FSA pickers.
+4. Validar futura versão Stable com smoke exigindo type=openFile, ausência de backendNodeId e requestId. Preview somente em CI experimental.
+5. Fechar R5 com ledger das 25 expressões e revisão dos quatro crates Capri. Não normalizar automaticamente; obter decisão expressa do titular sobre licença.
+6. Manter Rama DNS não integrada. Qualquer protótipo deve usar branch isolada, Cargo.lock gerado por Cargo 1.100.1, audit/SBOM e testes Windows de limites de alocação, concorrência, A/AAAA, NRPT/VPN/split DNS, cancelamento e shutdown.
+7. Não declarar M0012 DONE enquanto Browser/FR-014, R5, R2/R8, DoD e revisão humana estiverem abertos.
+
+### Guardrails
+
+Sem merge, alteração de main, fechamento de PR, release, tools/call, resources/read, OAuth/bearer/secrets, STDIO/child process, browser pessoal ou grants Sensitive/Destructive. 7/7 PASS aplica-se somente ao slice MCP delimitado. Fail-closed: enabled=false implica não navegar.

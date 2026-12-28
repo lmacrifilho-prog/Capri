@@ -65,3 +65,20 @@ A próxima CI acrescenta um handshake de capacidade seguro: envia `Page.setInter
 - `cdproto v0.161.4` é a versão do binding Go, não a versão do Edge/Chromium. A comparação numérica anterior não demonstrava incompatibilidade e fica expressamente retirada.
 - O evento legado continua sendo evidência suficiente para negar cobertura do Browser no smoke #1714; a explicação causal da ausência de `mode` permanece NÃO VERIFICADA.
 - O commit `706995e55b131bb4ad3a84fe5087ec17671775df` adiciona handshake de capacidade que testa a rejeição do modo inválido com `enabled=false`, antes de ativar o modo cancel. A validação depende da CI Windows no HEAD que inclui este teste.
+
+
+## CI #1741 — prova mais recente do Runtime Stable 159 (2026-12-28)
+
+Run: https://github.com/lmacrifilho-prog/Capri/actions/runs/52352022681  
+HEAD: `796b0715772c07461497fe0cd7f623f937e1fb29`; GUI job `161922001642` — FAILURE no gate file chooser.
+
+O Runtime Evergreen `159.0.4402.78` foi verificado. O Browser isolado abriu e o probe sintético executou (`triggered=true`). A chamada válida `Page.setInterceptFileChooserDialog` com `enabled=true, mode=cancel` não retornou erro, mas o evento observado foi:
+```text
+opened=true
+parameters={"backendNodeId":1,"frameId":"D4F1729E25F071F8063A5D3A292FAF40","mode":"selectSingle"}
+```
+O marker de policy permaneceu `enabled=false`. O evento tem `backendNodeId`, não tem `type` e não tem `requestId`; não satisfaz a prova browser-process. O harness falhou em `scripts/dev/test-window-lifecycle.ps1:542`, encerrou o processo e não iniciou navegação.
+
+Artifact GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/52352022681/artifacts/18073453703; SHA-256 `65d4d3956d5972544bf81c6cab2e29f3a1dd242f37cec2e870e3edafdd0b0d84`.
+
+Sucesso do comando CDP não comprova que o Runtime aplicou o modo browser-process. A causa da divergência ainda não está identificada; não atribuir automaticamente à versão. `FileReadWrite` se relaciona ao acesso após seleção no File System Access API; não substitui bloqueio do seletor nativo. Manter enabled=false e bloquear navegação sem evento moderno. R6 continua OPEN/BLOCKED; FR-014 Browser não recebe PASS.

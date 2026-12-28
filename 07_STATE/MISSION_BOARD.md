@@ -352,3 +352,13 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Rama DNS 0.5.0 avaliado como candidato nativo Windows DnsQueryEx; não foi integrado. Dependências adicionais são substanciais e `BoundedDnsResolver` não limita a alocação interna do parser. R2/R8 permanecem com residual.
 - Evidências: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`; `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
 - R6 Browser segue OPEN; R5 revisão de licenças aberta; B-008 GATED; `main` inalterada. Nenhum merge realizado.
+
+
+## M0012 — atualização vigente após CI #1741 (2026-12-28)
+
+- Repositório `lmacrifilho-prog/Capri`; branch `integration/M0012-browser-supply-chain`; HEAD `796b0715772c07461497fe0cd7f623f937e1fb29`; PR #32 Draft/open, sem merge.
+- CI #1741: Windows x64 PASS, RustSec/SBOM PASS, Windows 11 GUI FAIL no file chooser; feature graph #48 SUCCESS.
+- R6: Runtime 159.0.4402.78 aceitou comando CDP, mas emitiu evento legado com backendNodeId e sem type; policy false; navegação bloqueada.
+- R5: cargo audit passou; quatro SBOMs válidas; 25 ocorrências não-SPDX e quatro crates internas sem licença; revisão OPEN.
+- R2/R8 com residual DNS; Rama DNS não integrado. MCP slice 7/7 PASS apenas no escopo delimitado.
+- M0012 IN_PROGRESS / NOT_READY_FOR_DONE; B-008 GATED; CR-0001 sem aprovação; main inalterada.

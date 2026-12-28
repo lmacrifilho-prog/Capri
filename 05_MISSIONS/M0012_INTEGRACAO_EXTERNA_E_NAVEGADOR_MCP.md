@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP (registry, catálogo, review, Streamable HTTP, UI e registro guardado no ToolDispatcher) com 7/7 AC PASS apenas no escopo delimitado; CI PR #1594 / run `51859224284` passou Windows x64 e GUI (2/3 jobs), mas o gate RustSec falhou. `paste` não aparece no grafo normal/build Windows x64; `ttf-parser` permanece ativo via GPUI. Browser FR-014 Must, auditoria supply-chain, residual DNS/R2-R8 e CR-0001 continuam pendentes.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Na CI #1741 / run `52352022681` (HEAD `796b0715`), Windows x64 e RustSec/SBOM passaram; Windows 11 GUI falhou no gate do file chooser, corretamente fail-closed. `paste` e `ttf-parser` estão ausentes do grafo/lock; R5 permanece OPEN por revisão de licenças/metadados. Browser FR-014/R6 seguem bloqueados; R2/R8 mantêm residual DNS e CR-0001 permanece sem aprovação.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -257,3 +257,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Avaliação do candidato DNS `rama-dns 0.5.0` foi registrada em `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`. Tag upstream fonte `0e74a94ad9d8302b635a5f26a41678f46144b57f`; licença MIT OR Apache-2.0; MSRV Rust 1.97.0; `DnsQueryEx` e `DnsCancelQuery`, callbacks e testes para timeout/corridas. Não integrado por enquanto: dependências transitivas substanciais; defaults ilimitados; parser interno aloca lista de respostas antes do wrapper `BoundedDnsResolver`, que limita consumo externo, não alocação interna. Sem `rustc`/Cargo local não foi possível resolver lockfile, auditar ou compilar com confiança.
 - M0012-R2/R8 continuam PARTIALLY MITIGATED com residual; nenhuma mitigação creditada só por fonte upstream. R6 continua OPEN até CI validar handshake e evento. R5 revisão de licenças continua aberta.
 - Estado M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 Draft/open, não mesclada; `main` inalterada.
+
+
+## 24. CI integrada #1741 e revalidação do Browser — 2026-12-28
+
+- Branch `integration/M0012-browser-supply-chain`; HEAD `796b0715772c07461497fe0cd7f623f937e1fb29`; PR #32 Draft/open, sem merge.
+- CI #1741: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no file chooser.
+- Windows x64: 385 testes, Rustfmt, Clippy, Release, smoke toolchain e Ollama real /api/chat passaram.
+- Supply chain: cargo audit --deny warnings passou; quatro SBOMs CycloneDX 1.6 validadas; paste e ttf-parser ausentes do lock/grafo. R5 continua OPEN por 25 ocorrências não-SPDX e quatro crates Capri sem declaração de licença.
+- Windows 11: Runtime 159.0.4402.78; comando CDP válido não retornou erro, mas o evento real permaneceu legado (backendNodeId presente, type ausente); policy enabled=false; navegação não iniciada.
+- Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52352022681-2026-12-28.md`.
+- A aceitação do comando isoladamente não basta; a prova exige evento real browser-process. R6 OPEN/BLOCKED; R5 OPEN; R2/R8 com residual; B-008 GATED. Main inalterada.

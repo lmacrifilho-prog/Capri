@@ -43,3 +43,14 @@ Do not mark R5 or the Windows GUI acceptance criteria PASS until all jobs comple
 ## Governance
 
 PR #30 remains Draft. No PR was merged and main was not changed. The separate Browser DNS-pinning work remains in PR #31; a combined integration candidate still needs to validate the complete stacked Browser chain with this corrected lockfile and supply-chain state.
+
+
+## Revalidação integrada — CI #1741 / run 52352022681 (2026-12-28)
+
+Branch `integration/M0012-browser-supply-chain`, HEAD `796b0715772c07461497fe0cd7f623f937e1fb29`, PR #32 Draft/open.
+- Windows x64 e RustSec/SBOM SUCCESS; GUI FAILURE somente no gate Browser file chooser.
+- `cargo audit --file Cargo.lock --deny warnings`: SUCCESS; `paste` e `ttf-parser` ausentes do lock/grafo.
+- Quatro SBOMs CycloneDX 1.6: Desktop 456, Domain 58, Application 59, Infrastructure 154 componentes; artifact #18074432356.
+- 25 ocorrências de expressões não-SPDX (22 Desktop, 3 Infrastructure) em quatro formas textuais. Quatro crates Capri internos seguem sem declaração de licença: domain, application, infrastructure e desktop.
+- São pendências de metadados/licenciamento, não advisories RustSec. Revisar fonte/copyright por crate; não normalizar automaticamente nem atribuir licença. Licença Capri requer decisão expressa do titular.
+- **Estado R5:** RustSec PASS; SBOMs emitidas; LICENSE REVIEW OPEN.
