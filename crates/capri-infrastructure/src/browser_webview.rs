@@ -363,11 +363,9 @@ fn confirms_protocol_command_success(response: &str) -> bool {
         .is_ok_and(|value| value.get("error").is_none())
 }
 
-/// Summarizes Page.setInterceptFileChooserDialog support from the live WebView2 CDP session.
-/// This is stronger than reading /json/protocol from the sibling Edge executable because it
-/// interrogates the exact CoreWebView2 instance that will host the Capri browser session.
-/// Schema.getDomains exposes only supported domain names and versions; it does not
-/// expose command or parameter definitions. Record only the live Page domain evidence.
+/// Records the supported domain names and versions returned by the exact live WebView2 session.
+/// Schema.getDomains does not expose command or parameter definitions; the real chooser event
+/// remains the only capability proof used to decide whether navigation may proceed.
 fn summarize_live_cdp_domains(response: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(response) else {
         return "live-cdp-domains-json=invalid\n".to_owned();

@@ -147,7 +147,7 @@ jobs:
           "CAPRI_CI_BROWSER_RUNTIME_VERSION=$expectedVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host ("PASS: Microsoft-signed Edge Canary x64 / WebView2 Preview Runtime {0} installed and verified." -f $expectedVersion)
 
-      - name: Inspect the exact Canary CDP schema for browser-process file chooser mode
+      - name: Record Canary schema and live WebView2 Page domain
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
