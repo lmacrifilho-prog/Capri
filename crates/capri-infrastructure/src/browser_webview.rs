@@ -360,9 +360,7 @@ fn confirms_browser_process_file_chooser_cancel(parameters: &str) -> bool {
 /// Returns true only when the CDP response contains the expected InvalidParams
 /// error for an unsupported file-chooser mode value. The probe uses enabled=false,
 /// so a legacy runtime that ignores "mode" cannot enable renderer interception.
-fn confirms_file_chooser_mode_parameter(
-    result: &windows_core::Result<String>,
-) -> bool {
+fn confirms_file_chooser_mode_parameter(result: &windows_core::Result<String>) -> bool {
     match result {
         // Some WebView2 runtimes surface the CDP InvalidParams response as JSON.
         Ok(response) => serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
@@ -599,10 +597,11 @@ mod file_chooser_policy_tests {
     #[test]
     fn recognizes_cdp_invalid_mode_result_and_webview2_invalid_argument() {
         assert!(confirms_file_chooser_mode_parameter(&Ok(
-            r#"{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'}"#
-                .to_owned()
+            r#"{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'}"#.to_owned()
         )));
-        assert!(!confirms_file_chooser_mode_parameter(&Ok(r#"{}"#.to_owned())));
+        assert!(!confirms_file_chooser_mode_parameter(&Ok(
+            r#"{}"#.to_owned()
+        )));
         assert!(!confirms_file_chooser_mode_parameter(&Ok(
             r#"{"code":-32602,"message":"Unknown method"}"#.to_owned()
         )));
