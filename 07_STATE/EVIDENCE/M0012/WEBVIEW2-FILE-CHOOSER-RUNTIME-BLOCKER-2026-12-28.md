@@ -134,3 +134,28 @@ O probe sintético executado até agora usa `input[type=file]`. Não há evidên
 - Política: `enabled=false` significa não navegar; nenhum gate foi afrouxado.
 - PR #32: Draft/OPEN; nenhuma mudança integrada de runtime preview.
 - `main`: inalterada.
+
+
+## CI Canary 162 — validação direta do evento browser-process (2026-12-28)
+
+Run: https://github.com/lmacrifilho-prog/Capri/actions/runs/52383561174  
+Commit experimental: `6426ced30758ae7819e60ce1625ca05a8f3cc01d`. Runtime: Microsoft Edge Canary / WebView2 Preview x64 `162.0.4482.0`, assinatura Microsoft validada.
+
+A validação removeu o handshake com enum inválido e executou diretamente o fluxo correto: `Page.enable`; `Page.setInterceptFileChooserDialog({"enabled":true,"mode":"cancel"})`; probe HTML sintético `input[type=file]`. Build, rustfmt, Clippy e testes do workspace passaram. Marcadores registraram:
+
+```text
+page-enable=accepted
+mode-cancel=accepted
+probe=triggered
+opened=true
+parameters={"backendNodeId":2,"frameId":"AFDE141D3B49CC34A54A4E2FADD611CA","mode":"selectSingle"}
+enabled=false
+triggered=true
+```
+
+O evento ainda é legado: `backendNodeId` presente, `type` ausente. O evento moderno browser-process exigido deve incluir `type=openFile` e omitir `backendNodeId` e `requestId` no modo cancel. O comando ter sido aceito não prova que o Runtime aplicou a opção. O harness falhou de forma deliberada em `scripts/dev/test-window-lifecycle.ps1:542`; nenhuma navegação para a URL de destino ocorreu. O proxy registrou apenas `config.edge.skype.com:443`.
+
+Artefato: https://github.com/lmacrifilho-prog/Capri/actions/runs/52383561174/artifacts/18087646814  
+SHA-256: `d5be5e57113d369c1b1c43d6d2b1a4197f7d9a97b1ab5b245aa9d3acfd12f44c`.
+
+**Resultado:** R6 permanece OPEN/BLOCKED, inclusive no Canary 162. A branch permaneceu experimental; não foi integrada. Não relaxar o teste nem habilitar navegação. FSA ainda requer três probes individuais após prova do browser-process.
