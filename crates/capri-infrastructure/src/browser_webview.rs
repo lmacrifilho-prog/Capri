@@ -20,6 +20,7 @@ use windows_webview::{
 pub enum BrowserLaunchError {
     InvalidOrUnsafeUrl,
     PrivateStorageUnavailable,
+    NetworkPolicyUnavailable,
     BrowserThreadUnavailable,
 }
 
@@ -32,42 +33,44 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     let cleanup_directory = profile_directory.clone();
     let user_data_folder = profile_directory.to_string_lossy().into_owned();
 
+    // Start the network enforcement boundary before reporting that the browser
+    // launch has been accepted. Runtime/proxy failures are synchronous, explicit
+    // failures to the Application caller; no browser thread or direct-network
+    // fallback is created when the proxy cannot be started.
+    let proxy_runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("capri-browser-egress")
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: proxy runtime unavailable ({error}).");
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+
+    let proxy = match proxy_runtime.block_on(BrowserDnsPinnedProxy::start()) {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: DNS-pinned proxy unavailable ({error:?}).");
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+    let proxy_arguments = proxy.browser_arguments();
+
     let spawned = thread::Builder::new()
         .name("capri-isolated-webview2".to_owned())
         .spawn(move || {
-            // Keep the egress proxy alive on Tokio worker threads while the WebView2
-            // COM STA owns its own synchronous message loop on this thread.
-            let proxy_runtime = match tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .thread_name("capri-browser-egress")
-                .enable_all()
-                .build()
-            {
-                Ok(runtime) => runtime,
-                Err(error) => {
-                    eprintln!("Capri Browser refused to start: proxy runtime unavailable ({error}).");
-                    let _ = remove_profile_directory_with_retry(
-                        &cleanup_directory,
-                        |directory: &std::path::Path| std::fs::remove_dir_all(directory),
-                    );
-                    return;
-                }
-            };
-
-            let proxy = match proxy_runtime.block_on(BrowserDnsPinnedProxy::start()) {
-                Ok(proxy) => proxy,
-                Err(error) => {
-                    eprintln!("Capri Browser refused to start: DNS-pinned proxy unavailable ({error:?}).");
-                    proxy_runtime.shutdown_timeout(Duration::from_millis(250));
-                    let _ = remove_profile_directory_with_retry(
-                        &cleanup_directory,
-                        |directory: &std::path::Path| std::fs::remove_dir_all(directory),
-                    );
-                    return;
-                }
-            };
-            let proxy_arguments = proxy.browser_arguments();
-
             let result = WebViewWindow::new("Capri — Navegador isolado")
                 .size(1180, 780)
                 .environment_options(
