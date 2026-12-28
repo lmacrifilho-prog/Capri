@@ -57,3 +57,15 @@ All four Capri packages lack license and license-file declarations in their mani
 
 - R5: PARTIAL / OPEN, not PASS or CLOSED.
 - cargo audit PASS covers the locked dependency vulnerability inventory; it is not a project-license decision.
+
+
+## CI integrada seguinte — run #52367131459 (HEAD 139d34e, 2026-12-28)
+
+Run: https://github.com/lmacrifilho-prog/Capri/actions/runs/52367131459
+
+- Windows x64 MSVC / Rust 1.100.1: **SUCCESS**; 385 testes e validações de código passaram.
+- RustSec/SBOM: **SUCCESS**; inspeção de 679 dependências e quatro SBOMs CycloneDX 1.6.
+- O script integrado `scripts/supply-chain/normalize-sbom-licenses.py` passou na CI: 25/25 ocorrências de terceiros convertidas por allowlist exata; nenhum `license.name` legado de terceiros permaneceu.
+- Artefato SBOM #18080347124, SHA-256 `190600c23b2d9ca501b7c4ce6a09b7c4084f5e471a5dcb20e72970bea776699e`.
+- Windows 11 GUI: **FAIL** apenas no gate de file chooser; os smoke/capturas anteriores e a limpeza de janelas passaram. Artefato GUI #18079414766, SHA-256 `94197fcad3c85433fde5967664793904b8a504e26396b24d306415a2bb4d0cb3`.
+- R5 continua **PARTIAL / OPEN** exclusivamente pela ausência de decisão explícita sobre a licença dos quatro pacotes próprios do Capri. A normalização de terceiros e a auditoria de advisories estão validadas nesta CI.

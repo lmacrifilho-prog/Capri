@@ -373,3 +373,16 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - R5: quatro SBOMs CycloneDX 1.6 e `cargo audit --deny warnings` **PASS** no run #1742. Foram identificadas 22 tuplas de terceiros com labels não-SPDX (25 ocorrências). A PR agora inclui allowlist estrita e script de normalização para expressões SPDX, evidência upstream por versão e validação fail-closed do inventário. A execução local sobre o artefato #1742 normalizou 25/25 entradas e deixou zero `license.name` de terceiros.
 - **Pendência R5:** os quatro pacotes do próprio Capri (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`) continuam sem `license`/`license-file`. Nenhuma licença foi inferida ou acrescentada. R5 fica **PARTIAL / OPEN** até decisão explícita do titular. A nova CI para o HEAD com o normalizador é run `52367043850`; no registro, ainda em andamento.
 - M0012 continua **IN_PROGRESS / NOT_READY_FOR_DONE**; R6 Browser aberto; R2/R8 com residual DNS; B-008 GATED; CR-0001 sem aprovação registrada. Nenhum merge, bypass de segurança ou alteração de `main` foi realizado.
+
+
+## M0012 — atualização integrada após CI #52367131459 (2026-12-28)
+
+- PR #32 permanece **Draft / OPEN / não mesclada**; branch `integration/M0012-browser-supply-chain`, HEAD validado pela CI `139d34ed6c3c7dd25c4fdad48b9be5278ba08261`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #52367131459: Windows x64 **SUCCESS** (385 testes, Rustfmt, Clippy, Release, smoke real Ollama); RustSec/SBOM **SUCCESS**; Windows 11 GUI **FAIL** apenas no gate file chooser. Artefatos #18080347124 (SBOM) e #18079414766 (GUI) inspecionados.
+- R5: normalizador integrado passou 25/25 ocorrências de licenças de terceiros nos quatro SBOMs; `cargo audit --deny warnings` passou sobre 679 dependências. Quatro pacotes internos do Capri permanecem sem licença declarada; nenhuma licença foi presumida. R5 **PARTIAL / OPEN** aguardando decisão do titular.
+- R6: runtimes Stable 159, Beta 160, Dev 161 e Canary 162 emitiram o evento legado de file chooser (com `backendNodeId`, sem `type`); policy `enabled=false`, sem navegação inicial. Não atribuir causalidade apenas à versão.
+- Canary 162 foi validado em Windows x64 nativo e compilou o Capri; o teste de seletor sem handshake falhou no mesmo contrato legado. Artefato #18080094059 inspecionado.
+- O diagnóstico de handshake está em branch isolada `research/M0012-webview2-mode-handshake`, commit `6ecdc7eaf30f91b9c185d212d17e01d1bfd6a8fd`, CI #52373501371. A CI anterior #52372920295 parou somente no rustfmt, antes da compilação e do probe. No último registro, a nova execução estava em checkout/Rust setup; nenhum resultado do handshake está disponível. Não integrar até prova e CI.
+- O código Browser já contém perfil efêmero com ACL auditada, modo privado, SSO/extensões desativadas, permissões/pop-ups/downloads bloqueados e proxy obrigatório. Isso corrige a descrição histórica de que não existia perfil isolado, mas não satisfaz aceite: file chooser não provado e FSA pickers não testados.
+- CR-0001 foi atualizada somente factual; continua `DRAFT — AWAITING HUMAN DECISION`. Nenhuma aprovação de mudança de escopo, FR-014 ou fechamento foi presumida.
+- R2/R8 continuam com residual DNS; B-008 GATED; M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. Nenhum bypass, merge ou alteração de `main`.

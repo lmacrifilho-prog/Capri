@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Na CI #1741 / run `52352022681` (HEAD `796b0715`), Windows x64 e RustSec/SBOM passaram; Windows 11 GUI falhou no gate do file chooser, corretamente fail-closed. `paste` e `ttf-parser` estão ausentes do grafo/lock; R5 permanece OPEN por revisão de licenças/metadados. Browser FR-014/R6 seguem bloqueados; R2/R8 mantêm residual DNS e CR-0001 permanece sem aprovação.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Na CI integrada #52367131459 / run `52367131459` (HEAD `139d34e`), Windows x64 (385 testes) e RustSec/SBOM passaram; Windows 11 GUI falhou somente no gate de file chooser, corretamente fail-closed. O normalizador SPDX passou 25/25 ocorrências de terceiros; a decisão de licença dos quatro pacotes próprios permanece pendente. Browser FR-014/R6 continuam bloqueados: Stable 159, Beta 160, Dev 161 e Canary 162 reproduziram evento legado com `backendNodeId` e sem `type`. Um handshake de capacidade está em teste numa branch isolada, sem resultado ainda. O adapter isolado WebView2 já existe em código, mas não é aceito como Browser entregue; navegação ao destino continua condicionada à prova browser-process. R2/R8 mantêm residual DNS e CR-0001 permanece sem aprovação.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 

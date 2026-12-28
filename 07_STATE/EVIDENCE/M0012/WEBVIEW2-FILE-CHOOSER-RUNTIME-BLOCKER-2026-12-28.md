@@ -82,3 +82,55 @@ O marker de policy permaneceu `enabled=false`. O evento tem `backendNodeId`, nã
 Artifact GUI: https://github.com/lmacrifilho-prog/Capri/actions/runs/52352022681/artifacts/18073453703; SHA-256 `65d4d3956d5972544bf81c6cab2e29f3a1dd242f37cec2e870e3edafdd0b0d84`.
 
 Sucesso do comando CDP não comprova que o Runtime aplicou o modo browser-process. A causa da divergência ainda não está identificada; não atribuir automaticamente à versão. `FileReadWrite` se relaciona ao acesso após seleção no File System Access API; não substitui bloqueio do seletor nativo. Manter enabled=false e bloquear navegação sem evento moderno. R6 continua OPEN/BLOCKED; FR-014 Browser não recebe PASS.
+
+
+## Revalidação multiplataforma de runtimes WebView2 — 2026-12-28 (HEAD integrado 139d34e)
+
+A sequência isolada testou versões sucessivas do Runtime, sem alterar o branch integrado:
+
+| Canal/runtime | Execução | Resultado observado |
+|---|---|---|
+| Evergreen Stable 159.0.4402.78 | [CI #1742](https://github.com/lmacrifilho-prog/Capri/actions/runs/52358759883) e [CI #52367131459](https://github.com/lmacrifilho-prog/Capri/actions/runs/52367131459) | Evento renderer/legado: `backendNodeId` presente, `type` ausente; política false. |
+| Beta 160.0.4443.35 | [CI #52359689173](https://github.com/lmacrifilho-prog/Capri/actions/runs/52359689173), [artefato #18077622280](https://github.com/lmacrifilho-prog/Capri/actions/runs/52359689173/artifacts/18077622280) | Mesmo evento legado; runtime x64 e build passaram. |
+| Dev 161.0.4465.0 | [CI #52365912504](https://github.com/lmacrifilho-prog/Capri/actions/runs/52365912504), [artefato #18078599073](https://github.com/lmacrifilho-prog/Capri/actions/runs/52365912504/artifacts/18078599073) | Mesmo evento legado; build, testes e runtime x64 passaram. |
+| Canary 162.0.4482.0 | [CI #52368969858](https://github.com/lmacrifilho-prog/Capri/actions/runs/52368969858), [artefato #18080094059](https://github.com/lmacrifilho-prog/Capri/actions/runs/52368969858/artifacts/18080094059) | Mesmo evento legado em runner Windows x64 nativo; runtime e build passaram. |
+
+Na captura Canary 162, a prova guardada no artefato é:
+
+```text
+opened=true
+parameters={"backendNodeId":2,"frameId":"AC91BEBAEBBF66BBD9470A1F95E4B2CF","mode":"selectSingle"}
+enabled=false
+triggered=true
+```
+
+Os outros três canais também apresentaram `backendNodeId` e ausência de `type`; em todos, a asserção manteve `enabled=false` e o harness não iniciou navegação para a URL solicitada. Isso demonstra que simplesmente avançar de runtime 159 para Beta 160, Dev 161 ou Canary 162 não resolveu o gate.
+
+## Diagnóstico adicional do parâmetro mode — ainda não concluído
+
+O código integrado HEAD `139d34e` continua enviando `enabled=true, mode=cancel` e validando o evento real. Ele **não** contém handshake de parâmetro.
+
+Uma tentativa anterior de handshake no commit `706995e55b131bb4ad3a84fe5087ec17671775df` não chegou ao runtime: a CI #52339700502 falhou na compilação por erros de ownership `E0505` e `E0382`. As alterações seguintes resolveram/reverteram essa tentativa; ela não constitui evidência de suporte ou rejeição de `mode`.
+
+A nova investigação está isolada em `research/M0012-webview2-mode-handshake`:
+- commit de implementação `7002831cf71dd42c42f8c0578c6d43697af2e33f`, seguido de correção de ownership `550949224594ba1dd7eeb4d1258d937e6ac525b8` e formatação `6ecdc7eaf30f91b9c185d212d17e01d1bfd6a8fd`;
+- baseline `Page.setInterceptFileChooserDialog {"enabled":false}`, que deve retornar sucesso;
+- segundo comando idêntico, alterando apenas o enum `mode` para valor deliberadamente inválido;
+- handshake aceito somente diante de `E_INVALIDARG` (ou envelope CDP `InvalidParams/-32602` com mensagem de modo inválido);
+- após prova do parâmetro, chamada legítima `mode=cancel` e probe real; evento browser-process continua obrigatório para liberar navegação.
+
+A primeira CI com a nova implementação, #52372920295, passou instalação do Canary e configuração MSVC, mas parou em `cargo fmt --check`; nenhum compilador nem probe foi executado. O rustfmt foi aplicado e a CI [#52373501371](https://github.com/lmacrifilho-prog/Capri/actions/runs/52373501371) está em andamento a partir do commit `6ecdc7e`. Nenhum resultado de handshake ou seletor está disponível neste registro. A branch de pesquisa não foi promovida à integração.
+
+A API WebView2 Win32 documenta que a rejeição de parâmetros retorna `E_INVALIDARG` e disponibiliza o objeto JSON de erro no callback; a abstração Rust `windows-webview` usada pelo Capri preserva o HRESULT, mas descarta o JSON quando o HRESULT é erro. Por isso o experimento usa um baseline com o mesmo método e JSON válido e muda somente o campo `mode`, sem atribuir a qualquer `E_INVALIDARG` isolado a semântica de modo. Referência: https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.4438.0
+
+## Limite de cobertura
+
+O probe sintético executado até agora usa `input[type=file]`. Não há evidência para `showOpenFilePicker`, `showSaveFilePicker` ou `showDirectoryPicker` individualmente. Mesmo que o handshake e o evento de `openFile` passem, não declarar cobertura completa de File System Access sem probes em contexto seguro e gesto de usuário para cada tipo.
+
+## Estado atualizado
+
+- R6 Browser: OPEN/BLOCKED; quatro versões reproduziram evento legado.
+- Canary 162: teste sem handshake falhou no gate; novo ensaio com handshake ainda está em CI.
+- Política: `enabled=false` significa não navegar; nenhum gate foi afrouxado.
+- PR #32: Draft/OPEN; nenhuma mudança integrada de runtime preview.
+- `main`: inalterada.

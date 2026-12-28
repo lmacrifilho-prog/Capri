@@ -10,13 +10,13 @@
 
 FR-014 está classificado como Must e cobre browser/MCP explicitamente. PD-M0002-05 continua OPEN. A arquitetura `03_ARCHITECTURE/MCP_AND_BROWSER_INTEGRATION.md` determina perfis isolados, escopo de sessão, downloads/uploads, cookies, autenticação e permissões por domínio. O item 5 da M0012 também prevê definir perfil de browser.
 
-A entrega atual valida o primeiro slice MCP (registry, Streamable HTTP discovery, catálogo/revisão, revogação e guard no Dispatcher), mas não contém perfil/browser isolado. O risco M0012-R6 permanece OPEN. Marcar M0012 DONE sem implementar ou reatribuir formalmente essa parcela deixaria um requisito Must sem caminho de entrega.
+A entrega MCP (registry, Streamable HTTP discovery, catálogo/revisão, revogação e guard no Dispatcher) passou nos sete ACs delimitados. Desde a redação original desta CR, o branch integrado também passou a conter um primeiro adapter WebView2: cria perfil efêmero exclusivo por sessão sob diretório com ACL auditada, executa em modo privado, desabilita SSO do sistema e extensões, bloqueia permissões, pop-ups e downloads, e exige o proxy de saída. Isso corrige a afirmação histórica de que não existe código de perfil isolado. Contudo, a implementação ainda não foi aceita como Browser entregue: o smoke não comprovou cancelamento de seletor no browser process, a navegação permanece bloqueada por fail-closed e os File System Access pickers ainda não foram validados. O risco M0012-R6/FR-014-BROWSER permanece OPEN. Marcar M0012 DONE sem concluir este gate ou reatribuir formalmente o escopo continuaria deixando um requisito Must incompleto.
 
 ## Estado atual
 
 - M0012: 7/7 AC PASS para o slice MCP documentado, mas a missão permanece IN_PROGRESS.
-- Browser pessoal não é usado; não há perfil isolado, sessão, cookies, downloads/uploads ou navegação implementados.
-- PR #22 está Draft e empilhada sobre PRs anteriores da M0012.
+- Browser pessoal/estado de navegador do usuário não é reutilizado. O código atual cria perfil novo por sessão e limpa o diretório ao encerrar; cookies existentes, SSO e extensões não são compartilhados. Downloads e permissões são bloqueados. Ainda não há prova aceita de cancelamento de file chooser browser-process, nem teste dos três tipos de File System Access picker; por isso a navegação para o destino solicitado continua bloqueada pelo gate.
+- PR #32 é o candidato integrado vigente, Draft/aberta e não mesclada. A referência histórica à PR #22 pertence ao snapshot de 2026-12-25.
 - DEC-020 permanece aprovada para o primeiro slice MCP; esta CR não altera OAuth, credentials, STDIO, execução remota ou política de segurança.
 
 ## Proposta
@@ -29,7 +29,7 @@ A entrega atual valida o primeiro slice MCP (registry, Streamable HTTP discovery
 
 ## Alternativas (incluindo não alterar)
 
-- **A — implementar browser isolado agora em M0012:** mantém o escopo original intacto, porém exige escolher motor/browser suportado, arquitetura do perfil, isolamento, domínio/origem, sessão, download/upload e testes; aumenta a superfície de ataque e o tamanho da missão.
+- **A — completar Browser isolado agora em M0012:** preserva o escopo original e continua a partir do adapter WebView2 já presente. Ainda exige provar o contrato browser-process, cobrir HTML input e File System Access pickers, revisar a política de navegação/origens e demonstrar ciclo de vida/limpeza em CI. O gate de navegação permanece bloqueado até a prova.
 - **B — aprovar o desdobramento proposto:** permite fechar o slice MCP depois dos outros gates do DoD, mantendo a parte Browser como Must e com missão futura rastreável. **Recomendação técnica**, caso a prioridade seja encerrar o slice MCP sem remover requisito da 1.0.
 - **C — não alterar:** M0012 permanece aberta até que browser isolado seja implementado dentro da própria missão.
 
@@ -61,7 +61,7 @@ O browser isolado não estará disponível até a conclusão da missão futura. 
 
 ## Decisão e data
 
-**PENDENTE — nenhuma aprovação presumida.**
+**PENDENTE — nenhuma aprovação presumida.** A atualização factual de 2026-12-28 não aprova esta CR, não altera FR-014/PD-M0002-05 e não autoriza fechamento da missão.
 
 ## Arquivos/IDs atualizados após aprovação
 
