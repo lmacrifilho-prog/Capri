@@ -760,9 +760,7 @@ mod tests {
                         Ok(Vec::new())
                     },
                 ),
-                async {
-                    tokio::time::timeout(Duration::from_secs(2), started_receiver).await
-                }
+                async { tokio::time::timeout(Duration::from_secs(2), started_receiver).await }
             );
 
             started_result
