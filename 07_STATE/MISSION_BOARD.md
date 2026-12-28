@@ -333,3 +333,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Runtime Tokio no desktop, lockfile e adaptador HTTP ainda não implementados; não declarar transporte funcional.
 - CI #1237 falhou somente em Rustfmt; correção aplicada em 6890b60. CI #1240 cancelada; PR CI #1241 foi enfileirada no commit documental anterior.
 - Critérios: 0/7 PASS, 7/7 NOT_VERIFIED. B-008 GATED. Main inalterada.
+
+## M0012 — atualização operacional 2026-12-28
+
+- Missão permanece **IN_PROGRESS / NOT_READY_FOR_DONE**.
+- PR #32 Draft/open, branch `integration/M0012-browser-supply-chain`; HEAD atual deve ser consultado antes de qualquer escrita concorrente.
+- CI #1714: Windows x64 PASS; RustSec/SBOM PASS; Windows 11 GUI FAIL no gate de file chooser.
+- Browser WebView2 Evergreen 159.0.4402.78 emitiu evento legado `Page.fileChooserOpened` com `backendNodeId`, sem `type`; o runtime não provou browser-process cancellation. Navegação foi bloqueada fail-closed.
+- Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
+- ACs MCP 01–07 permanecem PASS apenas no escopo delimitado; Browser FR-014 Must, R5 license review e residual DNS R2/R8 impedem DONE. CR-0001 continua sem aprovação humana registrada. B-008 GATED; `main` inalterada.
