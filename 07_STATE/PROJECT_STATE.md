@@ -339,3 +339,13 @@
 - Supply-chain advisory audit/SBOM passou, mas revisão de licenças/metadados continua aberta. DNS do SO permanece bloqueante e sem cancelamento forçado.
 - Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
 - Estado: **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 Draft, não mesclada. `main` não alterada. B-008 GATED; sem execução MCP remota, OAuth, STDIO ou grants Sensitive/Destructive.
+
+
+## Snapshot M0012 — nova investigação de CDP e DNS Windows (2026-12-28)
+
+- Commit de código em avaliação: `706995e55b131bb4ad3a84fe5087ec17671775df`. O Browser agora exige um handshake CDP de capacidade que manda `mode` inválido com `enabled=false`; só aceita a capability se o protocolo retornar `InvalidParams/-32602` com `Invalid mode`. Depois disso, habilita `mode=cancel` e exige evento moderno. CI Windows para validar ainda em andamento quando o snapshot foi registrado.
+- Correção de evidência: WebView2 `159.0.4402.78` era Stable mais recente em 21/12/2026. `cdproto v0.161.4` é versão de bindings Go e não versão do runtime. A causa do evento legado da CI #1714 continua não verificada.
+- Rama DNS `0.5.0` foi avaliado por fonte/tag `0e74a94ad9d8302b635a5f26a41678f46144b57f`: Windows `DnsQueryEx`, cancelamento com callback, timeout e limites configuráveis; licença MIT OR Apache-2.0; MSRV 1.97.0. Não foi integrada porque traz grafo de dependências substancial e a limitação de resposta do wrapper não impõe limite à alocação interna do parser.
+- Evidências: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md` (interpretação corrigida), `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
+- R2/R8 continuam PARTIALLY MITIGATED com residual; R6 segue OPEN/BLOCKED até CI confirmar handshake e evento. R5 license review continua aberta.
+- Estado M0012 permanece **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 permanece Draft, sem merge; `main` intocada.
