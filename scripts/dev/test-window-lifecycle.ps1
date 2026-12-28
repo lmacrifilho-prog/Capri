@@ -233,9 +233,15 @@ try {
     $browserProfileRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Capri") "BrowserProfiles"
     $browserNavigationResultPath = if ($BrowserSession) { "$ScreenshotPath.navigation.txt" } else { "" }
     $browserProxyResultPath = if ($BrowserSession) { "$ScreenshotPath.proxy.txt" } else { "" }
+    $browserFileChooserPolicyResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-policy.txt" } else { "" }
+    $browserFileChooserTriggerResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-trigger.txt" } else { "" }
+    $browserFileChooserEventResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-event.txt" } else { "" }
     if ($BrowserSession) {
         Remove-Item -LiteralPath $browserNavigationResultPath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $browserProxyResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserPolicyResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserTriggerResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserEventResultPath -Force -ErrorAction SilentlyContinue
     }
     $browserProfilesBefore = @()
     if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
@@ -244,6 +250,10 @@ try {
                 Select-Object -ExpandProperty FullName
         )
     }
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH -ErrorAction SilentlyContinue
+
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
@@ -272,6 +282,9 @@ try {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
         $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
         $env:CAPRI_CI_BROWSER_PROXY_RESULT_PATH = $browserProxyResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH = $browserFileChooserPolicyResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH = $browserFileChooserTriggerResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH = $browserFileChooserEventResultPath
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
@@ -511,6 +524,24 @@ try {
             throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
         }
 
+        $fileChooserPolicyDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $fileChooserPolicyDeadline -and
+            -not (Test-Path -LiteralPath $browserFileChooserPolicyResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before confirming file chooser policy."
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserPolicyResultPath -PathType Leaf)) {
+            throw "Browser did not confirm file chooser interception before navigation."
+        }
+        $fileChooserPolicyResult = Get-Content -LiteralPath $browserFileChooserPolicyResultPath -Raw
+        if ($fileChooserPolicyResult -notmatch "(?m)^enabled=true\s*$") {
+            throw ("Browser did not enable browser-process file chooser cancellation: {0}" -f $fileChooserPolicyResult)
+        }
+        Write-Host "PASS: browser-process file chooser cancellation enabled before the first navigation."
+
         $navigationDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
         while ([DateTime]::UtcNow -lt $navigationDeadline -and
             -not (Test-Path -LiteralPath $browserNavigationResultPath -PathType Leaf)) {
@@ -562,6 +593,40 @@ try {
             throw ("The DNS-pinned proxy did not confirm CONNECT example.com:443. Targets: {0}" -f ($proxyTargets -join ", "))
         }
         Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
+
+        $fileChooserDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $fileChooserDeadline -and
+            (-not (Test-Path -LiteralPath $browserFileChooserTriggerResultPath -PathType Leaf) -or
+             -not (Test-Path -LiteralPath $browserFileChooserEventResultPath -PathType Leaf))) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited while exercising file chooser cancellation."
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserTriggerResultPath -PathType Leaf)) {
+            throw "Runtime.evaluate did not complete the synthetic file input probe."
+        }
+        $fileChooserTriggerResult = Get-Content -LiteralPath $browserFileChooserTriggerResultPath -Raw
+        if ($fileChooserTriggerResult -notmatch "(?m)^triggered=true\s*$") {
+            throw ("Synthetic file input probe failed: {0}" -f $fileChooserTriggerResult)
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserEventResultPath -PathType Leaf)) {
+            throw "Browser did not emit Page.fileChooserOpened for the synthetic file input."
+        }
+        $fileChooserEventResult = Get-Content -LiteralPath $browserFileChooserEventResultPath -Raw
+        if ($fileChooserEventResult -notmatch "(?m)^opened=true\s*$") {
+            throw ("File chooser event was not confirmed: {0}" -f $fileChooserEventResult)
+        }
+        $fileChooserParametersMatch = [regex]::Match($fileChooserEventResult, "(?m)^parameters=(.+)$")
+        if (-not $fileChooserParametersMatch.Success) {
+            throw ("File chooser event omitted its parameters: {0}" -f $fileChooserEventResult)
+        }
+        $fileChooserParameters = $fileChooserParametersMatch.Groups[1].Value | ConvertFrom-Json
+        if ($fileChooserParameters.type -cne "openFile") {
+            throw ("Expected openFile chooser interception, got: {0}" -f $fileChooserParameters.type)
+        }
+        Write-Host "PASS: synthetic input[type=file] reached Page.fileChooserOpened and was cancelled without a native picker."
 
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
