@@ -74,3 +74,5 @@ Além do marcador de navegação, o proxy escreve um marcador CI-only quando um 
 - A PR #31 tem base `fix/M0012-ipv6-transition-address-policy` (#29), que ainda não inclui a atualização de dependências da PR #30. Portanto, o resultado desse audit é uma limitação de ordenação/integração da pilha, não uma validação da correção de supply chain atualmente em desenvolvimento na #30.
 - Não promover nenhum critério Browser a PASS até ambos os jobs Windows concluírem e o artifact confirmar navegação, CONNECT pelo proxy, captura, janela isolada e cleanup.
 
+
+- Atualização posterior: a PR head foi alterada apenas para acrescentar este snapshot documental (`cd9c90b750fb6cc4621ba05fdf9b577863fced33`). O GitHub cancelou os jobs Windows da execução #1693 antes de concluírem os testes e antes do smoke da janela (jobs `161738002213` e `161738002277`). Essa conclusão é CANCELLED/SUPERSEDED, não uma falha funcional nem um PASS. É necessária uma nova execução Windows no head documental atual, incluindo os testes da aplicação e o smoke Browser com CONNECT confirmado.
