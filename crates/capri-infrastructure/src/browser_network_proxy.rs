@@ -212,6 +212,8 @@ async fn serve_connect(mut client: TcpStream, mut shutdown: watch::Receiver<bool
         }
     };
 
+    record_ci_proxy_tunnel(&target);
+
     if client
         .write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: Capri\r\n\r\n")
         .await
@@ -467,6 +469,38 @@ async fn connect_to_validated_address(
         }
     }
     Err(ProxyRequestFailure::UpstreamUnavailable)
+}
+
+fn record_ci_proxy_tunnel(target: &ConnectTarget) {
+    #[cfg(feature = "ci-browser-session-smoke")]
+    {
+        use std::io::Write;
+        use std::sync::{Mutex, OnceLock};
+
+        static MARKER_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        let Some(path) = std::env::var_os("CAPRI_CI_BROWSER_PROXY_RESULT_PATH") else {
+            return;
+        };
+        let _guard = MARKER_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let result = format!("target={}:{}\\n", target.host, target.port);
+        match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(result.as_bytes()) {
+                    eprintln!("Could not write CI Browser proxy marker: {error}");
+                }
+            }
+            Err(error) => {
+                eprintln!("Could not open CI Browser proxy marker: {error}");
+            }
+        }
+    }
+    #[cfg(not(feature = "ci-browser-session-smoke"))]
+    {
+        let _ = target;
+    }
 }
 
 async fn reject(stream: &mut TcpStream, status: u16, reason: &str) {
