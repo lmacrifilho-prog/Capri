@@ -91,10 +91,21 @@ impl BrowserDnsPinnedProxy {
     /// QUIC and unproxied WebRTC UDP are disabled so those transports cannot silently
     /// skip the TCP CONNECT enforcement path.
     pub fn browser_arguments(&self) -> String {
-        format!(
+        let arguments = format!(
             "--proxy-server=http://{} --proxy-bypass-list=<-loopback> --disable-quic --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             self.address
-        )
+        );
+
+        // The remote debugging endpoint exists only in the opt-in CI fixture
+        // and binds explicitly to loopback on an ephemeral port.
+        #[cfg(feature = "ci-browser-session-smoke")]
+        if std::env::var_os("CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING").is_some() {
+            return format!(
+                "{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*"
+            );
+        }
+
+        arguments
     }
 }
 

@@ -418,6 +418,19 @@ fn start_file_chooser_cancel_probe(
                 &format!("{sync_evidence}mode-cancel=accepted\n"),
             );
 
+            // In this diagnostic only, let the harness attach a second CDP
+            // observer to this exact WebView2 process. The app's own CDP session
+            // remains responsible for configuring mode=cancel.
+            #[cfg(feature = "ci-browser-session-smoke")]
+            if std::env::var_os("CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER").is_some() {
+                write_file_chooser_capability_marker(
+                    callback_capability_path.as_ref(),
+                    &format!("{sync_evidence}mode-cancel=accepted\\nexternal-trigger=awaiting\\n"),
+                );
+                eprintln!("Browser diagnostic: waiting for the loopback CDP observer to trigger the file chooser.");
+                return;
+            }
+
             let probe_webview = command_webview.clone();
             let evaluation = r#"{ "expression": "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-file-chooser-capability-probe'; document.body.appendChild(input); input.click(); return 'capri-file-chooser-probe'; })()", "userGesture": true, "returnByValue": true }"#;
             let result_path = callback_trigger_path.clone();
