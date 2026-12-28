@@ -59,31 +59,34 @@ jobs:
 
               $manifestPath = "vendor/rav1e/Cargo.toml"
               $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
-              $pasteSectionPattern = '(?ms)^\[dependencies\.paste\][ \t]*\r?\n(?<body>(?:(?!^\[).*(?:\r?\n|$))*)'
-              $pasteSection = [regex]::Match($manifest, $pasteSectionPattern)
-              if (-not $pasteSection.Success) {
-                  throw "Expected [dependencies.paste] section in rav1e 0.8.1. Manifest entries containing paste: $((@($manifest -split "`r?`n" | Where-Object { $_ -match 'paste' }) -join " | "))"
+              $manifestLines = @($manifest -split '\r?\n')
+              $pasteSectionIndex = [Array]::IndexOf($manifestLines, '[dependencies.paste]')
+              if ($pasteSectionIndex -lt 0) {
+                  throw "Expected [dependencies.paste] section in rav1e 0.8.1."
               }
-              $pasteBody = $pasteSection.Groups["body"].Value
-              Write-Host ("[dependencies.paste] section: " + $pasteSection.Value)
-              $pasteBodyLines = @($pasteBody -split "`r?`n")
-              $versionIndexes = @()
-              for ($index = 0; $index -lt $pasteBodyLines.Count; $index++) {
-                  if ($pasteBodyLines[$index] -match '^\s*version\s*=') {
-                      $versionIndexes += $index
+              $pasteSectionEnd = $manifestLines.Count
+              for ($index = $pasteSectionIndex + 1; $index -lt $manifestLines.Count; $index++) {
+                  if ($manifestLines[$index] -match '^\s*\[') {
+                      $pasteSectionEnd = $index
+                      break
                   }
               }
-              if ($versionIndexes.Count -ne 1) {
-                  throw "Expected exactly one version field under [dependencies.paste]; found $($versionIndexes.Count)."
+              $pasteVersionIndexes = @()
+              for ($index = $pasteSectionIndex + 1; $index -lt $pasteSectionEnd; $index++) {
+                  if ($manifestLines[$index] -match '^\s*version\s*=') {
+                      $pasteVersionIndexes += $index
+                  }
               }
-              $versionIndex = $versionIndexes[0]
-              if ($pasteBodyLines[$versionIndex] -notmatch '"1\.0') {
-                  throw "Unexpected paste version constraint under [dependencies.paste]: $($pasteBodyLines[$versionIndex])"
+              if ($pasteVersionIndexes.Count -ne 1) {
+                  throw "Expected one version field under [dependencies.paste]; found $($pasteVersionIndexes.Count)."
               }
-              $pasteBodyLines[$versionIndex] = 'version = "0.1.0"'
-              $pasteBody = ($pasteBodyLines -join "`r`n").TrimStart("`r","`n") + "`r`n"
-              $pasteReplacement = "[dependencies.pastey]`r`n" + $pasteBody
-              $manifest = $manifest.Remove($pasteSection.Index, $pasteSection.Length).Insert($pasteSection.Index, $pasteReplacement)
+              $pasteVersionIndex = $pasteVersionIndexes[0]
+              if ($manifestLines[$pasteVersionIndex] -notmatch '"1\.0') {
+                  throw "Unexpected paste version constraint: $($manifestLines[$pasteVersionIndex])"
+              }
+              $manifestLines[$pasteSectionIndex] = '[dependencies.pastey]'
+              $manifestLines[$pasteVersionIndex] = 'version = "0.1.0"'
+              $manifest = $manifestLines -join "`r`n"
               [System.IO.File]::WriteAllText((Resolve-Path $manifestPath), $manifest, [System.Text.UTF8Encoding]::new($false))
 
               $replaced = 0
