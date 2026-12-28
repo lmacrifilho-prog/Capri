@@ -342,3 +342,13 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Browser WebView2 Evergreen 159.0.4402.78 emitiu evento legado `Page.fileChooserOpened` com `backendNodeId`, sem `type`; o runtime não provou browser-process cancellation. Navegação foi bloqueada fail-closed.
 - Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
 - ACs MCP 01–07 permanecem PASS apenas no escopo delimitado; Browser FR-014 Must, R5 license review e residual DNS R2/R8 impedem DONE. CR-0001 continua sem aprovação humana registrada. B-008 GATED; `main` inalterada.
+
+
+## M0012 — atualização 2026-12-28: handshake CDP e candidatura DNS
+
+- M0012 continua IN_PROGRESS / NOT_READY_FOR_DONE.
+- PR #32 Draft/open; novo commit `706995e` adiciona handshake de capability para o parâmetro CDP `mode`, exigindo erro `InvalidParams/-32602` de valor deliberadamente inválido com `enabled=false` antes de ativar modo `cancel`. CI Windows ainda precisa confirmar compilação e comportamento.
+- Runtime da CI #1714 `159.0.4402.78` era Stable mais recente em 21/12/2026; não é correto inferir que ele é antigo a partir de `cdproto v0.161.4`, que é versão de bindings Go. Causa do evento legado segue não verificada.
+- Rama DNS 0.5.0 avaliado como candidato nativo Windows DnsQueryEx; não foi integrado. Dependências adicionais são substanciais e `BoundedDnsResolver` não limita a alocação interna do parser. R2/R8 permanecem com residual.
+- Evidências: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`; `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
+- R6 Browser segue OPEN; R5 revisão de licenças aberta; B-008 GATED; `main` inalterada. Nenhum merge realizado.
