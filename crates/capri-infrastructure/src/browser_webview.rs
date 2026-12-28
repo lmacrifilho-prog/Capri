@@ -363,31 +363,8 @@ fn confirms_protocol_command_success(response: &str) -> bool {
         .is_ok_and(|value| value.get("error").is_none())
 }
 
-/// Enables browser-process file chooser cancellation and proves it on about:blank.
-///
-/// The DevTools protocol error envelope for an invalid enum is not available
-/// through this windows-webview callback: the wrapper maps failed HRESULTs to
-/// `Err` and discards `returnObjectAsJson`. Do not use an invalid-parameter
-/// handshake here. Instead, request the valid `mode: "cancel"` behavior and
-/// accept it only when the resulting event has the browser-process shape.
-/// Legacy renderer events are rejected and the initial URL remains unloaded.
-fn confirms_file_chooser_mode_json_error(response: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
-        value
-            .pointer("/error/code")
-            .and_then(serde_json::Value::as_i64)
-            == Some(-32602)
-            && value
-                .pointer("/error/message")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|message| message.contains("Invalid mode"))
-    })
-}
-
-fn is_e_invalidarg_hresult(code: u32) -> bool {
-    code == 0x8007_0057
-}
-
+/// The WebView2 callback may return success even when an unknown CDP parameter is ignored.
+/// Capability is therefore decided only by the real synthetic chooser event shape.
 fn write_file_chooser_capability_marker(path: Option<&std::path::PathBuf>, contents: &str) {
     if let Some(path) = path
         && let Err(error) = write_browser_ci_marker(path, contents)
@@ -528,130 +505,16 @@ fn verify_file_chooser_mode_parameter(
     trigger_result_path: Option<std::path::PathBuf>,
     capability_result_path: Option<std::path::PathBuf>,
 ) {
-    let baseline_callback_webview = webview.clone();
-    let baseline_callback_policy_path = policy_result_path.clone();
-    let baseline_callback_trigger_path = trigger_result_path.clone();
-    let baseline_callback_capability_path = capability_result_path.clone();
-    let baseline_sync_failure_policy_path = policy_result_path.clone();
-    let baseline_sync_failure_trigger_path = trigger_result_path.clone();
-    let baseline_sync_failure_capability_path = capability_result_path.clone();
-
-    if let Err(error) = webview.call_dev_tools_protocol_method(
-        "Page.setInterceptFileChooserDialog",
-        r#"{ "enabled": true, "mode": "cancel" }"#,
-        move |baseline_result| {
-            let baseline_succeeded = baseline_result
-                .as_ref()
-                .is_ok_and(|json| confirms_protocol_command_success(json));
-            if !baseline_succeeded {
-                let _ = write_file_chooser_policy_marker(
-                    baseline_callback_policy_path.as_ref(),
-                    false,
-                );
-                if let Some(path) = baseline_callback_trigger_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\n");
-                }
-                let reason = match baseline_result {
-                    Ok(response) => format!("unexpected CDP response: {response}"),
-                    Err(error) => format!("WebView2 error: {error:?}"),
-                };
-                write_file_chooser_capability_marker(
-                    baseline_callback_capability_path.as_ref(),
-                    &format!("baseline-enabled-true-mode-cancel=failed; {reason}\n"),
-                );
-                eprintln!("Capri Browser refused navigation: file chooser baseline failed ({reason}).");
-                return;
-            }
-
-            eprintln!("Browser diagnostic: enabled=true with mode=cancel was accepted.");
-            let mode_callback_webview = baseline_callback_webview.clone();
-            let mode_callback_policy_path = baseline_callback_policy_path.clone();
-            let mode_callback_trigger_path = baseline_callback_trigger_path.clone();
-            let mode_callback_capability_path = baseline_callback_capability_path.clone();
-            let mode_sync_failure_policy_path = baseline_callback_policy_path.clone();
-            let mode_sync_failure_trigger_path = baseline_callback_trigger_path.clone();
-            let mode_sync_failure_capability_path = baseline_callback_capability_path.clone();
-
-            if let Err(error) = baseline_callback_webview.call_dev_tools_protocol_method(
-                "Page.setInterceptFileChooserDialog",
-                r#"{ "enabled": true, "mode": "capri-invalid-capability-probe" }"#,
-                move |mode_result| {
-                    let mode_validation = match &mode_result {
-                        Ok(response) => confirms_file_chooser_mode_json_error(response),
-                        Err(error) => is_e_invalidarg_hresult(error.code().0 as u32),
-                    };
-                    if !mode_validation {
-                        let _ = write_file_chooser_policy_marker(
-                            mode_callback_policy_path.as_ref(),
-                            false,
-                        );
-                        if let Some(path) = mode_callback_trigger_path.as_ref() {
-                            let _ = write_browser_ci_marker(path, "triggered=false\n");
-                        }
-                        let reason = match mode_result {
-                            Ok(response) => format!("invalid mode was not rejected: {response}"),
-                            Err(error) => format!("unexpected HRESULT: 0x{:08X}", error.code().0 as u32),
-                        };
-                        write_file_chooser_capability_marker(
-                            mode_callback_capability_path.as_ref(),
-                            &format!("baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-no\n{reason}\n"),
-                        );
-                        eprintln!("Capri Browser refused navigation: runtime did not prove mode validation ({reason}).");
-                        return;
-                    }
-
-                    let mode_evidence = match &mode_result {
-                        Ok(response) => format!(
-                            "baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-cdp\nresponse={response}\n"
-                        ),
-                        Err(error) => format!(
-                            "baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-e-invalidarg\nhresult=0x{:08X}\n",
-                            error.code().0 as u32
-                        ),
-                    };
-                    write_file_chooser_capability_marker(
-                        mode_callback_capability_path.as_ref(),
-                        &mode_evidence,
-                    );
-                    eprintln!("Browser diagnostic: invalid mode rejected; mode parameter validation is present.");
-
-                    start_file_chooser_cancel_probe(
-                        mode_callback_webview.clone(),
-                        mode_callback_policy_path,
-                        mode_callback_trigger_path,
-                        mode_callback_capability_path,
-                        mode_evidence,
-                    );
-                },
-            ) {
-                let _ = write_file_chooser_policy_marker(
-                    mode_sync_failure_policy_path.as_ref(),
-                    false,
-                );
-                if let Some(path) = mode_sync_failure_trigger_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\n");
-                }
-                write_file_chooser_capability_marker(
-                    mode_sync_failure_capability_path.as_ref(),
-                    &format!("baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=call-failed; error={error:?}\n"),
-                );
-                eprintln!("Capri Browser refused navigation: invalid-mode call failed ({error:?}).");
-            }
-        },
-    ) {
-        let _ = write_file_chooser_policy_marker(
-            baseline_sync_failure_policy_path.as_ref(),
-            false,
-        );
-        if let Some(path) = baseline_sync_failure_trigger_path.as_ref() {
-            let _ = write_browser_ci_marker(path, "triggered=false\n");
-        }
-        write_file_chooser_capability_marker(
-            baseline_sync_failure_capability_path.as_ref(),
-            &format!("baseline-enabled-false=call-failed; error={error:?}\n"),
-        );
-        eprintln!("Capri Browser refused navigation: baseline call failed ({error:?}).");
-    }
+    // Do not infer support from an accepted command or an invalid-parameter
+    // handshake. The only capability proof is the real event emitted after
+    // this valid cancel request and synthetic file chooser trigger.
+    start_file_chooser_cancel_probe(
+        webview,
+        policy_result_path,
+        trigger_result_path,
+        capability_result_path,
+        "page-enable=accepted\n".to_owned(),
+    );
 }
 
 fn enable_file_chooser_cancellation(
