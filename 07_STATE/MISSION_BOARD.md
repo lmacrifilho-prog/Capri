@@ -362,3 +362,14 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - R5: cargo audit passou; quatro SBOMs válidas; 25 ocorrências não-SPDX e quatro crates internas sem licença; revisão OPEN.
 - R2/R8 com residual DNS; Rama DNS não integrado. MCP slice 7/7 PASS apenas no escopo delimitado.
 - M0012 IN_PROGRESS / NOT_READY_FOR_DONE; B-008 GATED; CR-0001 sem aprovação; main inalterada.
+
+
+## M0012 — atualização de Browser e SBOM (2026-12-28, pós-CI #1742)
+
+- PR #32 segue **Draft / OPEN / não mesclada**; integração de código/evidência: `75861da675477885aee91e7bce6b3fea721869d4`. `main` não foi alterada.
+- CI #1742 / run `52358759883`: Windows x64 **SUCCESS**; RustSec/SBOM **SUCCESS**; Windows 11 GUI **FAIL** no gate de file chooser. Evergreen Runtime `159.0.4402.78` emitiu evento legado com `backendNodeId`, sem `type`; policy manteve `enabled=false` e a navegação inicial não foi liberada.
+- Experimento Beta 160 isolado: run `52359689173`, runtime `160.0.4443.35`, artefato `18077622280`. Build x64 e pré-requisitos passaram; o evento continuou legado, com `backendNodeId`, sem `type`; gate permaneceu **FAIL-CLOSED**. Beta 160 não resolve R6.
+- Experimento Edge Dev 161 isolado: branch `research/M0012-webview2-runtime161-filechooser`, commit `eb0ab62b652973945b5d11fc456ae2c5df36b800`, run `52365912504`. MSI `161.0.4465.0` validado pelo feed oficial, SHA-256 e assinatura Microsoft. No último snapshot, build/testes x64 ainda estavam em execução; nenhum resultado de file chooser foi observado. Não foi promovido à branch de integração.
+- R5: quatro SBOMs CycloneDX 1.6 e `cargo audit --deny warnings` **PASS** no run #1742. Foram identificadas 22 tuplas de terceiros com labels não-SPDX (25 ocorrências). A PR agora inclui allowlist estrita e script de normalização para expressões SPDX, evidência upstream por versão e validação fail-closed do inventário. A execução local sobre o artefato #1742 normalizou 25/25 entradas e deixou zero `license.name` de terceiros.
+- **Pendência R5:** os quatro pacotes do próprio Capri (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`) continuam sem `license`/`license-file`. Nenhuma licença foi inferida ou acrescentada. R5 fica **PARTIAL / OPEN** até decisão explícita do titular. A nova CI para o HEAD com o normalizador é run `52367043850`; no registro, ainda em andamento.
+- M0012 continua **IN_PROGRESS / NOT_READY_FOR_DONE**; R6 Browser aberto; R2/R8 com residual DNS; B-008 GATED; CR-0001 sem aprovação registrada. Nenhum merge, bypass de segurança ou alteração de `main` foi realizado.
