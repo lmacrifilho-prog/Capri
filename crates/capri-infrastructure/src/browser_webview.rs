@@ -363,6 +363,60 @@ fn confirms_protocol_command_success(response: &str) -> bool {
         .is_ok_and(|value| value.get("error").is_none())
 }
 
+/// Summarizes Page.setInterceptFileChooserDialog support from the live WebView2 CDP session.
+/// This is stronger than reading /json/protocol from the sibling Edge executable because it
+/// interrogates the exact CoreWebView2 instance that will host the Capri browser session.
+fn summarize_live_file_chooser_schema(response: &str) -> String {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(response) else {
+        return "live-schema-json=invalid\n".to_owned();
+    };
+    let domains = value
+        .pointer("/result/domains")
+        .or_else(|| value.get("domains"))
+        .and_then(serde_json::Value::as_array);
+    let Some(page) = domains.and_then(|domains| {
+        domains
+            .iter()
+            .find(|domain| domain.get("name").and_then(serde_json::Value::as_str) == Some("Page"))
+    }) else {
+        return "live-schema-page-domain=false\nlive-schema-method=false\nlive-schema-mode=false\n".to_owned();
+    };
+    let method = page
+        .get("commands")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|commands| {
+            commands.iter().find(|command| {
+                command.get("name").and_then(serde_json::Value::as_str)
+                    == Some("setInterceptFileChooserDialog")
+            })
+        });
+    let mode = method
+        .and_then(|command| command.get("parameters"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|parameters| {
+            parameters.iter().find(|parameter| {
+                parameter.get("name").and_then(serde_json::Value::as_str) == Some("mode")
+            })
+        });
+    let values = mode
+        .and_then(|parameter| parameter.get("enum"))
+        .and_then(serde_json::Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .unwrap_or_default();
+    format!(
+        "live-schema-page-domain=true\nlive-schema-method={}\nlive-schema-mode={}\nlive-schema-mode-enum={}\n",
+        method.is_some(),
+        mode.is_some(),
+        values
+    )
+}
+
 /// The WebView2 callback may return success even when an unknown CDP parameter is ignored.
 /// Capability is therefore decided only by the real synthetic chooser event shape.
 fn write_file_chooser_capability_marker(path: Option<&std::path::PathBuf>, contents: &str) {
@@ -504,27 +558,24 @@ fn verify_file_chooser_mode_parameter(
     policy_result_path: Option<std::path::PathBuf>,
     trigger_result_path: Option<std::path::PathBuf>,
     capability_result_path: Option<std::path::PathBuf>,
+    schema_evidence: String,
 ) {
-    // Do not infer support from an accepted command or an invalid-parameter
-    // handshake. The only capability proof is the real event emitted after
-    // this valid cancel request and synthetic file chooser trigger.
     start_file_chooser_cancel_probe(
         webview,
         policy_result_path,
         trigger_result_path,
         capability_result_path,
-        "page-enable=accepted\n".to_owned(),
+        format!("{schema_evidence}page-enable=accepted\\n"),
     );
 }
 
-fn enable_file_chooser_cancellation(
+fn enable_page_domain(
     webview: windows_webview::WebView,
     policy_result_path: Option<std::path::PathBuf>,
     trigger_result_path: Option<std::path::PathBuf>,
+    capability_result_path: Option<std::path::PathBuf>,
+    schema_evidence: String,
 ) -> windows_webview::Result<()> {
-    let capability_result_path =
-        std::env::var_os("CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH")
-            .map(std::path::PathBuf::from);
     let page_webview = webview.clone();
     let callback_policy_path = policy_result_path.clone();
     let callback_trigger_path = trigger_result_path.clone();
@@ -532,17 +583,18 @@ fn enable_file_chooser_cancellation(
     let sync_failure_policy_path = policy_result_path.clone();
     let sync_failure_trigger_path = trigger_result_path.clone();
     let sync_failure_capability_path = capability_result_path.clone();
+    let callback_schema_evidence = schema_evidence.clone();
 
     if let Err(error) =
         webview.call_dev_tools_protocol_method("Page.enable", "{}", move |page_result| {
             if let Err(error) = page_result {
                 let _ = write_file_chooser_policy_marker(callback_policy_path.as_ref(), false);
                 if let Some(path) = callback_trigger_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\n");
+                    let _ = write_browser_ci_marker(path, "triggered=false\\n");
                 }
                 write_file_chooser_capability_marker(
                     callback_capability_path.as_ref(),
-                    &format!("page-enable=failed; error={error:?}\n"),
+                    &format!("{callback_schema_evidence}page-enable=failed; error={error:?}\\n"),
                 );
                 eprintln!(
                     "Capri Browser refused navigation: could not enable Page domain ({error:?})."
@@ -554,18 +606,78 @@ fn enable_file_chooser_cancellation(
                 policy_result_path,
                 trigger_result_path,
                 capability_result_path,
+                callback_schema_evidence,
             );
         })
     {
         let _ = write_file_chooser_policy_marker(sync_failure_policy_path.as_ref(), false);
         if let Some(path) = sync_failure_trigger_path.as_ref() {
-            let _ = write_browser_ci_marker(path, "triggered=false\n");
+            let _ = write_browser_ci_marker(path, "triggered=false\\n");
         }
         write_file_chooser_capability_marker(
             sync_failure_capability_path.as_ref(),
-            &format!("page-enable=call-failed; error={error:?}\n"),
+            &format!("{schema_evidence}page-enable=call-failed; error={error:?}\\n"),
         );
         return Err(error);
+    }
+    Ok(())
+}
+
+fn enable_file_chooser_cancellation(
+    webview: windows_webview::WebView,
+    policy_result_path: Option<std::path::PathBuf>,
+    trigger_result_path: Option<std::path::PathBuf>,
+) -> windows_webview::Result<()> {
+    let capability_result_path =
+        std::env::var_os("CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH")
+            .map(std::path::PathBuf::from);
+    let schema_webview = webview.clone();
+    let callback_policy_path = policy_result_path.clone();
+    let callback_trigger_path = trigger_result_path.clone();
+    let callback_capability_path = capability_result_path.clone();
+    let sync_policy_path = policy_result_path.clone();
+    let sync_trigger_path = trigger_result_path.clone();
+    let sync_capability_path = capability_result_path.clone();
+
+    if let Err(error) = webview.call_dev_tools_protocol_method(
+        "Schema.getDomains",
+        "{}",
+        move |schema_result| {
+            let schema_evidence = match schema_result {
+                Ok(response) => summarize_live_file_chooser_schema(&response),
+                Err(error) => format!("live-schema-query=failed; error={error:?}\\n"),
+            };
+            if let Err(error) = enable_page_domain(
+                schema_webview.clone(),
+                policy_result_path,
+                trigger_result_path,
+                capability_result_path,
+                schema_evidence.clone(),
+            ) {
+                write_file_chooser_capability_marker(
+                    callback_capability_path.as_ref(),
+                    &format!("{schema_evidence}page-enable=call-failed; error={error:?}\\n"),
+                );
+                eprintln!("Capri Browser refused navigation: could not enable Page domain ({error:?}).");
+            }
+        },
+    ) {
+        let _ = write_file_chooser_policy_marker(sync_policy_path.as_ref(), false);
+        if let Some(path) = sync_trigger_path.as_ref() {
+            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+        }
+        let schema_evidence = format!("live-schema-query=call-failed; error={error:?}\\n");
+        write_file_chooser_capability_marker(
+            sync_capability_path.as_ref(),
+            &schema_evidence,
+        );
+        return enable_page_domain(
+            webview,
+            policy_result_path_from_sync(sync_policy_path),
+            sync_trigger_path,
+            sync_capability_path,
+            schema_evidence,
+        );
     }
     Ok(())
 }
