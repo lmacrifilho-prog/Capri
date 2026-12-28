@@ -36,7 +36,11 @@ Referências:
 - https://pkg.go.dev/github.com/chromedp/cdproto/page — a API tipada registra o parâmetro `mode` como adicionado em cdproto v0.161.4.
 - https://learn.microsoft.com/en-us/microsoft-edge/devtools/protocol — a documentação Microsoft explica que a superfície de protocolo disponível depende da versão do Edge.
 
-A versão WebView2 observada é 159.0.4402.78, enquanto a geração de bindings consultada registra `mode` apenas em v0.161.4. Isso é evidência forte de incompatibilidade de versão, mas a versão do runtime por si só não substitui uma leitura direta do schema CDP exposto pelo runtime. A confirmação definitiva deverá ser feita quando houver runtime WebView2 com suporte efetivo e o evento real satisfizer o contrato.
+A versão WebView2 observada, `159.0.4402.78`, era a versão mais recente do canal Stable em 21/12/2026, conforme as notas oficiais do Edge e o Microsoft Update Catalog. A referência `cdproto v0.161.4` é uma versão de bindings Go, não uma versão do Chromium/WebView2; não há relação de versão direta demonstrada. Portanto, não se deve concluir que o runtime 159 é antigo ou que a diferença é causada apenas pela versão.
+
+O fato comprovado é mais específico: o evento observado corresponde ao contrato renderer/legado. O CDP atual documenta que o modo `cancel` browser-process deve omitir `backendNodeId`, incluir `type` e omitir `requestId`. A causa da divergência ainda está sob investigação.
+
+A próxima CI acrescenta um handshake de capacidade seguro: envia `Page.setInterceptFileChooserDialog` com `enabled=false` e um valor `mode` deliberadamente inválido. O runtime só será considerado conhecedor do parâmetro se devolver o erro CDP `InvalidParams` / `-32602` com a mensagem `Invalid mode`. Um runtime que silenciosamente ignore o campo será rejeitado antes de qualquer interceptação. Somente depois desse handshake o teste envia `mode: "cancel"` e exige o evento moderno.
 
 ## Decisão de segurança
 
@@ -53,3 +57,11 @@ A versão WebView2 observada é 159.0.4402.78, enquanto a geração de bindings 
 - O Browser não recebe PASS de isolamento completo.
 - A CI #1714 não é verde global: dois jobs passaram e o job GUI falhou no gate de segurança.
 - PR #32 permanece Draft e aberta; nenhum merge foi realizado; `main` permanece intocada.
+
+
+## Correção de interpretação — runtime Stable 159 (2026-12-28)
+
+- A CI #1714 instalou `159.0.4402.78`, que era a versão Stable mais recente publicada em 21/12/2026; ver Microsoft Edge Stable release notes e Update Catalog.
+- `cdproto v0.161.4` é a versão do binding Go, não a versão do Edge/Chromium. A comparação numérica anterior não demonstrava incompatibilidade e fica expressamente retirada.
+- O evento legado continua sendo evidência suficiente para negar cobertura do Browser no smoke #1714; a explicação causal da ausência de `mode` permanece NÃO VERIFICADA.
+- O commit `706995e55b131bb4ad3a84fe5087ec17671775df` adiciona handshake de capacidade que testa a rejeição do modo inválido com `enabled=false`, antes de ativar o modo cancel. A validação depende da CI Windows no HEAD que inclui este teste.
