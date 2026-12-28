@@ -538,7 +538,7 @@ fn verify_file_chooser_mode_parameter(
 
     if let Err(error) = webview.call_dev_tools_protocol_method(
         "Page.setInterceptFileChooserDialog",
-        r#"{ "enabled": false }"#,
+        r#"{ "enabled": true, "mode": "cancel" }"#,
         move |baseline_result| {
             let baseline_succeeded = baseline_result
                 .as_ref()
@@ -557,13 +557,13 @@ fn verify_file_chooser_mode_parameter(
                 };
                 write_file_chooser_capability_marker(
                     baseline_callback_capability_path.as_ref(),
-                    &format!("baseline-enabled-false=failed; {reason}\n"),
+                    &format!("baseline-enabled-true-mode-cancel=failed; {reason}\n"),
                 );
                 eprintln!("Capri Browser refused navigation: file chooser baseline failed ({reason}).");
                 return;
             }
 
-            eprintln!("Browser diagnostic: enabled=false without mode was accepted.");
+            eprintln!("Browser diagnostic: enabled=true with mode=cancel was accepted.");
             let mode_callback_webview = baseline_callback_webview.clone();
             let mode_callback_policy_path = baseline_callback_policy_path.clone();
             let mode_callback_trigger_path = baseline_callback_trigger_path.clone();
@@ -574,7 +574,7 @@ fn verify_file_chooser_mode_parameter(
 
             if let Err(error) = baseline_callback_webview.call_dev_tools_protocol_method(
                 "Page.setInterceptFileChooserDialog",
-                r#"{ "enabled": false, "mode": "capri-invalid-capability-probe" }"#,
+                r#"{ "enabled": true, "mode": "capri-invalid-capability-probe" }"#,
                 move |mode_result| {
                     let mode_validation = match &mode_result {
                         Ok(response) => confirms_file_chooser_mode_json_error(response),
@@ -594,7 +594,7 @@ fn verify_file_chooser_mode_parameter(
                         };
                         write_file_chooser_capability_marker(
                             mode_callback_capability_path.as_ref(),
-                            &format!("baseline-enabled-false=accepted\ninvalid-mode=rejected-no\n{reason}\n"),
+                            &format!("baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-no\n{reason}\n"),
                         );
                         eprintln!("Capri Browser refused navigation: runtime did not prove mode validation ({reason}).");
                         return;
@@ -602,10 +602,10 @@ fn verify_file_chooser_mode_parameter(
 
                     let mode_evidence = match &mode_result {
                         Ok(response) => format!(
-                            "baseline-enabled-false=accepted\ninvalid-mode=rejected-cdp\nresponse={response}\n"
+                            "baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-cdp\nresponse={response}\n"
                         ),
                         Err(error) => format!(
-                            "baseline-enabled-false=accepted\ninvalid-mode=rejected-e-invalidarg\nhresult=0x{:08X}\n",
+                            "baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=rejected-e-invalidarg\nhresult=0x{:08X}\n",
                             error.code().0 as u32
                         ),
                     };
@@ -633,7 +633,7 @@ fn verify_file_chooser_mode_parameter(
                 }
                 write_file_chooser_capability_marker(
                     mode_sync_failure_capability_path.as_ref(),
-                    &format!("baseline-enabled-false=accepted\ninvalid-mode=call-failed; error={error:?}\n"),
+                    &format!("baseline-enabled-true-mode-cancel=accepted\ninvalid-mode=call-failed; error={error:?}\n"),
                 );
                 eprintln!("Capri Browser refused navigation: invalid-mode call failed ({error:?}).");
             }
