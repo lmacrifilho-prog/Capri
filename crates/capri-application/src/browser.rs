@@ -10,6 +10,7 @@ pub enum BrowserLaunchFailure {
     NotConfigured,
     InvalidOrUnsafeUrl,
     PrivateStorageUnavailable,
+    NetworkPolicyUnavailable,
     BrowserThreadUnavailable,
 }
 
@@ -101,5 +102,25 @@ mod tests {
             Err(BrowserLaunchFailure::InvalidOrUnsafeUrl)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    struct NetworkPolicyUnavailablePort;
+
+    impl BrowserLaunchPort for NetworkPolicyUnavailablePort {
+        fn launch_isolated_session(&self, _initial_url: &str) -> Result<(), BrowserLaunchFailure> {
+            Err(BrowserLaunchFailure::NetworkPolicyUnavailable)
+        }
+    }
+
+    #[test]
+    fn network_policy_startup_failure_is_propagated_to_the_caller() {
+        let runtime = ApplicationRuntime::start()
+            .with_browser_launch_port(Arc::new(NetworkPolicyUnavailablePort));
+        let service = runtime.browser_launch_service().unwrap();
+
+        assert_eq!(
+            service.launch_isolated_session("https://example.com/"),
+            Err(BrowserLaunchFailure::NetworkPolicyUnavailable)
+        );
     }
 }
