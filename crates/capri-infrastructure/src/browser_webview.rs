@@ -408,12 +408,13 @@ fn enable_file_chooser_cancellation(
                 return;
             }
 
-            let capability_webview = page_webview.clone();
+            let capability_callback_webview = page_webview.clone();
+            let capability_command_webview = capability_callback_webview.clone();
             let callback_policy_path = policy_result_path.clone();
             let callback_trigger_path = trigger_result_path.clone();
             let capability_sync_failure_policy_path = policy_result_path.clone();
             let capability_sync_failure_trigger_path = trigger_result_path.clone();
-            if let Err(error) = capability_webview.call_dev_tools_protocol_method(
+            if let Err(error) = capability_command_webview.call_dev_tools_protocol_method(
                 "Page.setInterceptFileChooserDialog",
                 r#"{"enabled":false,"mode":"capri-invalid-capability-probe"}"#,
                 move |capability_result| {
@@ -432,10 +433,12 @@ fn enable_file_chooser_cancellation(
                         return;
                     }
 
-                    let command_webview = capability_webview.clone();
+                    let command_webview = capability_callback_webview.clone();
                     let probe_webview = command_webview.clone();
                     let callback_policy_path = callback_policy_path.clone();
                     let callback_trigger_path = callback_trigger_path.clone();
+                    let probe_sync_failure_policy_path = callback_policy_path.clone();
+                    let probe_sync_failure_trigger_path = callback_trigger_path.clone();
                     let sync_failure_policy_path = callback_policy_path.clone();
                     let sync_failure_trigger_path = callback_trigger_path.clone();
                     if let Err(error) = command_webview.call_dev_tools_protocol_method(
@@ -500,10 +503,10 @@ fn enable_file_chooser_cancellation(
                                 },
                             ) {
                                 let _ = write_file_chooser_policy_marker(
-                                    sync_failure_policy_path.as_ref(),
+                                    probe_sync_failure_policy_path.as_ref(),
                                     false,
                                 );
-                                if let Some(path) = sync_failure_trigger_path.as_ref() {
+                                if let Some(path) = probe_sync_failure_trigger_path.as_ref() {
                                     let _ = write_browser_ci_marker(path, "triggered=false\n");
                                 }
                                 eprintln!(
