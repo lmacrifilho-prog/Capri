@@ -547,13 +547,25 @@ try {
             throw "Browser smoke did not create exactly one fresh Session-* profile directory before the direct CDP observer."
         }
 
-        $devToolsPortFile = Join-Path $newBrowserProfiles[0] "DevToolsActivePort"
+        # WebView2 appends the EBWebView suffix to the supplied UDF.
+        # Check both paths to remain compatible with raw/host-resolved UDF layouts.
+        $devToolsPortCandidates = @(
+            (Join-Path $newBrowserProfiles[0] "DevToolsActivePort"),
+            (Join-Path (Join-Path $newBrowserProfiles[0] "EBWebView") "DevToolsActivePort")
+        )
+        $devToolsPortFile = $null
         $portDeadline = [DateTime]::UtcNow.AddSeconds(15)
-        while ([DateTime]::UtcNow -lt $portDeadline -and -not (Test-Path -LiteralPath $devToolsPortFile -PathType Leaf)) {
-            Start-Sleep -Milliseconds 200
+        while ([DateTime]::UtcNow -lt $portDeadline -and -not $devToolsPortFile) {
+            foreach ($candidate in $devToolsPortCandidates) {
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                    $devToolsPortFile = $candidate
+                    break
+                }
+            }
+            if (-not $devToolsPortFile) { Start-Sleep -Milliseconds 200 }
         }
-        if (-not (Test-Path -LiteralPath $devToolsPortFile -PathType Leaf)) {
-            throw "The WebView2 browser process did not publish its loopback DevToolsActivePort."
+        if (-not $devToolsPortFile) {
+            throw ("The WebView2 browser process did not publish DevToolsActivePort. Checked: {0}" -f ($devToolsPortCandidates -join "; "))
         }
         $devToolsPort = [int](Get-Content -LiteralPath $devToolsPortFile -TotalCount 1)
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
