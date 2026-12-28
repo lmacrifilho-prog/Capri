@@ -377,6 +377,8 @@ fn enable_file_chooser_cancellation(
     trigger_result_path: Option<std::path::PathBuf>,
 ) -> windows_webview::Result<()> {
     let page_webview = webview.clone();
+    let callback_policy_path = policy_result_path.clone();
+    let callback_trigger_path = trigger_result_path.clone();
     let sync_failure_policy_path = policy_result_path.clone();
     let sync_failure_trigger_path = trigger_result_path.clone();
 
@@ -387,7 +389,7 @@ fn enable_file_chooser_cancellation(
             if let Err(error) = page_result {
                 let _ = write_file_chooser_policy_marker(callback_policy_path.as_ref(), false);
                 if let Some(path) = trigger_result_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\\n");
+                    let _ = write_browser_ci_marker(path, "triggered=false\n");
                 }
                 eprintln!(
                     "Capri Browser refused navigation: could not enable CDP Page domain ({error:?})."
@@ -414,7 +416,7 @@ fn enable_file_chooser_cancellation(
                             false,
                         );
                         if let Some(path) = callback_trigger_path.as_ref() {
-                            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+                            let _ = write_browser_ci_marker(path, "triggered=false\n");
                         }
                         eprintln!(
                             "Capri Browser refused navigation: WebView2 did not accept the browser-process file chooser cancellation command."
@@ -447,9 +449,9 @@ fn enable_file_chooser_cancellation(
                                 });
                             if let Some(path) = result_path.as_ref() {
                                 let marker = if succeeded {
-                                    "triggered=true\\n"
+                                    "triggered=true\n"
                                 } else {
-                                    "triggered=false\\n"
+                                    "triggered=false\n"
                                 };
                                 if let Err(error) = write_browser_ci_marker(path, marker) {
                                     eprintln!(
@@ -473,7 +475,7 @@ fn enable_file_chooser_cancellation(
                             false,
                         );
                         if let Some(path) = probe_sync_failure_trigger_path.as_ref() {
-                            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+                            let _ = write_browser_ci_marker(path, "triggered=false\n");
                         }
                         eprintln!(
                             "Capri Browser refused navigation: could not trigger the file chooser capability probe ({error:?})."
@@ -483,7 +485,7 @@ fn enable_file_chooser_cancellation(
             ) {
                 let _ = write_file_chooser_policy_marker(sync_failure_policy_path.as_ref(), false);
                 if let Some(path) = sync_failure_trigger_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\\n");
+                    let _ = write_browser_ci_marker(path, "triggered=false\n");
                 }
                 eprintln!(
                     "Capri Browser refused navigation: could not configure browser-process file chooser cancellation ({error:?})."
@@ -493,7 +495,7 @@ fn enable_file_chooser_cancellation(
     ) {
         let _ = write_file_chooser_policy_marker(sync_failure_policy_path.as_ref(), false);
         if let Some(path) = sync_failure_trigger_path.as_ref() {
-            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+            let _ = write_browser_ci_marker(path, "triggered=false\n");
         }
         return Err(error);
     }
