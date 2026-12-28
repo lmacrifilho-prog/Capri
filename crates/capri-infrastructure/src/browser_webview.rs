@@ -632,12 +632,11 @@ fn enable_file_chooser_cancellation(
         std::env::var_os("CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH")
             .map(std::path::PathBuf::from);
     let schema_webview = webview.clone();
-    let callback_policy_path = policy_result_path.clone();
-    let callback_trigger_path = trigger_result_path.clone();
     let callback_capability_path = capability_result_path.clone();
-    let sync_policy_path = policy_result_path.clone();
-    let sync_trigger_path = trigger_result_path.clone();
-    let sync_capability_path = capability_result_path.clone();
+    let fallback_webview = webview.clone();
+    let fallback_policy_path = policy_result_path.clone();
+    let fallback_trigger_path = trigger_result_path.clone();
+    let fallback_capability_path = capability_result_path.clone();
 
     if let Err(error) = webview.call_dev_tools_protocol_method(
         "Schema.getDomains",
@@ -662,20 +661,20 @@ fn enable_file_chooser_cancellation(
             }
         },
     ) {
-        let _ = write_file_chooser_policy_marker(sync_policy_path.as_ref(), false);
-        if let Some(path) = sync_trigger_path.as_ref() {
+        let _ = write_file_chooser_policy_marker(fallback_policy_path.as_ref(), false);
+        if let Some(path) = fallback_trigger_path.as_ref() {
             let _ = write_browser_ci_marker(path, "triggered=false\\n");
         }
         let schema_evidence = format!("live-schema-query=call-failed; error={error:?}\\n");
         write_file_chooser_capability_marker(
-            sync_capability_path.as_ref(),
+            fallback_capability_path.as_ref(),
             &schema_evidence,
         );
         return enable_page_domain(
-            webview,
-            policy_result_path_from_sync(sync_policy_path),
-            sync_trigger_path,
-            sync_capability_path,
+            fallback_webview,
+            fallback_policy_path,
+            fallback_trigger_path,
+            fallback_capability_path,
             schema_evidence,
         );
     }
@@ -712,7 +711,38 @@ where
 
 #[cfg(test)]
 mod file_chooser_policy_tests {
-    use super::{confirms_browser_process_file_chooser_cancel, confirms_protocol_command_success};
+    use super::{
+        confirms_browser_process_file_chooser_cancel, confirms_protocol_command_success,
+        summarize_live_file_chooser_schema,
+    };
+
+    #[test]
+    fn extracts_file_chooser_mode_from_live_webview_schema() {
+        let response = r#"{ "domains": [{ "name": "Page", "commands": [{
+            "name": "setInterceptFileChooserDialog",
+            "parameters": [
+                { "name": "enabled", "type": "boolean" },
+                { "name": "mode", "type": "string", "enum": ["handle", "cancel"] }
+            ]
+        }] }] }"#;
+        let summary = summarize_live_file_chooser_schema(response);
+        assert!(summary.contains("live-schema-method=true"));
+        assert!(summary.contains("live-schema-mode=true"));
+        assert!(summary.contains("live-schema-mode-enum=handle,cancel"));
+    }
+
+    #[test]
+    fn live_webview_schema_without_mode_does_not_claim_mode_support() {
+        let response = r#"{ "domains": [{ "name": "Page", "commands": [{
+            "name": "setInterceptFileChooserDialog",
+            "parameters": [{ "name": "enabled", "type": "boolean" }]
+        }] }] }"#;
+        let summary = summarize_live_file_chooser_schema(response);
+        assert!(summary.contains("live-schema-method=true"));
+        assert!(summary.contains("live-schema-mode=false"));
+        assert!(summary.contains("live-schema-mode-enum="));
+    }
+
 
     #[test]
     fn recognizes_only_successful_protocol_command_responses() {
