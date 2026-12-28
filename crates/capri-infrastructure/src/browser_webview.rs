@@ -228,6 +228,9 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
             BrowserLaunchError::PrivateStorageUnavailable => {
                 BrowserLaunchFailure::PrivateStorageUnavailable
             }
+            BrowserLaunchError::NetworkPolicyUnavailable => {
+                BrowserLaunchFailure::NetworkPolicyUnavailable
+            }
             BrowserLaunchError::BrowserThreadUnavailable => {
                 BrowserLaunchFailure::BrowserThreadUnavailable
             }
