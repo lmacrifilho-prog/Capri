@@ -59,16 +59,18 @@ jobs:
 
               $manifestPath = "vendor/rav1e/Cargo.toml"
               $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
-              $pasteDependency = '(?m)^paste[ \t]*=[ \t]*"1\.0"[ \t]*\r?\n'
-              if ([regex]::Matches($manifest, $pasteDependency).Count -ne 1) {
-                  throw "Expected exactly one paste dependency in rav1e 0.8.1."
+              $pasteLines = @($manifest -split "`r?`n" | Where-Object { $_ -match 'paste' })
+              Write-Host ("rav1e 0.8.1 manifest lines containing paste: " + ($pasteLines -join " | "))
+              $pasteDependency = '(?m)^[ `t]*paste[ `t]*=.*$'
+              $pasteMatches = [regex]::Matches($manifest, $pasteDependency)
+              if ($pasteMatches.Count -ne 1) {
+                  throw "Expected exactly one paste dependency declaration in rav1e 0.8.1; found $($pasteMatches.Count)."
               }
-              $manifest = [regex]::Replace($manifest, $pasteDependency, "")
-              $alignedLine = 'aligned-vec = "0.6.0"'
-              if (-not $manifest.Contains($alignedLine)) {
-                  throw "Expected rav1e dependency insertion anchor not found."
+              $pasteLine = $pasteMatches[0].Value
+              if ($pasteLine -notmatch '1\.0') {
+                  throw "Unexpected paste dependency constraint in rav1e 0.8.1: $pasteLine"
               }
-              $manifest = $manifest.Replace($alignedLine, $alignedLine + "`n" + 'pastey = "0.1.0"')
+              $manifest = $manifest.Replace($pasteLine, 'pastey = "0.1.0"')
               [System.IO.File]::WriteAllText((Resolve-Path $manifestPath), $manifest, [System.Text.UTF8Encoding]::new($false))
 
               $replaced = 0
