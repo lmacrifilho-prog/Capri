@@ -59,18 +59,19 @@ jobs:
 
               $manifestPath = "vendor/rav1e/Cargo.toml"
               $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
-              $pasteLines = @($manifest -split "`r?`n" | Where-Object { $_ -match 'paste' })
-              Write-Host ("rav1e 0.8.1 manifest lines containing paste: " + ($pasteLines -join " | "))
-              $pasteDependency = '(?m)^[ `t]*paste[ `t]*=.*$'
-              $pasteMatches = [regex]::Matches($manifest, $pasteDependency)
-              if ($pasteMatches.Count -ne 1) {
-                  throw "Expected exactly one paste dependency declaration in rav1e 0.8.1; found $($pasteMatches.Count)."
+              $pasteSectionPattern = '(?ms)^\[dependencies\.paste\][ \t]*\r?\n(?<body>(?:(?!^\[).*(?:\r?\n|$))*)'
+              $pasteSection = [regex]::Match($manifest, $pasteSectionPattern)
+              if (-not $pasteSection.Success) {
+                  throw "Expected [dependencies.paste] section in rav1e 0.8.1. Manifest entries containing paste: $((@($manifest -split "`r?`n" | Where-Object { $_ -match 'paste' }) -join " | "))"
               }
-              $pasteLine = $pasteMatches[0].Value
-              if ($pasteLine -notmatch '1\.0') {
-                  throw "Unexpected paste dependency constraint in rav1e 0.8.1: $pasteLine"
+              $pasteBody = $pasteSection.Groups["body"].Value
+              $pasteVersionPattern = '(?m)^([ \t]*version[ \t]*=[ \t]*)"1\.0"([ \t]*)$'
+              if ([regex]::Matches($pasteBody, $pasteVersionPattern).Count -ne 1) {
+                  throw "Expected one version = 1.0 entry under [dependencies.paste]."
               }
-              $manifest = $manifest.Replace($pasteLine, 'pastey = "0.1.0"')
+              $pasteBody = [regex]::Replace($pasteBody, $pasteVersionPattern, '$1"0.1.0"$2')
+              $pasteReplacement = "[dependencies.pastey]`r`n" + $pasteBody
+              $manifest = $manifest.Remove($pasteSection.Index, $pasteSection.Length).Insert($pasteSection.Index, $pasteReplacement)
               [System.IO.File]::WriteAllText((Resolve-Path $manifestPath), $manifest, [System.Text.UTF8Encoding]::new($false))
 
               $replaced = 0
