@@ -1,0 +1,58 @@
+name: M0012 paste feature graph diagnostic
+
+on:
+  pull_request:
+    branches:
+      - "mission/**"
+    paths:
+      - "Cargo.lock"
+      - ".github/workflows/m0012-paste-feature-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  feature-graph:
+    name: Determine whether paste and ravif are enabled
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout validated branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+
+      - name: Generate feature-aware dependency paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/paste-diagnostic
+          for spec in paste ravif rav1e image; do
+            out="/tmp/paste-diagnostic/${spec}.txt"
+            {
+              echo "## target x86_64-pc-windows-msvc / capri-desktop / all features active in the resolved package graph"
+              cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges features --invert "$spec" || true
+              echo
+              echo "## target all"
+              cargo +1.100.1 tree --locked --package capri-desktop --target all --edges features --invert "$spec" || true
+            } 2>&1 | tee "$out"
+          done
+          cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc -e features > /tmp/paste-diagnostic/full-feature-tree.txt
+          echo "Feature graph summaries:"
+          for spec in paste ravif rav1e image; do
+            echo "## $spec"
+            grep -E "(^| )($spec)( v| )|feature \"(avif|default|ravif)" "/tmp/paste-diagnostic/$spec.txt" | head -n 80 || true
+          done
+
+      - name: Upload feature graph evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: m0012-paste-feature-diagnostic-${{ github.run_id }}
+          path: /tmp/paste-diagnostic/
+          if-no-files-found: error
+          retention-days: 14

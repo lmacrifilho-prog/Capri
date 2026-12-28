@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+ci-avif-encoder-smoke = ["dep:image", "image/avif"]
+
 [dependencies]
 capri-application = { path = "../capri-application" }
 capri-domain = { path = "../capri-domain" }
@@ -13,6 +16,7 @@ url = "=2.5.9"
 sha2 = "=0.11.3"
 rmcp = { version = "=3.17.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest", "reqwest"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }
+image = { version = "=0.25.10", default-features = false, optional = true }
 tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
