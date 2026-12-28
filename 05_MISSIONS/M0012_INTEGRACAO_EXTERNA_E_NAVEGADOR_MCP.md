@@ -235,3 +235,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Grafo normal/build Windows x64 exclui `paste`, mas inclui `ttf-parser` através do GPUI/renderer. O `cargo audit` global continua bloqueado por ambos no Cargo.lock; nenhuma allowlist/ignore foi criada.
 - Revisão de metadados de licenças permanece aberta (25 ocorrências não-SPDX, quatro crates Capri sem `license`). M0012 segue IN_PROGRESS; 7/7 AC PASS é somente o slice MCP aprovado. Browser/CR-0001, R2/R8 e supply chain impedem DONE.
 - PR #16 reconciliada, `mergeable=true`; head `43cf5721079c94f94a420580bf6d3895a2c23625`; CI #1596 GUI PASS e x64 pendente. CI #1595 x64 pendente na última consulta. Main inalterada.
+
+## 22. Diagnóstico do runtime WebView2 e gate do seletor — 2026-12-28
+
+- Branch integrada: `integration/M0012-browser-supply-chain`; PR #32 Draft/open. HEAD examinado antes desta atualização documental: `c824fc218de9559fc01488f39286efad427ec3da`.
+- CI #1714 / run `52326132352`: Windows x64 MSVC SUCCESS; RustSec audit + quatro SBOMs CycloneDX 1.6 SUCCESS; Windows 11 Enterprise GUI FAILURE no gate de file chooser. Artefato gráfico #18064161303 foi baixado e inspecionado.
+- Runtime Microsoft WebView2 Evergreen instalado/validado na CI: `159.0.4402.78`.
+- O probe sintético gerou `Page.fileChooserOpened` com `backendNodeId` e `mode=selectSingle`, sem `type`; o marker de política permaneceu `enabled=false`. Portanto, o runtime entregou o evento legado do renderer e não provou a interceptação browser-process `mode: "cancel"`.
+- O protocolo CDP atual especifica que browser-process mode omite `backendNodeId`, informa `type` e, em `cancel`, omite `requestId`. A biblioteca cdproto consultada registra o parâmetro `mode` como introduzido em v0.161.4. A diferença em relação ao runtime 159 é forte indicação de limitação de versão; a confirmação final exige runtime cujo evento satisfaça o contrato.
+- O comportamento fail-closed funcionou: a navegação inicial não ocorreu, o teste falhou explicitamente e o harness encerrou o processo. Nenhuma asserção foi removida.
+- Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
+- M0012-R6 permanece OPEN/BLOCKED; AC Browser e FR-014 não recebem PASS. R5 continua OPEN para revisão de licenças apesar de audit/SBOM verde. R2/R8 mantêm residual do resolver do SO.
+- **Estado M0012 permanece IN_PROGRESS / NOT_READY_FOR_DONE.** Nenhum CR foi aprovado por inferência; nenhuma PR foi mesclada; `main` permanece intocada.
