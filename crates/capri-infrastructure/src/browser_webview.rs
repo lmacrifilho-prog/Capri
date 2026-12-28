@@ -389,10 +389,10 @@ fn is_e_invalidarg_hresult(code: u32) -> bool {
 }
 
 fn write_file_chooser_capability_marker(path: Option<&std::path::PathBuf>, contents: &str) {
-    if let Some(path) = path {
-        if let Err(error) = write_browser_ci_marker(path, contents) {
-            eprintln!("Could not write Browser file chooser capability marker: {error}");
-        }
+    if let Some(path) = path
+        && let Err(error) = write_browser_ci_marker(path, contents)
+    {
+        eprintln!("Could not write Browser file chooser capability marker: {error}");
     }
 }
 
