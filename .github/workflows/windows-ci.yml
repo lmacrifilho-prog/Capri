@@ -256,6 +256,7 @@ jobs:
       - name: Generate and validate CycloneDX 1.6 SBOMs
         run: |
           cargo +1.100.1 cyclonedx --format json --spec-version 1.6 --license-strict
+          python scripts/supply-chain/normalize-sbom-licenses.py
           python - <<'PY'
           import json
           from pathlib import Path
