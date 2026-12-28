@@ -78,6 +78,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar target x86_64-pc-windows-msvc." }
           rustc +1.100.1 -vV
 
+      - name: Install and verify current Microsoft WebView2 Evergreen x64 Runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/?linkid=2124701" -OutFile $installer
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or
+              -not $signature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw ("WebView2 Evergreen x64 installer is not signed by Microsoft: Status={0}; Signer={1}" -f $signature.Status, $signature.SignerCertificate.Subject)
+          }
+          $install = Start-Process -FilePath $installer -ArgumentList @("/silent", "/install") -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 3010)) {
+            throw ("WebView2 Evergreen x64 installer failed with exit code {0}." -f $install.ExitCode)
+          }
+          $runtimeKey = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          $runtime = Get-ItemProperty -LiteralPath $runtimeKey -ErrorAction SilentlyContinue
+          if (-not $runtime -or [string]::IsNullOrWhiteSpace([string]$runtime.pv)) {
+            throw "Microsoft WebView2 Evergreen x64 Runtime was not registered after installation."
+          }
+          $runtimeVersion = [version]$runtime.pv
+          $runtimeExecutable = if ($runtime.location) { Join-Path $runtime.location "msedgewebview2.exe" } else { $null }
+          if (-not $runtimeExecutable -or -not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
+            throw "The registered WebView2 Runtime executable could not be verified."
+          }
+          $fileVersion = [version](Get-Item -LiteralPath $runtimeExecutable).VersionInfo.FileVersion
+          if ($fileVersion -ne $runtimeVersion) {
+            throw ("WebView2 registry/file version mismatch: registry={0}; file={1}" -f $runtimeVersion, $fileVersion)
+          }
+          "CAPRI_CI_BROWSER_RUNTIME_VERSION=$($runtimeVersion.ToString())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host ("PASS: Microsoft-signed Evergreen WebView2 x64 Runtime {0} installed and verified." -f $runtimeVersion)
+
       - name: Configure Visual Studio x64 cross-linker on ARM64 host
         shell: pwsh
         run: |

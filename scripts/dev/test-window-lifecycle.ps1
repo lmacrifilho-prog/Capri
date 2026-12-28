@@ -445,7 +445,8 @@ try {
             "InitialDpi=$initialDpi",
             "FinalDpi=$finalDpi",
             "Session=$env:SESSIONNAME",
-            "OS=$([System.Environment]::OSVersion.VersionString)"
+            "OS=$([System.Environment]::OSVersion.VersionString)",
+            "WebView2RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION"
         ) | Set-Content -LiteralPath "$ScreenshotPath.metrics.txt" -Encoding utf8
 
         [CapriWindowProbe]::ResizeWindow($windowHandle, $width, $height)
