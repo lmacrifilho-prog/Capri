@@ -59,7 +59,7 @@ jobs:
 
               $manifestPath = "vendor/rav1e/Cargo.toml"
               $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
-              $pasteDependency = '(?m)^paste\s*=\s*"1\.0"\s*\r?\n'
+              $pasteDependency = '(?m)^paste[ \t]*=[ \t]*"1\.0"[ \t]*\r?\n'
               if ([regex]::Matches($manifest, $pasteDependency).Count -ne 1) {
                   throw "Expected exactly one paste dependency in rav1e 0.8.1."
               }
