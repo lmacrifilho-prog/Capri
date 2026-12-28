@@ -309,10 +309,8 @@ fn parse_connect_header(header: &str) -> Result<String, ProxyRequestFailure> {
         {
             return Err(ProxyRequestFailure::InvalidRequest);
         }
-        if name.eq_ignore_ascii_case("host") {
-            if host_header.replace(value.trim()).is_some() {
-                return Err(ProxyRequestFailure::InvalidRequest);
-            }
+        if name.eq_ignore_ascii_case("host") && host_header.replace(value.trim()).is_some() {
+            return Err(ProxyRequestFailure::InvalidRequest);
         }
         if name.eq_ignore_ascii_case("content-length") {
             if content_length_seen || value.trim() != "0" {
