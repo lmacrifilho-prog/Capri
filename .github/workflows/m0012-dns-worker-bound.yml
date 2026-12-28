@@ -1,0 +1,75 @@
+name: M0012 DNS timeout worker-bound proof
+
+on:
+  push:
+    branches:
+      - research/M0012-dns-worker-bound
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m0012-dns-worker-bound-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows_dns_worker_bound:
+    name: Windows x64 / DNS deadline and worker bound
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout isolated DNS research branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Rust 1.100.1 and x64 MSVC target
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { throw "Rust 1.100.1 installation failed." }
+          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "x64 MSVC target installation failed." }
+          rustc +1.100.1 -vV
+
+      - name: Configure native x64 MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found." }
+          $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "MSVC x64 toolset not found." }
+          $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
+          $environmentLines = & $env:ComSpec /d /s /c ('call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsDevCmd)
+          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd failed." }
+          foreach ($line in $environmentLines) {
+            $separator = $line.IndexOf("=")
+            if ($separator -le 0) { continue }
+            $name = $line.Substring(0, $separator)
+            if ($name -match "^[A-Za-z_][A-Za-z0-9_]*$") {
+              [Environment]::SetEnvironmentVariable($name, $line.Substring($separator + 1), "Process")
+            }
+          }
+          Get-Command cl.exe -ErrorAction Stop
+          Get-Command link.exe -ErrorAction Stop
+
+      - name: Format, lint, test and build bounded DNS resolver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
+          cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
+          cargo +1.100.1 test --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
+          cargo +1.100.1 build --workspace --release --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo build release failed." }
