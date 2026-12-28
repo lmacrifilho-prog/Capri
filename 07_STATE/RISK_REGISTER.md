@@ -385,3 +385,14 @@ Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`
 
 - CI #1594 / run `51859224284`: Windows x64 e GUI **SUCCESS**; supply-chain **FAIL**. Evidência detalhada em `07_STATE/EVIDENCE/M0012/CI-RUN-51859224284-SUPPLY-CHAIN-2026-12-25.md`.
 - Nenhum advisory foi ignorado ou aceito. Nenhuma licença foi atribuída ao produto por inferência. B-008 permanece GATED.
+
+## M0012 — reavaliação do Browser e do runtime WebView2 (2026-12-28)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | Proxy HTTPS CONNECT com DNS pinning, validação de todos os endereços, rejeição de respostas mistas e socket conectado ao IP aprovado passaram nos testes integrados. Resolver do SO continua bloqueante e não pode ser abortado à força; deadline/gate global limitam o impacto, sem alegar cancelamento forçado. |
+| M0012-R5 | **OPEN — LICENSE REVIEW** | CI #1714 passou RustSec audit e gerou quatro SBOMs CycloneDX 1.6; isso não fecha revisão de licenças/obrigações. Metadados de licença ausentes em crates Capri internos e expressões não normalizadas ainda exigem decisão/revisão. |
+| M0012-R6 | **OPEN — FILE CHOOSER BLOCKS BROWSER NAVIGATION** | Perfil isolado, proxy, WebView2 real e cleanup foram exercitados. Porém WebView2 Evergreen 159.0.4402.78 emite evento legado `Page.fileChooserOpened` com `backendNodeId`, sem `type`; não comprova `mode: "cancel"` browser-process necessário para cobrir File System Access pickers. O runtime falha fechado e não navega. Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`, artefato CI #1714. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate global de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
+
+CI #1714 / run `52326132352` no HEAD `c824fc218de9559fc01488f39286efad427ec3da`: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no gate de file chooser, com navegação bloqueada fail-closed. Não promover R6 nem a conclusão da M0012. PR #32 permanece Draft; main inalterada.
