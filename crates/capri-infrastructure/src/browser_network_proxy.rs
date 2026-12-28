@@ -716,4 +716,26 @@ mod tests {
             assert!(proxy.browser_arguments().contains("--disable-quic"));
         });
     }
+    #[test]
+    fn dns_answer_collection_deduplicates_and_stops_at_the_configured_limit() {
+        let unique = (1..=MAX_DNS_ANSWERS as u8 + 1).map(|last| {
+            SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(198, 51, 100, last)),
+                443,
+            )
+        });
+        assert_eq!(
+            collect_bounded_unique_addresses(unique),
+            Err(ProxyRequestFailure::ForbiddenDestination)
+        );
+
+        let duplicate = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 443);
+        let other = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 0, 0, 1)), 443);
+        let result = collect_bounded_unique_addresses([duplicate, duplicate, other]).unwrap();
+        assert_eq!(result.len(), 2);
+        assert!(result.contains(&duplicate));
+        assert!(result.contains(&other));
+    }
+
+
 }
