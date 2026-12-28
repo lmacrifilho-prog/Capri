@@ -565,7 +565,7 @@ fn verify_file_chooser_mode_parameter(
         policy_result_path,
         trigger_result_path,
         capability_result_path,
-        format!("{schema_evidence}page-enable=accepted\\n"),
+        format!("{schema_evidence}page-enable=accepted\n"),
     );
 }
 
@@ -590,11 +590,11 @@ fn enable_page_domain(
             if let Err(error) = page_result {
                 let _ = write_file_chooser_policy_marker(callback_policy_path.as_ref(), false);
                 if let Some(path) = callback_trigger_path.as_ref() {
-                    let _ = write_browser_ci_marker(path, "triggered=false\\n");
+                    let _ = write_browser_ci_marker(path, "triggered=false\n");
                 }
                 write_file_chooser_capability_marker(
                     callback_capability_path.as_ref(),
-                    &format!("{callback_schema_evidence}page-enable=failed; error={error:?}\\n"),
+                    &format!("{callback_schema_evidence}page-enable=failed; error={error:?}\n"),
                 );
                 eprintln!(
                     "Capri Browser refused navigation: could not enable Page domain ({error:?})."
@@ -612,11 +612,11 @@ fn enable_page_domain(
     {
         let _ = write_file_chooser_policy_marker(sync_failure_policy_path.as_ref(), false);
         if let Some(path) = sync_failure_trigger_path.as_ref() {
-            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+            let _ = write_browser_ci_marker(path, "triggered=false\n");
         }
         write_file_chooser_capability_marker(
             sync_failure_capability_path.as_ref(),
-            &format!("{schema_evidence}page-enable=call-failed; error={error:?}\\n"),
+            &format!("{schema_evidence}page-enable=call-failed; error={error:?}\n"),
         );
         return Err(error);
     }
@@ -644,7 +644,7 @@ fn enable_file_chooser_cancellation(
         move |schema_result| {
             let schema_evidence = match schema_result {
                 Ok(response) => summarize_live_file_chooser_schema(&response),
-                Err(error) => format!("live-schema-query=failed; error={error:?}\\n"),
+                Err(error) => format!("live-schema-query=failed; error={error:?}\n"),
             };
             if let Err(error) = enable_page_domain(
                 schema_webview.clone(),
@@ -655,7 +655,7 @@ fn enable_file_chooser_cancellation(
             ) {
                 write_file_chooser_capability_marker(
                     callback_capability_path.as_ref(),
-                    &format!("{schema_evidence}page-enable=call-failed; error={error:?}\\n"),
+                    &format!("{schema_evidence}page-enable=call-failed; error={error:?}\n"),
                 );
                 eprintln!("Capri Browser refused navigation: could not enable Page domain ({error:?}).");
             }
@@ -663,9 +663,9 @@ fn enable_file_chooser_cancellation(
     ) {
         let _ = write_file_chooser_policy_marker(fallback_policy_path.as_ref(), false);
         if let Some(path) = fallback_trigger_path.as_ref() {
-            let _ = write_browser_ci_marker(path, "triggered=false\\n");
+            let _ = write_browser_ci_marker(path, "triggered=false\n");
         }
-        let schema_evidence = format!("live-schema-query=call-failed; error={error:?}\\n");
+        let schema_evidence = format!("live-schema-query=call-failed; error={error:?}\n");
         write_file_chooser_capability_marker(
             fallback_capability_path.as_ref(),
             &schema_evidence,
