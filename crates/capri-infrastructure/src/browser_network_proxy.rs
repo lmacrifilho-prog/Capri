@@ -182,6 +182,7 @@ async fn serve_connect(mut client: TcpStream, mut shutdown: watch::Receiver<bool
         }
     };
 
+    let marker_target = target.clone();
     let addresses = tokio::select! {
         changed = shutdown.changed() => {
             let _ = changed;
@@ -212,7 +213,7 @@ async fn serve_connect(mut client: TcpStream, mut shutdown: watch::Receiver<bool
         }
     };
 
-    record_ci_proxy_tunnel(&target);
+    record_ci_proxy_tunnel(&marker_target);
 
     if client
         .write_all(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: Capri\r\n\r\n")
