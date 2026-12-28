@@ -485,7 +485,7 @@ fn record_ci_proxy_tunnel(target: &ConnectTarget) {
             .get_or_init(|| Mutex::new(()))
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let result = format!("target={}:{}\\n", target.host, target.port);
+        let result = format!("target={}:{}\n", target.host, target.port);
         match std::fs::OpenOptions::new().create(true).append(true).open(path) {
             Ok(mut file) => {
                 if let Err(error) = file.write_all(result.as_bytes()) {
