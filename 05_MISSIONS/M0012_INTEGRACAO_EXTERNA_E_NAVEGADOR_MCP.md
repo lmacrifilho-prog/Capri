@@ -247,3 +247,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
 - M0012-R6 permanece OPEN/BLOCKED; AC Browser e FR-014 não recebem PASS. R5 continua OPEN para revisão de licenças apesar de audit/SBOM verde. R2/R8 mantêm residual do resolver do SO.
 - **Estado M0012 permanece IN_PROGRESS / NOT_READY_FOR_DONE.** Nenhum CR foi aprovado por inferência; nenhuma PR foi mesclada; `main` permanece intocada.
+
+
+## 23. Handshake CDP e investigação de DNS nativo — 2026-12-28
+
+- Commit de implementação: `706995e55b131bb4ad3a84fe5087ec17671775df`. O startup Browser agora pede ao runtime, com `enabled=false`, um valor de `mode` inválido. Só considera a capability reconhecida se recebe CDP `InvalidParams/-32602` com a mensagem `Invalid mode`. Um runtime que ignora o parâmetro retorna sucesso e é recusado antes de qualquer interceptação. A configuração real `mode=cancel` vem depois; o teste sintético ainda exige evento sem `backendNodeId`, com `type` e sem `requestId`.
+- Foram acrescentados testes unitários para o parser da resposta CDP de capability e para respostas de sucesso/erro. **Compilação e smoke do commit ainda dependem de CI Windows.** Não promover R6 até evidência gráfica e logs.
+- Correção factual: WebView2 `159.0.4402.78` era a versão mais recente do Stable em 21/12/2026. `cdproto v0.161.4` é a versão de geração de bindings Go, não a versão do runtime. A CI #1714 provou evento legado, mas não a causa da divergência. Ver relatório de bloqueio corrigido.
+- Avaliação do candidato DNS `rama-dns 0.5.0` foi registrada em `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`. Tag upstream fonte `0e74a94ad9d8302b635a5f26a41678f46144b57f`; licença MIT OR Apache-2.0; MSRV Rust 1.97.0; `DnsQueryEx` e `DnsCancelQuery`, callbacks e testes para timeout/corridas. Não integrado por enquanto: dependências transitivas substanciais; defaults ilimitados; parser interno aloca lista de respostas antes do wrapper `BoundedDnsResolver`, que limita consumo externo, não alocação interna. Sem `rustc`/Cargo local não foi possível resolver lockfile, auditar ou compilar com confiança.
+- M0012-R2/R8 continuam PARTIALLY MITIGATED com residual; nenhuma mitigação creditada só por fonte upstream. R6 continua OPEN até CI validar handshake e evento. R5 revisão de licenças continua aberta.
+- Estado M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 Draft/open, não mesclada; `main` inalterada.
