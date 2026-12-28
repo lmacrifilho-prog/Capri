@@ -235,9 +235,7 @@ async fn serve_connect(mut client: TcpStream, mut shutdown: watch::Receiver<bool
     }
 }
 
-async fn read_connect_authority(
-    stream: &mut TcpStream,
-) -> Result<String, ProxyRequestFailure> {
+async fn read_connect_authority(stream: &mut TcpStream) -> Result<String, ProxyRequestFailure> {
     let mut bytes = Vec::with_capacity(512);
     let mut chunk = [0_u8; 512];
 
@@ -263,8 +261,8 @@ async fn read_connect_authority(
             return Err(ProxyRequestFailure::InvalidRequest);
         }
 
-        let header = std::str::from_utf8(&bytes[..end])
-            .map_err(|_| ProxyRequestFailure::InvalidRequest)?;
+        let header =
+            std::str::from_utf8(&bytes[..end]).map_err(|_| ProxyRequestFailure::InvalidRequest)?;
         return parse_connect_header(header);
     }
 }
@@ -360,10 +358,7 @@ fn parse_connect_target(authority: &str) -> Result<ConnectTarget, ProxyRequestFa
         return Err(ProxyRequestFailure::ForbiddenDestination);
     }
 
-    let (host, literal_ip) = match parsed
-        .host()
-        .ok_or(ProxyRequestFailure::InvalidRequest)?
-    {
+    let (host, literal_ip) = match parsed.host().ok_or(ProxyRequestFailure::InvalidRequest)? {
         Host::Domain(domain) => (domain.to_owned(), None),
         Host::Ipv4(address) => (address.to_string(), Some(IpAddr::V4(address))),
         Host::Ipv6(address) => (address.to_string(), Some(IpAddr::V6(address))),
@@ -396,11 +391,12 @@ async fn resolve_target_with_deadline(
     }
 
     let deadline = tokio::time::Instant::now() + DNS_RESOLUTION_TIMEOUT;
-    let permit = match tokio::time::timeout_at(deadline, dns_resolution_gate().acquire_owned()).await {
-        Ok(Ok(permit)) => permit,
-        Ok(Err(_)) => return Err(ProxyRequestFailure::DnsFailed),
-        Err(_) => return Err(ProxyRequestFailure::DnsTimedOut),
-    };
+    let permit =
+        match tokio::time::timeout_at(deadline, dns_resolution_gate().acquire_owned()).await {
+            Ok(Ok(permit)) => permit,
+            Ok(Err(_)) => return Err(ProxyRequestFailure::DnsFailed),
+            Err(_) => return Err(ProxyRequestFailure::DnsTimedOut),
+        };
 
     let task = tokio::task::spawn_blocking(move || {
         // The system resolver cannot be forcibly cancelled. Keep the single DNS
@@ -486,7 +482,11 @@ fn record_ci_proxy_tunnel(target: &ConnectTarget) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let result = format!("target={}:{}\n", target.host, target.port);
-        match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             Ok(mut file) => {
                 if let Err(error) = file.write_all(result.as_bytes()) {
                     eprintln!("Could not write CI Browser proxy marker: {error}");
@@ -504,9 +504,8 @@ fn record_ci_proxy_tunnel(target: &ConnectTarget) {
 }
 
 async fn reject(stream: &mut TcpStream, status: u16, reason: &str) {
-    let response = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-    );
+    let response =
+        format!("HTTP/1.1 {status} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     let _ = stream.write_all(response.as_bytes()).await;
 }
 
@@ -569,10 +568,7 @@ mod tests {
             "[64:ff9b::7f00:1]:443",
             "[::ffff:127.0.0.1]:443",
         ] {
-            let mixed = [
-                public[0],
-                unsafe_address.parse::<SocketAddr>().unwrap(),
-            ];
+            let mixed = [public[0], unsafe_address.parse::<SocketAddr>().unwrap()];
             assert!(
                 validate_resolved_addresses(&target, &mixed).is_err(),
                 "unexpectedly accepted a mixed public/private DNS set containing {unsafe_address}"
@@ -619,22 +615,17 @@ mod tests {
             let proxy = BrowserDnsPinnedProxy::start().await.unwrap();
             let mut client = TcpStream::connect(proxy.address()).await.unwrap();
             client
-                .write_all(
-                    b"CONNECT 127.0.0.1:443 HTTP/1.1\r\nHost: 127.0.0.1:443\r\n\r\n",
-                )
+                .write_all(b"CONNECT 127.0.0.1:443 HTTP/1.1\r\nHost: 127.0.0.1:443\r\n\r\n")
                 .await
                 .unwrap();
 
             let mut response = Vec::new();
             let mut chunk = [0_u8; 256];
             loop {
-                let count = tokio::time::timeout(
-                    Duration::from_secs(2),
-                    client.read(&mut chunk),
-                )
-                .await
-                .unwrap()
-                .unwrap();
+                let count = tokio::time::timeout(Duration::from_secs(2), client.read(&mut chunk))
+                    .await
+                    .unwrap()
+                    .unwrap();
                 if count == 0 {
                     break;
                 }
@@ -658,9 +649,11 @@ mod tests {
             let proxy = BrowserDnsPinnedProxy::start().await.unwrap();
             assert!(proxy.address().ip().is_loopback());
             assert!(proxy.address().is_ipv4());
-            assert!(proxy
-                .browser_arguments()
-                .contains("--proxy-bypass-list=<-loopback>"));
+            assert!(
+                proxy
+                    .browser_arguments()
+                    .contains("--proxy-bypass-list=<-loopback>")
+            );
             assert!(proxy.browser_arguments().contains("--disable-quic"));
         });
     }
