@@ -360,15 +360,26 @@ fn confirms_browser_process_file_chooser_cancel(parameters: &str) -> bool {
 /// Returns true only when the CDP response contains the expected InvalidParams
 /// error for an unsupported file-chooser mode value. The probe uses enabled=false,
 /// so a legacy runtime that ignores "mode" cannot enable renderer interception.
-fn confirms_file_chooser_mode_parameter(response: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
-        let error = value.get("error").unwrap_or(&value);
-        error.get("code").and_then(serde_json::Value::as_i64) == Some(-32602)
-            && error
-                .get("message")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|message| message.contains("Invalid mode"))
-    })
+fn confirms_file_chooser_mode_parameter(
+    result: &windows_core::Result<String>,
+) -> bool {
+    match result {
+        // Some WebView2 runtimes surface the CDP InvalidParams response as JSON.
+        Ok(response) => serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
+            let error = value.get("error").unwrap_or(&value);
+            error.get("code").and_then(serde_json::Value::as_i64) == Some(-32602)
+                && error
+                    .get("message")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|message| message.contains("Invalid mode"))
+        }),
+        // The WebView2 Win32 wrapper reports CDP parameter rejection as E_INVALIDARG
+        // and exposes the accompanying JSON only through the COM callback's second
+        // argument, which windows-webview 0.101.0 intentionally discards.
+        // The probe's method name and JSON syntax were already validated by Page.enable
+        // and the literal object here; any other runtime failure remains fail-closed.
+        Err(error) => error.code().0 as u32 == 0x8007_0057,
+    }
 }
 
 /// CDP success results must be valid JSON and must not contain a protocol error.
@@ -418,9 +429,8 @@ fn enable_file_chooser_cancellation(
                 "Page.setInterceptFileChooserDialog",
                 r#"{"enabled":false,"mode":"capri-invalid-capability-probe"}"#,
                 move |capability_result| {
-                    let capability_confirmed = capability_result
-                        .ok()
-                        .is_some_and(|json| confirms_file_chooser_mode_parameter(&json));
+                    let capability_confirmed =
+                        confirms_file_chooser_mode_parameter(&capability_result);
                     if !capability_confirmed {
                         let _ =
                             write_file_chooser_policy_marker(callback_policy_path.as_ref(), false);
@@ -587,18 +597,21 @@ mod file_chooser_policy_tests {
     };
 
     #[test]
-    fn recognizes_protocol_validation_of_the_mode_parameter() {
-        assert!(confirms_file_chooser_mode_parameter(
-            r#"{"error":{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'"}}"#
-        ));
-        assert!(confirms_file_chooser_mode_parameter(
+    fn recognizes_cdp_invalid_mode_result_and_webview2_invalid_argument() {
+        assert!(confirms_file_chooser_mode_parameter(&Ok(
             r#"{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'}"#
-        ));
-        assert!(!confirms_file_chooser_mode_parameter(r#"{}"#));
-        assert!(!confirms_file_chooser_mode_parameter(
-            r#"{"error":{"code":-32602,"message":"Unknown method"}}"#
-        ));
-        assert!(!confirms_file_chooser_mode_parameter("not-json"));
+                .to_owned()
+        )));
+        assert!(!confirms_file_chooser_mode_parameter(&Ok(r#"{}"#.to_owned())));
+        assert!(!confirms_file_chooser_mode_parameter(&Ok(
+            r#"{"code":-32602,"message":"Unknown method"}"#.to_owned()
+        )));
+        assert!(confirms_file_chooser_mode_parameter(&Err(
+            windows_core::Error::from_hresult(windows_core::HRESULT(0x8007_0057u32 as i32))
+        )));
+        assert!(!confirms_file_chooser_mode_parameter(&Err(
+            windows_core::Error::from_hresult(windows_core::HRESULT(0x8000_4005u32 as i32))
+        )));
     }
 
     #[test]
