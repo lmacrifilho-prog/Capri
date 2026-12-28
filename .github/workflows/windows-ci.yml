@@ -99,9 +99,36 @@ jobs:
             throw "Microsoft WebView2 Evergreen x64 Runtime was not registered after installation."
           }
           $runtimeVersion = [version]$runtime.pv
-          $runtimeExecutable = if ($runtime.location) { Join-Path $runtime.location "msedgewebview2.exe" } else { $null }
-          if (-not $runtimeExecutable -or -not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
-            throw "The registered WebView2 Runtime executable could not be verified."
+          $runtimeRoots = @()
+          if (-not [string]::IsNullOrWhiteSpace([string]$runtime.location)) {
+            $runtimeRoots += [string]$runtime.location
+          }
+          $runtimeRoots += @(
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft\EdgeWebView\Application"),
+            (Join-Path $env:ProgramFiles "Microsoft\EdgeWebView\Application")
+          )
+          $runtimeExecutable = $null
+          foreach ($root in ($runtimeRoots | Where-Object { $_ } | Select-Object -Unique)) {
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+            $candidates = @()
+            $directCandidate = Join-Path $root "msedgewebview2.exe"
+            if (Test-Path -LiteralPath $directCandidate -PathType Leaf) {
+              $candidates += $directCandidate
+            }
+            $candidates += Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { Join-Path $_.FullName "msedgewebview2.exe" }
+            foreach ($candidate in $candidates) {
+              if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+              $candidateVersion = [version](Get-Item -LiteralPath $candidate).VersionInfo.FileVersion
+              if ($candidateVersion -eq $runtimeVersion) {
+                $runtimeExecutable = $candidate
+                break
+              }
+            }
+            if ($runtimeExecutable) { break }
+          }
+          if (-not $runtimeExecutable) {
+            throw ("The registered WebView2 Runtime executable could not be verified. Version={0}; Location={1}" -f $runtimeVersion, $runtime.location)
           }
           $fileVersion = [version](Get-Item -LiteralPath $runtimeExecutable).VersionInfo.FileVersion
           if ($fileVersion -ne $runtimeVersion) {
