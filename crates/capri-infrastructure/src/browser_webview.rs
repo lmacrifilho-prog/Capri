@@ -692,8 +692,8 @@ fn enable_file_chooser_cancellation(
                 trigger_result_path,
                 capability_result_path,
             );
-        },
-    ) {
+        })
+    {
         let _ = write_file_chooser_policy_marker(sync_failure_policy_path.as_ref(), false);
         if let Some(path) = sync_failure_trigger_path.as_ref() {
             let _ = write_browser_ci_marker(path, "triggered=false\n");
