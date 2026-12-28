@@ -556,27 +556,21 @@ mod tests {
     }
 
     #[test]
-    fn request_header_rejects_body_and_transfer_encoding() {
+    fn request_header_rejects_body_transfer_encoding_and_host_mismatch() {
+        let valid = "CONNECT cdn.example.net:443 HTTP/1.1\r\nHost: cdn.example.net:443";
+        assert_eq!(parse_connect_header(valid).unwrap(), "cdn.example.net:443");
+
         for header in [
             "CONNECT cdn.example.net:443 HTTP/1.1\r\nHost: cdn.example.net:443\r\nContent-Length: 1",
             "CONNECT cdn.example.net:443 HTTP/1.1\r\nHost: cdn.example.net:443\r\nTransfer-Encoding: chunked",
+            "CONNECT cdn.example.net:443 HTTP/1.1\r\nHost: other.example.net:443",
+            "CONNECT cdn.example.net:443 HTTP/1.1\r\nHost: cdn.example.net:443\r\nHost: other.example.net:443",
         ] {
-            let mut lines = header.split("\r\n");
-            let request_line = lines.next().unwrap();
-            let mut parts = request_line.split_ascii_whitespace();
-            assert_eq!(parts.next(), Some("CONNECT"));
-            assert_eq!(parts.next(), Some("cdn.example.net:443"));
-            assert_eq!(parts.next(), Some("HTTP/1.1"));
-            for line in lines {
-                if let Some((name, value)) = line.split_once(':') {
-                    if name.eq_ignore_ascii_case("content-length") {
-                        assert_ne!(value.trim(), "0");
-                    }
-                    if name.eq_ignore_ascii_case("transfer-encoding") {
-                        assert!(true);
-                    }
-                }
-            }
+            assert_eq!(
+                parse_connect_header(header),
+                Err(ProxyRequestFailure::InvalidRequest),
+                "unexpectedly accepted malformed proxy headers"
+            );
         }
     }
 
