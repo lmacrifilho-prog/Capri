@@ -366,54 +366,31 @@ fn confirms_protocol_command_success(response: &str) -> bool {
 /// Summarizes Page.setInterceptFileChooserDialog support from the live WebView2 CDP session.
 /// This is stronger than reading /json/protocol from the sibling Edge executable because it
 /// interrogates the exact CoreWebView2 instance that will host the Capri browser session.
-fn summarize_live_file_chooser_schema(response: &str) -> String {
+/// Schema.getDomains exposes only supported domain names and versions; it does not
+/// expose command or parameter definitions. Record only the live Page domain evidence.
+fn summarize_live_cdp_domains(response: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(response) else {
-        return "live-schema-json=invalid\n".to_owned();
+        return "live-cdp-domains-json=invalid\n".to_owned();
     };
     let domains = value
         .pointer("/result/domains")
         .or_else(|| value.get("domains"))
         .and_then(serde_json::Value::as_array);
-    let Some(page) = domains.and_then(|domains| {
-        domains
-            .iter()
-            .find(|domain| domain.get("name").and_then(serde_json::Value::as_str) == Some("Page"))
-    }) else {
-        return "live-schema-page-domain=false\nlive-schema-method=false\nlive-schema-mode=false\n".to_owned();
+    let Some(domains) = domains else {
+        return "live-cdp-domains-json=valid\nlive-cdp-domains-list=missing\n".to_owned();
     };
-    let method = page
-        .get("commands")
-        .and_then(serde_json::Value::as_array)
-        .and_then(|commands| {
-            commands.iter().find(|command| {
-                command.get("name").and_then(serde_json::Value::as_str)
-                    == Some("setInterceptFileChooserDialog")
-            })
-        });
-    let mode = method
-        .and_then(|command| command.get("parameters"))
-        .and_then(serde_json::Value::as_array)
-        .and_then(|parameters| {
-            parameters.iter().find(|parameter| {
-                parameter.get("name").and_then(serde_json::Value::as_str) == Some("mode")
-            })
-        });
-    let values = mode
-        .and_then(|parameter| parameter.get("enum"))
-        .and_then(serde_json::Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(serde_json::Value::as_str)
-                .collect::<Vec<_>>()
-                .join(",")
-        })
-        .unwrap_or_default();
+    let page = domains.iter().find(|domain| {
+        domain.get("name").and_then(serde_json::Value::as_str) == Some("Page")
+    });
+    let Some(page) = page else {
+        return "live-cdp-domains-json=valid\nlive-cdp-page-domain=false\n".to_owned();
+    };
+    let version = page
+        .get("version")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("unspecified");
     format!(
-        "live-schema-page-domain=true\nlive-schema-method={}\nlive-schema-mode={}\nlive-schema-mode-enum={}\n",
-        method.is_some(),
-        mode.is_some(),
-        values
+        "live-cdp-domains-json=valid\nlive-cdp-page-domain=true\nlive-cdp-page-domain-version={version}\nlive-cdp-command-parameters=not-exposed-by-Schema.getDomains\n"
     )
 }
 
@@ -643,7 +620,7 @@ fn enable_file_chooser_cancellation(
         "{}",
         move |schema_result| {
             let schema_evidence = match schema_result {
-                Ok(response) => summarize_live_file_chooser_schema(&response),
+                Ok(response) => summarize_live_cdp_domains(&response),
                 Err(error) => format!("live-schema-query=failed; error={error:?}\n"),
             };
             if let Err(error) = enable_page_domain(
@@ -713,38 +690,31 @@ where
 mod file_chooser_policy_tests {
     use super::{
         confirms_browser_process_file_chooser_cancel, confirms_protocol_command_success,
-        summarize_live_file_chooser_schema,
+        summarize_live_cdp_domains,
     };
 
-    #[test]
-    fn extracts_file_chooser_mode_from_live_webview_schema() {
-        let response = r#"{ "domains": [{ "name": "Page", "commands": [{
-            "name": "setInterceptFileChooserDialog",
-            "parameters": [
-                { "name": "enabled", "type": "boolean" },
-                { "name": "mode", "type": "string", "enum": ["handle", "cancel"] }
-            ]
-        }] }] }"#;
-        let summary = summarize_live_file_chooser_schema(response);
-        assert!(summary.contains("live-schema-method=true"));
-        assert!(summary.contains("live-schema-mode=true"));
-        assert!(summary.contains("live-schema-mode-enum=handle,cancel"));
+        #[test]
+    fn records_only_domain_names_and_versions_from_live_webview_schema() {
+        let response = r#"{ "domains": [
+            { "name": "Page", "version": "1.4" },
+            { "name": "Runtime", "version": "1.3" }
+        ] }"#;
+        let summary = summarize_live_cdp_domains(response);
+        assert!(summary.contains("live-cdp-domains-json=valid"));
+        assert!(summary.contains("live-cdp-page-domain=true"));
+        assert!(summary.contains("live-cdp-page-domain-version=1.4"));
+        assert!(summary.contains("live-cdp-command-parameters=not-exposed-by-Schema.getDomains"));
     }
 
     #[test]
-    fn live_webview_schema_without_mode_does_not_claim_mode_support() {
-        let response = r#"{ "domains": [{ "name": "Page", "commands": [{
-            "name": "setInterceptFileChooserDialog",
-            "parameters": [{ "name": "enabled", "type": "boolean" }]
-        }] }] }"#;
-        let summary = summarize_live_file_chooser_schema(response);
-        assert!(summary.contains("live-schema-method=true"));
-        assert!(summary.contains("live-schema-mode=false"));
-        assert!(summary.contains("live-schema-mode-enum="));
+    fn live_webview_schema_without_page_domain_does_not_claim_page_support() {
+        let response = r#"{ "domains": [{ "name": "Runtime", "version": "1.3" }] }"#;
+        let summary = summarize_live_cdp_domains(response);
+        assert!(summary.contains("live-cdp-domains-json=valid"));
+        assert!(summary.contains("live-cdp-page-domain=false"));
     }
 
-
-    #[test]
+#[test]
     fn recognizes_only_successful_protocol_command_responses() {
         assert!(confirms_protocol_command_success("{}"));
         assert!(confirms_protocol_command_success(r#"{ "result": {} }"#));
