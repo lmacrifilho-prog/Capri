@@ -5,11 +5,13 @@
 //! mode. Downloads, popups, site permissions and dev tools fail closed.
 
 use crate::browser_navigation_policy::{BrowserNavigationPolicy, NavigationDecision};
+use crate::browser_network_proxy::BrowserDnsPinnedProxy;
 use crate::windows_provider_profile_storage::create_default_browser_profile_session_directory;
 use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::thread;
+use std::time::Duration;
 use windows_webview::{
     ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
 };
@@ -18,6 +20,7 @@ use windows_webview::{
 pub enum BrowserLaunchError {
     InvalidOrUnsafeUrl,
     PrivateStorageUnavailable,
+    NetworkPolicyUnavailable,
     BrowserThreadUnavailable,
 }
 
@@ -30,6 +33,41 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     let cleanup_directory = profile_directory.clone();
     let user_data_folder = profile_directory.to_string_lossy().into_owned();
 
+    // Start the network enforcement boundary before reporting that the browser
+    // launch has been accepted. Runtime/proxy failures are synchronous, explicit
+    // failures to the Application caller; no browser thread or direct-network
+    // fallback is created when the proxy cannot be started.
+    let proxy_runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("capri-browser-egress")
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: proxy runtime unavailable ({error}).");
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+
+    let proxy = match proxy_runtime.block_on(BrowserDnsPinnedProxy::start()) {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            eprintln!("Capri Browser refused to start: DNS-pinned proxy unavailable ({error:?}).");
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::NetworkPolicyUnavailable);
+        }
+    };
+    let proxy_arguments = proxy.browser_arguments();
+
     let spawned = thread::Builder::new()
         .name("capri-isolated-webview2".to_owned())
         .spawn(move || {
@@ -38,6 +76,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                 .environment_options(
                     EnvironmentOptions::new()
                         .user_data_folder(user_data_folder)
+                        .additional_browser_arguments(proxy_arguments)
                         .allow_single_sign_on_using_os_primary_account(false)
                         .are_browser_extensions_enabled(false),
                 )
@@ -98,6 +137,43 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         }
                     })?;
 
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    let navigation_completed = {
+                        let result_path = std::env::var_os("CAPRI_CI_BROWSER_SESSION_RESULT_PATH")
+                            .map(std::path::PathBuf::from);
+                        let completed_webview = webview.clone();
+                        webview.on_navigation_completed(move |args| {
+                            if let Some(path) = result_path.as_ref() {
+                                let result = format!(
+                                    "success={}\nsource={}\ntitle={}\n",
+                                    args.is_success(),
+                                    completed_webview.source(),
+                                    completed_webview.document_title()
+                                );
+                                let temporary_path = path.with_extension("tmp");
+                                let write_result = std::fs::write(&temporary_path, result)
+                                    .and_then(|()| std::fs::rename(&temporary_path, path));
+                                if let Err(error) = write_result {
+                                    let _ = std::fs::remove_file(&temporary_path);
+                                    eprintln!(
+                                        "Could not atomically write CI Browser navigation result: {error}"
+                                    );
+                                }
+                            }
+                        })?
+                    };
+
+                    #[cfg(feature = "ci-browser-session-smoke")]
+                    window.host().retain_all([
+                        navigation,
+                        new_window,
+                        permissions,
+                        downloads,
+                        web_resources,
+                        navigation_completed,
+                    ]);
+
+                    #[cfg(not(feature = "ci-browser-session-smoke"))]
                     window.host().retain_all([
                         navigation,
                         new_window,
@@ -113,10 +189,19 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                 eprintln!("Capri isolated WebView2 session ended with an error: {error:?}");
             }
 
-            // Private-mode browsing data is not retained intentionally. If WebView2
-            // still holds a profile file, leave the ACL-protected folder in place;
-            // never broaden permissions or fall back to an unprotected temp path.
-            if let Err(error) = std::fs::remove_dir_all(&cleanup_directory) {
+            // Stop accepting new CONNECT requests, cancel active tunnels, then
+            // bound runtime shutdown. A stuck system DNS resolver retains its
+            // single global slot until it exits and cannot spawn unbounded workers.
+            drop(proxy);
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+
+            // WebView2 may release profile handles shortly after the window loop
+            // returns. Retry only transient Windows sharing/lock violations; do
+            // not retry ACL or other permission failures and never alter the DACL.
+            if let Err(error) = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            ) {
                 eprintln!(
                     "Capri isolated WebView2 profile cleanup was incomplete ({error}); protected folder retained."
                 );
@@ -143,9 +228,95 @@ impl capri_application::browser::BrowserLaunchPort for WebView2BrowserAdapter {
             BrowserLaunchError::PrivateStorageUnavailable => {
                 BrowserLaunchFailure::PrivateStorageUnavailable
             }
+            BrowserLaunchError::NetworkPolicyUnavailable => {
+                BrowserLaunchFailure::NetworkPolicyUnavailable
+            }
             BrowserLaunchError::BrowserThreadUnavailable => {
                 BrowserLaunchFailure::BrowserThreadUnavailable
             }
         })
+    }
+}
+
+/// Removes a closed WebView2 session directory, retrying only transient Windows
+/// sharing/lock violations. The bounded retry never changes directory permissions.
+fn remove_profile_directory_with_retry<F>(
+    directory: &std::path::Path,
+    mut remove: F,
+) -> std::io::Result<()>
+where
+    F: FnMut(&std::path::Path) -> std::io::Result<()>,
+{
+    const MAX_ATTEMPTS: u8 = 9;
+    const RETRY_DELAY: Duration = Duration::from_millis(250);
+
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        match remove(directory) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error)
+                if attempt < MAX_ATTEMPTS
+                    && matches!(error.raw_os_error(), Some(32) | Some(33)) =>
+            {
+                thread::sleep(RETRY_DELAY);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(test)]
+mod profile_cleanup_tests {
+    use super::remove_profile_directory_with_retry;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEST_DIRECTORY: AtomicU64 = AtomicU64::new(1);
+
+    fn unique_test_directory() -> std::path::PathBuf {
+        let sequence = NEXT_TEST_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "capri-webview-cleanup-test-{}-{sequence}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn retries_transient_sharing_violations_until_profile_is_removed() {
+        let directory = unique_test_directory();
+        std::fs::create_dir_all(&directory).expect("create isolated test directory");
+        std::fs::write(directory.join("profile.dat"), b"test").expect("create test profile file");
+        let mut attempts = 0;
+
+        remove_profile_directory_with_retry(&directory, |path| {
+            attempts += 1;
+            if attempts < 3 {
+                return Err(std::io::Error::from_raw_os_error(32));
+            }
+            std::fs::remove_dir_all(path)
+        })
+        .expect("transient profile lock should be retried");
+
+        assert_eq!(attempts, 3);
+        assert!(!directory.exists());
+    }
+
+    #[test]
+    fn does_not_retry_permission_errors() {
+        let directory = unique_test_directory();
+        let mut attempts = 0;
+
+        let error = remove_profile_directory_with_retry(&directory, |_path| {
+            attempts += 1;
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "simulated ACL failure",
+            ))
+        })
+        .expect_err("permission errors must remain failures");
+
+        assert_eq!(attempts, 1);
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
     }
 }
