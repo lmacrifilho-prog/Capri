@@ -3,7 +3,7 @@ name: M0012 WebView2 Canary 162 mode-handshake diagnostic
 on:
   push:
     branches:
-      - research/M0012-webview2-embedded-session-mode
+      - research/M0012-webview2-session-mode-ordered
   workflow_dispatch:
 
 permissions:

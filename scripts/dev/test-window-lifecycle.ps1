@@ -647,6 +647,35 @@ try {
             throw "Embedded WebView2 CDP command id=$Id timed out."
         }
 
+        # Do not race the app's own CDP setup. Wait until its internal WebView2
+        # session has successfully requested mode=cancel before issuing the
+        # second session's independent mode request below.
+        $capabilityMarkerPath = $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH
+        if (-not $capabilityMarkerPath) {
+            throw "The Browser capability marker path was not provided to the ordered session-mode probe."
+        }
+        $appModeReady = $false
+        $appModeDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $appModeDeadline) {
+            if (Test-Path -LiteralPath $capabilityMarkerPath -PathType Leaf) {
+                $capabilityContents = Get-Content -LiteralPath $capabilityMarkerPath -Raw
+                if ($capabilityContents.Contains("mode-cancel=accepted") -and
+                    $capabilityContents.Contains("external-trigger=awaiting")) {
+                    $appModeReady = $true
+                    break
+                }
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not $appModeReady) {
+            $capabilityContents = if (Test-Path -LiteralPath $capabilityMarkerPath) {
+                Get-Content -LiteralPath $capabilityMarkerPath -Raw
+            } else {
+                "missing"
+            }
+            throw ("The app's WebView2 mode=cancel request did not complete before the second CDP session. Marker: {0}" -f $capabilityContents)
+        }
+
         $cdpSocket = [System.Net.WebSockets.ClientWebSocket]::new()
         try {
             $cdpSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
