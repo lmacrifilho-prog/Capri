@@ -146,9 +146,22 @@ jobs:
             if (-not $method) { throw "Canary protocol schema omitted Page.setInterceptFileChooserDialog." }
           }
           finally {
-            if ($process -and -not $process.HasExited) {
-              & taskkill.exe /PID $process.Id /T /F | Out-Null
-              Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+            if ($process) {
+              try {
+                $process.Refresh()
+                if (-not $process.HasExited) {
+                  # Kill(true) tolerates children exiting between enumeration and
+                  # termination; never fail the schema probe over a stale child PID.
+                  $process.Kill($true)
+                  [void]$process.WaitForExit(10000)
+                }
+              }
+              catch [System.InvalidOperationException] {
+                # The Chromium browser process already exited.
+              }
+              catch {
+                Write-Warning ("Canary process cleanup was best-effort: {0}" -f $_.Exception.Message)
+              }
             }
             Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue
           }
