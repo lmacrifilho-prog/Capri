@@ -1,0 +1,62 @@
+name: M0012 Browser proxy rustfmt resolver
+
+on:
+  pull_request:
+    branches:
+      - "fix/M0012-ipv6-transition-address-policy"
+    paths:
+      - "crates/capri-infrastructure/src/browser_network_proxy.rs"
+      - ".github/workflows/m0012-browser-rustfmt.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    name: Format proxy with pinned Rust toolchain
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout proposed branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: true
+
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+
+      - name: Format workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 fmt --all
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { throw "git diff --check failed." }
+
+      - name: Commit formatting only to this PR branch
+        shell: pwsh
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:PR_HEAD_REPO -ne $env:GITHUB_REPOSITORY -or
+              $env:PR_HEAD_REF -ne "fix/M0012-browser-dns-pinning") {
+              throw "Refusing unexpected PR destination."
+          }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- crates/capri-infrastructure/src/browser_network_proxy.rs
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+              Write-Host "Already formatted."
+              exit 0
+          }
+          git commit -m "style(M0012): format DNS-pinned Browser proxy"
+          if ($LASTEXITCODE -ne 0) { throw "git commit failed." }
+          git push origin "HEAD:refs/heads/$env:PR_HEAD_REF"
+          if ($LASTEXITCODE -ne 0) { throw "git push failed." }
