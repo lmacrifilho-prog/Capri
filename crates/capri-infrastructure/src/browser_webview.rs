@@ -378,7 +378,6 @@ fn enable_file_chooser_cancellation(
 ) -> windows_webview::Result<()> {
     let page_webview = webview.clone();
     let callback_policy_path = policy_result_path.clone();
-    let callback_trigger_path = trigger_result_path.clone();
     let sync_failure_policy_path = policy_result_path.clone();
     let sync_failure_trigger_path = trigger_result_path.clone();
 
@@ -430,7 +429,6 @@ fn enable_file_chooser_cancellation(
                     let evaluation = r#"{ "expression": "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-file-chooser-capability-probe'; document.body.appendChild(input); input.click(); return 'capri-file-chooser-probe'; })()", "userGesture": true, "returnByValue": true }"#;
                     let result_path = callback_trigger_path.clone();
                     let probe_callback_policy_path = callback_policy_path.clone();
-                    let probe_callback_trigger_path = callback_trigger_path.clone();
                     let probe_sync_failure_policy_path = callback_policy_path.clone();
                     let probe_sync_failure_trigger_path = callback_trigger_path.clone();
                     if let Err(error) = probe_webview.call_dev_tools_protocol_method(
