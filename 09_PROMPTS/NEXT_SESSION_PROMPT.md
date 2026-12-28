@@ -56,3 +56,23 @@ Continue diretamente a M0012 no GitHub. Repositório `lmacrifilho-prog/Capri`; b
 - Sem `tools/call`, `resources/read`, OAuth/bearer/secrets, STDIO/child process ou browser pessoal.
 - B-008 GATED; sem grants Sensitive/Destructive.
 - Não declarar cancelamento forçado de DNS; não declarar proteção completa do file chooser com evento legado.
+
+
+## Correção de pesquisa e novo gate de execução — 2026-12-28
+
+- **WebView2:** runtime usado na CI #1714 `159.0.4402.78` era o Stable mais recente em 21/12/2026. A versão `cdproto v0.161.4` é do binding Go, não do Chromium/Edge; não comparar números nem presumir causa pela versão.
+- Evento da CI #1714 continua provando apenas o evento renderer/legado (`backendNodeId`, sem `type`). A causa do comportamento permanece aberta.
+- Novo commit de código `706995e55b131bb4ad3a84fe5087ec17671775df` adicionou handshake: chama `Page.setInterceptFileChooserDialog` com `enabled=false` e `mode` deliberadamente inválido, exige resposta CDP `InvalidParams/-32602` com `Invalid mode`, e só então tenta `mode: "cancel"` e o evento sintético. Isso evita ativar a interceptação legada caso o runtime ignore o campo. A CI do commit deve ser consultada antes de inferir sucesso.
+- Fonte Chromium atual valida mode e retorna `InvalidParams` para valores que não sejam `handle` ou `cancel`; WebView2 expõe resposta assíncrona e objeto JSON do CDP. Referências oficiais: `https://chromium.googlesource.com/chromium/src/+/HEAD/content/browser/devtools/protocol/page_handler.cc` e `https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2?view=webview2-1.0.4402.50`.
+- Rama DNS: candidato `rama-dns 0.5.0`, tag commit `0e74a94ad9d8302b635a5f26a41678f46144b57f`, MIT OR Apache-2.0, MSRV 1.97.0. Usa Windows `DnsQueryEx`/callback e `DnsCancelQuery`, com testes upstream de cancelamento e corrida. **Não integrado:** grafo transitivo substancial, defaults de concorrência/rajada ilimitados e parser interno acumula registros antes do adapter. `BoundedDnsResolver` limita consumo da stream, não a alocação interna. Relatório: `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
+- M0012-R2/R8 permanecem PARTIAL/OPEN com residual, sem crédito de mitigação; validar lock/audit, hosts, NRPT, VPN/split DNS, timeout/callback/shutdown e resposta A+AAAA antes de adoção.
+- M0012-R6 permanece OPEN até CI validar handshake e evento browser-process. Não baixar para um runtime preview em produção e não remover asserções.
+- R5 licença segue aberta mesmo com RustSec/SBOM verde. M0012 IN_PROGRESS / NOT_READY_FOR_DONE; PR #32 Draft; `main` não alterada.
+
+### Próximas ações exatas
+
+1. Consultar todos os jobs da CI disparada pelo commit `706995e`; inspecionar logs do job Windows e artefato GUI.
+2. Se o probe invalid-mode vier como CDP error JSON no formato esperado, confirmar o comando real e o evento sem `backendNodeId`, com `type=openFile` e sem `requestId`. Se o formato de resposta diferir, ajustar parser/CI por evidência, sempre fail-closed.
+3. Se o probe retorna sucesso/ignora parâmetro, marcar runtime incapaz de provar mode e manter navegação bloqueada. Não inferir causa apenas pela versão.
+4. Executar protótipo separado do Rama DNS só quando disponível ambiente Cargo 1.100.1 com resolução de dependências e cargo audit; sem merge ou mudança no branch integrado até a avaliação do lock/audit.
+5. Manter o resolver atual e R2/R8 abertos enquanto o protótipo não passa em CI Windows e testes de DNS local/NRPT/VPN/split DNS/cancelamento.
