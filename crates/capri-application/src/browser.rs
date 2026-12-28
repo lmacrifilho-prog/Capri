@@ -10,6 +10,7 @@ pub enum BrowserLaunchFailure {
     NotConfigured,
     InvalidOrUnsafeUrl,
     PrivateStorageUnavailable,
+    NetworkPolicyUnavailable,
     BrowserThreadUnavailable,
 }
 
