@@ -80,3 +80,35 @@ Próxima etapa de implementação, em ambiente Rust habilitado:
 ## Risco
 
 M0012-R2/R8 permanecem **PARTIALLY MITIGATED — RESIDUAL**. A arquitetura assíncrona nativa tem caminho técnico promissor, mas nenhuma redução de risco é creditada até o adapter, o lockfile, a auditoria e os testes Windows passarem.
+
+
+## Avaliação adicional — Winsock GetAddrInfoExW e bindings Windows (2026-12-28)
+
+## GetAddrInfoExW / GetAddrInfoExCancel
+
+A documentação oficial da Microsoft confirma uma alternativa de resolução assíncrona pelo Winsock:
+
+- `GetAddrInfoExW` aceita o namespace `NS_DNS` (identificador 12), `OVERLAPPED`, callback e handle de cancelamento. O uso de `NS_DNS` evita consultar todos os namespaces (`NS_ALL`); ainda assim, múltiplos provedores registrados em `NS_DNS` podem ter resultados agregados quando `lpNspId` é nulo.
+- `GetAddrInfoExCancel` sinaliza cancelamento e aciona imediatamente o mecanismo de conclusão com `WSA_E_CANCELLED`. A própria Microsoft ressalva que operações subjacentes de alguns provedores, incluindo provedores legados síncronos, **não são efetivamente canceladas** e podem continuar consumindo recursos até terminarem.
+- O exemplo oficial aguarda o callback de conclusão mesmo após pedir cancelamento, antes de liberar o estado Winsock. O handle e as estruturas associadas precisam permanecer válidos até a conclusão; portanto, timeout não autoriza liberar imediatamente o contexto assíncrono.
+- A interface retorna uma lista vinculada `ADDRINFOEXW`, liberada com `FreeAddrInfoEx`. A documentação consultada não estabelece limite de cardinalidade ou de memória dessa lista. A aplicação teria de impor limite durante a travessia e provar o comportamento do provedor escolhido.
+
+Fontes primárias:
+- https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexw
+- https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexcancel
+
+## Disponibilidade das bindings já presentes no lockfile
+
+O `Cargo.lock` atual contém `windows-sys` nas versões `0.52.0`, `0.61.2` e `0.101.0`. A documentação de `windows-sys 0.61.2` expõe bindings para `GetAddrInfoExW`, `GetAddrInfoExCancel`, `DNS_QUERY_REQUEST` e `PDNS_QUERY_COMPLETION_ROUTINE:
+
+- https://docs.rs/windows-sys/0.61.2/windows_sys/Win32/Networking/WinSock/fn.GetAddrInfoExW.html
+- https://docs.rs/windows-sys/0.61.2/windows_sys/Win32/Networking/WinSock/fn.GetAddrInfoExCancel.html
+- https://docs.rs/windows-sys/0.61.2/windows_sys/Win32/NetworkManagement/Dns/struct.DNS_QUERY_REQUEST.html
+
+Isso indica que a versão de bindings necessária já está no lockfile, mas não significa que ela esteja declarada como dependência direta do crate Capri. A integração exigiria habilitar features Windows específicas e revisar a fronteira FFI. O crate `capri-infrastructure` proíbe `unsafe_code`; não se deve contornar essa regra com uma exceção ampla ou copiar FFI sem isolamento e revisão de memória.
+
+## Comparação e decisão
+
+`GetAddrInfoExW` é um candidato experimental útil porque entrega endereços resolvidos sem exigir que Capri implemente seu próprio parser de DNS. Entretanto, a ressalva de provedores síncronos e a ausência de limite documentado da lista de resultados impedem creditar cancelamento completo ou memória estritamente limitada. `DnsQueryEx` continua sendo a API mais específica para DNS e também oferece cancelamento por callback, mas impõe lifecycle equivalente para `DNS_QUERY_RESULT`, `DNS_QUERY_CANCEL` e `DnsRecordListFree`; não documenta um teto de alocação da lista de registros.
+
+**Decisão nesta etapa: nenhuma API foi integrada.** Não houve mudança em `Cargo.toml`, `Cargo.lock`, política DNS, validação de IP ou comportamento do proxy. R2/R8 continuam **PARTIALLY MITIGATED — RESIDUAL**. Próximo protótipo deve ser isolado e provar no runner Windows: uso do namespace/provider efetivo do DNS do sistema (incluindo hosts/NRPT/VPN/split DNS), cancelamento e callback tardio, encerramento sem contexto vivo perdido, limite explícito de resultados e conexão apenas aos `SocketAddr` validados.
