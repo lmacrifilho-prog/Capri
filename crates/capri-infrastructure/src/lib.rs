@@ -12,6 +12,7 @@ pub mod windows_secret_store;
 pub mod skill_package_directory_reader;
 
 pub mod browser_navigation_policy;
+pub mod browser_network_proxy;
 pub mod mcp_streamable_http;
 
 #[cfg(windows)]
