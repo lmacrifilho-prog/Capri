@@ -1,0 +1,187 @@
+name: M0012 rav1e pastey backport
+
+on:
+  pull_request:
+    branches:
+      - "mission/**"
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/capri-infrastructure/Cargo.toml"
+      - ".github/workflows/m0012-rav1e-paste-backport.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  vendor-and-validate:
+    name: Backport pastey migration onto rav1e 0.8.1
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout proposed branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: true
+
+      - name: Install pinned Rust toolchain and components
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install Windows target." }
+
+      - name: Materialize verified rav1e 0.8.1 and apply narrow pastey backport
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:RUNNER_TEMP "rav1e-0.8.1.crate"
+          $url = "https://static.crates.io/crates/rav1e/rav1e-0.8.1.crate"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $expected = "43b6dd56e85d9483277cde964fd1bdb0428de4fec5ebba7540995639a21cb32b"
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+              throw "rav1e 0.8.1 archive SHA-256 mismatch: $actual"
+          }
+
+          if (-not (Test-Path -LiteralPath "vendor/rav1e/Cargo.toml")) {
+              New-Item -ItemType Directory -Force -Path "vendor" | Out-Null
+              $extract = Join-Path $env:RUNNER_TEMP "rav1e-extract"
+              if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
+              New-Item -ItemType Directory -Force -Path $extract | Out-Null
+              tar -xzf $archive -C $extract
+              if ($LASTEXITCODE -ne 0) { throw "Could not extract rav1e crate archive." }
+              Move-Item -LiteralPath (Join-Path $extract "rav1e-0.8.1") -Destination "vendor/rav1e"
+
+              $manifestPath = "vendor/rav1e/Cargo.toml"
+              $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
+              $pasteDependency = '(?m)^paste\s*=\s*"1\.0"\s*\r?\n'
+              if ([regex]::Matches($manifest, $pasteDependency).Count -ne 1) {
+                  throw "Expected exactly one paste dependency in rav1e 0.8.1."
+              }
+              $manifest = [regex]::Replace($manifest, $pasteDependency, "")
+              $alignedLine = 'aligned-vec = "0.6.0"'
+              if (-not $manifest.Contains($alignedLine)) {
+                  throw "Expected rav1e dependency insertion anchor not found."
+              }
+              $manifest = $manifest.Replace($alignedLine, $alignedLine + "`n" + 'pastey = "0.1.0"')
+              [System.IO.File]::WriteAllText((Resolve-Path $manifestPath), $manifest, [System.Text.UTF8Encoding]::new($false))
+
+              $replaced = 0
+              Get-ChildItem -Path "vendor/rav1e/src" -Recurse -File -Filter "*.rs" | ForEach-Object {
+                  $source = [System.IO.File]::ReadAllText($_.FullName)
+                  $count = [regex]::Matches($source, 'paste::item!').Count
+                  if ($count -gt 0) {
+                      $replaced += $count
+                      $source = $source.Replace('paste::item!', 'pastey::item!')
+                      [System.IO.File]::WriteAllText($_.FullName, $source, [System.Text.UTF8Encoding]::new($false))
+                  }
+              }
+              if ($replaced -lt 1) {
+                  throw "No paste macro invocation was found in the verified rav1e source archive."
+              }
+              $remaining = Get-ChildItem -Path "vendor/rav1e/src" -Recurse -File -Filter "*.rs" |
+                  Select-String -SimpleMatch "paste::"
+              if ($remaining) {
+                  throw "Legacy paste invocation remains in vendored rav1e source."
+              }
+
+              $provenance = @"
+          # Capri vendor patch — rav1e 0.8.1
+
+          - Original source: crates.io `rav1e 0.8.1`.
+          - Archive SHA-256: `$expected`.
+          - Upstream reference patch: [xiph/rav1e PR #3442](https://github.com/xiph/rav1e/pull/3442), closed without merge; fork head commit `33e4e15dff434475cee5b5f7b1fee5eada6ebd9c`.
+          - Applied change: replace `paste::item!` macro invocations with the API-compatible `pastey::item!` and replace the dependency declaration `paste = 1.0` with `pastey = 0.1.0`.
+          - Number of macro call sites changed in this archived release: $replaced.
+          - The package version remains the original `0.8.1`; no version metadata was fabricated. All unrelated source, build files, license and patent notices are retained from the verified crate archive.
+          - Capri revalidates this vendored encoder through the isolated `ci-avif-encoder-smoke` feature and CI. This is a local maintenance backport, not a claim that upstream merged PR #3442.
+          "@
+              [System.IO.File]::WriteAllText((Join-Path (Resolve-Path "vendor/rav1e") "CAPRI-PATCH.md"), $provenance, [System.Text.UTF8Encoding]::new($false))
+          }
+
+      - name: Add local patch and isolated AVIF encoder smoke feature
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rootPath = "Cargo.toml"
+          $root = [System.IO.File]::ReadAllText((Resolve-Path $rootPath))
+          $ravifPatch = 'rav1e = { path = "vendor/rav1e" }'
+          if (-not $root.Contains($ravifPatch)) {
+              $anchor = 'cosmic-text = { git = "https://github.com/pop-os/cosmic-text", rev = "59089955e1c8698c6b83b2e6ab6ebceff825ff96" }'
+              if (-not $root.Contains($anchor)) { throw "Root Cargo patch anchor missing." }
+              $root = $root.Replace($anchor, $anchor + "`n" + $ravifPatch)
+              [System.IO.File]::WriteAllText((Resolve-Path $rootPath), $root, [System.Text.UTF8Encoding]::new($false))
+          }
+
+          $infraPath = "crates/capri-infrastructure/Cargo.toml"
+          $infra = [System.IO.File]::ReadAllText((Resolve-Path $infraPath))
+          if (-not $infra.Contains("ci-avif-encoder-smoke")) {
+              $infra = $infra.Replace(
+                  "[dependencies]",
+                  "[features]`nci-avif-encoder-smoke = [`"dep:image`", `"image/avif`"]`n`n[dependencies]"
+              )
+              $anchor = 'reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }'
+              if (-not $infra.Contains($anchor)) { throw "Infrastructure dependency anchor missing." }
+              $infra = $infra.Replace($anchor, $anchor + "`n" + 'image = { version = "=0.25.10", default-features = false, optional = true }')
+              [System.IO.File]::WriteAllText((Resolve-Path $infraPath), $infra, [System.Text.UTF8Encoding]::new($false))
+          }
+
+      - name: Resolve lockfile and assert advisory package removal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 update --package rav1e@0.8.1
+          if ($LASTEXITCODE -ne 0) { throw "Cargo could not resolve the patched rav1e crate." }
+          cargo +1.100.1 metadata --locked --format-version 1 > (Join-Path $env:RUNNER_TEMP "capri-metadata.json")
+          if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed with locked dependencies." }
+          $lock = [System.IO.File]::ReadAllText((Resolve-Path "Cargo.lock"))
+          if ($lock -match '(?m)^name = "paste"$') { throw "paste remains in Cargo.lock after the local rav1e patch." }
+          if ($lock -notmatch '(?m)^name = "pastey"$') { throw "pastey is missing from Cargo.lock." }
+          if ($lock -notmatch '(?m)^name = "rav1e"\r?\nversion = "0\.8\.1"') { throw "rav1e version 0.8.1 is missing." }
+          Write-Host "PASS: paste removed; pastey present; rav1e version remains 0.8.1."
+
+      - name: Compile the optional AVIF encoder dependency chain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 check --locked --package capri-infrastructure --features ci-avif-encoder-smoke --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Optional AVIF encoder smoke failed." }
+
+      - name: Run strict RustSec audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
+          if ($LASTEXITCODE -ne 0) { throw "Could not install pinned cargo-audit." }
+          cargo +1.100.1 audit --file Cargo.lock --deny warnings
+          if ($LASTEXITCODE -ne 0) { throw "Strict Cargo audit failed." }
+
+      - name: Commit vendor patch and lockfile to this PR branch
+        shell: pwsh
+        env:
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:PR_HEAD_REPO -ne $env:GITHUB_REPOSITORY -or
+              $env:PR_HEAD_REF -ne "fix/M0012-gpui-skrifa-migration") {
+              throw "Refusing unexpected PR destination."
+          }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Cargo.toml Cargo.lock crates/capri-infrastructure/Cargo.toml vendor/rav1e
+          git diff --cached --check
+          if ($LASTEXITCODE -ne 0) { throw "Staged vendor patch has whitespace errors." }
+          if (git diff --cached --quiet) {
+              Write-Host "Vendor backport already committed; no new changes."
+              exit 0
+          }
+          git commit -m "build(M0012): backport rav1e pastey migration"
+          if ($LASTEXITCODE -ne 0) { throw "Could not commit vendor backport." }
+          git push origin "HEAD:refs/heads/$env:PR_HEAD_REF"
+          if ($LASTEXITCODE -ne 0) { throw "Could not push vendor backport." }
