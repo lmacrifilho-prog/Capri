@@ -742,18 +742,27 @@ mod tests {
 
         runtime.block_on(async {
             let gate = Arc::new(Semaphore::new(1));
-            let (started_sender, started_receiver) = std::sync::mpsc::channel();
+            let (started_sender, started_receiver) = tokio::sync::oneshot::channel();
+            let (release_sender, release_receiver) = std::sync::mpsc::channel();
+
+            // The blocking worker signals that it has started, then remains
+            // deliberately blocked until the test releases it. This makes the
+            // permit-ownership assertion deterministic rather than sleep-based.
             let (first_result, started_result) = tokio::join!(
                 run_bounded_dns_lookup(
                     Arc::clone(&gate),
-                    tokio::time::Instant::now() + Duration::from_millis(25),
+                    tokio::time::Instant::now() + Duration::from_millis(100),
                     move || {
-                        started_sender.send(()).unwrap();
-                        std::thread::sleep(Duration::from_millis(150));
+                        let _ = started_sender.send(());
+                        release_receiver
+                            .recv_timeout(Duration::from_secs(5))
+                            .expect("test must release the blocking resolver worker");
                         Ok(Vec::new())
                     },
                 ),
-                async { tokio::time::timeout(Duration::from_secs(1), started_receiver).await }
+                async {
+                    tokio::time::timeout(Duration::from_secs(2), started_receiver).await
+                }
             );
 
             started_result
@@ -770,7 +779,7 @@ mod tests {
             let second_started_in_lookup = Arc::clone(&second_started);
             let second = run_bounded_dns_lookup(
                 Arc::clone(&gate),
-                tokio::time::Instant::now() + Duration::from_millis(25),
+                tokio::time::Instant::now() + Duration::from_millis(50),
                 move || {
                     second_started_in_lookup.store(true, std::sync::atomic::Ordering::SeqCst);
                     Ok(Vec::new())
@@ -783,16 +792,17 @@ mod tests {
                 "a second blocking resolver must not start while the first call is still running"
             );
 
-            tokio::time::sleep(Duration::from_millis(175)).await;
-            assert_eq!(gate.available_permits(), 1);
-
+            release_sender
+                .send(())
+                .expect("blocking resolver must still be waiting for release");
             let recovered = run_bounded_dns_lookup(
                 Arc::clone(&gate),
-                tokio::time::Instant::now() + Duration::from_secs(1),
+                tokio::time::Instant::now() + Duration::from_secs(2),
                 || Ok(Vec::new()),
             )
             .await;
             assert_eq!(recovered, Ok(Vec::new()));
+            assert_eq!(gate.available_permits(), 1);
         });
     }
 
