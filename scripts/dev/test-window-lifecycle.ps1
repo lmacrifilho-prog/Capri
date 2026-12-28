@@ -253,6 +253,7 @@ try {
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH -ErrorAction SilentlyContinue
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH -ErrorAction SilentlyContinue
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER -ErrorAction SilentlyContinue
 
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
@@ -280,6 +281,7 @@ try {
         Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($BrowserSession) {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
+        $env:CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER = "1"
         $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
         $env:CAPRI_CI_BROWSER_PROXY_RESULT_PATH = $browserProxyResultPath
         $env:CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH = $browserFileChooserPolicyResultPath
@@ -523,6 +525,182 @@ try {
             $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { "" }
             $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { "" }
             throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
+        }
+
+        # Observe the same embedded WebView2 target through a second CDP session.
+        # This session never configures mode=cancel; the in-process WebView2 API does.
+        $newBrowserProfiles = @()
+        $profileDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $profileDeadline) {
+            if (Test-Path -LiteralPath $browserProfileRoot -PathType Container) {
+                $newBrowserProfiles = @(
+                    Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                        Where-Object { $browserProfilesBefore -notcontains $_.FullName } |
+                        Select-Object -ExpandProperty FullName
+                )
+            }
+            if ($newBrowserProfiles.Count -eq 1) { break }
+            if ($newBrowserProfiles.Count -gt 1) { throw "Browser smoke created more than one isolated profile directory." }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($newBrowserProfiles.Count -ne 1) {
+            throw "Browser smoke did not create exactly one fresh Session-* profile directory before the direct CDP observer."
+        }
+
+        $devToolsPortFile = Join-Path $newBrowserProfiles[0] "DevToolsActivePort"
+        $portDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $portDeadline -and -not (Test-Path -LiteralPath $devToolsPortFile -PathType Leaf)) {
+            Start-Sleep -Milliseconds 200
+        }
+        if (-not (Test-Path -LiteralPath $devToolsPortFile -PathType Leaf)) {
+            throw "The WebView2 browser process did not publish its loopback DevToolsActivePort."
+        }
+        $devToolsPort = [int](Get-Content -LiteralPath $devToolsPortFile -TotalCount 1)
+        $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
+        $devToolsTarget = $devToolsTargets |
+            Where-Object { $_.type -eq "page" } |
+            Select-Object -First 1
+        if (-not $devToolsTarget) { throw "The embedded WebView2 endpoint did not expose a page target." }
+        $devToolsUri = [Uri]$devToolsTarget.webSocketDebuggerUrl
+        if (-not $devToolsUri.IsLoopback) {
+            throw "The embedded WebView2 CDP WebSocket was not bound to a loopback address."
+        }
+
+        function Send-CapriEmbeddedCdpCommand {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $Id,
+                [string] $Method,
+                [hashtable] $Parameters
+            )
+            $body = @{ id = $Id; method = $Method; params = $Parameters } | ConvertTo-Json -Depth 32 -Compress
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+            $segment = [System.ArraySegment[byte]]::new($bytes)
+            $Socket.SendAsync(
+                $segment,
+                [System.Net.WebSockets.WebSocketMessageType]::Text,
+                $true,
+                [System.Threading.CancellationToken]::None
+            ).GetAwaiter().GetResult()
+        }
+
+        function Receive-CapriEmbeddedCdpMessage {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $TimeoutSeconds = 5
+            )
+            $stream = [System.IO.MemoryStream]::new()
+            $buffer = [byte[]]::new(8192)
+            $cancellation = [System.Threading.CancellationTokenSource]::new()
+            $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
+            try {
+                do {
+                    $segment = [System.ArraySegment[byte]]::new($buffer)
+                    $result = $Socket.ReceiveAsync($segment, $cancellation.Token).GetAwaiter().GetResult()
+                    if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+                        throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
+                    }
+                    $stream.Write($buffer, 0, $result.Count)
+                } while (-not $result.EndOfMessage)
+            }
+            finally {
+                $cancellation.Dispose()
+            }
+            $json = [System.Text.Encoding]::UTF8.GetString($stream.ToArray())
+            return ($json | ConvertFrom-Json -Depth 64)
+        }
+
+        $script:CapriEmbeddedChooserEvent = $null
+        function Wait-CapriEmbeddedCdpResponse {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $Id,
+                [int] $TimeoutSeconds = 10
+            )
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                try {
+                    $message = Receive-CapriEmbeddedCdpMessage -Socket $Socket -TimeoutSeconds 5
+                }
+                catch [System.OperationCanceledException] {
+                    continue
+                }
+                if ($message.method -eq "Page.fileChooserOpened") {
+                    $script:CapriEmbeddedChooserEvent = $message.params
+                }
+                if ($message.id -eq $Id) { return $message }
+            }
+            throw "Embedded WebView2 CDP command id=$Id timed out."
+        }
+
+        $cdpSocket = [System.Net.WebSockets.ClientWebSocket]::new()
+        try {
+            $cdpSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 1 -Method "Page.enable" -Parameters @{}
+            $pageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 1
+            if ($pageEnabled.error) { throw ("Embedded Page.enable failed: " + ($pageEnabled.error | ConvertTo-Json -Compress)) }
+
+            # Deliberately do not set file chooser interception on this observer
+            # session. Only the in-process WebView2 session has issued mode=cancel.
+            $expression = "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-embedded-webview2-direct-observer'; document.body.appendChild(input); input.click(); return 'capri-embedded-webview2-direct-observer'; })()"
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
+            $evaluation = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 2
+            if ($evaluation.error) { throw ("Embedded Runtime.evaluate failed: " + ($evaluation.error | ConvertTo-Json -Compress)) }
+            if ($evaluation.result.result.value -cne "capri-embedded-webview2-direct-observer") {
+                throw "Embedded WebView2 Runtime.evaluate did not return the expected synthetic probe value."
+            }
+
+            $eventDeadline = [DateTime]::UtcNow.AddSeconds(15)
+            while ([DateTime]::UtcNow -lt $eventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
+                try {
+                    $message = Receive-CapriEmbeddedCdpMessage -Socket $cdpSocket -TimeoutSeconds 3
+                    if ($message.method -eq "Page.fileChooserOpened") {
+                        $script:CapriEmbeddedChooserEvent = $message.params
+                    }
+                }
+                catch [System.OperationCanceledException] {
+                    continue
+                }
+            }
+            if (-not $script:CapriEmbeddedChooserEvent) {
+                throw "Direct observer on the embedded WebView2 process did not receive Page.fileChooserOpened."
+            }
+
+            $directProperties = @($script:CapriEmbeddedChooserEvent.PSObject.Properties.Name)
+            $directBrowserProcessShape = (
+                $script:CapriEmbeddedChooserEvent.type -eq "openFile" -and
+                $directProperties -notcontains "backendNodeId" -and
+                $directProperties -notcontains "requestId"
+            )
+            @(
+                "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+                "Transport=direct CDP observer attached to the same embedded WebView2 process; loopback only",
+                "PageEnable=accepted",
+                "ProbeEvaluation=accepted",
+                "Event=$($script:CapriEmbeddedChooserEvent | ConvertTo-Json -Depth 16 -Compress)",
+                "Type=$($script:CapriEmbeddedChooserEvent.type)",
+                "BackendNodeIdPresent=$($directProperties -contains 'backendNodeId')",
+                "RequestIdPresent=$($directProperties -contains 'requestId')",
+                "BrowserProcessEventShape=$directBrowserProcessShape"
+            ) | Set-Content -LiteralPath ("{0}.external-cdp-event.txt" -f $ScreenshotPath) -Encoding utf8
+
+            if (-not $directBrowserProcessShape) {
+                throw "Direct observer on the embedded WebView2 process received the legacy renderer file chooser event."
+            }
+            "triggered=true" | Set-Content -LiteralPath $browserFileChooserTriggerResultPath -Encoding utf8
+            Write-Host "PASS: same-process loopback CDP observer triggered the picker and observed the browser-process event."
+        }
+        finally {
+            if ($cdpSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+                try {
+                    $cdpSocket.CloseAsync(
+                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+                        "embedded observer complete",
+                        [System.Threading.CancellationToken]::None
+                    ).GetAwaiter().GetResult()
+                } catch {}
+            }
+            $cdpSocket.Dispose()
         }
 
         $fileChooserPolicyDeadline = [DateTime]::UtcNow.AddSeconds(10)

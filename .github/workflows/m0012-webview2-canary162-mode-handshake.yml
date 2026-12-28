@@ -3,7 +3,7 @@ name: M0012 WebView2 Canary 162 mode-handshake diagnostic
 on:
   push:
     branches:
-      - research/M0012-webview2-mode-handshake
+      - research/M0012-webview2-embedded-cdp
   workflow_dispatch:
 
 permissions:
@@ -207,6 +207,7 @@ jobs:
           $shot = Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162-mode-handshake.png"
           $capability = Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162-mode-handshake.capability.txt"
           $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH = $capability
+          $env:CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING = "1"
           "CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH=$capability" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -BrowserSession
 
