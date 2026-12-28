@@ -623,10 +623,19 @@ try {
             throw ("File chooser event omitted its parameters: {0}" -f $fileChooserEventResult)
         }
         $fileChooserParameters = $fileChooserParametersMatch.Groups[1].Value | ConvertFrom-Json
-        if ($fileChooserParameters.type -cne "openFile") {
-            throw ("Expected openFile chooser interception, got: {0}" -f $fileChooserParameters.type)
+        if ($fileChooserParameters.mode -cne "selectSingle") {
+            throw ("Expected selectSingle file chooser mode, got: {0}" -f $fileChooserEventResult)
         }
-        Write-Host "PASS: synthetic input[type=file] reached Page.fileChooserOpened and was cancelled without a native picker."
+        if ($fileChooserParameters.type -cne "openFile") {
+            throw ("Expected browser-process openFile interception, got: {0}" -f $fileChooserEventResult)
+        }
+        if ($fileChooserParameters.PSObject.Properties.Name -contains "backendNodeId") {
+            throw "File chooser used legacy renderer interception; backendNodeId must be absent in browser-process mode."
+        }
+        if ($fileChooserParameters.PSObject.Properties.Name -contains "requestId") {
+            throw "File chooser exposed a requestId; automatic cancel mode must not permit a later handle/accept response."
+        }
+        Write-Host "PASS: browser-process file chooser mode=cancel emitted openFile without backendNodeId or requestId."
 
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
