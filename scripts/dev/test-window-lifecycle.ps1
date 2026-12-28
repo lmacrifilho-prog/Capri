@@ -637,10 +637,12 @@ try {
                 catch [System.OperationCanceledException] {
                     continue
                 }
-                if ($message.method -eq "Page.fileChooserOpened") {
+                $messageMethod = $message.PSObject.Properties["method"]
+                if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
                     $script:CapriEmbeddedChooserEvent = $message.params
                 }
-                if ($message.id -eq $Id) { return $message }
+                $messageId = $message.PSObject.Properties["id"]
+                if ($messageId -and $messageId.Value -eq $Id) { return $message }
             }
             throw "Embedded WebView2 CDP command id=$Id timed out."
         }
@@ -666,7 +668,8 @@ try {
             while ([DateTime]::UtcNow -lt $eventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
                 try {
                     $message = Receive-CapriEmbeddedCdpMessage -Socket $cdpSocket -TimeoutSeconds 3
-                    if ($message.method -eq "Page.fileChooserOpened") {
+                    $messageMethod = $message.PSObject.Properties["method"]
+                    if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
                         $script:CapriEmbeddedChooserEvent = $message.params
                     }
                 }
