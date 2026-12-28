@@ -364,8 +364,21 @@ fn confirms_browser_process_file_chooser_cancel(parameters: &str) -> bool {
 /// A runtime that silently ignores the unknown "mode" field returns Ok and is
 /// rejected; an unrelated CDP failure still cannot navigate because the valid
 /// mode=cancel command and the browser-process event shape are checked afterward.
+/// Accepts only the CDP InvalidParams response for the exact invalid-mode probe.
+///
+/// The parameters are valid JSON and the method exists, so WebView2's
+/// E_INVALIDARG contract for malformed JSON/unknown methods is not proof of
+/// enum validation. Chromium's generated protocol handler returns the
+/// semantic error as a JSON envelope instead.
 fn confirms_file_chooser_mode_parameter(result: &windows_core::Result<String>) -> bool {
-    matches!(result, Err(error) if error.code().0 as u32 == 0x8007_0057)
+    let Ok(response) = result else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(response).is_ok_and(|value| {
+        value.pointer("/error/code").and_then(serde_json::Value::as_i64) == Some(-32602)
+            && value.pointer("/error/message").and_then(serde_json::Value::as_str)
+                == Some("Invalid mode: must be 'handle' or 'cancel'")
+    })
 }
 
 /// CDP success results must be valid JSON and must not contain a protocol error.
@@ -583,9 +596,18 @@ mod file_chooser_policy_tests {
     };
 
     #[test]
-    fn accepts_only_webview2_invalid_argument_for_invalid_mode_probe() {
-        assert!(confirms_file_chooser_mode_parameter(&Err(
+    fn accepts_only_the_exact_cdp_invalid_mode_response() {
+        assert!(confirms_file_chooser_mode_parameter(&Ok(
+            r#"{"error":{"code":-32602,"message":"Invalid mode: must be 'handle' or 'cancel'"}}"#.to_owned()
+        )));
+        assert!(!confirms_file_chooser_mode_parameter(&Err(
             windows_core::Error::from_hresult(windows_core::HRESULT(0x8007_0057u32 as i32))
+        )));
+        assert!(!confirms_file_chooser_mode_parameter(&Ok(
+            r#"{"error":{"code":-32602,"message":"Invalid params"}}"#.to_owned()
+        )));
+        assert!(!confirms_file_chooser_mode_parameter(&Ok(
+            r#"{"error":{"code":-32601,"message":"Method not found"}}"#.to_owned()
         )));
         assert!(!confirms_file_chooser_mode_parameter(&Ok("{}".to_owned())));
         assert!(!confirms_file_chooser_mode_parameter(&Err(
