@@ -60,27 +60,35 @@ jobs:
               $manifestPath = "vendor/rav1e/Cargo.toml"
               $manifest = [System.IO.File]::ReadAllText((Resolve-Path $manifestPath))
               $manifestLines = @($manifest -split '\r?\n')
-              $pasteSectionIndex = [Array]::IndexOf($manifestLines, '[dependencies.paste]')
+              $pasteSectionIndex = -1
+              for ($index = 0; $index -lt $manifestLines.Count; $index++) {
+                  if ($manifestLines[$index].Trim() -eq '[dependencies.paste]') {
+                      $pasteSectionIndex = $index
+                      break
+                  }
+              }
               if ($pasteSectionIndex -lt 0) {
                   throw "Expected [dependencies.paste] section in rav1e 0.8.1."
               }
               $pasteSectionEnd = $manifestLines.Count
               for ($index = $pasteSectionIndex + 1; $index -lt $manifestLines.Count; $index++) {
-                  if ($manifestLines[$index] -match '^\s*\[') {
+                  if ($manifestLines[$index].TrimStart().StartsWith('[')) {
                       $pasteSectionEnd = $index
                       break
                   }
               }
-              $pasteVersionIndexes = @()
+              $pasteVersionIndex = -1
               for ($index = $pasteSectionIndex + 1; $index -lt $pasteSectionEnd; $index++) {
                   if ($manifestLines[$index] -match '^\s*version\s*=') {
-                      $pasteVersionIndexes += $index
+                      if ($pasteVersionIndex -ne -1) {
+                          throw "More than one version field found under [dependencies.paste]."
+                      }
+                      $pasteVersionIndex = $index
                   }
               }
-              if ($pasteVersionIndexes.Count -ne 1) {
-                  throw "Expected one version field under [dependencies.paste]; found $($pasteVersionIndexes.Count)."
+              if ($pasteVersionIndex -eq -1) {
+                  throw "No version field found under [dependencies.paste]."
               }
-              $pasteVersionIndex = $pasteVersionIndexes[0]
               if ($manifestLines[$pasteVersionIndex] -notmatch '"1\.0') {
                   throw "Unexpected paste version constraint: $($manifestLines[$pasteVersionIndex])"
               }
