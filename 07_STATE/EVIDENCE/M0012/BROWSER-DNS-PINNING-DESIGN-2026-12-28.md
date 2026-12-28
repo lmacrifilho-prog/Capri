@@ -64,3 +64,13 @@ Além do marcador de navegação, o proxy escreve um marcador CI-only quando um 
 5. Supply chain, SBOM e RustSec em execução distinta; advisory `paste` continua aberto até solução compatível.
 
 **Nenhum critério Browser é promovido a PASS nesta evidência.** A evidência descreve implementação e testes adicionados, não resultados CI ainda inexistentes.
+
+
+## Snapshot de validação CI #1693 — 2026-12-28
+
+- Run: [52298142348](https://github.com/lmacrifilho-prog/Capri/actions/runs/52298142348), HEAD `261333737614acd063c698a891a745d83008f415`.
+- Windows x64 MSVC e Windows 11 Enterprise host ARM64 / target x64 permanecem `IN_PROGRESS` na última consulta; os passos de compilação continuam ativos. A captura Browser e o marcador `CONNECT example.com:443` ainda não foram observados em logs concluídos.
+- O job RustSec/SBOM terminou `FAIL`: as quatro SBOMs CycloneDX 1.6 foram geradas/validadas e o artifact #18051027492 foi carregado (118.188 bytes; SHA-256 `9f4831eb4abdc9e60a243d47ad01b43504e8edc7f7eef027c758af2916f6e139`). O audit reporta `paste 1.0.15`, `zbus 6.6.0` e `ttf-parser 0.25.1` do lockfile herdado da base #29. O diagnóstico de grafo de features e SBOM passou, mas o audit integral falhou.
+- A PR #31 tem base `fix/M0012-ipv6-transition-address-policy` (#29), que ainda não inclui a atualização de dependências da PR #30. Portanto, o resultado desse audit é uma limitação de ordenação/integração da pilha, não uma validação da correção de supply chain atualmente em desenvolvimento na #30.
+- Não promover nenhum critério Browser a PASS até ambos os jobs Windows concluírem e o artifact confirmar navegação, CONNECT pelo proxy, captura, janela isolada e cleanup.
+
