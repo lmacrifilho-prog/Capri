@@ -28,3 +28,31 @@ Continue diretamente a M0012 no GitHub. Repositório `lmacrifilho-prog/Capri`; b
 - B-008 permanece GATED; sem grants Sensitive/Destructive.
 - Antes de cada write, revalidar HEAD e usar expected-SHA lease; nunca force-push.
 - Não alterar `main`, não mesclar/fechar PR, não publicar release e não converter PR Draft para Ready sem autorização humana expressa.
+
+## Snapshot mais recente — 2026-12-28 (substitui o snapshot antigo acima)
+
+- Repo: `lmacrifilho-prog/Capri`; missão M0012; PR #32 Draft/open; branch `integration/M0012-browser-supply-chain`. Outros agentes podem atuar em paralelo: releia PR, branch HEAD e arquivos antes de cada escrita; use expected-SHA/fast-forward; nunca force-push.
+- CI #1714 / run `52326132352` no HEAD `c824fc218de9559fc01488f39286efad427ec3da`: Windows x64 PASS; RustSec + 4 SBOMs CycloneDX 1.6 PASS; Windows 11 GUI FAIL no gate do seletor.
+- Artefato GUI #18064161303 inspecionado: runtime WebView2 Evergreen `159.0.4402.78`; `Page.fileChooserOpened` apresentou `backendNodeId` e `mode=selectSingle`, sem `type`; política `enabled=false`. Navegação não ocorreu. O runtime demonstrou somente interceptação legada, não browser-process cancellation.
+- Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
+- CDP atual documenta `mode: "cancel"` para interceptar no browser process, incluindo HTML file input e File System Access pickers. A referência cdproto consultada registra `mode` como adicionado em v0.161.4. Runtime 159 aparenta estar abaixo da versão que expõe o contrato; exigir evento real compatível antes de liberar navegação.
+- Manter fail-closed. Não aceitar evento legado como equivalente, não remover asserções, não substituir por JavaScript injection ou browser flags sem análise de cobertura/prova.
+- PR #32 continua Draft; nenhuma merge ou alteração em `main`. Não aprovar CR-0001 por inferência.
+- R5: RustSec e SBOM passaram, mas revisão de licenças/obrigações segue aberta (crates Capri sem metadados SPDX/expressões não normalizadas). R2/R8: DNS do SO permanece bloqueante, não abortável à força. M0012 IN_PROGRESS / NOT_READY_FOR_DONE. B-008 GATED.
+ 
+## Próximas ações prioritárias
+
+1. Identificar, em CI e em release notes/protocolo, a primeira versão WebView2 Evergreen estável que exponha browser-process `Page.setInterceptFileChooserDialog(mode)`; não presumir que o número de Edge/Chromium garante suporte.
+2. Adicionar/rodar smoke no runtime que exponha o contrato; exigir evento com `type`, sem `backendNodeId` e sem `requestId` no modo cancel. Manter navegação bloqueada em qualquer falha.
+3. Se o runtime estável disponível ainda não suportar, registrar o bloqueio externo e manter FR-014 Must aberto; não enfraquecer o requisito.
+4. Fechar revisão formal de licenças e metadados de crates Capri, mantendo cargo audit sem ignores/allowlists.
+5. Mitigar R2/R8 com resolver assíncrono cancelável que respeite DNS do Windows (NRPT/VPN/split DNS), com limites de concorrência, timeout e testes de cancelamento/recursos.
+6. Reconciliar o restante da pilha de PRs e repetir CI integrada no HEAD atual; inspecionar artefatos antes de promover critérios.
+7. Atualizar missão, board, project state, risk register, backlog e handoff; só concluir quando todos os gates Must estiverem PASS ou N/A_APPROVED e riscos aceitos formalmente.
+
+## Guardrails
+
+- Sem merge, push em `main`, fechamento de PR ou conversão de Draft sem autorização humana expressa.
+- Sem `tools/call`, `resources/read`, OAuth/bearer/secrets, STDIO/child process ou browser pessoal.
+- B-008 GATED; sem grants Sensitive/Destructive.
+- Não declarar cancelamento forçado de DNS; não declarar proteção completa do file chooser com evento legado.
