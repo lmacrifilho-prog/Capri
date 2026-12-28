@@ -1,0 +1,218 @@
+name: M0012 Canary 162 direct CDP file chooser probe
+
+on:
+  push:
+    branches:
+      - research/M0012-canary162-direct-cdp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m0012-canary162-direct-cdp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  direct_cdp_probe:
+    name: Canary 162 x64 / direct CDP browser-process file chooser
+    runs-on: windows-2022
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout isolated direct CDP probe branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install and verify Microsoft Edge Canary x64 / WebView2 Preview Runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $expectedVersion = "162.0.4482.0"
+          $installerUri = "https://go.microsoft.com/fwlink/?linkid=2084649&Channel=Canary&language=en-us"
+          $installer = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeCanarySetup.exe"
+          Invoke-WebRequest -Uri $installerUri -OutFile $installer -TimeoutSec 300
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or -not $signature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw "Edge Canary installer Authenticode signature is not valid/Microsoft-signed."
+          }
+          $install = Start-Process -FilePath $installer -ArgumentList @("/silent", "/install") -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 3010)) { throw "Edge Canary setup failed: $($install.ExitCode)" }
+
+          $root = Join-Path $env:LOCALAPPDATA "Microsoft\Edge SxS\Application"
+          $browserFolder = Join-Path $root $expectedVersion
+          $edge = Join-Path $browserFolder "msedge.exe"
+          $webview = Join-Path $browserFolder "msedgewebview2.exe"
+          foreach ($path in @($edge, $webview)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Expected Canary executable missing: $path" }
+            if ((Get-Item -LiteralPath $path).VersionInfo.FileVersion -ne $expectedVersion) { throw "Unexpected Canary executable version: $path" }
+            $runtimeSignature = Get-AuthenticodeSignature -FilePath $path
+            if ($runtimeSignature.Status -ne "Valid" -or -not $runtimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+              throw "Canary executable Authenticode signature is not valid/Microsoft-signed: $path"
+            }
+          }
+          "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$browserFolder" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CAPRI_CI_BROWSER_RUNTIME_VERSION=$expectedVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "PASS: Microsoft-signed Canary 162.0.4482.0 installed."
+
+      - name: Probe browser-process chooser through direct CDP WebSocket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          function Send-CdpCommand {
+            param(
+              [System.Net.WebSockets.ClientWebSocket] $Socket,
+              [int] $Id,
+              [string] $Method,
+              [hashtable] $Parameters
+            )
+            $body = @{ id = $Id; method = $Method; params = $Parameters } | ConvertTo-Json -Depth 32 -Compress
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+            $segment = [System.ArraySegment[byte]]::new($bytes)
+            $Socket.SendAsync(
+              $segment,
+              [System.Net.WebSockets.WebSocketMessageType]::Text,
+              $true,
+              [System.Threading.CancellationToken]::None
+            ).GetAwaiter().GetResult()
+          }
+
+          function Receive-CdpMessage {
+            param(
+              [System.Net.WebSockets.ClientWebSocket] $Socket,
+              [int] $TimeoutSeconds = 10
+            )
+            $stream = [System.IO.MemoryStream]::new()
+            $buffer = [byte[]]::new(8192)
+            $cancellation = [System.Threading.CancellationTokenSource]::new()
+            $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
+            try {
+              do {
+                $segment = [System.ArraySegment[byte]]::new($buffer)
+                $result = $Socket.ReceiveAsync($segment, $cancellation.Token).GetAwaiter().GetResult()
+                if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+                  throw "CDP WebSocket closed unexpectedly."
+                }
+                $stream.Write($buffer, 0, $result.Count)
+              } while (-not $result.EndOfMessage)
+            }
+            finally {
+              $cancellation.Dispose()
+            }
+            $json = [System.Text.Encoding]::UTF8.GetString($stream.ToArray())
+            return $json | ConvertFrom-Json -Depth 64
+          }
+
+          function Wait-CdpResponse {
+            param(
+              [System.Net.WebSockets.ClientWebSocket] $Socket,
+              [int] $Id,
+              [int] $TimeoutSeconds = 10
+            )
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ([DateTime]::UtcNow -lt $deadline) {
+              $message = Receive-CdpMessage -Socket $Socket -TimeoutSeconds 3
+              if ($message.id -eq $Id) { return $message }
+            }
+            throw "CDP command id=$Id timed out."
+          }
+
+          $edge = Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedge.exe"
+          $profile = Join-Path $env:RUNNER_TEMP "capri-canary162-direct-cdp-profile"
+          $marker = Join-Path $env:RUNNER_TEMP "capri-canary162-direct-cdp-result.txt"
+          New-Item -ItemType Directory -Path $profile -Force | Out-Null
+          $process = $null
+          $socket = [System.Net.WebSockets.ClientWebSocket]::new()
+
+          try {
+            $arguments = '--headless=new --disable-gpu --no-first-run --no-default-browser-check --remote-debugging-port=0 --remote-allow-origins=* --user-data-dir="{0}" about:blank' -f $profile
+            $process = Start-Process -FilePath $edge -ArgumentList $arguments -PassThru
+            $portFile = Join-Path $profile "DevToolsActivePort"
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            while ([DateTime]::UtcNow -lt $deadline -and -not (Test-Path -LiteralPath $portFile -PathType Leaf)) {
+              $process.Refresh()
+              if ($process.HasExited) { throw "Canary exited before publishing DevToolsActivePort." }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not (Test-Path -LiteralPath $portFile -PathType Leaf)) { throw "Canary did not publish DevToolsActivePort." }
+            $port = [int](Get-Content -LiteralPath $portFile -TotalCount 1)
+            $targets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $port) -TimeoutSec 10
+            $target = $targets | Where-Object { $_.type -eq "page" -and $_.url -like "about:blank*" } | Select-Object -First 1
+            if (-not $target) { throw "No about:blank page target was returned by Canary." }
+
+            $socket.ConnectAsync([Uri]$target.webSocketDebuggerUrl, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+
+            Send-CdpCommand -Socket $socket -Id 1 -Method "Page.enable" -Parameters @{}
+            $pageEnabled = Wait-CdpResponse -Socket $socket -Id 1
+            if ($pageEnabled.error) { throw ("Page.enable failed: " + ($pageEnabled.error | ConvertTo-Json -Compress)) }
+
+            Send-CdpCommand -Socket $socket -Id 2 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
+            $intercept = Wait-CdpResponse -Socket $socket -Id 2
+            if ($intercept.error) { throw ("mode=cancel rejected: " + ($intercept.error | ConvertTo-Json -Compress)) }
+
+            $expression = "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-direct-cdp-probe'; document.body.appendChild(input); input.click(); return 'capri-direct-cdp-probe'; })()"
+            Send-CdpCommand -Socket $socket -Id 3 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
+
+            $evaluation = $null
+            $chooserEvent = $null
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            while ([DateTime]::UtcNow -lt $deadline -and (-not $evaluation -or -not $chooserEvent)) {
+              $message = Receive-CdpMessage -Socket $socket -TimeoutSeconds 4
+              if ($message.id -eq 3) { $evaluation = $message }
+              if ($message.method -eq "Page.fileChooserOpened") { $chooserEvent = $message.params }
+            }
+            if (-not $evaluation) { throw "Runtime.evaluate did not return a command response." }
+            if ($evaluation.error) { throw ("Runtime.evaluate failed: " + ($evaluation.error | ConvertTo-Json -Compress)) }
+            if (-not $chooserEvent) { throw "Direct CDP probe did not emit Page.fileChooserOpened." }
+
+            $properties = @($chooserEvent.PSObject.Properties.Name)
+            $browserProcessShape = (
+              $chooserEvent.type -eq "openFile" -and
+              $properties -notcontains "backendNodeId" -and
+              $properties -notcontains "requestId"
+            )
+            @(
+              "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+              "Transport=direct CDP WebSocket on 127.0.0.1",
+              "PageEnable=accepted",
+              "ModeCancel=accepted",
+              "ProbeEvaluation=accepted",
+              "Event=$($chooserEvent | ConvertTo-Json -Depth 16 -Compress)",
+              "Type=$($chooserEvent.type)",
+              "BackendNodeIdPresent=$($properties -contains 'backendNodeId')",
+              "RequestIdPresent=$($properties -contains 'requestId')",
+              "BrowserProcessEventShape=$browserProcessShape"
+            ) | Set-Content -LiteralPath $marker -Encoding utf8
+            Get-Content -LiteralPath $marker
+            if (-not $browserProcessShape) { throw "Direct Canary CDP emitted a legacy file chooser event." }
+          }
+          finally {
+            if ($socket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+              try {
+                $socket.CloseAsync(
+                  [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+                  "probe complete",
+                  [System.Threading.CancellationToken]::None
+                ).GetAwaiter().GetResult()
+              } catch {}
+            }
+            $socket.Dispose()
+            if ($process -and -not $process.HasExited) {
+              & taskkill.exe /PID $process.Id /T /F | Out-Null
+              Wait-Process -Id $process.Id -Timeout 10 -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload direct CDP evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-canary162-direct-cdp-file-chooser
+          path: ${{ runner.temp }}\capri-canary162-direct-cdp-result.txt
+          if-no-files-found: warn
+          retention-days: 7
