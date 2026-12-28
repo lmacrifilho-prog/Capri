@@ -639,6 +639,51 @@ mod tests {
     }
 
     #[test]
+    fn dropping_proxy_stops_accepting_new_loopback_connections() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        runtime.block_on(async {
+            let proxy = BrowserDnsPinnedProxy::start().await.unwrap();
+            let address = proxy.address();
+            drop(proxy);
+
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            loop {
+                match TcpStream::connect(address).await {
+                    Err(_) => break,
+                    Ok(mut stream) => {
+                        // An accept can race with the shutdown notification. The accepted
+                        // connection must still be closed, and the listener must eventually
+                        // stop accepting any subsequent connection.
+                        let mut byte = [0_u8; 1];
+                        let closed = tokio::time::timeout(
+                            Duration::from_millis(200),
+                            stream.read(&mut byte),
+                        )
+                        .await
+                        .is_ok_and(|result| matches!(result, Ok(0)));
+                        if !closed {
+                            assert!(
+                                tokio::time::Instant::now() < deadline,
+                                "proxy continued serving accepted connections after Drop"
+                            );
+                        }
+                    }
+                }
+
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "proxy listener remained open after Drop"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+    }
+
+    #[test]
     fn proxy_listener_is_bound_to_ipv4_loopback() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
