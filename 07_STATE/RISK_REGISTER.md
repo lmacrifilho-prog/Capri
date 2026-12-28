@@ -396,3 +396,18 @@ Relatório de saída: `07_STATE/EVIDENCE/M0012/CLOSEOUT-READINESS-2026-12-25.md`
 | M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Runtime gerenciado, I/O fora do render thread, DNS deadline 5 s, gate global de uma vaga e shutdown 250 ms. Resolver bloqueante pode continuar até retornar; sem cancelamento forçado. |
 
 CI #1714 / run `52326132352` no HEAD `c824fc218de9559fc01488f39286efad427ec3da`: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no gate de file chooser, com navegação bloqueada fail-closed. Não promover R6 nem a conclusão da M0012. PR #32 permanece Draft; main inalterada.
+
+
+## M0012 — investigação de capability CDP e DNS nativo Windows (2026-12-28)
+
+| ID | Estado | Evidência / residual |
+|---|---|---|
+| M0012-R2 | **PARTIALLY MITIGATED — RESIDUAL** | Resolver atual `ToSocketAddrs` continua bloqueante e não pode ser abortado à força. `rama-dns 0.5.0` foi avaliado como candidato nativo Windows `DnsQueryEx`, com `DnsCancelQuery`, timeout, limite de concorrência/rajada e testes de corrida. Não foi integrado: o grafo de dependências é substancial, os defaults são ilimitados e o parser interno coleta registros antes de expor a stream. `BoundedDnsResolver` não limita a alocação interna. Exigir revisão do lock/audit e limite real antes de adoção. |
+| M0012-R6 | **OPEN — FILE CHOOSER CAPABILITY UNVERIFIED** | O runtime testado `159.0.4402.78` era o Stable mais recente em 21/12/2026. O evento da CI #1714 foi legado, mas não se pode atribuir causa ao número da versão: `cdproto v0.161.4` é binding Go, não versão Chromium. Commit `706995e` acrescenta handshake CDP que exige erro InvalidParams para `mode` inválido enviado com `enabled=false`, antes de ativação. A CI Windows ainda deve validar o handshake e o evento moderno. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | A alternativa `DnsQueryEx` mostra lifecycle cancelável por callback, mas não foi integrada nem validada com NRPT/VPN/split DNS. Mantém-se o bloqueio do resolver atual e a necessidade de prova de shutdown/recursos. |
+
+Evidências:
+- `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md` — interpretação corrigida; runtime 159 Stable; handshake CDP em CI pendente.
+- `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md` — avaliação fonte/versão/licença/API/dependências/cancelamento Rama DNS.
+
+Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Não promover R6 até o handshake e o evento real passarem nos dois ambientes Windows pertinentes. M0012 permanece IN_PROGRESS; PR #32 Draft; `main` inalterada.
