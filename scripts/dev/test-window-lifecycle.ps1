@@ -654,11 +654,24 @@ try {
             $pageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 1
             if ($pageEnabled.error) { throw ("Embedded Page.enable failed: " + ($pageEnabled.error | ConvertTo-Json -Compress)) }
 
-            # Deliberately do not set file chooser interception on this observer
-            # session. Only the in-process WebView2 session has issued mode=cancel.
+            # Ask a second session on the same target to select the browser-process
+            # mode. Chromium rejects this with a specific error if the app's
+            # WebView2 session is still intercepting in legacy mode.
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
+            $externalModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 2
+            $externalModeErrorProperty = $externalModeResponse.PSObject.Properties["error"]
+            $externalModeAccepted = -not $externalModeErrorProperty
+            $externalModeError = if ($externalModeErrorProperty) {
+                $externalModeErrorProperty.Value | ConvertTo-Json -Compress -Depth 8
+            } else {
+                "none"
+            }
+
+            # The observer's own mode is also cancel-only. It never enables a
+            # chooser UI or accepts file paths; it is a second fail-closed guard.
             $expression = "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-embedded-webview2-direct-observer'; document.body.appendChild(input); input.click(); return 'capri-embedded-webview2-direct-observer'; })()"
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
-            $evaluation = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 2
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 3 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
+            $evaluation = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 3
             if ($evaluation.error) { throw ("Embedded Runtime.evaluate failed: " + ($evaluation.error | ConvertTo-Json -Compress)) }
             if ($evaluation.result.result.value -cne "capri-embedded-webview2-direct-observer") {
                 throw "Embedded WebView2 Runtime.evaluate did not return the expected synthetic probe value."
@@ -701,6 +714,8 @@ try {
                 "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
                 "Transport=direct CDP observer attached to the same embedded WebView2 process; loopback only",
                 "PageEnable=accepted",
+                "ExternalModeCancelAccepted=$externalModeAccepted",
+                "ExternalModeCancelError=$externalModeError",
                 "ProbeEvaluation=accepted",
                 "DirectObserverEventReceived=$directEventReceived",
                 "Event=$directEventJson",
