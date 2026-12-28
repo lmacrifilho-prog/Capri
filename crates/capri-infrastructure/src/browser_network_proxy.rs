@@ -414,20 +414,35 @@ async fn resolve_target_with_deadline(
 fn resolve_and_validate_target(
     target: &ConnectTarget,
 ) -> Result<Vec<SocketAddr>, ProxyRequestFailure> {
-    let mut addresses = (target.host.as_str(), target.port)
+    let resolved = (target.host.as_str(), target.port)
         .to_socket_addrs()
-        .map_err(|_| ProxyRequestFailure::DnsFailed)?
-        .collect::<Vec<_>>();
-    addresses.sort_unstable();
-    addresses.dedup();
+        .map_err(|_| ProxyRequestFailure::DnsFailed)?;
+    let addresses = collect_bounded_unique_addresses(resolved)?;
+    validate_resolved_addresses(target, &addresses)?;
+    Ok(addresses)
+}
+
+fn collect_bounded_unique_addresses<I>(
+    resolved: I,
+) -> Result<Vec<SocketAddr>, ProxyRequestFailure>
+where
+    I: IntoIterator<Item = SocketAddr>,
+{
+    let mut addresses = Vec::new();
+    for address in resolved {
+        if !addresses.contains(&address) {
+            addresses.push(address);
+            if addresses.len() > MAX_DNS_ANSWERS {
+                return Err(ProxyRequestFailure::ForbiddenDestination);
+            }
+        }
+    }
 
     if addresses.is_empty() {
         return Err(ProxyRequestFailure::DnsFailed);
     }
-    if addresses.len() > MAX_DNS_ANSWERS {
-        return Err(ProxyRequestFailure::ForbiddenDestination);
-    }
-    validate_resolved_addresses(target, &addresses)?;
+
+    addresses.sort_unstable();
     Ok(addresses)
 }
 
