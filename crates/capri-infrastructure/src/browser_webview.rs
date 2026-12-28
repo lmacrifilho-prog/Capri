@@ -377,9 +377,9 @@ fn summarize_live_cdp_domains(response: &str) -> String {
     let Some(domains) = domains else {
         return "live-cdp-domains-json=valid\nlive-cdp-domains-list=missing\n".to_owned();
     };
-    let page = domains.iter().find(|domain| {
-        domain.get("name").and_then(serde_json::Value::as_str) == Some("Page")
-    });
+    let page = domains
+        .iter()
+        .find(|domain| domain.get("name").and_then(serde_json::Value::as_str) == Some("Page"));
     let Some(page) = page else {
         return "live-cdp-domains-json=valid\nlive-cdp-page-domain=false\n".to_owned();
     };
@@ -613,10 +613,8 @@ fn enable_file_chooser_cancellation(
     let fallback_trigger_path = trigger_result_path.clone();
     let fallback_capability_path = capability_result_path.clone();
 
-    if let Err(error) = webview.call_dev_tools_protocol_method(
-        "Schema.getDomains",
-        "{}",
-        move |schema_result| {
+    if let Err(error) =
+        webview.call_dev_tools_protocol_method("Schema.getDomains", "{}", move |schema_result| {
             let schema_evidence = match schema_result {
                 Ok(response) => summarize_live_cdp_domains(&response),
                 Err(error) => format!("live-schema-query=failed; error={error:?}\n"),
@@ -632,19 +630,18 @@ fn enable_file_chooser_cancellation(
                     callback_capability_path.as_ref(),
                     &format!("{schema_evidence}page-enable=call-failed; error={error:?}\n"),
                 );
-                eprintln!("Capri Browser refused navigation: could not enable Page domain ({error:?}).");
+                eprintln!(
+                    "Capri Browser refused navigation: could not enable Page domain ({error:?})."
+                );
             }
-        },
-    ) {
+        })
+    {
         let _ = write_file_chooser_policy_marker(fallback_policy_path.as_ref(), false);
         if let Some(path) = fallback_trigger_path.as_ref() {
             let _ = write_browser_ci_marker(path, "triggered=false\n");
         }
         let schema_evidence = format!("live-schema-query=call-failed; error={error:?}\n");
-        write_file_chooser_capability_marker(
-            fallback_capability_path.as_ref(),
-            &schema_evidence,
-        );
+        write_file_chooser_capability_marker(fallback_capability_path.as_ref(), &schema_evidence);
         return enable_page_domain(
             fallback_webview,
             fallback_policy_path,
