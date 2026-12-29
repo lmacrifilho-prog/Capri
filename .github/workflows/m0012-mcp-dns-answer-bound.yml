@@ -1,0 +1,50 @@
+name: M0012 MCP DNS answer bound / Windows x64 validation
+
+on:
+  push:
+    branches:
+      - research/M0012-mcp-dns-answer-bound
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m0012-mcp-dns-answer-bound-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows_x64:
+    name: Windows Server 2022 x64 / Rust 1.100.1 / bounded DNS answer collection
+    runs-on: windows-2022
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout isolated DNS research branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Rust 1.100.1 installation failed." }
+          rustc +1.100.1 -vV
+
+      - name: Format, lint, test and build workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
+          cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
+          cargo +1.100.1 test --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
+          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-browser-session-smoke"
+          if ($LASTEXITCODE -ne 0) { throw "cargo build release failed." }
