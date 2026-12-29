@@ -664,6 +664,7 @@ impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::Ipv4Addr;
     use capri_domain::mcp_catalog::McpDiscoveredResource;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
