@@ -413,7 +413,7 @@ fn start_file_chooser_cancel_probe(
 
     if let Err(error) = webview.call_dev_tools_protocol_method(
         "Page.setInterceptFileChooserDialog",
-        r#"{ "enabled": true, "mode": "cancel", "cancel": true }"#,
+        r#"{ "enabled": true, "mode": "cancel" }"#,
         move |intercept_result| {
             let intercept_succeeded = intercept_result
                 .as_ref()
