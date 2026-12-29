@@ -1049,8 +1049,8 @@ try {
             "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
             "Origin=https://example.com/",
             "Transport=direct loopback CDP observer attached to the embedded WebView2 page",
-            "InterceptionOwner=Capri application session configured mode=cancel",
-            "ObserverMode=read-only; no file paths or accept commands"
+            "ApplicationMode=independently verified before FSA probes by legacy-mode conflict test",
+            "ObserverMode=cancel; no file paths or accept commands"
         )
         $fsaCommandId = 10
         try {
@@ -1062,6 +1062,14 @@ try {
             if ($fsaPageEnableError) {
                 throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
             }
+            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
+            $fsaModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
+            $fsaCommandId++
+            $fsaModeError = $fsaModeResponse.PSObject.Properties["error"]
+            if ($fsaModeError) {
+                throw ("FSA observer could not subscribe in browser-process cancel mode after application ownership was verified: " + ($fsaModeError.Value | ConvertTo-Json -Compress -Depth 8))
+            }
+            Write-Host "PASS: FSA observer subscribed in cancel-only mode; Capri application mode was independently verified beforehand."
 
             foreach ($probe in $fsaPickerProbes) {
                 $script:CapriEmbeddedChooserEvent = $null
