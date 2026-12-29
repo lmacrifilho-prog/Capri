@@ -273,7 +273,7 @@ jobs:
           name: capri-browser-mode-handshake-canary162
           path: |
             ${{ runner.temp }}\capri-webview2-preview-runtime.txt
-            ${{ runner.temp }}\capri-webview2-cdp-schema.txt
+            ${{ runner.temp }}\capri-canary-reference-cdp-schema.txt
             ${{ runner.temp }}\capri-browser-session-canary162*
           if-no-files-found: warn
           retention-days: 7
