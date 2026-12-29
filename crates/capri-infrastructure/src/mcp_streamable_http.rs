@@ -664,13 +664,12 @@ impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv4Addr;
     use capri_domain::mcp_catalog::McpDiscoveredResource;
+    use std::net::Ipv4Addr;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
         McpServerEndpoint::parse(value).unwrap()
     }
-
 
     #[test]
     fn dns_answer_collection_deduplicates_sorts_and_accepts_the_limit() {
@@ -678,12 +677,10 @@ mod tests {
         let second = "1.1.1.1:443".parse::<SocketAddr>().unwrap();
         let mut answers = vec![first, second, first];
         for index in 3..=MAX_DNS_ANSWERS {
-            answers.push(
-                SocketAddr::new(
-                    IpAddr::V4(Ipv4Addr::new(1, 1, 1, index as u8)),
-                    443,
-                )
-            );
+            answers.push(SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(1, 1, 1, index as u8)),
+                443,
+            ));
         }
 
         let collected = collect_bounded_unique_addresses(answers).unwrap();
@@ -699,10 +696,7 @@ mod tests {
         let observed = AtomicUsize::new(0);
         let answers = (0..100).map(|index| {
             observed.fetch_add(1, Ordering::SeqCst);
-            SocketAddr::new(
-                IpAddr::V4(Ipv4Addr::new(1, 1, 1, (index + 1) as u8)),
-                443,
-            )
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, (index + 1) as u8)), 443)
         });
 
         assert_eq!(
