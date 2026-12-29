@@ -2,13 +2,13 @@
 
 - Repositório: `lmacrifilho-prog/Capri`.
 - Branch integrada da missão: `integration/M0012-browser-supply-chain`.
-- HEAD atual da branch/PR: `f77b9f746a88b1224446f16ba60d2de1ed321c2a`. O commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` contém a extração do helper DNS e o teste determinístico; o commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` registra evidências/documentação sem alterar código.
+- HEAD atual da branch/PR: `fc598563823b2510f2337b0251a450a508dfc1b5`. O commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` contém a extração do helper DNS e o teste determinístico; o commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` registra evidências/documentação sem alterar código; o HEAD atual `fc598563823b2510f2337b0251a450a508dfc1b5` sincroniza painel, handoff e prompt, sem alterar código.
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
 - PR #32: aberta, Draft, mergeable; base `mission/M0012-discovery-integration`; **não mesclada**.
 - M0012: `IN_PROGRESS / NOT_READY_FOR_DONE`. Os 7/7 AC PASS referem-se apenas ao slice MCP documentado; Browser FR-014/R6 continua Must e bloqueado.
 - Evidência DNS: pesquisa isolada #52391503285 SUCCESS (Windows x64, Rust 1.100.1, fmt, Clippy -D warnings, testes workspace e Release). O helper/teste foram incorporados ao branch integrado; a CI integrada atual ainda não terminou.
-- CI Windows integrada atual: [run #52527845417](https://github.com/lmacrifilho-prog/Capri/actions/runs/52527845417), HEAD `f77b9f746a88b1224446f16ba60d2de1ed321c2a`; Windows x64 e Windows 11 estavam em inicialização/execução, RustSec/SBOM em fila na última consulta.
-- Feature graph: [run #52527845515](https://github.com/lmacrifilho-prog/Capri/actions/runs/52527845515), HEAD `f77b9f746a88b1224446f16ba60d2de1ed321c2a`, em execução. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299, SHA-256 `721c00e60adb6f5dbfa0b1f470d1544002817a785cd8f1474396495b9831cd53`, sem caminho para `paste`, `ravif` ou `rav1e` no grafo analisado.
+- CI Windows integrada atual: [run #52528079645](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079645), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`; Windows x64, Windows 11 e RustSec/SBOM iniciaram na última consulta.
+- Feature graph: [run #52528079650](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079650), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`, em execução. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299, SHA-256 `721c00e60adb6f5dbfa0b1f470d1544002817a785cd8f1474396495b9831cd53`, sem caminho para `paste`, `ravif` ou `rav1e` no grafo analisado.
 - Browser research: branch `research/M0012-webview2-session-mode-ordered`, HEAD `789ddaba9702968381a063f83baf8ece690bc36d`; [run #52526271656](https://github.com/lmacrifilho-prog/Capri/actions/runs/52526271656) ainda aparecia em `fmt/Clippy/test/build`, sem resultado do probe incorporado. Essa branch é experimental e não foi integrada.
 - DNS: R2/R8 continuam com risco residual; a chamada do resolver do SO não pode ser cancelada à força. O teste comprova a contenção de workers após timeout, não cancelamento do resolver.
 - Supply chain: RustSec/SBOM e normalização dos metadados de terceiros têm evidência positiva; R5 continua aberto pela decisão de licença dos quatro pacotes Capri.

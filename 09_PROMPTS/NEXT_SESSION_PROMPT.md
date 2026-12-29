@@ -21,15 +21,15 @@ O slice MCP tem 7/7 critérios PASS dentro do escopo documentado. Isso não conc
 
 - Repositório: `lmacrifilho-prog/Capri`.
 - Branch integrada: `integration/M0012-browser-supply-chain`.
-- HEAD no snapshot: `f77b9f746a88b1224446f16ba60d2de1ed321c2a`.
+- HEAD no snapshot: `fc598563823b2510f2337b0251a450a508dfc1b5`.
 - PR #32: Draft, aberta, mergeable, não mesclada; base `mission/M0012-discovery-integration`.
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- Último código relevante: commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` extrai `run_bounded_dns_lookup` e incorpora teste determinístico de ownership do permit. Commit posterior `f77b9f746a88b1224446f16ba60d2de1ed321c2a` documenta evidências; não altera código.
+- Último código relevante: commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` extrai `run_bounded_dns_lookup` e incorpora teste determinístico de ownership do permit. Commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` documenta evidências; HEAD atual `fc598563823b2510f2337b0251a450a508dfc1b5` atualiza estado/handoff/prompt sem alteração de código.
 
 ## Execuções e evidências em aberto
 
-1. **CI integrada da PR #32:** [run #52527845417](https://github.com/lmacrifilho-prog/Capri/actions/runs/52527845417), HEAD `f77b9f746a88b1224446f16ba60d2de1ed321c2a`. Na última consulta, Windows x64 e Windows 11 estavam em execução/inicialização e RustSec/SBOM estava em fila. Inspecione todos os jobs, logs e artefatos; não reutilize os resultados de execuções supersedidas.
-2. **Feature graph:** [run #52527845515](https://github.com/lmacrifilho-prog/Capri/actions/runs/52527845515), HEAD `f77b9f746a88b1224446f16ba60d2de1ed321c2a`, ainda em andamento. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299 indicou ausência de caminhos para `paste`, `ravif` e `rav1e` no grafo efetivo. Isso não substitui o audit global nem decisão de licença.
+1. **CI integrada da PR #32:** [run #52528079645](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079645), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`. Na última consulta, Windows x64, Windows 11 e RustSec/SBOM haviam iniciado; inspecione todos os jobs, logs e artefatos.
+2. **Feature graph:** [run #52528079650](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079650), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`, ainda em andamento. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299 indicou ausência de caminhos para `paste`, `ravif` e `rav1e` no grafo efetivo. Isso não substitui o audit global nem decisão de licença.
 3. **Browser/WebView2:** branch experimental `research/M0012-webview2-session-mode-ordered`, HEAD `789ddaba9702968381a063f83baf8ece690bc36d`; [run #52526271656](https://github.com/lmacrifilho-prog/Capri/actions/runs/52526271656) ainda estava em `fmt/Clippy/test/build`; não existia resultado final do probe. A branch usa runtime Canary selecionado dinamicamente e Microsoft-signed, consulta o schema CDP do perfil WebView2 embutido e mantém o requisito de evento real browser-process. **Não integrar a experiência antes de CI concluída e artefatos inspecionados.**
 4. **DNS isolado:** [run #52391503285](https://github.com/lmacrifilho-prog/Capri/actions/runs/52391503285) SUCCESS em Windows x64, Rust 1.100.1, fmt, Clippy `-D warnings`, testes workspace e Release build. O teste prova que o permit não é liberado enquanto o worker bloqueante continua ativo, que não ocorre fan-out e que há recuperação após o worker terminar. Não prova cancelamento forçado de `ToSocketAddrs`.
 
