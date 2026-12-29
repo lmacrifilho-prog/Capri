@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - research/M0012-webview2-session-mode-ordered
+      - research/M0012-webview2-fsa-probe
   workflow_dispatch:
 
 permissions:
