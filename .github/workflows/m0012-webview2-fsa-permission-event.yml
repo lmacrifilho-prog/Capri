@@ -15,6 +15,9 @@ concurrency:
 
 jobs:
   browser_file_chooser_preview:
+    # Paused: FileReadWrite is requested after picker selection, so this fixture
+    # cannot prevent the native picker and may expose a real dialog on the runner.
+    if: false
     name: WebView2 Canary 162 / FileReadWrite PermissionRequested denial
     runs-on: windows-2022
     timeout-minutes: 75
