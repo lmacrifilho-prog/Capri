@@ -796,20 +796,23 @@ try {
             } else {
                 @()
             }
-            $directBrowserProcessShape = $false
-            if ($directEventReceived) {
-                $directBrowserProcessShape = (
-                    $script:CapriEmbeddedChooserEvent.type -eq "openFile" -and
-                    $directProperties -notcontains "backendNodeId" -and
-                    $directProperties -notcontains "requestId"
-                )
+            $directTypeProperty = if ($directEventReceived) {
+                $script:CapriEmbeddedChooserEvent.PSObject.Properties["type"]
+            } else {
+                $null
             }
+            $directType = if ($directTypeProperty) { [string]$directTypeProperty.Value } else { "absent" }
+            $directBrowserProcessShape = (
+                $directEventReceived -and
+                $directType -ceq "openFile" -and
+                $directProperties -notcontains "backendNodeId" -and
+                $directProperties -notcontains "requestId"
+            )
             $directEventJson = if ($directEventReceived) {
                 $script:CapriEmbeddedChooserEvent | ConvertTo-Json -Depth 16 -Compress
             } else {
                 "not-received"
             }
-            $directType = if ($directEventReceived) { $script:CapriEmbeddedChooserEvent.type } else { "absent" }
             @(
                 "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
                 "Transport=direct CDP observer attached to the same embedded WebView2 process; loopback only",
