@@ -436,3 +436,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - **Limite:** o teste usa um worker controlado por fixture. Ele comprova a posse do permit e evita fan-out de workers após timeout; não demonstra cancelamento de ToSocketAddrs, não força a interrupção do resolvedor do Windows e não substitui testes NRPT/VPN/split DNS ou de travamento real do resolver.
 - Código permanece na branch isolada research/M0012-dns-worker-bound; nada dessa pesquisa foi integrado à PR #32. R2/R8 permanecem **PARTIALLY MITIGATED / RESIDUAL** até validação mais ampla e decisão sobre resolver cancelável.
 - Evidência detalhada: 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
+
+
+## M0012 — evidência Canary 162 / CI #52565732733 (2026-12-29)
+
+- PR #32 Draft/open/mergeable/não mesclada; branch `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental `2e93fa2d64288d09b18619e9d6f66435f1926780`. `main` inalterada.
+- CI integrada #1752 / run `52528250615`: Windows x64 PASS, RustSec/SBOM PASS, Windows 11 GUI FAIL fechado (`enabled=false`). Feature graph #52528250717 PASS.
+- Pesquisa isolada `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`: CI #52565732733 SUCCESS em Windows Server 2022 x64 com WebView2 Preview 162.0.4494.0.
+- Evento real browser-process `type=openFile`, sem `backendNodeId`/`requestId`; ownership de `mode=cancel` verificado contra terceira sessão CDP; três FSA pickers cancelados com `AbortError`; proxy DNS-pinado e cleanup passaram.
+- Artifact #18165615174; SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`. Evidência `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`.
+- **R6 não promovido**: prova apenas Preview 162 / Windows Server 2022 x64; falta Windows 11 ARM64/target x64 e suporte Evergreen/Stable de produção. Não relaxar gate nem trocar runtime padrão.
+- Próximo: workflow isolado `windows-11-arm` para Preview 162 x64, repetindo ownership/CDP/FSA; preservar o teste Evergreen.
+- R5 OPEN (licenças internas); R2/R8 residual DNS; CR-0001 AWAITING HUMAN DECISION; B-008 GATED. M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 PASS só MCP. Sem merge.

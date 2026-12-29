@@ -298,3 +298,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - O mesmo helper foi extraído para o caminho integrado, sem mudar o contrato de deadline/permit, e o teste foi adicionado à branch `integration/M0012-browser-supply-chain` no commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49`. A CI integrada #52527529907 ainda estava em execução; a integração não recebe PASS até terminar.
 - O diagnóstico de feature graph #52527530000 passou e não encontrou caminhos para `paste`, `ravif` ou `rav1e` no grafo efetivo analisado. Isso não substitui o audit global nem a decisão de licença dos quatro pacotes Capri.
 - Limite preservado: o resolver do SO continua não cancelável à força. R2/R8 mantêm risco residual; nenhuma aceitação humana foi inferida. PR #32 permanece Draft; `main` permanece inalterada.
+
+
+## Atualização técnica — Canary 162 e File System Access / 2026-12-29
+
+- CI integrada PR #32 [#1752 / run 52528250615](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528250615), HEAD `2e93fa2d64288d09b18619e9d6f66435f1926780`: Windows x64 PASS; RustSec/SBOM PASS; Windows 11 GUI FAIL no gate do seletor (`enabled=false`). Falha fechada.
+- Pesquisa isolada `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`, [CI #52565732733](https://github.com/lmacrifilho-prog/Capri/actions/runs/52565732733) SUCCESS em Windows Server 2022 x64 com Microsoft Edge/WebView2 Preview 162.0.4494.0.
+- Evento browser-process real (`type=openFile`, sem `backendNodeId`/`requestId`); ownership de cancelamento verificado; os três FSA pickers foram acionados em origem segura com gesto de usuário e terminaram em `AbortError`. Proxy DNS-pinado, cleanup e encerramento passaram.
+- Artifact #18165615174, SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`; relatório `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`.
+- Limite: apenas Preview 162 / Windows Server 2022 x64. Não comprova Windows 11 ARM64/target x64 nem Evergreen/Stable de produção. R6/FR-014 Browser permanece OPEN/BLOCKED.
+- Próxima etapa: repetir em workflow isolado Windows 11 ARM64 com WebView2 x64 Canary 162. Preservar inalterado o gate Evergreen e não liberar navegação quando a prova falhar.
+- M0012 IN_PROGRESS; 7/7 AC PASS apenas no slice MCP. R5 OPEN; R2/R8 residual DNS; CR-0001 aguarda decisão humana; B-008 GATED; sem merge.

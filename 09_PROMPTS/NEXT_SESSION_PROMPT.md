@@ -1,48 +1,37 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0012
 
-Continue exclusivamente a missão M0012 no repositório GitHub `lmacrifilho-prog/Capri`.
+Continue exclusivamente M0012 no repositório `lmacrifilho-prog/Capri`.
 
-## Regra de entrada
+## Entrada obrigatória
+Leia `AGENTS.md`, `AI_RULES.md`, `README.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `03_ARCHITECTURE/MCP_AND_BROWSER_INTEGRATION.md`, `04_ROADMAP/ROADMAP.md` e `06_WORKFLOW/CHAT_HANDOFF_PROTOCOL.md`. Depois leia `CURRENT_CONTEXT.md`, este handoff, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, a missão M0012 e a evidência Canary. Reconfirme o HEAD real da branch de integração, PR #32, `main`, workflows e artefatos; os SHAs abaixo são referência histórica.
 
-Antes de qualquer escrita:
-1. Leia `AGENTS.md`, `AI_RULES.md`, `README.md`, `QUICK_REFERENCE.md`.
-2. Leia `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `03_ARCHITECTURE/MCP_AND_BROWSER_INTEGRATION.md`, `04_ROADMAP/ROADMAP.md` e `06_WORKFLOW/CHAT_HANDOFF_PROTOCOL.md`.
-3. Leia os documentos atualizados abaixo.
-4. Reconfirme o estado real de GitHub: branch, HEAD, PR #32, `main`, workflows e artefatos. O snapshot deste prompt é o ponto de partida, não substitui consulta atual.
-5. Uma missão por vez. Preserve alterações existentes. Nunca force-push, merge, feche PR ou publique release sem autorização humana específica.
+## Estado atual
+- Branch: `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental `2e93fa2d64288d09b18619e9d6f66435f1926780` (consulte HEAD após o handoff).
+- PR #32 Draft/open/mergeable/não mesclada; base `mission/M0012-discovery-integration`.
+- `main` `4940282a88f95b113654cf379df26d96cdd484f2`, intocada.
+- M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS apenas no slice MCP. FR-014 Browser é Must, R6 OPEN/BLOCKED.
+- CI integrada #1752 / run `52528250615`: Windows x64 PASS, RustSec/SBOM PASS, Windows 11 GUI FAIL fechado (`enabled=false`); job `162514901782`. Feature graph #52528250717 SUCCESS.
 
-## Produto e missão
+## Pesquisa positiva isolada
+- Branch `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`; CI #52565732733 SUCCESS.
+- Windows Server 2022 x64 nativo, Rust 1.100.1/MSVC x64, WebView2 Preview/Canary x64 Microsoft-signed `162.0.4494.0`.
+- Evento browser-process `type=openFile`, sem `backendNodeId`/`requestId`; ownership da política `mode=cancel` comprovado contra terceira sessão CDP.
+- Os três pickers FSA, em origem segura/gesto de usuário, produziram eventos `openFile`, `saveFile`, `directory` e as Promises terminaram em `AbortError`.
+- Navegação após prova por proxy DNS-pinado, cleanup do perfil e encerramento limpo passaram.
+- Artifact #18165615174; SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`; relatório `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`.
 
-Capri é desktop Rust + GPUI. Missão ativa: **M0012 — Integração externa, navegador e MCP**. Estado: `IN_PROGRESS / NOT_READY_FOR_DONE`.
+**Limite:** Canary Preview 162 foi testado só no Windows Server 2022 x64. Não prova Windows 11 ARM64/target x64 nem Evergreen/Stable de produção. Não integrar a branch experimental divergente inteira, não trocar o runtime de produção por Preview e não enfraquecer o gate.
 
-O slice MCP tem 7/7 critérios PASS dentro do escopo documentado. Isso não conclui a missão inteira: FR-014 Browser permanece Must, R6 aberto, e ainda há gates de supply chain/licenças, risco DNS residual e decisão CR-0001 pendente.
+## Próxima ação
+Crie branch de pesquisa a partir do HEAD atualizado da integração e workflow específico para `windows-11-arm`. Instale/selecione par Edge Canary + WebView2 Preview **x64** da mesma versão 162; valide Authenticode Microsoft, arquitetura e runtime incorporado. Use Rust 1.100.1 + target x64, MSVC host ARM64/target x64 (`VsDevCmd -arch=x64 -host_arch=arm64`). Recompile e execute a mesma prova: ownership CDP, evento browser-process, os três FSA pickers, proxy DNS-pinado, navegação após prova, screenshot, cleanup. Mantenha o job Evergreen existente sem alteração e fail-closed. Se Preview passar em Win11, R6 ainda exige caminho de suporte seguro no Evergreen/Stable de produção ou decisão humana formal e aprovada; não promover por inferência.
 
-## Estado GitHub observado em 2026-12-29
+## Riscos e decisões
+- R2: worker DNS contido por deadline/permit único, mas `ToSocketAddrs` não é cancelável à força; manter residual.
+- R5 OPEN: titular deve decidir licença dos quatro crates Capri (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`); não inferir.
+- R6 OPEN/BLOCKED: Preview positivo no Server 2022 x64, falta Windows 11 ARM64 e Evergreen/Stable.
+- R8 parcialmente mitigado, residual DNS.
+- CR-0001 DRAFT/AWAITING HUMAN DECISION; FR-014 permanece Must.
+- B-008 GATED: sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal ou grants Sensitive/Destructive.
+- DEC-020: MCP Streamable HTTP controlado, sem OAuth/bearer, STDIO ou execução automática; tools requerem revisão e enforcement local (ToolDispatcher, Policy Engine, approval broker e audit).
 
-- Repositório: `lmacrifilho-prog/Capri`.
-- Branch integrada: `integration/M0012-browser-supply-chain`.
-- HEAD no snapshot: `fc598563823b2510f2337b0251a450a508dfc1b5`.
-- PR #32: Draft, aberta, mergeable, não mesclada; base `mission/M0012-discovery-integration`.
-- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- Último código relevante: commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` extrai `run_bounded_dns_lookup` e incorpora teste determinístico de ownership do permit. Commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` documenta evidências; HEAD atual `fc598563823b2510f2337b0251a450a508dfc1b5` atualiza estado/handoff/prompt sem alteração de código.
-
-## Execuções e evidências em aberto
-
-1. **CI integrada da PR #32:** [run #52528079645](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079645), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`. Na última consulta, Windows x64, Windows 11 e RustSec/SBOM haviam iniciado; inspecione todos os jobs, logs e artefatos.
-2. **Feature graph:** [run #52528079650](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079650), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`, ainda em andamento. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299 indicou ausência de caminhos para `paste`, `ravif` e `rav1e` no grafo efetivo. Isso não substitui o audit global nem decisão de licença.
-3. **Browser/WebView2:** branch experimental `research/M0012-webview2-session-mode-ordered`, HEAD `789ddaba9702968381a063f83baf8ece690bc36d`; [run #52526271656](https://github.com/lmacrifilho-prog/Capri/actions/runs/52526271656) ainda estava em `fmt/Clippy/test/build`; não existia resultado final do probe. A branch usa runtime Canary selecionado dinamicamente e Microsoft-signed, consulta o schema CDP do perfil WebView2 embutido e mantém o requisito de evento real browser-process. **Não integrar a experiência antes de CI concluída e artefatos inspecionados.**
-4. **DNS isolado:** [run #52391503285](https://github.com/lmacrifilho-prog/Capri/actions/runs/52391503285) SUCCESS em Windows x64, Rust 1.100.1, fmt, Clippy `-D warnings`, testes workspace e Release build. O teste prova que o permit não é liberado enquanto o worker bloqueante continua ativo, que não ocorre fan-out e que há recuperação após o worker terminar. Não prova cancelamento forçado de `ToSocketAddrs`.
-
-## Pendências e limites obrigatórios
-
-- **R6 / FR-014 Browser:** só a forma de evento `Page.fileChooserOpened` com `type=openFile`, sem `backendNodeId` e sem `requestId` em modo cancel, pode satisfazer o gate atual. Comando CDP aceito ou schema de Edge separado não é prova suficiente. Não remover asserções e não liberar navegação se falhar.
-- Mesmo com prova para HTML `input[type=file]`, ainda é necessário testar individualmente `showOpenFilePicker`, `showSaveFilePicker` e `showDirectoryPicker` em contexto seguro com user gesture.
-- **R2/R8:** o worker do resolver continua não cancelável à força; o gate de uma vaga contém fan-out e o deadline limita o waiter. Manter risco residual e exigir mitigação melhor ou aceitação humana formal.
-- **R5:** normalização estrita de 25 ocorrências de licenças de terceiros e audit/SBOM têm evidência positiva; os quatro pacotes Capri (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`) continuam sem decisão de licença do titular. Não escolher licença por inferência.
-- **CR-0001:** DRAFT / AWAITING HUMAN DECISION. FR-014 continua Must. Não desmembrar ou rebaixar requisito sem aprovação explícita.
-- **B-008:** GATED. Manter `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal e grants Sensitive/Destructive desabilitados.
-- Não marcar M0012 DONE com Browser, R5 ou R2/R8 pendentes. Não mesclar PR #32 nem alterar `main`.
-
-## Primeiro passo
-
-Consultar imediatamente os resultados mais recentes de #52527845417, #52527845515 e #52526271656. Inspecionar logs e artefatos. Se houver falha, identificar a causa concreta, corrigir somente na branch apropriada, e repetir os gates necessários. Após resultados, atualizar evidências e estados com hashes/IDs exatos; preserve PR #32 em Draft até autorização humana.
+Não marcar M0012 DONE, não mover PR #32 para Ready, não mesclar, fechar PR, publicar release, alterar baseline ou `main` sem aprovação humana. Ao atualizar, revisar diff/CI/artefatos e manter CURRENT_CONTEXT, PROJECT_STATE, MISSION_BOARD, RISK_REGISTER, handoff e este prompt coerentes.

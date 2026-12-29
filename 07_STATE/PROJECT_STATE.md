@@ -399,3 +399,16 @@
 - **Limite:** o teste usa um worker controlado por fixture. Ele comprova a posse do permit e evita fan-out de workers após timeout; não demonstra cancelamento de ToSocketAddrs, não força a interrupção do resolvedor do Windows e não substitui testes NRPT/VPN/split DNS ou de travamento real do resolver.
 - Código permanece na branch isolada research/M0012-dns-worker-bound; nada dessa pesquisa foi integrado à PR #32. R2/R8 permanecem **PARTIALLY MITIGATED / RESIDUAL** até validação mais ampla e decisão sobre resolver cancelável.
 - Evidência detalhada: 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
+
+
+## Snapshot operacional — M0012 / 2026-12-29, pós-Canary 162
+
+- PR #32 continua Draft/open/mergeable/não mesclada; branch `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental `2e93fa2d64288d09b18619e9d6f66435f1926780`. `main` inalterada.
+- CI integrada #1752 / run `52528250615`: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no gate do seletor (`enabled=false`). Feature graph #52528250717 SUCCESS.
+- Pesquisa isolada #52565732733: **SUCCESS** em Windows Server 2022 x64 com WebView2 Preview/Canary Microsoft-signed `162.0.4494.0`; Rustfmt, Clippy, testes, Release e smoke passaram.
+- A aplicação recebeu evento browser-process `type=openFile`, sem `backendNodeId`/`requestId`; ownership do `mode=cancel` foi verificado. Os três FSA pickers foram cancelados com `AbortError`; proxy DNS-pinado, cleanup e encerramento passaram.
+- Artifact #18165615174, SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`; evidência `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`.
+- Limite: Preview 162 validado só em Windows Server 2022 x64 nativo; não comprova Windows 11 ARM64/target x64 nem Evergreen/Stable para usuários. R6/FR-014 Browser continua OPEN/BLOCKED; manter falha fechada no runtime sem prova.
+- Próxima etapa: workflow isolado em `windows-11-arm`, com Edge/WebView2 Canary 162 x64 e MSVC host ARM64 / target x64. Não alterar o job Evergreen existente.
+- R2/R8 mantêm residual DNS; R5 OPEN por decisão de licença das quatro crates; CR-0001 aguarda decisão humana; B-008 GATED.
+- M0012 continua IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 AC PASS são apenas do slice MCP. Sem merge/PR close/release/main change.

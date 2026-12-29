@@ -1,3 +1,22 @@
+# CONTEXTO ATUAL — CAPRI / M0012
+**Atualizado em 2026-12-29 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; missão ativa M0012.
+- Branch de integração: `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental: `2e93fa2d64288d09b18619e9d6f66435f1926780`.
+- PR #32: Draft/open/mergeable/não mesclada; base `mission/M0012-discovery-integration`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS apenas no slice MCP; FR-014 Browser é Must e R6 permanece OPEN/BLOCKED.
+- CI integrada #1752 / run `52528250615`: Windows x64 PASS; RustSec/SBOM PASS; Windows 11 GUI FAIL no gate do seletor (`enabled=false`). Feature graph #52528250717 PASS.
+- Pesquisa isolada Canary: `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`, CI #52565732733 SUCCESS em Windows Server 2022 x64 com Microsoft-signed WebView2 Preview 162.0.4494.0. Evento browser-process `type=openFile`, sem `backendNodeId`/`requestId`; os três FSA pickers foram cancelados com `AbortError`. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`; artifact #18165615174, SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`.
+- A prova Canary não cobre Windows 11 ARM64/target x64 nem Evergreen/Stable de produção. Próxima etapa: validar Canary 162 x64 em Windows 11 ARM64, mantendo o job Evergreen sem alteração e fail-closed.
+- R2: mitigado com residual; o permit único contém workers DNS após timeout, mas `ToSocketAddrs` continua não cancelável à força. R8: parcial/residual.
+- R5: OPEN; quatro crates Capri aguardam decisão explícita do titular sobre licença. Não inferir licença.
+- CR-0001: DRAFT/AWAITING HUMAN DECISION; FR-014 segue Must.
+- B-008 GATED: sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal ou grants Sensitive/Destructive.
+- Respeitar DEC-020 e gates de policy/approval/audit. Não alterar `main`, fazer merge, fechar PR, publicar release ou promover AC sem evidência e aprovação aplicável.
+
+---
+
+## Histórico de contexto anterior
 ## Snapshot vigente — M0012 — 2026-12-29
 
 - Repositório: `lmacrifilho-prog/Capri`.

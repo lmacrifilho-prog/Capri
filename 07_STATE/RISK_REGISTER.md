@@ -451,3 +451,15 @@ Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Nã
 - Evidência: `07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-2026-12-29.md`.
 - CI integrada atual #52527845417 e feature graph #52527845515 ainda em andamento na última consulta. Nenhum risco foi fechado com base apenas no teste isolado.
 - R2 permanece `MITIGATED WITH RESIDUAL`; R8 `PARTIALLY MITIGATED — RESIDUAL`; R5 `OPEN` pela licença dos quatro pacotes Capri; R6/Browser `OPEN/BLOCKED`.
+
+
+## M0012 — atualização dos riscos após CI Canary 162 / #52565732733 (2026-12-29)
+
+| ID | Estado | Evidência / residual |
+|---|---|---|
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | `run_bounded_dns_lookup` mantém o permit único dentro do worker bloqueante após timeout, impede fan-out e libera a vaga após retorno do worker. `ToSocketAddrs` ainda não pode ser cancelado à força. |
+| M0012-R5 | **OPEN — LICENSE DECISION PENDING** | RustSec/SBOM passam; faltam decisões explícitas do titular para `capri-desktop`, `capri-domain`, `capri-application` e `capri-infrastructure`. Não inferir licenças. |
+| M0012-R6 | **OPEN — STABLE / WINDOWS 11 VALIDATION BLOCKED** | Canary/WebView2 Preview 162.0.4494.0 em Windows Server 2022 x64 emitiu evento browser-process `type=openFile`, sem IDs de renderer, e cancelou os três FSA pickers (`AbortError`). CI #52565732733. A CI integrada #1752 ainda falha no Windows 11 ARM64 com Evergreen (`enabled=false`). Falta validar Preview x64 em Windows 11 ARM64 e comprovar caminho seguro para Evergreen/Stable de produção. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Deadline DNS, permit único, shutdown limitado e contenção do worker reduzem impacto/fan-out. O resolver do sistema pode permanecer bloqueado até retornar; sem cancelamento forçado e sem prova NRPT/VPN/split DNS. |
+
+Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`, artifact #18165615174. R6 permanece OPEN; nenhum gate foi afrouxado. CR-0001 DRAFT/AWAITING HUMAN DECISION; FR-014 Must; B-008 GATED. PR #32 Draft; `main` inalterada.
