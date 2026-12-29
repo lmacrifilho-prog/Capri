@@ -10,19 +10,19 @@ use crate::windows_provider_profile_storage::create_default_browser_profile_sess
 use capri_application::browser::BrowserLaunchFailure;
 use std::cell::RefCell;
 use std::rc::Rc;
+#[cfg(feature = "ci-browser-fsa-permission-smoke")]
+use std::sync::atomic::AtomicUsize;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-#[cfg(feature = "ci-browser-fsa-permission-smoke")]
-use std::sync::atomic::AtomicUsize;
 use std::thread;
 use std::time::Duration;
+#[cfg(feature = "ci-browser-fsa-permission-smoke")]
+use windows_webview::PermissionKind;
 use windows_webview::{
     ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
 };
-#[cfg(feature = "ci-browser-fsa-permission-smoke")]
-use windows_webview::PermissionKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserLaunchError {
