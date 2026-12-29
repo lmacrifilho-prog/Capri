@@ -836,6 +836,16 @@ try {
             } else {
                 Write-Host "PASS: same-process loopback CDP observer saw the browser-process event shape."
             }
+
+            # Release the observer-owned interception before testing that Capri
+            # itself retains browser-process mode on the same WebView2 target.
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 4 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $false }
+            $externalModeDisabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 4
+            $externalDisableError = $externalModeDisabled.PSObject.Properties["error"]
+            if ($externalDisableError) {
+                throw ("Could not release the observer-owned file chooser mode: " + ($externalDisableError.Value | ConvertTo-Json -Compress -Depth 8))
+            }
+            Write-Host "PASS: external observer interception was disabled before application-mode ownership verification."
         }
         finally {
             if ($cdpSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
