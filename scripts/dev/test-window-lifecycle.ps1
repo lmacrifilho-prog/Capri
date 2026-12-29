@@ -568,6 +568,45 @@ try {
             throw ("The WebView2 browser process did not publish DevToolsActivePort. Checked: {0}" -f ($devToolsPortCandidates -join "; "))
         }
         $devToolsPort = [int](Get-Content -LiteralPath $devToolsPortFile -TotalCount 1)
+
+        # Read the protocol schema from this exact embedded WebView2 browser profile.
+        $embeddedProtocolUri = "http://127.0.0.1:$devToolsPort/json/protocol"
+        $embeddedProtocol = Invoke-RestMethod -Uri $embeddedProtocolUri -TimeoutSec 10
+        $embeddedPageDomain = $embeddedProtocol.domains |
+            Where-Object { $_.domain -eq "Page" -or $_.name -eq "Page" } |
+            Select-Object -First 1
+        if (-not $embeddedPageDomain) {
+            throw "The embedded WebView2 protocol schema omitted the Page domain."
+        }
+        $embeddedChooserMethod = $embeddedPageDomain.commands |
+            Where-Object { $_.name -eq "setInterceptFileChooserDialog" } |
+            Select-Object -First 1
+        $embeddedModeParameter = if ($embeddedChooserMethod) {
+            $embeddedChooserMethod.parameters |
+                Where-Object { $_.name -eq "mode" } |
+                Select-Object -First 1
+        } else {
+            $null
+        }
+        $embeddedModeEnum = if ($embeddedModeParameter -and $embeddedModeParameter.enum) {
+            @($embeddedModeParameter.enum)
+        } else {
+            @()
+        }
+        $embeddedCancelAdvertised = $embeddedModeEnum -contains "cancel"
+        @(
+            "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+            "Transport=loopback-only; exact embedded WebView2 browser profile",
+            "PageDomainPresent=true",
+            "SetInterceptFileChooserDialogPresent=$([bool]$embeddedChooserMethod)",
+            "ModeParameterPresent=$([bool]$embeddedModeParameter)",
+            "ModeEnum=$($embeddedModeEnum -join ",")",
+            "ModeCancelAdvertised=$embeddedCancelAdvertised",
+            "ProtocolSource=$embeddedProtocolUri"
+        ) | Set-Content -LiteralPath ("{0}.embedded-cdp-schema.txt" -f $ScreenshotPath) -Encoding utf8
+        if (-not $embeddedCancelAdvertised) {
+            throw "The embedded WebView2 protocol schema does not advertise mode=cancel."
+        }
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
             Where-Object { $_.type -eq "page" } |
