@@ -611,8 +611,11 @@ try {
             "ModeCancelAdvertised=$embeddedCancelAdvertised",
             "ProtocolSource=$embeddedProtocolUri"
         ) | Set-Content -LiteralPath ("{0}.embedded-cdp-schema.txt" -f $ScreenshotPath) -Encoding utf8
-        if (-not $embeddedCancelAdvertised) {
-            throw "The embedded WebView2 protocol schema does not advertise mode=cancel."
+        if (-not $embeddedChooserMethod) {
+            throw "The embedded WebView2 protocol schema omitted Page.setInterceptFileChooserDialog."
+        }
+        if (-not $embeddedModeParameter -or -not $embeddedCancelAdvertised) {
+            Write-Warning "The embedded WebView2 schema does not describe mode=cancel; continuing to the live command and event-shape probe. Schema metadata alone is not a capability verdict."
         }
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
