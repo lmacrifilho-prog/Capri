@@ -161,7 +161,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                                 }
                             }
 
-                            if confirms_browser_process_file_chooser_cancel(&parameters) {
+                            if confirms_legacy_cancel_file_chooser(&parameters) {
                                 if let Err(error) = write_file_chooser_policy_marker(
                                     file_chooser_policy_result_path.as_ref(),
                                     true,
@@ -185,7 +185,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                                     false,
                                 );
                                 eprintln!(
-                                    "Capri Browser refused navigation: WebView2 did not prove browser-process file chooser cancellation; legacy renderer interception is insufficient."
+                                    "Capri Browser refused navigation: WebView2 did not prove legacy cancel-boolean file chooser cancellation; legacy renderer interception is insufficient."
                                 );
                             }
                         },
@@ -367,14 +367,13 @@ fn write_file_chooser_policy_marker(
     }
 }
 
-/// The browser-process CDP mode omits renderer-only backendNodeId and the
-/// requestId used by interactive "handle" mode. Requiring all fields prevents
-/// accepting the renderer-only event as proof of full chooser cancellation.
-fn confirms_browser_process_file_chooser_cancel(parameters: &str) -> bool {
+/// Experimental predicate for the legacy WebView2 schema only. It requires
+/// the renderer identifier and rejects the modern browser-process event shape.
+fn confirms_legacy_cancel_file_chooser(parameters: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(parameters).is_ok_and(|value| {
         value.get("mode").and_then(serde_json::Value::as_str) == Some("selectSingle")
-            && value.get("type").and_then(serde_json::Value::as_str) == Some("openFile")
-            && value.get("backendNodeId").is_none()
+            && value.get("backendNodeId").and_then(serde_json::Value::as_u64).is_some()
+            && value.get("type").is_none()
             && value.get("requestId").is_none()
     })
 }
@@ -413,7 +412,7 @@ fn start_file_chooser_cancel_probe(
 
     if let Err(error) = webview.call_dev_tools_protocol_method(
         "Page.setInterceptFileChooserDialog",
-        r#"{ "enabled": true, "mode": "cancel" }"#,
+        r#"{ "enabled": true, "cancel": true }"#,
         move |intercept_result| {
             let intercept_succeeded = intercept_result
                 .as_ref()
@@ -429,15 +428,15 @@ fn start_file_chooser_cancel_probe(
                 };
                 write_file_chooser_capability_marker(
                     callback_capability_path.as_ref(),
-                    &format!("{sync_evidence}mode-cancel=failed; {reason}\n"),
+                    &format!("{sync_evidence}legacy-cancel=failed; {reason}\n"),
                 );
-                eprintln!("Capri Browser refused navigation: mode=cancel was not accepted ({reason}).");
+                eprintln!("Capri Browser refused navigation: cancel=true was not accepted ({reason}).");
                 return;
             }
 
             write_file_chooser_capability_marker(
                 callback_capability_path.as_ref(),
-                &format!("{sync_evidence}mode-cancel=accepted\n"),
+                &format!("{sync_evidence}legacy-cancel=accepted\n"),
             );
 
             // In this diagnostic only, let the harness attach a second CDP
@@ -447,7 +446,7 @@ fn start_file_chooser_cancel_probe(
             if std::env::var_os("CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER").is_some() {
                 write_file_chooser_capability_marker(
                     callback_capability_path.as_ref(),
-                    &format!("{sync_evidence}mode-cancel=accepted\\nexternal-trigger=awaiting\\n"),
+                    &format!("{sync_evidence}legacy-cancel=accepted\\nexternal-trigger=awaiting\\n"),
                 );
                 eprintln!("Browser diagnostic: waiting for the loopback CDP observer to trigger the file chooser.");
                 return;
@@ -496,13 +495,13 @@ fn start_file_chooser_cancel_probe(
                         );
                         write_file_chooser_capability_marker(
                             probe_callback_capability_path.as_ref(),
-                            &format!("{probe_evidence}mode-cancel=accepted\nprobe=failed\n"),
+                            &format!("{probe_evidence}legacy-cancel=accepted\nprobe=failed\n"),
                         );
                         eprintln!("Capri Browser refused navigation: synthetic file chooser capability probe failed.");
                     } else {
                         write_file_chooser_capability_marker(
                             probe_callback_capability_path.as_ref(),
-                            &format!("{probe_evidence}mode-cancel=accepted\nprobe=triggered\n"),
+                            &format!("{probe_evidence}legacy-cancel=accepted\nprobe=triggered\n"),
                         );
                     }
                 },
@@ -516,7 +515,7 @@ fn start_file_chooser_cancel_probe(
                 }
                 write_file_chooser_capability_marker(
                     probe_sync_failure_capability_path.as_ref(),
-                    &format!("{probe_sync_evidence}mode-cancel=accepted\nprobe=call-failed; error={error:?}\n"),
+                    &format!("{probe_sync_evidence}legacy-cancel=accepted\nprobe=call-failed; error={error:?}\n"),
                 );
                 eprintln!("Capri Browser refused navigation: could not trigger chooser probe ({error:?}).");
             }
@@ -528,13 +527,13 @@ fn start_file_chooser_cancel_probe(
         }
         write_file_chooser_capability_marker(
             sync_failure_capability_path.as_ref(),
-            &format!("{mode_evidence}mode-cancel=call-failed; error={error:?}\n"),
+            &format!("{mode_evidence}legacy-cancel=call-failed; error={error:?}\n"),
         );
-        eprintln!("Capri Browser refused navigation: mode=cancel call failed ({error:?}).");
+        eprintln!("Capri Browser refused navigation: cancel=true call failed ({error:?}).");
     }
 }
 
-fn verify_file_chooser_mode_parameter(
+fn verify_legacy_cancel_boolean(
     webview: windows_webview::WebView,
     policy_result_path: Option<std::path::PathBuf>,
     trigger_result_path: Option<std::path::PathBuf>,
@@ -584,7 +583,7 @@ fn enable_file_chooser_cancellation(
                 );
                 return;
             }
-            verify_file_chooser_mode_parameter(
+            verify_legacy_cancel_boolean(
                 page_webview.clone(),
                 policy_result_path,
                 trigger_result_path,
@@ -635,7 +634,7 @@ where
 
 #[cfg(test)]
 mod file_chooser_policy_tests {
-    use super::{confirms_browser_process_file_chooser_cancel, confirms_protocol_command_success};
+    use super::{confirms_legacy_cancel_file_chooser, confirms_protocol_command_success};
 
     #[test]
     fn recognizes_only_successful_protocol_command_responses() {
@@ -648,25 +647,24 @@ mod file_chooser_policy_tests {
     }
 
     #[test]
-    fn accepts_only_browser_process_cancel_events() {
-        assert!(confirms_browser_process_file_chooser_cancel(
-            r#"{ "frameId": "frame-1", "mode": "selectSingle", "type": "openFile" }"#
-        ));
-        assert!(!confirms_browser_process_file_chooser_cancel(
+    fn accepts_only_the_legacy_cancel_boolean_event_shape() {
+        assert!(confirms_legacy_cancel_file_chooser(
             r#"{ "frameId": "frame-1", "backendNodeId": 5, "mode": "selectSingle" }"#
         ));
-        assert!(!confirms_browser_process_file_chooser_cancel(
-            r#"{ "frameId": "frame-1", "mode": "selectSingle", "type": "openFile", "requestId": "request-1" }"#
+        assert!(!confirms_legacy_cancel_file_chooser(
+            r#"{ "frameId": "frame-1", "mode": "selectSingle", "type": "openFile" }"#
         ));
-        assert!(!confirms_browser_process_file_chooser_cancel(
-            r#"{ "frameId": "frame-1", "mode": "selectMultiple", "type": "openFile" }"#
+        assert!(!confirms_legacy_cancel_file_chooser(
+            r#"{ "frameId": "frame-1", "mode": "selectSingle" }"#
         ));
-        assert!(!confirms_browser_process_file_chooser_cancel(
-            r#"{ "frameId": "frame-1", "mode": "selectSingle", "type": "saveFile" }"#
+        assert!(!confirms_legacy_cancel_file_chooser(
+            r#"{ "frameId": "frame-1", "backendNodeId": 5, "mode": "selectSingle", "requestId": "request-1" }"#
+        ));
+        assert!(!confirms_legacy_cancel_file_chooser(
+            r#"{ "frameId": "frame-1", "backendNodeId": 5, "mode": "selectMultiple" }"#
         ));
     }
 }
-
 #[cfg(test)]
 mod profile_cleanup_tests {
     use super::remove_profile_directory_with_retry;
