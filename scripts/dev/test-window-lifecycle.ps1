@@ -747,6 +747,9 @@ try {
             } else {
                 "none"
             }
+            if (-not $externalModeAccepted) {
+                throw ("A second CDP session could not select mode=cancel alongside the Capri session: {0}" -f $externalModeError)
+            }
 
             # The observer's own mode is also cancel-only. It never enables a
             # chooser UI or accepts file paths; it is a second fail-closed guard.
@@ -916,6 +919,52 @@ try {
             throw ("The DNS-pinned proxy did not confirm CONNECT example.com:443. Targets: {0}" -f ($proxyTargets -join ", "))
         }
         Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
+
+        # Prove mode=cancel belongs to Capri, not merely to the temporary external
+        # observer. A new session that omits mode asks for legacy interception.
+        # Chromium must reject that request while the application's browser-process
+        # session remains active. No chooser is triggered by this ownership probe.
+        $ownershipSocket = [System.Net.WebSockets.ClientWebSocket]::new()
+        try {
+            $ownershipSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+            Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 40 -Method "Page.enable" -Parameters @{}
+            $ownershipPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 40
+            $ownershipPageError = $ownershipPageEnabled.PSObject.Properties["error"]
+            if ($ownershipPageError) {
+                throw ("Ownership probe Page.enable failed: " + ($ownershipPageError.Value | ConvertTo-Json -Compress))
+            }
+
+            Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 41 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true }
+            $legacyModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 41
+            $legacyModeError = $legacyModeResponse.PSObject.Properties["error"]
+            if (-not $legacyModeError) {
+                Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 42 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $false }
+                [void](Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 42)
+                throw "A separate legacy-mode session was accepted; Capri's application-owned mode=cancel state was not independently confirmed."
+            }
+            $legacyModeErrorMessageProperty = $legacyModeError.Value.PSObject.Properties["message"]
+            $legacyModeErrorMessage = if ($legacyModeErrorMessageProperty) {
+                [string]$legacyModeErrorMessageProperty.Value
+            } else {
+                $legacyModeError.Value | ConvertTo-Json -Compress -Depth 8
+            }
+            if ($legacyModeErrorMessage -notmatch "already enabled with mode") {
+                throw ("Legacy-mode ownership probe failed for an unexpected reason: {0}" -f $legacyModeErrorMessage)
+            }
+            Write-Host "PASS: a third CDP session could not enable legacy interception while Capri's own mode=cancel session remained active."
+        }
+        finally {
+            if ($ownershipSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+                try {
+                    $ownershipSocket.CloseAsync(
+                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+                        "application interception ownership verified",
+                        [System.Threading.CancellationToken]::None
+                    ).GetAwaiter().GetResult()
+                } catch {}
+            }
+            $ownershipSocket.Dispose()
+        }
 
         $fileChooserDeadline = [DateTime]::UtcNow.AddSeconds(10)
         while ([DateTime]::UtcNow -lt $fileChooserDeadline -and
