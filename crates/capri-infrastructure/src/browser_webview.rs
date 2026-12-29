@@ -220,7 +220,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                                     "failed"
                                 };
                                 let marker = format!(
-                                    "kind=FileReadWrite\\nuri={uri}\\ndecision=Deny\\nset_state={state}\\n"
+                                    "kind=FileReadWrite\nuri={uri}\ndecision=Deny\nset_state={state}\n"
                                 );
                                 if let Err(error) = write_browser_ci_marker(&event_path, &marker) {
                                     eprintln!(
@@ -305,7 +305,7 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         let ready_written = ready_path.as_ref().is_some_and(|path| {
                             write_browser_ci_marker(
                                 path,
-                                "permission-policy=deny-all\\nfile-read-write-observer=enabled\\n",
+                                "permission-policy=deny-all\nfile-read-write-observer=enabled\n",
                             )
                             .is_ok()
                         });
