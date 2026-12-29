@@ -1,9 +1,10 @@
-name: M0012 WebView2 Canary 162 mode-handshake diagnostic
+name: M0012 WebView2 Canary 162 File System Access picker probes
 
 on:
   push:
     branches:
       - research/M0012-webview2-session-mode-ordered
+      - research/M0012-webview2-fsa-picker-probes
   workflow_dispatch:
 
 permissions:
