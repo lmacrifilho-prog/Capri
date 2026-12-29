@@ -12,12 +12,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 use std::thread;
 use std::time::Duration;
 use windows_webview::{
-    ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
+    ControllerOptions, EnvironmentOptions, PermissionKind, PermissionState, WebResourceResponse,
+    WebViewWindow,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,8 +184,52 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         let _ = args.set_handled(true);
                     })?;
 
-                    let permissions = webview.on_permission_requested(|args| {
-                        let _ = args.set_state(PermissionState::Deny);
+                    #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                    let fsa_permission_event_result_path = std::env::var_os(
+                        "CAPRI_CI_BROWSER_FSA_PERMISSION_EVENT_RESULT_PATH",
+                    )
+                    .map(std::path::PathBuf::from);
+                    #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                    let permission_event_sequence = Arc::new(AtomicUsize::new(0));
+                    #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                    let permission_event_sequence_callback = Arc::clone(&permission_event_sequence);
+                    #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                    let permission_event_path_callback = fsa_permission_event_result_path.clone();
+
+                    let permissions = webview.on_permission_requested(move |args| {
+                        let kind = args.kind();
+                        #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                        let uri = args.uri();
+                        let denial_result = args.set_state(PermissionState::Deny);
+
+                        #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                        if kind == PermissionKind::FileReadWrite {
+                            let sequence = permission_event_sequence_callback
+                                .fetch_add(1, Ordering::AcqRel);
+                            if let Some(path) = permission_event_path_callback.as_ref() {
+                                let event_path = std::path::PathBuf::from(format!(
+                                    "{}-{sequence}.txt",
+                                    path.display()
+                                ));
+                                let state = if denial_result.is_ok() {
+                                    "accepted"
+                                } else {
+                                    "failed"
+                                };
+                                let marker = format!(
+                                    "kind=FileReadWrite\\nuri={uri}\\ndecision=Deny\\nset_state={state}\\n"
+                                );
+                                if let Err(error) = write_browser_ci_marker(&event_path, &marker) {
+                                    eprintln!(
+                                        "Could not record CI FileReadWrite permission denial: {error}"
+                                    );
+                                }
+                            }
+                        }
+
+                        if let Err(error) = denial_result {
+                            eprintln!("Capri Browser could not deny a WebView2 permission request ({kind:?}): {error:?}");
+                        }
                     })?;
 
                     let downloads = webview.on_download_starting(|args| {
@@ -247,19 +292,61 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                         file_chooser_opened,
                     ]);
 
-                    let file_chooser_policy_result_path = std::env::var_os(
-                        "CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH",
-                    )
-                    .map(std::path::PathBuf::from);
-                    let file_chooser_trigger_result_path = std::env::var_os(
-                        "CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH",
-                    )
-                    .map(std::path::PathBuf::from);
-                    enable_file_chooser_cancellation(
-                        webview.clone(),
-                        file_chooser_policy_result_path,
-                        file_chooser_trigger_result_path,
-                    )?;
+                    #[cfg(feature = "ci-browser-fsa-permission-smoke")]
+                    if std::env::var_os("CAPRI_CI_BROWSER_FSA_PERMISSION_SMOKE").is_some() {
+                        let ready_path = std::env::var_os(
+                            "CAPRI_CI_BROWSER_FSA_PERMISSION_READY_RESULT_PATH",
+                        )
+                        .map(std::path::PathBuf::from);
+                        let permission_path_present = fsa_permission_event_result_path.is_some();
+                        let ready_written = ready_path.as_ref().is_some_and(|path| {
+                            write_browser_ci_marker(
+                                path,
+                                "permission-policy=deny-all\\nfile-read-write-observer=enabled\\n",
+                            )
+                            .is_ok()
+                        });
+                        if !permission_path_present || !ready_written {
+                            eprintln!(
+                                "Capri Browser FSA permission smoke refused navigation: permission evidence paths were unavailable."
+                            );
+                            return Ok(());
+                        }
+                        // This fixture isolates WebView2 PermissionRequested behavior.
+                        // It intentionally does not claim browser-process file chooser
+                        // interception and must never be used by normal browser launches.
+                        webview.navigate(&initial_url)?;
+                    } else {
+                        let file_chooser_policy_result_path = std::env::var_os(
+                            "CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH",
+                        )
+                        .map(std::path::PathBuf::from);
+                        let file_chooser_trigger_result_path = std::env::var_os(
+                            "CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH",
+                        )
+                        .map(std::path::PathBuf::from);
+                        enable_file_chooser_cancellation(
+                            webview.clone(),
+                            file_chooser_policy_result_path,
+                            file_chooser_trigger_result_path,
+                        )?;
+                    }
+                    #[cfg(not(feature = "ci-browser-fsa-permission-smoke"))]
+                    {
+                        let file_chooser_policy_result_path = std::env::var_os(
+                            "CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH",
+                        )
+                        .map(std::path::PathBuf::from);
+                        let file_chooser_trigger_result_path = std::env::var_os(
+                            "CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH",
+                        )
+                        .map(std::path::PathBuf::from);
+                        enable_file_chooser_cancellation(
+                            webview.clone(),
+                            file_chooser_policy_result_path,
+                            file_chooser_trigger_result_path,
+                        )?;
+                    }
                     Ok(())
                 });
 
