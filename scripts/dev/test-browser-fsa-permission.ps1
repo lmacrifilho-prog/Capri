@@ -69,33 +69,62 @@ function Send-CapriFsaCdpCommand {
     ).GetAwaiter().GetResult()
 }
 
+$script:CapriFsaPendingReceive = $null
+$script:CapriFsaPendingStream = $null
+$script:CapriFsaPendingBuffer = $null
+
 function Receive-CapriFsaCdpMessage {
     param(
         [System.Net.WebSockets.ClientWebSocket]$Socket,
         [int]$TimeoutSeconds = 2
     )
-    $stream = [System.IO.MemoryStream]::new()
-    $buffer = [byte[]]::new(8192)
-    $cancellation = [System.Threading.CancellationTokenSource]::new()
-    $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
-    try {
-        do {
-            $segment = [System.ArraySegment[byte]]::new($buffer)
-            $result = $Socket.ReceiveAsync($segment, $cancellation.Token).GetAwaiter().GetResult()
-            if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
-                throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
-            }
-            $stream.Write($buffer, 0, $result.Count)
-        } while (-not $result.EndOfMessage)
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (-not $script:CapriFsaPendingReceive) {
+            $script:CapriFsaPendingStream = [System.IO.MemoryStream]::new()
+            $script:CapriFsaPendingBuffer = [byte[]]::new(8192)
+            $segment = [System.ArraySegment[byte]]::new($script:CapriFsaPendingBuffer)
+            # Never cancel an in-flight ClientWebSocket ReceiveAsync operation.
+            # Cancellation aborts the WebSocket itself on current .NET runtimes.
+            $script:CapriFsaPendingReceive = $Socket.ReceiveAsync(
+                $segment,
+                [System.Threading.CancellationToken]::None
+            )
+        }
+
+        $remaining = [Math]::Max(1, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+        $delay = [System.Threading.Tasks.Task]::Delay($remaining)
+        $completed = [System.Threading.Tasks.Task]::WhenAny(
+            [System.Threading.Tasks.Task]$script:CapriFsaPendingReceive,
+            $delay
+        ).GetAwaiter().GetResult()
+        if (-not [object]::ReferenceEquals($completed, $script:CapriFsaPendingReceive)) {
+            # Keep the receive task alive and reuse it on the next poll.
+            return $null
+        }
+
+        $result = $script:CapriFsaPendingReceive.GetAwaiter().GetResult()
+        $script:CapriFsaPendingStream.Write(
+            $script:CapriFsaPendingBuffer,
+            0,
+            $result.Count
+        )
+        $script:CapriFsaPendingReceive = $null
+        $script:CapriFsaPendingBuffer = $null
+
+        if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+            $script:CapriFsaPendingStream.Dispose()
+            $script:CapriFsaPendingStream = $null
+            throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
+        }
+        if ($result.EndOfMessage) {
+            $json = [System.Text.Encoding]::UTF8.GetString($script:CapriFsaPendingStream.ToArray())
+            $script:CapriFsaPendingStream.Dispose()
+            $script:CapriFsaPendingStream = $null
+            return ($json | ConvertFrom-Json -Depth 64)
+        }
     }
-    catch [System.OperationCanceledException] {
-        return $null
-    }
-    finally {
-        $cancellation.Dispose()
-    }
-    $json = [System.Text.Encoding]::UTF8.GetString($stream.ToArray())
-    return ($json | ConvertFrom-Json -Depth 64)
+    return $null
 }
 
 function Save-CapriFsaChooserEvent {
