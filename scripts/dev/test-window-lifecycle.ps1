@@ -695,8 +695,8 @@ try {
         if (-not $embeddedChooserMethod) {
             throw "The embedded WebView2 protocol schema omitted Page.setInterceptFileChooserDialog."
         }
-        if (-not $embeddedModeCancelAdvertised -and -not $embeddedBooleanCancelAdvertised) {
-            Write-Warning "The embedded WebView2 schema advertises neither mode=cancel nor cancel=true; the live probe remains fail-closed and event-shape-gated."
+        if (-not $embeddedModeCancelAdvertised) {
+            Write-Warning "The embedded WebView2 schema does not advertise browser-process mode=cancel. The legacy cancel boolean is not an equivalent capability and will not be used as a substitute."
         }
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
@@ -819,7 +819,7 @@ try {
             # Ask a second session on the same target to select the browser-process
             # mode. Chromium rejects this with a specific error if the app's
             # WebView2 session is still intercepting in legacy mode.
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel"; cancel = $true }
+            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
             $externalModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 2
             $externalModeErrorProperty = $externalModeResponse.PSObject.Properties["error"]
             $externalModeAccepted = -not $externalModeErrorProperty
@@ -1146,7 +1146,7 @@ try {
             if ($fsaPageEnableError) {
                 throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
             }
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel"; cancel = $true }
+            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
             $fsaModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
             $fsaCommandId++
             $fsaModeError = $fsaModeResponse.PSObject.Properties["error"]
