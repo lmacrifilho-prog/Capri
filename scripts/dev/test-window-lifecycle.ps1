@@ -573,7 +573,12 @@ try {
         $embeddedProtocolUri = "http://127.0.0.1:$devToolsPort/json/protocol"
         $embeddedProtocol = Invoke-RestMethod -Uri $embeddedProtocolUri -TimeoutSec 10
         $embeddedPageDomain = $embeddedProtocol.domains |
-            Where-Object { $_.domain -eq "Page" -or $_.name -eq "Page" } |
+            Where-Object {
+                $domainProperty = $_.PSObject.Properties["domain"]
+                $nameProperty = $_.PSObject.Properties["name"]
+                ($domainProperty -and $domainProperty.Value -eq "Page") -or
+                    ($nameProperty -and $nameProperty.Value -eq "Page")
+            } |
             Select-Object -First 1
         if (-not $embeddedPageDomain) {
             throw "The embedded WebView2 protocol schema omitted the Page domain."
