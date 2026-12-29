@@ -549,6 +549,65 @@ try {
             throw "Browser smoke did not create exactly one fresh Session-* profile directory before the direct CDP observer."
         }
 
+        # Verify the executable path of the actual WebView2 browser process
+        # associated with this fresh profile. Checking an installed Canary file
+        # alone does not prove that CreateCoreWebView2EnvironmentWithOptions
+        # selected that runtime.
+        if (-not $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            throw "Expected WebView2 preview executable folder was not provided."
+        }
+        $expectedWebView2Executable = [System.IO.Path]::GetFullPath(
+            (Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedgewebview2.exe")
+        )
+        $embeddedBrowserProcesses = @(
+            Get-CimInstance -ClassName Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                Where-Object {
+                    $_.CommandLine -and $_.CommandLine.Contains($newBrowserProfiles[0])
+                }
+        )
+        if ($embeddedBrowserProcesses.Count -lt 1) {
+            throw "No WebView2 browser process was associated with the newly-created Capri profile."
+        }
+        $embeddedExecutablePaths = @(
+            $embeddedBrowserProcesses |
+                ForEach-Object {
+                    (Get-Process -Id ([int]$_.ProcessId) -ErrorAction Stop).Path
+                } |
+                Where-Object { $_ } |
+                ForEach-Object { [System.IO.Path]::GetFullPath($_) } |
+                Sort-Object -Unique
+        )
+        if ($embeddedExecutablePaths.Count -ne 1 -or
+            -not [System.String]::Equals(
+                $embeddedExecutablePaths[0],
+                $expectedWebView2Executable,
+                [System.StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw ("Embedded WebView2 process path mismatch. Expected={0}; Actual={1}" -f
+                $expectedWebView2Executable, ($embeddedExecutablePaths -join "; "))
+        }
+        $embeddedRuntimeFile = Get-Item -LiteralPath $embeddedExecutablePaths[0]
+        $embeddedRuntimeVersion = $embeddedRuntimeFile.VersionInfo.FileVersion
+        if ($embeddedRuntimeVersion -ne $env:CAPRI_CI_BROWSER_RUNTIME_VERSION) {
+            throw ("Embedded WebView2 runtime version mismatch. Expected={0}; Actual={1}" -f
+                $env:CAPRI_CI_BROWSER_RUNTIME_VERSION, $embeddedRuntimeVersion)
+        }
+        $embeddedRuntimeSignature = Get-AuthenticodeSignature -FilePath $embeddedExecutablePaths[0]
+        if ($embeddedRuntimeSignature.Status -ne "Valid" -or
+            -not $embeddedRuntimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw "The running embedded WebView2 executable is not validly signed by Microsoft."
+        }
+        @(
+            "RuntimeVersion=$embeddedRuntimeVersion",
+            "ExecutablePath=$($embeddedExecutablePaths[0])",
+            "ProcessCount=$($embeddedBrowserProcesses.Count)",
+            "Signature=$($embeddedRuntimeSignature.Status)",
+            "Signer=$($embeddedRuntimeSignature.SignerCertificate.Subject)",
+            "ProfileDirectory=$($newBrowserProfiles[0])"
+        ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162.embedded-runtime.txt") -Encoding utf8
+        Write-Host ("PASS: running embedded WebView2 process selected Canary {0} from {1}." -f
+            $embeddedRuntimeVersion, $embeddedExecutablePaths[0])
+
         # WebView2 appends the EBWebView suffix to the supplied UDF.
         # Check both paths to remain compatible with raw/host-resolved UDF layouts.
         $devToolsPortCandidates = @(
