@@ -72,18 +72,40 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
     };
     let proxy_arguments = proxy.browser_arguments();
 
+    // The preview-runtime CI fixture must select Canary explicitly. Merely
+    // installing the runtime beside the runner does not make WebView2 use it.
+    #[cfg(feature = "ci-browser-session-smoke")]
+    let browser_executable_folder = match std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER") {
+        Some(folder) => folder.to_string_lossy().into_owned(),
+        None => {
+            eprintln!(
+                "Capri Browser CI refused to launch: WEBVIEW2_BROWSER_EXECUTABLE_FOLDER was not provided."
+            );
+            drop(proxy);
+            proxy_runtime.shutdown_timeout(Duration::from_millis(250));
+            let _ = remove_profile_directory_with_retry(
+                &cleanup_directory,
+                |directory: &std::path::Path| std::fs::remove_dir_all(directory),
+            );
+            return Err(BrowserLaunchError::BrowserThreadUnavailable);
+        }
+    };
+
     let spawned = thread::Builder::new()
         .name("capri-isolated-webview2".to_owned())
         .spawn(move || {
+            let environment_options = EnvironmentOptions::new()
+                .user_data_folder(user_data_folder)
+                .additional_browser_arguments(proxy_arguments)
+                .allow_single_sign_on_using_os_primary_account(false)
+                .are_browser_extensions_enabled(false);
+            #[cfg(feature = "ci-browser-session-smoke")]
+            let environment_options =
+                environment_options.browser_executable_folder(browser_executable_folder);
+
             let result = WebViewWindow::new("Capri — Navegador isolado")
                 .size(1180, 780)
-                .environment_options(
-                    EnvironmentOptions::new()
-                        .user_data_folder(user_data_folder)
-                        .additional_browser_arguments(proxy_arguments)
-                        .allow_single_sign_on_using_os_primary_account(false)
-                        .are_browser_extensions_enabled(false),
-                )
+                .environment_options(environment_options)
                 .controller_options(
                     ControllerOptions::new()
                         .profile_name("CapriIsolatedSession")
