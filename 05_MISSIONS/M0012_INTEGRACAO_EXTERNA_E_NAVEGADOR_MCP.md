@@ -289,3 +289,12 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - A alteração extrai o helper `run_bounded_dns_lookup` e acrescenta teste determinístico para verificar que um timeout do waiter não libera o único permit enquanto o worker `spawn_blocking` continua ativo; uma segunda resolução não inicia e a vaga só volta após o worker terminar.
 - CI Windows x64 run `52384996971` estava em execução no último registro; não promover resultado nem reduzir R2/R8 até fmt/Clippy/test/build passarem e os testes serem inspecionados.
 - O teste não afirma cancelamento do resolvedor do SO. O resolvedor atual continua sem cancelamento forçado; o objetivo é provar contenção de workers e evitar fan-out após timeout.
+
+
+## Evidência nova — contenção DNS e validação complementar — 2026-12-29
+
+- Evidência detalhada: `07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-2026-12-29.md`.
+- A pesquisa isolada DNS passou no Windows x64 (Rust 1.100.1/MSVC): fmt, Clippy `-D warnings`, testes workspace e Release build. O teste prova que o permit único permanece dentro do worker bloqueante após timeout, bloqueando o início de uma segunda resolução até o worker terminar.
+- O mesmo helper foi extraído para o caminho integrado, sem mudar o contrato de deadline/permit, e o teste foi adicionado à branch `integration/M0012-browser-supply-chain` no commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49`. A CI integrada #52527529907 ainda estava em execução; a integração não recebe PASS até terminar.
+- O diagnóstico de feature graph #52527530000 passou e não encontrou caminhos para `paste`, `ravif` ou `rav1e` no grafo efetivo analisado. Isso não substitui o audit global nem a decisão de licença dos quatro pacotes Capri.
+- Limite preservado: o resolver do SO continua não cancelável à força. R2/R8 mantêm risco residual; nenhuma aceitação humana foi inferida. PR #32 permanece Draft; `main` permanece inalterada.
