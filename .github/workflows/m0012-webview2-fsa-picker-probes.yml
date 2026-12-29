@@ -1,0 +1,279 @@
+name: M0012 WebView2 Canary 162 File System Access picker probes
+
+on:
+  push:
+    branches:
+      - research/M0012-webview2-fsa-picker-probes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m0012-webview2-canary162-mode-handshake-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser_file_chooser_preview:
+    name: WebView2 Canary 162 / mode parameter and browser-process event
+    runs-on: windows-2022
+    timeout-minutes: 75
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Rust 1.100.1 on native x64 runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { throw "Rust 1.100.1 installation failed." }
+          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "x64 MSVC target installation failed." }
+          rustc +1.100.1 -vV
+
+      - name: Install and verify Microsoft Edge Canary x64 / WebView2 Preview Runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installerUri = "https://go.microsoft.com/fwlink/?linkid=2084649&Channel=Canary&language=en-us"
+          $installer = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeCanarySetup.exe"
+          Invoke-WebRequest -Uri $installerUri -OutFile $installer -TimeoutSec 300
+          $signature = Get-AuthenticodeSignature -FilePath $installer
+          if ($signature.Status -ne "Valid" -or -not $signature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw "Edge Canary installer Authenticode signature is not valid/Microsoft-signed."
+          }
+          $installerHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          $installerVersion = (Get-Item -LiteralPath $installer).VersionInfo.ProductVersion
+          Write-Host ("Signed installer ProductVersion={0}; SHA256={1}" -f $installerVersion, $installerHash)
+          Write-Host ("Signature={0}; Signer={1}" -f $signature.Status, $signature.SignerCertificate.Subject)
+          $install = Start-Process -FilePath $installer -ArgumentList @("/silent", "/install") -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 3010)) { throw "Edge Canary setup failed: $($install.ExitCode)" }
+
+          # Canary is a moving channel. Select the newest same-version x64
+          # Edge + WebView2 executable pair actually installed by this run.
+          $roots = @(
+            (Join-Path $env:LOCALAPPDATA "Microsoft\Edge SxS\Application"),
+            (Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft\Edge SxS\Application"),
+            (Join-Path $env:ProgramFiles "Microsoft\Edge SxS\Application")
+          ) | Select-Object -Unique
+
+          $candidateDirectories = @()
+          foreach ($root in $roots) {
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+            $candidateDirectories += Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue
+          }
+
+          $validatedCandidates = @()
+          $candidateInventory = @()
+          foreach ($directory in $candidateDirectories) {
+            $webviewCandidate = Join-Path $directory.FullName "msedgewebview2.exe"
+            $browserCandidate = Join-Path $directory.FullName "msedge.exe"
+            if (-not (Test-Path -LiteralPath $webviewCandidate -PathType Leaf)) { continue }
+
+            $webviewVersionText = (Get-Item -LiteralPath $webviewCandidate).VersionInfo.FileVersion
+            $browserVersionText = if (Test-Path -LiteralPath $browserCandidate -PathType Leaf) {
+              (Get-Item -LiteralPath $browserCandidate).VersionInfo.FileVersion
+            } else {
+              "missing"
+            }
+            $candidateInventory += "Candidate=$webviewCandidate; WebView2=$webviewVersionText; Edge=$browserVersionText"
+
+            if (-not (Test-Path -LiteralPath $browserCandidate -PathType Leaf)) { continue }
+            if ($browserVersionText -ne $webviewVersionText) { continue }
+
+            $parsedVersion = $null
+            if (-not [Version]::TryParse($webviewVersionText, [ref]$parsedVersion)) { continue }
+            if ($parsedVersion.Major -lt 162) { continue }
+
+            $webviewSignature = Get-AuthenticodeSignature -FilePath $webviewCandidate
+            $browserSignature = Get-AuthenticodeSignature -FilePath $browserCandidate
+            if ($webviewSignature.Status -ne "Valid" -or
+                -not $webviewSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) { continue }
+            if ($browserSignature.Status -ne "Valid" -or
+                -not $browserSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) { continue }
+
+            $validatedCandidates += [pscustomobject]@{
+              Version = $parsedVersion
+              VersionText = $webviewVersionText
+              Directory = $directory.FullName
+              WebViewExecutable = $webviewCandidate
+              BrowserExecutable = $browserCandidate
+              WebViewSigner = $webviewSignature.SignerCertificate.Subject
+              BrowserSigner = $browserSignature.SignerCertificate.Subject
+            }
+          }
+
+          $selected = $validatedCandidates | Sort-Object -Property Version -Descending | Select-Object -First 1
+          if (-not $selected) {
+            Write-Host "No same-version, Microsoft-signed Canary Edge/WebView2 executable pair (major version 162+) was found."
+            Write-Host "Searched roots:"
+            $roots | ForEach-Object { Write-Host $_ }
+            Write-Host "Discovered WebView2 candidates:"
+            $candidateInventory | ForEach-Object { Write-Host $_ }
+            throw "Microsoft-signed Canary WebView2 x64 runtime pair was not found."
+          }
+
+          $expectedVersion = $selected.VersionText
+          $browserFolder = $selected.Directory
+          $webviewExecutable = $selected.WebViewExecutable
+          $edgeExecutable = $selected.BrowserExecutable
+          $runtimeSignature = Get-AuthenticodeSignature -FilePath $webviewExecutable
+          $edgeSignature = Get-AuthenticodeSignature -FilePath $edgeExecutable
+
+          @(
+            "Product=Microsoft Edge Canary",
+            "WebView2PreviewRuntimeVersion=$expectedVersion",
+            "EdgeBrowserVersion=$((Get-Item -LiteralPath $edgeExecutable).VersionInfo.FileVersion)",
+            "Architecture=x64",
+            "InstallerSource=$installerUri",
+            "InstallerProductVersion=$installerVersion",
+            "InstallerSHA256=$installerHash",
+            "InstallerSigner=$($signature.SignerCertificate.Subject)",
+            "RuntimeSigner=$($runtimeSignature.SignerCertificate.Subject)",
+            "BrowserSigner=$($edgeSignature.SignerCertificate.Subject)",
+            "ChecksumProvenance=locally computed; Microsoft Canary API does not publish a checksum for this Windows x64 release",
+            "BrowserFolder=$browserFolder",
+            "WebView2Executable=$webviewExecutable",
+            "BrowserExecutable=$edgeExecutable"
+          ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-webview2-preview-runtime.txt") -Encoding utf8
+          "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$browserFolder" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CAPRI_CI_BROWSER_RUNTIME_VERSION=$expectedVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host ("PASS: Microsoft-signed Edge Canary x64 / WebView2 Preview Runtime {0} installed and verified." -f $expectedVersion)
+
+      - name: Record standalone Edge Canary schema reference (not embedded capability evidence)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $edgeExecutable = Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedge.exe"
+          $profile = Join-Path $env:RUNNER_TEMP "capri-canary162-cdp-schema-profile"
+          $marker = Join-Path $env:RUNNER_TEMP "capri-canary-reference-cdp-schema.txt"
+          New-Item -ItemType Directory -Path $profile -Force | Out-Null
+          $process = $null
+          try {
+            $arguments = '--headless=new --disable-gpu --no-first-run --no-default-browser-check --remote-debugging-port=0 --user-data-dir="{0}" about:blank' -f $profile
+            $process = Start-Process -FilePath $edgeExecutable -ArgumentList $arguments -PassThru
+            $portFile = Join-Path $profile "DevToolsActivePort"
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            while ([DateTime]::UtcNow -lt $deadline -and -not (Test-Path -LiteralPath $portFile -PathType Leaf)) {
+              $process.Refresh()
+              if ($process.HasExited) { throw "Canary exited before publishing DevToolsActivePort." }
+              Start-Sleep -Milliseconds 200
+            }
+            if (-not (Test-Path -LiteralPath $portFile -PathType Leaf)) { throw "Canary did not publish DevToolsActivePort." }
+            $port = [int](Get-Content -LiteralPath $portFile -TotalCount 1)
+            $protocol = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/protocol" -f $port) -TimeoutSec 15
+            $page = $protocol.domains | Where-Object { $_.domain -eq "Page" -or $_.name -eq "Page" } | Select-Object -First 1
+            if (-not $page) { throw "The Canary protocol schema omitted the Page domain." }
+            $method = $page.commands | Where-Object { $_.name -eq "setInterceptFileChooserDialog" } | Select-Object -First 1
+            $mode = if ($method) { $method.parameters | Where-Object { $_.name -eq "mode" } | Select-Object -First 1 } else { $null }
+            $modeEnum = if ($mode -and $mode.enum) { $mode.enum -join "," } else { "" }
+            @(
+              "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+              "SchemaDomainPagePresent=true",
+              "SetInterceptFileChooserDialogPresent=$([bool]$method)",
+              "ModeParameterPresent=$([bool]$mode)",
+              "ModeEnum=$modeEnum",
+              "ProtocolSource=http://127.0.0.1:$port/json/protocol",
+              "SchemaScope=standalone Edge Canary reference only; not embedded WebView2 capability evidence",
+              "Transport=standalone Edge process; loopback-only; headless; isolated temporary profile"
+            ) | Set-Content -LiteralPath $marker -Encoding utf8
+            Get-Content -LiteralPath $marker
+            if (-not $method) { throw "Canary protocol schema omitted Page.setInterceptFileChooserDialog." }
+          }
+          finally {
+            if ($process) {
+              try {
+                $process.Refresh()
+                if (-not $process.HasExited) {
+                  # Kill(true) tolerates children exiting between enumeration and
+                  # termination; never fail the schema probe over a stale child PID.
+                  $process.Kill($true)
+                  [void]$process.WaitForExit(10000)
+                }
+              }
+              catch [System.InvalidOperationException] {
+                # The Chromium browser process already exited.
+              }
+              catch {
+                Write-Warning ("Canary process cleanup was best-effort: {0}" -f $_.Exception.Message)
+              }
+            }
+            Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Configure Visual Studio native x64 toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found." }
+          $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "MSVC x86/x64 toolset not found." }
+          $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
+          $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsDevCmd
+          $environmentLines = & $env:ComSpec /d /s /c $devCommand
+          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd failed to configure native x64 MSVC." }
+          foreach ($line in $environmentLines) {
+            $separator = $line.IndexOf("=")
+            if ($separator -le 0) { continue }
+            $name = $line.Substring(0, $separator)
+            if ($name -match "^[A-Za-z_][A-Za-z0-9_]*$") {
+              [Environment]::SetEnvironmentVariable($name, $line.Substring($separator + 1), "Process")
+            }
+          }
+          Get-Command cl.exe -ErrorAction Stop
+          Get-Command link.exe -ErrorAction Stop
+
+      - name: Format, lint, test and build Capri x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
+          cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
+          cargo +1.100.1 test --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
+          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-browser-session-smoke"
+          if ($LASTEXITCODE -ne 0) { throw "cargo build release failed." }
+
+      - name: Run mode-handshake and file chooser probe against Canary 162
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Capri x64 release executable was not produced." }
+          if (-not $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) { throw "Preview executable folder was not set." }
+          $webviewExecutable = Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedgewebview2.exe"
+          $actualVersion = (Get-Item -LiteralPath $webviewExecutable).VersionInfo.FileVersion
+          if ($actualVersion -ne $env:CAPRI_CI_BROWSER_RUNTIME_VERSION) { throw "Preview runtime version changed before the smoke." }
+          Write-Host ("Using WebView2 Preview Runtime {0} from {1}" -f $actualVersion, $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER)
+          $prepare = Join-Path $PWD "scripts\dev\prepare-webview2-loader.ps1"
+          & $prepare -Architecture x64 -DestinationDirectory (Split-Path -Parent $exe)
+          if (-not $?) { throw "Failed to stage WebView2Loader.dll." }
+          $shot = Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162-mode-handshake.png"
+          $capability = Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162-mode-handshake.capability.txt"
+          $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH = $capability
+          $env:CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING = "1"
+          "CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH=$capability" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -BrowserSession
+
+      - name: Upload preview runtime and file chooser evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-browser-mode-handshake-canary162
+          path: |
+            ${{ runner.temp }}\capri-webview2-preview-runtime.txt
+            ${{ runner.temp }}\capri-canary-reference-cdp-schema.txt
+            ${{ runner.temp }}\capri-browser-session-canary162*
+          if-no-files-found: warn
+          retention-days: 7
