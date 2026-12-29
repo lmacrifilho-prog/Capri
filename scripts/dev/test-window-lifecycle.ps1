@@ -955,6 +955,118 @@ try {
         }
         Write-Host "PASS: browser-process file chooser mode=cancel emitted openFile without backendNodeId or requestId."
 
+        # Exercise the three File System Access API pickers independently.
+        # Each Runtime.evaluate uses a fresh CDP user gesture and awaits the
+        # promise so mode=cancel must reject it with AbortError.
+        $fsaProbeSocket = [System.Net.WebSockets.ClientWebSocket]::new()
+        $fsaEvidence = @(
+            "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+            "Transport=direct CDP observer attached to the exact embedded WebView2 target; loopback only",
+            "Interception=mode=cancel"
+        )
+        try {
+            $fsaProbeSocket.ConnectAsync(
+                $devToolsUri,
+                [System.Threading.CancellationToken]::None
+            ).GetAwaiter().GetResult()
+
+            Send-CapriEmbeddedCdpCommand -Socket $fsaProbeSocket -Id 10 -Method "Page.enable" -Parameters @{}
+            $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaProbeSocket -Id 10
+            if ($fsaPageEnabled.PSObject.Properties["error"]) {
+                throw ("FSA observer Page.enable failed: " + ($fsaPageEnabled.error | ConvertTo-Json -Compress))
+            }
+
+            Send-CapriEmbeddedCdpCommand -Socket $fsaProbeSocket -Id 11 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
+            $fsaModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaProbeSocket -Id 11
+            if ($fsaModeResponse.PSObject.Properties["error"]) {
+                throw ("FSA observer could not enable mode=cancel: " + ($fsaModeResponse.error | ConvertTo-Json -Compress))
+            }
+
+            $fsaCases = @(
+                [pscustomobject]@{ Name = "showOpenFilePicker"; ExpectedType = "openFile"; Id = 12 },
+                [pscustomobject]@{ Name = "showSaveFilePicker"; ExpectedType = "saveFile"; Id = 13 },
+                [pscustomobject]@{ Name = "showDirectoryPicker"; ExpectedType = "directory"; Id = 14 }
+            )
+
+            foreach ($fsaCase in $fsaCases) {
+                $script:CapriEmbeddedChooserEvent = $null
+                $expression = "(() => window.$($fsaCase.Name)().then(() => 'resolved').catch(error => 'rejected:' + error.name))()"
+                Send-CapriEmbeddedCdpCommand -Socket $fsaProbeSocket -Id $fsaCase.Id -Method "Runtime.evaluate" -Parameters @{
+                    expression = $expression
+                    userGesture = $true
+                    awaitPromise = $true
+                    returnByValue = $true
+                }
+                $fsaEvaluation = Wait-CapriEmbeddedCdpResponse -Socket $fsaProbeSocket -Id $fsaCase.Id -TimeoutSeconds 15
+                if ($fsaEvaluation.PSObject.Properties["error"]) {
+                    throw ("$($fsaCase.Name) evaluation failed: " + ($fsaEvaluation.error | ConvertTo-Json -Compress))
+                }
+
+                $evaluationResultProperty = $fsaEvaluation.PSObject.Properties["result"]
+                $remoteObject = if ($evaluationResultProperty) { $evaluationResultProperty.Value } else { $null }
+                $remoteValueProperty = if ($remoteObject -and $remoteObject.PSObject.Properties["result"]) {
+                    $remoteObject.result.PSObject.Properties["value"]
+                } else {
+                    $null
+                }
+                $promiseResult = if ($remoteValueProperty) { [string]$remoteValueProperty.Value } else { "" }
+                if ($promiseResult -cne "rejected:AbortError") {
+                    throw ("$($fsaCase.Name) did not reject with AbortError after mode=cancel; result='$promiseResult'.")
+                }
+
+                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
+                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
+                    try {
+                        $message = Receive-CapriEmbeddedCdpMessage -Socket $fsaProbeSocket -TimeoutSeconds 3
+                        $messageMethod = $message.PSObject.Properties["method"]
+                        if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
+                            $script:CapriEmbeddedChooserEvent = $message.params
+                        }
+                    }
+                    catch [System.OperationCanceledException] {
+                        continue
+                    }
+                }
+                if (-not $script:CapriEmbeddedChooserEvent) {
+                    throw ("$($fsaCase.Name) did not emit Page.fileChooserOpened.")
+                }
+
+                $fsaEventProperties = @($script:CapriEmbeddedChooserEvent.PSObject.Properties.Name)
+                $fsaEventTypeProperty = $script:CapriEmbeddedChooserEvent.PSObject.Properties["type"]
+                $fsaEventType = if ($fsaEventTypeProperty) { [string]$fsaEventTypeProperty.Value } else { "" }
+                if ($fsaEventType -cne $fsaCase.ExpectedType) {
+                    throw ("$($fsaCase.Name) emitted event type '$fsaEventType'; expected '$($fsaCase.ExpectedType)'.")
+                }
+                if ($fsaEventProperties -contains "backendNodeId" -or
+                    $fsaEventProperties -contains "requestId") {
+                    throw ("$($fsaCase.Name) was intercepted using a legacy/handle event shape.")
+                }
+                $fsaModeProperty = $script:CapriEmbeddedChooserEvent.PSObject.Properties["mode"]
+                if ($fsaModeProperty -and $fsaModeProperty.Value -cne "selectSingle") {
+                    throw ("$($fsaCase.Name) emitted an unexpected chooser mode '$($fsaModeProperty.Value)'.")
+                }
+
+                $eventJson = $script:CapriEmbeddedChooserEvent | ConvertTo-Json -Depth 16 -Compress
+                $fsaEvidence += "Probe=$($fsaCase.Name);ExpectedType=$($fsaCase.ExpectedType);ObservedType=$fsaEventType;Promise=$promiseResult;BackendNodeIdPresent=false;RequestIdPresent=false;Event=$eventJson"
+                Write-Host ("PASS: {0} emitted {1} and was cancelled with AbortError." -f $fsaCase.Name, $fsaEventType)
+            }
+
+            $fsaEvidence += "AllThreeFileSystemAccessPickers=PASS"
+            $fsaEvidence | Set-Content -LiteralPath ("{0}.fsa-picker-events.txt" -f $ScreenshotPath) -Encoding utf8
+        }
+        finally {
+            if ($fsaProbeSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+                try {
+                    $fsaProbeSocket.CloseAsync(
+                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+                        "FSA picker probes complete",
+                        [System.Threading.CancellationToken]::None
+                    ).GetAwaiter().GetResult()
+                } catch {}
+            }
+            $fsaProbeSocket.Dispose()
+        }
+
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
         while ([DateTime]::UtcNow -lt $browserProfileDeadline) {
