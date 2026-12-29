@@ -9,6 +9,7 @@ ci-skill-review-smoke = []
 ci-agent-recovery-smoke = []
 ci-mcp-discovery-smoke = []
 ci-browser-session-smoke = ["capri-infrastructure/ci-browser-session-smoke"]
+ci-browser-fsa-permission-smoke = ["ci-browser-session-smoke", "capri-infrastructure/ci-browser-fsa-permission-smoke"]
 
 [lib]
 path = "src/lib.rs"
