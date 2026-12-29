@@ -681,7 +681,10 @@ try {
             $cdpSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
             Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 1 -Method "Page.enable" -Parameters @{}
             $pageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 1
-            if ($pageEnabled.error) { throw ("Embedded Page.enable failed: " + ($pageEnabled.error | ConvertTo-Json -Compress)) }
+            $pageEnabledErrorProperty = $pageEnabled.PSObject.Properties["error"]
+            if ($pageEnabledErrorProperty) {
+                throw ("Embedded Page.enable failed: " + ($pageEnabledErrorProperty.Value | ConvertTo-Json -Compress))
+            }
 
             # Ask a second session on the same target to select the browser-process
             # mode. Chromium rejects this with a specific error if the app's
@@ -701,8 +704,24 @@ try {
             $expression = "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-embedded-webview2-direct-observer'; document.body.appendChild(input); input.click(); return 'capri-embedded-webview2-direct-observer'; })()"
             Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 3 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
             $evaluation = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 3
-            if ($evaluation.error) { throw ("Embedded Runtime.evaluate failed: " + ($evaluation.error | ConvertTo-Json -Compress)) }
-            if ($evaluation.result.result.value -cne "capri-embedded-webview2-direct-observer") {
+            $evaluationErrorProperty = $evaluation.PSObject.Properties["error"]
+            if ($evaluationErrorProperty) {
+                throw ("Embedded Runtime.evaluate failed: " + ($evaluationErrorProperty.Value | ConvertTo-Json -Compress))
+            }
+            $evaluationResultProperty = $evaluation.PSObject.Properties["result"]
+            $remoteResultObject = if ($evaluationResultProperty) { $evaluationResultProperty.Value } else { $null }
+            $remoteValueProperty = if ($remoteResultObject) {
+                $remoteResultProperty = $remoteResultObject.PSObject.Properties["result"]
+                if ($remoteResultProperty -and $remoteResultProperty.Value) {
+                    $remoteResultProperty.Value.PSObject.Properties["value"]
+                } else {
+                    $null
+                }
+            } else {
+                $null
+            }
+            if (-not $remoteValueProperty -or
+                $remoteValueProperty.Value -cne "capri-embedded-webview2-direct-observer") {
                 throw "Embedded WebView2 Runtime.evaluate did not return the expected synthetic probe value."
             }
 
