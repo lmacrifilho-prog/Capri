@@ -443,3 +443,11 @@ Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Nã
 - **Limite:** o teste usa um worker controlado por fixture. Ele comprova a posse do permit e evita fan-out de workers após timeout; não demonstra cancelamento de ToSocketAddrs, não força a interrupção do resolvedor do Windows e não substitui testes NRPT/VPN/split DNS ou de travamento real do resolver.
 - Código permanece na branch isolada research/M0012-dns-worker-bound; nada dessa pesquisa foi integrado à PR #32. R2/R8 permanecem **PARTIALLY MITIGATED / RESIDUAL** até validação mais ampla e decisão sobre resolver cancelável.
 - Evidência detalhada: 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
+
+
+## Atualização M0012 — 2026-12-29
+
+- A contenção DNS após timeout foi testada isoladamente em Windows x64 (CI #52391503285) e integrada à PR #32 no commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49`. O teste mantém o único permit dentro do worker, impede um segundo worker enquanto o primeiro permanece ativo e demonstra recuperação após liberação. Limite mantido: não cancela `ToSocketAddrs` à força.
+- Evidência: `07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-2026-12-29.md`.
+- CI integrada atual #52527845417 e feature graph #52527845515 ainda em andamento na última consulta. Nenhum risco foi fechado com base apenas no teste isolado.
+- R2 permanece `MITIGATED WITH RESIDUAL`; R8 `PARTIALLY MITIGATED — RESIDUAL`; R5 `OPEN` pela licença dos quatro pacotes Capri; R6/Browser `OPEN/BLOCKED`.
