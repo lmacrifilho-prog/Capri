@@ -12,14 +12,17 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, Ordering},
 };
+#[cfg(feature = "ci-browser-fsa-permission-smoke")]
+use std::sync::atomic::AtomicUsize;
 use std::thread;
 use std::time::Duration;
 use windows_webview::{
-    ControllerOptions, EnvironmentOptions, PermissionKind, PermissionState, WebResourceResponse,
-    WebViewWindow,
+    ControllerOptions, EnvironmentOptions, PermissionState, WebResourceResponse, WebViewWindow,
 };
+#[cfg(feature = "ci-browser-fsa-permission-smoke")]
+use windows_webview::PermissionKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserLaunchError {
