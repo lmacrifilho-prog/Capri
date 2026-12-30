@@ -1,3 +1,20 @@
+## CONTEXTO PRIORITÁRIO — M0012 — 2026-12-30
+
+Use este bloco antes dos handoffs históricos abaixo.
+
+- Branch de trabalho documental: `research/M0012-app-owned-browser-cancel-proof`; HEAD `ad4318bfc894183a0bcf1119666e46cbf6ae3979`.
+- PR #32 segue Draft/open/não merged em `integration/M0012-browser-supply-chain`, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; `main` inalterada `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Missão M0012 segue **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 PASS aplica-se apenas ao slice MCP; Browser FR-014 continua Must.
+- FSA runs `52853567798`, `52853293665`, `52852566002`, `52847356061` continuam QUEUED; integrated PR #32 run `52844690388` PENDING; feature graph `52844690363` QUEUED. Sem resultados novos.
+- Stable Evergreen 159.0.4402.78 ainda não comprovou browser-process cancellation dos três FSA pickers. Canary/Dev são diagnósticos; não usar como substitutos de Stable.
+- Sessão Browser pode ser encerrada fechando sua janela do SO (WebView2/proxy/profile cleanup); ainda não há handle central e ação stop/revoke no painel.
+- DNS: não integrar `rama-dns 0.5.0` sem correções: concorrência liberada antes da callback nativa, parser sem cap interno e semântica single-label não forçada para FQDN. R2/R8 ficam com residual.
+- R5 aberto: 4 crates Capri sem licença explícita e obrigações transitivas pendentes. Não atribuir licenças sem decisão do titular.
+- CR-0001 draft sem aprovação; não mudar baseline Must nem marcar DONE por deferimento implícito.
+- B-008 GATED; nenhum grant Sensitive/Destructive, OAuth, STDIO, tools/call ou resources/read.
+
+Evidência DNS: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md
+
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 
 - Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código/CI `7d5847ad7ac6a79680861241a03f270d1e0db6f4`.
