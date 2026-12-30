@@ -1,6 +1,6 @@
 # Registro de riscos vivo — Capri
 
-**Atualizado:** 2026-12-22 (America/Sao_Paulo)  
+**Atualizado:** 2026-12-30 (America/Sao_Paulo)
 **Evidência M0008:** CI #50397034238 — 2/2 jobs SUCCESS, commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
 
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
@@ -411,3 +411,22 @@ Evidências:
 - `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md` — avaliação fonte/versão/licença/API/dependências/cancelamento Rama DNS.
 
 Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Não promover R6 até o handshake e o evento real passarem nos dois ambientes Windows pertinentes. M0012 permanece IN_PROGRESS; PR #32 Draft; `main` inalterada.
+
+
+## M0012 — reavaliação técnica DNS, Browser e fila CI (2026-12-30)
+
+| ID | Estado | Atualização de evidência |
+|---|---|---|
+| M0012-R2 | **MITIGATED WITH RESIDUAL — OPEN FOR CLOSEOUT** | A implementação atual continua usando resolver OS bloqueante com 5 s de deadline, gate global de uma vaga, rejeição de endereços proibidos e pinning no socket. A revisão aprofundada de `rama-dns 0.5.0` não autoriza integração: embora a vida útil FFI da callback seja cuidadosa, a vaga externa é liberada ao abandonar o stream antes da callback nativa, o parser acumula RRset sem limite interno e single-label names não são forçados a FQDN. Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md. |
+| M0012-R5 | **OPEN — LICENSE/OBLIGATION REVIEW** | O cargo audit/SBOM aprovado em run anterior não resolve revisão jurídica. As quatro crates próprias sem `license` explícito permanecem pendentes de decisão do titular; não inferir MIT/Apache ou normalizar metadados proprietários sem aprovação. O CI integrado da PR #32 está pendente na última consulta. |
+| M0012-R6 | **OPEN — STABLE FSA RUNTIME UNVERIFIED** | FSA browser-process continua bloqueando a navegação em runtime Evergreen Stable 159 quando só chega evento legado. Canary/Dev probes atuais são estritamente diagnósticos e permanecem na fila; só evento browser-process emitido pelo handler da Capri, para os três pickers, com `AbortError`, pode provar cobertura. Fechar a janela do SO termina manualmente a sessão isolada, mas ainda falta controle central da sessão no painel. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Não aceitar cancelamento forçado. Resolver atual pode permanecer no worker após timeout até o SO retornar, com gate retido. `rama-dns` não foi aprovado para substituir esta implementação; requisitos para PoC constam no relatório aprofundado. |
+
+- CI monitoradas (última leitura de 2026-12-30): 4 FSA runs `queued`; PR #32 validation `pending`; feature graph `queued`. Ausência de execução não é PASS nem FAIL.
+- R1 continua mitigado apenas para metadados MCP; conteúdo remoto e Browser permanecem não confiáveis.
+- R3 continua mitigado por escopo: OAuth/bearer/credenciais não implementados por DEC-020.
+- R4 continua mitigado por escopo: STDIO/child process não habilitado.
+- R7 continua mitigado por guard de Dispatcher; execução MCP remota continua desabilitada.
+- B-008 permanece GATED; nenhum grant Sensitive/Destructive.
+
+**Regra de encerramento preservada:** nenhuma mudança de estado para DONE até todas as condições Must receberem evidência e revisão válidas, riscos críticos serem resolvidos ou explicitamente aceitos no processo correto, e revisão humana ser concluída.
