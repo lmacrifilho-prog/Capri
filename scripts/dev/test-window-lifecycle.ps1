@@ -992,10 +992,14 @@ try {
                     throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
                 }
 
-                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(2)
+                # Legacy cancel=true is applied inside InspectorPageAgent. The FSA
+                # implementation calls the FileChooserOpened probe before creating a native
+                # picker; with Page.enable event delivery enabled, require that exact event
+                # as well as the AbortError promise result below.
+                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
                 while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
                     try {
-                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
+                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 2
                         $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
                         if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
                             $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
@@ -1009,6 +1013,17 @@ try {
                 $fsaEventJson = if ($fsaEventObserved) {
                     $fsaEvent | ConvertTo-Json -Compress -Depth 12
                 } else { "not-observed" }
+                if (-not $fsaEventObserved) {
+                    throw ("{0} did not emit Page.fileChooserOpened under the app-owned legacy cancel=true policy." -f $probe.Api)
+                }
+                $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
+                if (-not ($fsaEventProperties -contains "frameId") -or
+                    $fsaEvent.mode -cne "selectSingle" -or
+                    ($fsaEventProperties -contains "backendNodeId") -or
+                    ($fsaEventProperties -contains "requestId") -or
+                    ($fsaEventProperties -contains "type")) {
+                    throw ("{0} did not emit the expected legacy FSA event shape (frameId + selectSingle, no renderer node, request or browser-process type): {1}" -f $probe.Api, $fsaEventJson)
+                }
 
                 $promiseExpression = "window.$($probe.ResultVariable)"
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
@@ -1035,12 +1050,8 @@ try {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
 
-                $fsaEventType = if ($fsaEventObserved -and $fsaEvent.PSObject.Properties["type"]) {
-                    [string]$fsaEvent.PSObject.Properties["type"].Value
-                } else { "absent" }
-                $fsaBackendNodeIdPresent = $fsaEventObserved -and ($fsaEvent.PSObject.Properties.Name -contains "backendNodeId")
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=$fsaEventObserved; Type=$fsaEventType; BackendNodeIdPresent=$fsaBackendNodeIdPresent; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} promise rejected with AbortError; passive event observed={1}; type={2}; backendNodeId={3}." -f $probe.Api, $fsaEventObserved, $fsaEventType, $fsaBackendNodeIdPresent)
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=true; Mode=$($fsaEvent.mode); FrameIdPresent=true; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
+                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and its promise rejected with AbortError under Capri's app-owned cancel=true policy." -f $probe.Api)
             }
         }
         finally {
