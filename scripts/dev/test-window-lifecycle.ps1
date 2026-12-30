@@ -1036,12 +1036,15 @@ try {
                     throw ("{0} did not emit Page.fileChooserOpened under the app-owned legacy cancel=true policy." -f $probe.Api)
                 }
                 $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
+                # Chromium's Page.fileChooserOpened event for the FSA picker APIs
+                # carries frameId only. Unlike <input type=file>, it has no mode or
+                # backendNodeId. Keep this separate from the legacy HTML-input proof.
                 if (-not ($fsaEventProperties -contains "frameId") -or
-                    $fsaEvent.mode -cne "selectSingle" -or
                     ($fsaEventProperties -contains "backendNodeId") -or
                     ($fsaEventProperties -contains "requestId") -or
-                    ($fsaEventProperties -contains "type")) {
-                    throw ("{0} did not emit the expected legacy FSA event shape (frameId + selectSingle, no renderer node, request or browser-process type): {1}" -f $probe.Api, $fsaEventJson)
+                    ($fsaEventProperties -contains "type") -or
+                    ($fsaEventProperties -contains "mode")) {
+                    throw ("{0} did not emit the expected FSA event shape (frameId only; no DOM node, request, mode or browser-process type): {1}" -f $probe.Api, $fsaEventJson)
                 }
 
                 $promiseExpression = "window.$($probe.ResultVariable)"
@@ -1082,7 +1085,7 @@ try {
                     throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
                 }
 
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; Mode=$($fsaEvent.mode); FrameIdPresent=true; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; FsaEventShape=frameId-only; FrameIdPresent=true; ModePresent=false; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
                 Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's app-owned cancel=true policy." -f $probe.Api)
             }
         }
