@@ -366,3 +366,6 @@ Este bloco é o snapshot mais recente disponível neste branch documental e prev
 - Evidências: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md` (interpretação corrigida), `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
 - R2/R8 continuam PARTIALLY MITIGATED com residual; R6 segue OPEN/BLOCKED até CI confirmar handshake e evento. R5 license review continua aberta.
 - Estado M0012 permanece **IN_PROGRESS / NOT_READY_FOR_DONE**. PR #32 permanece Draft, sem merge; `main` intocada.
+
+
+GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Actions runners" remains in Investigating / Actions Degraded Performance; mitigation is rolling out broadly and faster run starts are seen on pods where applied (official: https://www.githubstatus.com). This is service-level recovery only; Capri workflow runs last queried still had no status change since 22:31 UTC.
