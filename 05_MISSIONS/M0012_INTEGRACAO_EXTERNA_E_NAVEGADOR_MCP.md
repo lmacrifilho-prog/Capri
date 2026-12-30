@@ -303,3 +303,22 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
 - A correção necessária é centralizar/injetar o mesmo `Arc<Semaphore>` na composição de infraestrutura, mantê-lo no closure bloqueante e criar teste de saturação cruzada em ambos os sentidos, incluindo timeout. Não aumentar capacidade nem liberar permit ao timeout.
 - R2/R8 permanecem **PARTIALLY MITIGATED — RESIDUAL**. O pinning/validação de IP permanece; o limite global de worker não está satisfeito. Nenhum código foi alterado neste achado.
+
+
+## 28. Matriz real de runtime FSA e compatibilidade — 2026-12-30
+
+- Canary Preview 162.0.4496.0 foi aprovado como diagnóstico em x64 (run `52853567798`, job `163617030125`, artefato `18286872892`) e ARM64 nativo (run `52853293665`, job `163616129200`, artefato `18288215186`). Os três pickers emitiram evento browser-process com `mode=selectSingle` e tipo correto (`openFile`, `saveFile`, `directory`); todas as Promises rejeitaram `AbortError`; observador read-only sem policy própria; perfil isolado removido; processo terminou limpo.
+- Dev Preview 161.0.4465.0 ARM64 (run `52847356061`) aceitou o modo `cancel` e emitiu um evento de capability `openFile`, mas no probe FSA o evento veio sem campo `type`. O assert falhou fechado; Dev 161 não é PASS.
+- Evergreen Stable 159.0.4402.78 (run integrado PR #32 `52844690388`, job `163586881665`) passou pelos smoke tests não-Browser, mas o Browser reportou `enabled=false` e recusou continuar. Não houve fallback inseguro. A execução Stable dedicada `52852566002` falhou no `cargo fmt --check` antes de iniciar WebView2, portanto não conta como teste FSA.
+- Microsoft lista 159.0.4402.78 como Stable atual em 21/12/2026; Stable 160 estava planejado para 07/01/2027 e Stable 162 para 04/02/2027. Portanto, o PASS de Canary 162 não pode ser promovido para Stable em 30/12/2026.
+- Matriz e evidências: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md.
+- R6/FR-014 continua **OPEN / Must / BLOCKING** até prova equivalente no Evergreen Stable de produção ou decisão formal válida que preserve o requisito Must para uma missão futura. Não desativar gate nem aceitar modo legado.
+
+## 29. R5 — resultado de correção experimental de RustSec zbus — 2026-12-30
+
+- CI integrado da PR #32 (`52844690388`, job `163586881331`) gerou SBOMs CycloneDX 1.6 (456 + 58 + 59 + 154 = 727 componentes), mas `cargo audit --deny warnings` falhou por `RUSTSEC-2026-0740` em `zbus 6.9.0` (CVSS 5.5, publicado 29/12/2026).
+- A árvore reversa confirma a origem Linux do GPUI: `zbus` ← `ashpd`/`notify-rust`/`oo7` ← `gpui_platform_linux`; `cargo tree --target x86_64-pc-windows-msvc --invert zbus` produziu árvore vazia. O pacote é do grafo Linux no lockfile, não do caminho de execução Windows.
+- Teste isolado run `52864356034`, commit `725fee1badf4aa39eac2f7f766d561569f5a66f8`, executou `cargo update --package zbus --precise 6.11.1`, subiu `zbus 6.9.0 -> 6.11.1`, `zbus_macros 6.9.0 -> 6.11.1`, `zbus_utils 6.2.0 -> 6.2.2`, `zocket 0.2.1 -> 0.3.0`, `zoter 0.3.0 -> 0.3.1`, `zruntime 0.2.5 -> 0.3.1`; `cargo audit --file Cargo.lock --deny warnings` terminou SUCCESS sem advisories. Artefato `18288745685`, SHA-256 `b0a8bdd876936806ee1af908dd4cf7dcf71305cafa5b4e51d9e574f4778cf488`.
+- Isto é uma prova de atualização possível, ainda não uma correção aplicada no branch da PR #32. O lock da PR permanece em `zbus 6.9.0`; R5 continua OPEN. A atualização final deve passar audit, SBOM, x64/ARM64 build e review do grafo/atribuições de licença.
+- O aviso RustSec não deve ser suprimido. A atualização de lockfile é a solução proposta.
+
