@@ -1,0 +1,60 @@
+name: M0012 zbus lockfile remediation proof
+
+on:
+  push:
+    branches:
+      - research/M0012-zbus-lock-repro
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact research branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.1 --profile minimal
+          rustc +1.100.1 -vV
+
+      - name: Resolve patched zbus without changing manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.100.1 update --package zbus --precise 6.11.1
+          cargo +1.100.1 tree --locked --invert zbus --target x86_64-unknown-linux-gnu | tee zbus-reverse-dependency-tree.txt
+          cargo +1.100.1 tree --locked --invert zbus --target x86_64-pc-windows-msvc | tee zbus-windows-target-tree.txt
+
+      - name: Install pinned RustSec audit tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
+
+      - name: Audit refreshed lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.100.1 audit --file Cargo.lock --deny warnings | tee rustsec-audit-report.txt
+
+      - name: Upload exact lockfile and audit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: m0012-zbus-6.11.1-lock-remediation
+          path: |
+            Cargo.lock
+            zbus-reverse-dependency-tree.txt
+            zbus-windows-target-tree.txt
+            rustsec-audit-report.txt
+          if-no-files-found: warn
+          retention-days: 14
