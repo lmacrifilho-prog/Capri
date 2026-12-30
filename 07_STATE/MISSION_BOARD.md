@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-30  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-**M0012 ativa:** branch `integration/M0012-browser-supply-chain`, HEAD `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`; PR #32 Draft/open, não mesclada, base `mission/M0012-discovery-integration`.  
+**M0012 ativa:** branch `integration/M0012-browser-supply-chain`, HEAD de código `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`; commits posteriores apenas documentais; PR #32 Draft/open, não mesclada, base `mission/M0012-discovery-integration`.  
 **CI atual do HEAD:** Windows toolchain/workspace #52843644476 PENDING (x64, GUI Windows 11 e RustSec/SBOM aguardando runners); feature graph #52843644443 QUEUED.  
 **Browser:** Stable 159 legacy cancel/FSA #52841866580 QUEUED; Dev 161 strict app-owned FSA #52842808678 QUEUED.  
 **Última CI integrada concluída:** #52580734603 — x64 e supply chain SUCCESS; GUI falhou no gate fail-closed do Browser (`enabled=false`). Evidência do artefato inspecionado: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.  
