@@ -7,6 +7,7 @@ Continue diretamente a M0012 no repositório oficial `lmacrifilho-prog/Capri`, u
 - Estado M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser é Must e segue bloqueante.
 - FSA runs queued: Canary x64 `52853567798`; Canary Win11 ARM64 `52853293665`; Evergreen Stable 159 `52852566002`; Dev 161 `52847356061`.
 - PR #32 integrated validation `52844690388` pending; feature graph `52844690363` queued. Não declarar resultado sem logs/artifacts.
+- GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Actions runners" remains in Investigating / Actions Degraded Performance; mitigation is rolling out broadly and faster run starts are seen on pods where applied (official: https://www.githubstatus.com). This is service-level recovery only; Capri workflow runs last queried still had no status change since 22:31 UTC.
 - Stable Evergreen conhecido 159.0.4402.78 falhou em demonstrar browser-process mode; legado event com backendNodeId/type ausente deve falhar fechado. Canary/Dev não substituem Stable de produção.
 - Sessão Browser fecha manualmente pela janela do SO e encerra WebView2/proxy/tenta remover perfil temporário; painel não retém handle central nem tem stop/revoke central.
 - R2/R8: resolver atual usa `ToSocketAddrs` bloqueante com deadline/gate. Auditoria `rama-dns 0.5.0` identificou concorrência liberada quando stream é abandonado antes da callback native, parser sem limite de alocação interno, e semântica single-label não forçada a FQDN. NÃO integrar diretamente.
