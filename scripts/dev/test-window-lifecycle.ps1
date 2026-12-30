@@ -677,6 +677,19 @@ try {
         }
         $embeddedModeCancelAdvertised = $embeddedModeEnum -contains "cancel"
         $embeddedBooleanCancelAdvertised = $embeddedCancelParameterType -eq "boolean"
+        $embeddedPageEnableCommand = $embeddedPageDomain.commands |
+            Where-Object { $_.name -eq "enable" } |
+            Select-Object -First 1
+        $embeddedEnableFileChooserEventParameter = if ($embeddedPageEnableCommand) {
+            $embeddedPageEnableCommand.parameters |
+                Where-Object { $_.name -eq "enableFileChooserOpenedEvent" } |
+                Select-Object -First 1
+        } else {
+            $null
+        }
+        $embeddedEnableFileChooserEventAdvertised =
+            $embeddedEnableFileChooserEventParameter -and
+            $embeddedEnableFileChooserEventParameter.type -eq "boolean"
         @(
             "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
             "Transport=loopback-only; exact embedded WebView2 browser profile",
@@ -689,6 +702,9 @@ try {
             "CancelParameterPresent=$([bool]$embeddedCancelParameter)",
             "CancelParameterType=$embeddedCancelParameterType",
             "BooleanCancelAdvertised=$embeddedBooleanCancelAdvertised",
+            "PageEnableFileChooserOpenedEventParameterPresent=$([bool]$embeddedEnableFileChooserEventParameter)",
+            "PageEnableFileChooserOpenedEventParameterType=$(if ($embeddedEnableFileChooserEventParameter) { $embeddedEnableFileChooserEventParameter.type } else { 'absent' })",
+            "PageEnableFileChooserOpenedEventAdvertised=$embeddedEnableFileChooserEventAdvertised",
             "ProtocolSource=$embeddedProtocolUri"
         ) | Set-Content -LiteralPath ("{0}.embedded-cdp-schema.txt" -f $ScreenshotPath) -Encoding utf8
         if (-not $embeddedChooserMethod) {
@@ -697,7 +713,10 @@ try {
         if (-not $embeddedBooleanCancelAdvertised) {
             throw "The embedded WebView2 schema does not advertise the legacy cancel:boolean parameter."
         }
-        Write-Host ("PASS: embedded WebView2 schema advertises cancel:boolean; modern legacy cancel mode advertised={0}." -f $embeddedModeCancelAdvertised)
+        if (-not $embeddedEnableFileChooserEventAdvertised) {
+            throw "The embedded WebView2 schema does not advertise Page.enable(enableFileChooserOpenedEvent:boolean); FSA event corroboration would be inconclusive."
+        }
+        Write-Host ("PASS: embedded WebView2 schema advertises legacy cancel:boolean and independent FSA chooser event delivery; browser-process mode advertised={0}." -f $embeddedModeCancelAdvertised)
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
             Where-Object { $_.type -eq "page" } |
