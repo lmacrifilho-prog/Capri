@@ -842,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn timed_out_dns_worker_keeps_global_slot_until_resolver_returns() {
+    fn timed_out_dns_worker_keeps_gate_permit_until_resolver_returns() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::thread;
         use std::time::Instant;
