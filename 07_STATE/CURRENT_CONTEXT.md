@@ -1,5 +1,5 @@
-- **R5 adicional:** `vendor/rav1e/PATENTS` em PR #32 contém 14 caracteres U+FFFD em sete linhas, divergindo de `xiph/rav1e@v0.8.1`. Dez arquivos de fonte passaram comparação do backport com 32 macros, mas notice AOM precisa de restauração e validação de distribuição. Relatório: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
 ## CONTEXTO PRIORITÁRIO — M0012 — 2026-12-30
+- **R5 adicional:** `vendor/rav1e/PATENTS` em PR #32 contém 14 caracteres U+FFFD em sete linhas, divergindo de `xiph/rav1e@v0.8.1`. Dez arquivos de fonte passaram comparação do backport com 32 macros, mas notice AOM precisa de restauração e validação de distribuição. Relatório: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
 
 Use este bloco antes dos handoffs históricos abaixo.
 
