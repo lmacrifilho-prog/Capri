@@ -294,3 +294,12 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Estado R5: **OPEN**. A correção do notice, prova de packaging e decisão de licença das quatro crates Capri continuam necessárias. A auditoria anterior não cobre automaticamente o grafo atualizado e as mudanças vendorizadas da PR #32.
 - Nenhuma correção do arquivo vendorizado foi enviada nesta revisão, para não mover a branch integrada enquanto as execuções PR estão bloqueadas/em fila.
 
+
+## 27. R2/R8 — verificação de limite DNS entre subsistemas — 2026-12-30
+
+- A revisão estática encontrou dois semáforos independentes: um `OnceLock<Arc<Semaphore>>` no módulo `mcp_streamable_http.rs` (capacidade 1) e outro em `browser_network_proxy.rs` (capacidade 1). Os permits ficam retidos dentro do respectivo `spawn_blocking` até o resolver do SO retornar.
+- Portanto, cada fluxo impede acumular workers abandonados dentro do próprio módulo, mas a aplicação pode ter **até dois workers DNS bloqueantes simultâneos**, um MCP e um Browser. O limite “uma vaga global” citado em registros anteriores estava incorreto.
+- Os testes cobrem o timeout/retention de cada gate separadamente; não existe teste cruzado saturando MCP e Browser em conjunto.
+- Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
+- A correção necessária é centralizar/injetar o mesmo `Arc<Semaphore>` na composição de infraestrutura, mantê-lo no closure bloqueante e criar teste de saturação cruzada em ambos os sentidos, incluindo timeout. Não aumentar capacidade nem liberar permit ao timeout.
+- R2/R8 permanecem **PARTIALLY MITIGATED — RESIDUAL**. O pinning/validação de IP permanece; o limite global de worker não está satisfeito. Nenhum código foi alterado neste achado.
