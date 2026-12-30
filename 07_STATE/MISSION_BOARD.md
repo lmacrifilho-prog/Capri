@@ -1,6 +1,6 @@
 ## Snapshot prioritário — M0012 — 2026-12-30
 
-- Repositório oficial `lmacrifilho-prog/Capri`; branch documental de pesquisa `research/M0012-app-owned-browser-cancel-proof`, HEAD após atualização deste conjunto será identificado no commit mais recente. PR #32 segue Draft/open/não merged em `integration/M0012-browser-supply-chain`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Repositório oficial `lmacrifilho-prog/Capri`; branch documental de pesquisa `research/M0012-app-owned-browser-cancel-proof`. PR #32 segue Draft/open/não merged em `integration/M0012-browser-supply-chain`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
 - M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser continua Must.
 - FSA runs Canary x64 `52853567798`, Canary Win11 ARM64 `52853293665`, Evergreen Stable 159 `52852566002`, Dev 161 `52847356061` ainda QUEUED; PR #32 integrated validation `52844690388` PENDING; feature graph `52844690363` QUEUED. A última leitura dos run IDs não apresentou mudança desde 22:31 UTC.
 - GitHub Status às 22:56 UTC informou mitigação de runner em rollout amplo e melhora em pods tratados, mas Actions ainda degradado; isso não equivale a job Capri iniciado.
