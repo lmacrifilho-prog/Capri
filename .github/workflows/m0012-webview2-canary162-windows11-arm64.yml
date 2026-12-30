@@ -35,7 +35,7 @@ jobs:
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
           if ($LASTEXITCODE -ne 0) { throw "Rust 1.100.1 installation failed." }
           rustup target add --toolchain 1.100.1 aarch64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw "x64 MSVC target installation failed." }
+          if ($LASTEXITCODE -ne 0) { throw "ARM64 MSVC target installation failed." }
           rustc +1.100.1 -vV
 
       - name: Install and verify Microsoft Edge Canary ARM64 / WebView2 Preview Runtime
@@ -162,7 +162,7 @@ jobs:
             "InstallerSigner=$($signature.SignerCertificate.Subject)",
             "RuntimeSigner=$($runtimeSignature.SignerCertificate.Subject)",
             "BrowserSigner=$($edgeSignature.SignerCertificate.Subject)",
-            "ChecksumProvenance=locally computed; Microsoft Canary API does not publish a checksum for this Windows x64 release",
+            "ChecksumProvenance=locally computed; Microsoft Canary API does not publish a checksum for this Windows ARM64 release",
             "BrowserFolder=$browserFolder",
             "WebView2Executable=$webviewExecutable",
             "BrowserExecutable=$edgeExecutable"
@@ -256,7 +256,7 @@ jobs:
           Get-Command link.exe -ErrorAction Stop
           Write-Host ("MSVC host/target: {0} / {1}" -f $env:VSCMD_ARG_HOST_ARCH, $env:VSCMD_ARG_TGT_ARCH)
 
-      - name: Format, lint, test and build Capri x64
+      - name: Format, lint, test and build Capri native ARM64
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -275,7 +275,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\aarch64-pc-windows-msvc\release\capri.exe"
-          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Capri x64 release executable was not produced." }
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Capri native ARM64 release executable was not produced." }
           if (-not $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) { throw "Preview executable folder was not set." }
           $webviewExecutable = Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedgewebview2.exe"
           $actualVersion = (Get-Item -LiteralPath $webviewExecutable).VersionInfo.FileVersion
