@@ -146,19 +146,31 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
                     let file_chooser_opened = webview.on_dev_tools_protocol_event(
                         "Page.fileChooserOpened",
                         move |args| {
-                            if chooser_probe_decided_callback.swap(true, Ordering::AcqRel) {
-                                return;
-                            }
-
+                            let is_initial_probe = !chooser_probe_decided_callback
+                                .swap(true, Ordering::AcqRel);
                             let parameters = args.parameter_object_as_json();
                             if let Some(path) = file_chooser_event_result_path.as_ref() {
                                 let marker =
                                     format!("opened=true\nparameters={parameters}\n");
-                                if let Err(error) = write_browser_ci_marker(path, &marker) {
+                                let result = if is_initial_probe {
+                                    write_browser_ci_marker(path, &marker)
+                                } else {
+                                    append_browser_ci_marker(path, &marker)
+                                };
+                                if let Err(error) = result {
                                     eprintln!(
                                         "Could not record CI Browser file chooser event: {error}"
                                     );
                                 }
+                            }
+
+                            // The first synthetic HTML input event gates navigation.
+                            // In the CI-only FSA probe, preserve subsequent events too,
+                            // so a passive observer can verify the application's own
+                            // browser-process cancellation without installing a second
+                            // interception policy.
+                            if !is_initial_probe {
+                                return;
                             }
 
                             if confirms_browser_process_file_chooser_cancel(&parameters) {
@@ -347,6 +359,18 @@ fn write_browser_ci_marker(path: &std::path::Path, contents: &str) -> std::io::R
         let _ = std::fs::remove_file(&temporary_path);
     }
     result
+}
+
+/// Appends later chooser events to the CI-only marker after the initial navigation gate.
+fn append_browser_ci_marker(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    file.write_all(contents.as_bytes())?;
+    file.flush()
 }
 
 fn write_file_chooser_policy_marker(
