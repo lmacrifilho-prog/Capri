@@ -1,20 +1,15 @@
-## Snapshot vigente — M0012 — 2026-12-29
+## Snapshot vigente — M0012 — 2026-12-30
 
-- Repositório: `lmacrifilho-prog/Capri`.
-- Branch integrada da missão: `integration/M0012-browser-supply-chain`.
-- HEAD atual da branch/PR: `fc598563823b2510f2337b0251a450a508dfc1b5`. O commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` contém a extração do helper DNS e o teste determinístico; o commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` registra evidências/documentação sem alterar código; o HEAD atual `fc598563823b2510f2337b0251a450a508dfc1b5` sincroniza painel, handoff e prompt, sem alterar código.
-- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- PR #32: aberta, Draft, mergeable; base `mission/M0012-discovery-integration`; **não mesclada**.
-- M0012: `IN_PROGRESS / NOT_READY_FOR_DONE`. Os 7/7 AC PASS referem-se apenas ao slice MCP documentado; Browser FR-014/R6 continua Must e bloqueado.
-- Evidência DNS: pesquisa isolada #52391503285 SUCCESS (Windows x64, Rust 1.100.1, fmt, Clippy -D warnings, testes workspace e Release). O helper/teste foram incorporados ao branch integrado; a CI integrada atual ainda não terminou.
-- CI Windows integrada atual: [run #52528079645](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079645), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`; Windows x64, Windows 11 e RustSec/SBOM iniciaram na última consulta.
-- Feature graph: [run #52528079650](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079650), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`, em execução. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299, SHA-256 `721c00e60adb6f5dbfa0b1f470d1544002817a785cd8f1474396495b9831cd53`, sem caminho para `paste`, `ravif` ou `rav1e` no grafo analisado.
-- Browser research: branch `research/M0012-webview2-session-mode-ordered`, HEAD `789ddaba9702968381a063f83baf8ece690bc36d`; [run #52526271656](https://github.com/lmacrifilho-prog/Capri/actions/runs/52526271656) ainda aparecia em `fmt/Clippy/test/build`, sem resultado do probe incorporado. Essa branch é experimental e não foi integrada.
-- DNS: R2/R8 continuam com risco residual; a chamada do resolver do SO não pode ser cancelada à força. O teste comprova a contenção de workers após timeout, não cancelamento do resolver.
-- Supply chain: RustSec/SBOM e normalização dos metadados de terceiros têm evidência positiva; R5 continua aberto pela decisão de licença dos quatro pacotes Capri.
-- CR-0001: `DRAFT — AWAITING HUMAN DECISION`. FR-014 permanece Must; nenhuma mudança de escopo foi presumida.
-- B-008 segue GATED; não habilitar `tools/call`, `resources/read`, OAuth/bearer, STDIO/child process, browser pessoal ou grants Sensitive/Destructive.
-- Nenhum merge, release, alteração de `main`, aceitação de advisory ou aceitação humana de risco foi realizado.
+- Repositório: lmacrifilho-prog/Capri.
+- Branch integrada: integration/M0012-browser-supply-chain; HEAD/PR #32: 1bf1cec577e7cd49bc6d09655b7787e09d6813c3. PR #32 está aberta, Draft e não mesclada. main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- M0012: IN_PROGRESS / NOT_READY_FOR_DONE. 7/7 AC PASS aplica-se apenas ao slice MCP; FR-014-BROWSER continua Must e R6 OPEN/BLOCKED.
+- CI integrada mais recente #52580734603: Windows x64 MSVC e RustSec/SBOM SUCCESS; Windows 11 GUI FAIL no gate Browser enabled=false com Stable 159.0.4402.78. Falha fail-closed; navegação não iniciou.
+- Matriz runtime: Stable 159 e Beta 160 não anunciam mode; Dev 161 e Canary 162 anunciam mode=cancel. Os primeiros FSA probes Preview passaram, mas exigem revalidação sem segundo configurador externo. Relatório: 07_STATE/EVIDENCE/M0012/WEBVIEW2-RUNTIME-MATRIX-AND-FSA-EVIDENCE-2026-12-30.md.
+- Revalidações em fila: Stable 159 cancel=true + FSA #52841866580 e Dev 161 app-owned mode #52842141250. Ambos QUEUED na última consulta; nenhum resultado atribuído.
+- DNS: MAX_DNS_ANSWERS=32 foi backportado no commit acima. CI isolada #52578593773 passou; a CI x64 integrada também. O resolver do SO continua bloqueante e não foi substituído/cancelado; R2/R8 mantêm residual.
+- R5 continua OPEN: quatro crates Capri sem decisão de licença. CR-0001 segue DRAFT / AWAITING HUMAN DECISION. B-008 permanece GATED.
+- Sem merge, release, mudança de main, aceite de advisory/risco ou habilitação de execução MCP/browser pessoal.
+
 
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 

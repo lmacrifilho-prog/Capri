@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Na CI integrada #52367131459 / run `52367131459` (HEAD `139d34e`), Windows x64 (385 testes) e RustSec/SBOM passaram; Windows 11 GUI falhou somente no gate de file chooser, corretamente fail-closed. O normalizador SPDX passou 25/25 ocorrências de terceiros; a decisão de licença dos quatro pacotes próprios permanece pendente. Browser FR-014/R6 continuam bloqueados: Stable 159, Beta 160, Dev 161 e Canary 162 reproduziram evento legado com `backendNodeId` e sem `type`. Um handshake de capacidade está em teste numa branch isolada, sem resultado ainda. O adapter isolado WebView2 já existe em código, mas não é aceito como Browser entregue; navegação ao destino continua condicionada à prova browser-process. R2/R8 mantêm residual DNS e CR-0001 permanece sem aprovação.
+**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — o slice MCP mantém 7/7 AC PASS dentro do escopo documentado; PR #32 permanece Draft e não mesclada. O Browser FR-014/R6 continua Must e bloqueado. A matriz 2026-12-30 confirma que Stable 159 e Beta 160 não anunciam mode; Dev 161 e Canary 162 anunciam, mas os resultados iniciais de FSA ainda requerem revalidação com a Capri como único configurador. As CI de cancel=true no Stable 159 e de mode moderno app-owned no Dev 161 estão em fila; nenhum PASS de produção foi concedido. O backport DNS limita respostas únicas a 32, sem resolver a natureza bloqueante de ToSocketAddrs. R5/licenças, resíduos R2/R8 e CR-0001 continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -309,3 +309,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Limite: apenas Preview 162 / Windows Server 2022 x64. Não comprova Windows 11 ARM64/target x64 nem Evergreen/Stable de produção. R6/FR-014 Browser permanece OPEN/BLOCKED.
 - Próxima etapa: repetir em workflow isolado Windows 11 ARM64 com WebView2 x64 Canary 162. Preservar inalterado o gate Evergreen e não liberar navegação quando a prova falhar.
 - M0012 IN_PROGRESS; 7/7 AC PASS apenas no slice MCP. R5 OPEN; R2/R8 residual DNS; CR-0001 aguarda decisão humana; B-008 GATED; sem merge.
+
+## 26. Matriz WebView2 e revalidação app-owned — 2026-12-30
+
+A matriz de canais e os limites da prova estão registrados em 07_STATE/EVIDENCE/M0012/WEBVIEW2-RUNTIME-MATRIX-AND-FSA-EVIDENCE-2026-12-30.md. Stable Evergreen 159.0.4402.78 foi confirmado sem o parâmetro mode tanto em Windows 11 ARM64 host/target x64 quanto em Windows Server 2022 x64. Beta 160.0.4443.35 ARM64 também não anuncia mode. Dev 161.0.4465.0 e Canary 162.0.4494.0 anunciam mode=cancel; os primeiros probes FSA passaram, mas o harness também habilitava cancelamento em uma sessão externa. Por isso esses resultados não são tratados como prova final de propriedade da política pela Capri.
+
+Foram iniciadas duas revalidações isoladas: CI #52841866580 para Stable cancel=true e as três APIs FSA; CI #52842141250 para Dev 161 com a Capri como único configurador de mode=cancel. Ambas estavam QUEUED na última consulta; não atribuir PASS nem alterar os critérios até a conclusão.
+
+A CI integrada #52580734603, no HEAD 1bf1cec, passou Windows x64 e RustSec/SBOM, mas falhou no Browser smoke Windows 11 com Evergreen Stable 159 em enabled=false. A navegação permaneceu bloqueada. R6/FR-014-BROWSER continua OPEN / BLOCKED; PR #32 Draft, main inalterada.
+
+O limite DNS MAX_DNS_ANSWERS=32 foi backportado à branch integrada no commit 1bf1cec após CI isolada #52578593773 passar fmt, Clippy, testes e Release. A alteração limita respostas DNS únicas antes de construir o cliente; não cancela ToSocketAddrs à força. R2/R8 permanecem com residual.

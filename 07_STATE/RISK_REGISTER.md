@@ -463,3 +463,14 @@ Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Nã
 | M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Deadline DNS, permit único, shutdown limitado e contenção do worker reduzem impacto/fan-out. O resolver do sistema pode permanecer bloqueado até retornar; sem cancelamento forçado e sem prova NRPT/VPN/split DNS. |
 
 Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`, artifact #18165615174. R6 permanece OPEN; nenhum gate foi afrouxado. CR-0001 DRAFT/AWAITING HUMAN DECISION; FR-014 Must; B-008 GATED. PR #32 Draft; `main` inalterada.
+
+## M0012 — atualização runtime WebView2 / DNS answer bound (2026-12-30)
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R2 | MITIGATED WITH RESIDUAL | PR #32 inclui limite de 32 respostas DNS únicas antes da construção do cliente MCP. CI isolada #52578593773 passou fmt, Clippy, workspace tests e Release; o job x64 integrado também passou. O resolver do SO continua síncrono/bloqueante; a alteração não prova cancelamento de ToSocketAddrs, NRPT/VPN/split DNS ou ausência de travamento real. |
+| M0012-R5 | OPEN — LICENSE DECISION PENDING | RustSec/SBOM passaram na CI integrada #52580734603; quatro crates Capri permanecem sem license declarado. Nenhuma licença foi atribuída por inferência. |
+| M0012-R6 | OPEN — PRODUCTION RUNTIME BLOCKED | Stable 159.0.4402.78 (x64 em Windows Server 2022 e x64 em host Windows 11 ARM64) e Beta 160.0.4443.35 ARM64 não anunciam mode no schema CDP incorporado. Dev 161/Canary 162 anunciam mode=cancel; os primeiros FSA probes exigiram revalidação porque o observador também configurava o modo. CIs app-owned #52841866580 (Stable legacy cancel) e #52842141250 (Dev 161 modern) estavam QUEUED; nenhum PASS de produção. A CI integrada #52580734603 falhou fechada em enabled=false e não iniciou navegação. |
+| M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | Limite de respostas DNS, deadline, gate de worker e shutdown limitado reduzem alocação/fan-out. Não interrompem o resolver do sistema; sem cancelamento forçado e sem validação NRPT/VPN/split DNS. |
+
+Evidência consolidada: 07_STATE/EVIDENCE/M0012/WEBVIEW2-RUNTIME-MATRIX-AND-FSA-EVIDENCE-2026-12-30.md. Não promover R6, R2, R5 ou R8 além dos estados descritos. PR #32 Draft/open/não mesclada; CR-0001 continua aguardando decisão humana; main inalterada.
