@@ -283,3 +283,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - PR #32 continua Draft/open, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
 - R5: audit/SBOM de um run anterior passou, mas isso não fecha direitos/obrigações das 4 crates Capri sem metadados de licença. Nenhuma licença deve ser inferida. CR-0001 continua sem aprovação.
 - **Conclusão:** M0012 continua `IN_PROGRESS / NOT_READY_FOR_DONE`. Não alterar requisito Must, não aceitar risco por inferência e não mesclar/fechar PR ou publicar release.
+
+## 26. R5 — verificação de integridade do vendoring rav1e — 2026-12-30
+
+- Backport de fonte: comparação integral de 10 arquivos Rust com `xiph/rav1e@v0.8.1`; após reverter somente `pastey::item!` para `paste::item!`, todos os dez arquivos ficam idênticos ao upstream. Foram confirmadas 32 substituições nos 10 arquivos. Os mesmos dez arquivos correspondem aos blobs do fork de referência no PR #3442, fechado sem merge.
+- `LICENSE`, `README.md` e `build.rs` vendorizados são byte-idênticos à tag `v0.8.1`.
+- **Defeito encontrado:** `vendor/rav1e/PATENTS` contém 14 caracteres U+FFFD em sete linhas (60, 63, 73, 82, 84, 101, 105) onde upstream tem aspas tipográficas. O arquivo não é byte-idêntico e não pode ser declarado como notice preservado. O texto separado do AOM Patent License 1.0 precisa ser restaurado da origem autoritativa e entregue em documentação/legal notices quando um AV1 Implementation for distribuído.
+- A feature `ci-avif-encoder-smoke` ativa a cadeia opcional `image/avif` para teste de compilação; `image` permanece opcional no manifest de infraestrutura. Não foi demonstrado nesta revisão que a compilação padrão do produto distribui AV1.
+- Evidência detalhada: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
+- Estado R5: **OPEN**. A correção do notice, prova de packaging e decisão de licença das quatro crates Capri continuam necessárias. A auditoria anterior não cobre automaticamente o grafo atualizado e as mudanças vendorizadas da PR #32.
+- Nenhuma correção do arquivo vendorizado foi enviada nesta revisão, para não mover a branch integrada enquanto as execuções PR estão bloqueadas/em fila.
+
