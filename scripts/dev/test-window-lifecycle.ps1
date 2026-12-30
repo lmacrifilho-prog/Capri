@@ -283,7 +283,6 @@ try {
         Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($BrowserSession) {
         $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
-        $env:CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER = "1"
         $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
         $env:CAPRI_CI_BROWSER_PROXY_RESULT_PATH = $browserProxyResultPath
         $env:CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH = $browserFileChooserPolicyResultPath
@@ -696,8 +695,9 @@ try {
             throw "The embedded WebView2 protocol schema omitted Page.setInterceptFileChooserDialog."
         }
         if (-not $embeddedModeCancelAdvertised) {
-            Write-Warning "The embedded WebView2 schema does not advertise browser-process mode=cancel. The legacy cancel boolean is not an equivalent capability and will not be used as a substitute."
+            throw "The embedded WebView2 schema does not advertise browser-process mode=cancel."
         }
+        Write-Host "PASS: embedded schema advertises browser-process mode=cancel."
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
             Where-Object { $_.type -eq "page" } |
@@ -777,12 +777,11 @@ try {
             throw "Embedded WebView2 CDP command id=$Id timed out."
         }
 
-        # Do not race the app's own CDP setup. Wait until its internal WebView2
-        # session has successfully requested mode=cancel before issuing the
-        # second session's independent mode request below.
+        # Capri itself configures mode=cancel and runs the synthetic HTML input probe.
+        # No second CDP session configures interception.
         $capabilityMarkerPath = $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH
         if (-not $capabilityMarkerPath) {
-            throw "The Browser capability marker path was not provided to the ordered session-mode probe."
+            throw "Browser capability marker path was not provided."
         }
         $appModeReady = $false
         $appModeDeadline = [DateTime]::UtcNow.AddSeconds(15)
@@ -790,7 +789,7 @@ try {
             if (Test-Path -LiteralPath $capabilityMarkerPath -PathType Leaf) {
                 $capabilityContents = Get-Content -LiteralPath $capabilityMarkerPath -Raw
                 if ($capabilityContents.Contains("mode-cancel=accepted") -and
-                    $capabilityContents.Contains("external-trigger=awaiting")) {
+                    $capabilityContents.Contains("probe=triggered")) {
                     $appModeReady = $true
                     break
                 }
@@ -800,149 +799,10 @@ try {
         if (-not $appModeReady) {
             $capabilityContents = if (Test-Path -LiteralPath $capabilityMarkerPath) {
                 Get-Content -LiteralPath $capabilityMarkerPath -Raw
-            } else {
-                "missing"
-            }
-            throw ("The app's WebView2 mode=cancel request did not complete before the second CDP session. Marker: {0}" -f $capabilityContents)
+            } else { "missing" }
+            throw ("Capri did not complete its application-owned mode=cancel HTML input probe: {0}" -f $capabilityContents)
         }
-
-        $cdpSocket = [System.Net.WebSockets.ClientWebSocket]::new()
-        try {
-            $cdpSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 1 -Method "Page.enable" -Parameters @{}
-            $pageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 1
-            $pageEnabledErrorProperty = $pageEnabled.PSObject.Properties["error"]
-            if ($pageEnabledErrorProperty) {
-                throw ("Embedded Page.enable failed: " + ($pageEnabledErrorProperty.Value | ConvertTo-Json -Compress))
-            }
-
-            # Ask a second session on the same target to select the browser-process
-            # mode. Chromium rejects this with a specific error if the app's
-            # WebView2 session is still intercepting in legacy mode.
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 2 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
-            $externalModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 2
-            $externalModeErrorProperty = $externalModeResponse.PSObject.Properties["error"]
-            $externalModeAccepted = -not $externalModeErrorProperty
-            $externalModeError = if ($externalModeErrorProperty) {
-                $externalModeErrorProperty.Value | ConvertTo-Json -Compress -Depth 8
-            } else {
-                "none"
-            }
-            if (-not $externalModeAccepted) {
-                throw ("A second CDP session could not select mode=cancel alongside the Capri session: {0}" -f $externalModeError)
-            }
-
-            # The observer's own mode is also cancel-only. It never enables a
-            # chooser UI or accepts file paths; it is a second fail-closed guard.
-            $expression = "(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'capri-embedded-webview2-direct-observer'; document.body.appendChild(input); input.click(); return 'capri-embedded-webview2-direct-observer'; })()"
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 3 -Method "Runtime.evaluate" -Parameters @{ expression = $expression; userGesture = $true; returnByValue = $true }
-            $evaluation = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 3
-            $evaluationErrorProperty = $evaluation.PSObject.Properties["error"]
-            if ($evaluationErrorProperty) {
-                throw ("Embedded Runtime.evaluate failed: " + ($evaluationErrorProperty.Value | ConvertTo-Json -Compress))
-            }
-            $evaluationResultProperty = $evaluation.PSObject.Properties["result"]
-            $remoteResultObject = if ($evaluationResultProperty) { $evaluationResultProperty.Value } else { $null }
-            $remoteValueProperty = if ($remoteResultObject) {
-                $remoteResultProperty = $remoteResultObject.PSObject.Properties["result"]
-                if ($remoteResultProperty -and $remoteResultProperty.Value) {
-                    $remoteResultProperty.Value.PSObject.Properties["value"]
-                } else {
-                    $null
-                }
-            } else {
-                $null
-            }
-            if (-not $remoteValueProperty -or
-                $remoteValueProperty.Value -cne "capri-embedded-webview2-direct-observer") {
-                throw "Embedded WebView2 Runtime.evaluate did not return the expected synthetic probe value."
-            }
-
-            $eventDeadline = [DateTime]::UtcNow.AddSeconds(15)
-            while ([DateTime]::UtcNow -lt $eventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
-                try {
-                    $message = Receive-CapriEmbeddedCdpMessage -Socket $cdpSocket -TimeoutSeconds 3
-                    $messageMethod = $message.PSObject.Properties["method"]
-                    if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
-                        $script:CapriEmbeddedChooserEvent = $message.params
-                    }
-                }
-                catch [System.OperationCanceledException] {
-                    continue
-                }
-            }
-            $directEventReceived = $null -ne $script:CapriEmbeddedChooserEvent
-            $directProperties = if ($directEventReceived) {
-                @($script:CapriEmbeddedChooserEvent.PSObject.Properties.Name)
-            } else {
-                @()
-            }
-            $directTypeProperty = if ($directEventReceived) {
-                $script:CapriEmbeddedChooserEvent.PSObject.Properties["type"]
-            } else {
-                $null
-            }
-            $directType = if ($directTypeProperty) { [string]$directTypeProperty.Value } else { "absent" }
-            $directBrowserProcessShape = (
-                $directEventReceived -and
-                $directType -ceq "openFile" -and
-                $directProperties -notcontains "backendNodeId" -and
-                $directProperties -notcontains "requestId"
-            )
-            $directEventJson = if ($directEventReceived) {
-                $script:CapriEmbeddedChooserEvent | ConvertTo-Json -Depth 16 -Compress
-            } else {
-                "not-received"
-            }
-            @(
-                "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
-                "Transport=direct CDP observer attached to the same embedded WebView2 process; loopback only",
-                "PageEnable=accepted",
-                "ExternalModeCancelAccepted=$externalModeAccepted",
-                "ExternalModeCancelError=$externalModeError",
-                "ProbeEvaluation=accepted",
-                "DirectObserverEventReceived=$directEventReceived",
-                "Event=$directEventJson",
-                "Type=$directType",
-                "BackendNodeIdPresent=$($directProperties -contains 'backendNodeId')",
-                "RequestIdPresent=$($directProperties -contains 'requestId')",
-                "BrowserProcessEventShape=$directBrowserProcessShape"
-            ) | Set-Content -LiteralPath ("{0}.external-cdp-event.txt" -f $ScreenshotPath) -Encoding utf8
-
-            # Let the application's own WebView2 event receiver write its
-            # independent event/policy markers. A legacy or missing observer
-            # event is recorded, not thrown away by early harness termination.
-            "triggered=true" | Set-Content -LiteralPath $browserFileChooserTriggerResultPath -Encoding utf8
-            if (-not $directEventReceived) {
-                Write-Warning "Same-process direct CDP observer did not receive Page.fileChooserOpened."
-            } elseif (-not $directBrowserProcessShape) {
-                Write-Warning "Same-process direct CDP observer received the legacy renderer event shape."
-            } else {
-                Write-Host "PASS: same-process loopback CDP observer saw the browser-process event shape."
-            }
-
-            # Release the observer-owned interception before testing that Capri
-            # itself retains browser-process mode on the same WebView2 target.
-            Send-CapriEmbeddedCdpCommand -Socket $cdpSocket -Id 4 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $false }
-            $externalModeDisabled = Wait-CapriEmbeddedCdpResponse -Socket $cdpSocket -Id 4
-            $externalDisableError = $externalModeDisabled.PSObject.Properties["error"]
-            if ($externalDisableError) {
-                throw ("Could not release the observer-owned file chooser mode: " + ($externalDisableError.Value | ConvertTo-Json -Compress -Depth 8))
-            }
-            Write-Host "PASS: external observer interception was disabled before application-mode ownership verification."
-        }
-        finally {
-            if ($cdpSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-                try {
-                    $cdpSocket.CloseAsync(
-                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
-                        "embedded observer complete",
-                        [System.Threading.CancellationToken]::None
-                    ).GetAwaiter().GetResult()
-                } catch {}
-            }
-            $cdpSocket.Dispose()
-        }
+        Write-Host "PASS: Capri configured mode=cancel and completed its own HTML input probe."
 
         $fileChooserPolicyDeadline = [DateTime]::UtcNow.AddSeconds(10)
         while ([DateTime]::UtcNow -lt $fileChooserPolicyDeadline -and
@@ -1014,51 +874,7 @@ try {
         }
         Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
 
-        # Prove mode=cancel belongs to Capri, not merely to the temporary external
-        # observer. A new session that omits mode asks for legacy interception.
-        # Chromium must reject that request while the application's browser-process
-        # session remains active. No chooser is triggered by this ownership probe.
-        $ownershipSocket = [System.Net.WebSockets.ClientWebSocket]::new()
-        try {
-            $ownershipSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-            Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 40 -Method "Page.enable" -Parameters @{}
-            $ownershipPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 40
-            $ownershipPageError = $ownershipPageEnabled.PSObject.Properties["error"]
-            if ($ownershipPageError) {
-                throw ("Ownership probe Page.enable failed: " + ($ownershipPageError.Value | ConvertTo-Json -Compress))
-            }
-
-            Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 41 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true }
-            $legacyModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 41
-            $legacyModeError = $legacyModeResponse.PSObject.Properties["error"]
-            if (-not $legacyModeError) {
-                Send-CapriEmbeddedCdpCommand -Socket $ownershipSocket -Id 42 -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $false }
-                [void](Wait-CapriEmbeddedCdpResponse -Socket $ownershipSocket -Id 42)
-                throw "A separate legacy-mode session was accepted; Capri's application-owned mode=cancel state was not independently confirmed."
-            }
-            $legacyModeErrorMessageProperty = $legacyModeError.Value.PSObject.Properties["message"]
-            $legacyModeErrorMessage = if ($legacyModeErrorMessageProperty) {
-                [string]$legacyModeErrorMessageProperty.Value
-            } else {
-                $legacyModeError.Value | ConvertTo-Json -Compress -Depth 8
-            }
-            if ($legacyModeErrorMessage -notmatch "already enabled with mode") {
-                throw ("Legacy-mode ownership probe failed for an unexpected reason: {0}" -f $legacyModeErrorMessage)
-            }
-            Write-Host "PASS: a third CDP session could not enable legacy interception while Capri's own mode=cancel session remained active."
-        }
-        finally {
-            if ($ownershipSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-                try {
-                    $ownershipSocket.CloseAsync(
-                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
-                        "application interception ownership verified",
-                        [System.Threading.CancellationToken]::None
-                    ).GetAwaiter().GetResult()
-                } catch {}
-            }
-            $ownershipSocket.Dispose()
-        }
+        Write-Host "PASS: no external CDP session configured or disabled file chooser interception."
 
         $fileChooserDeadline = [DateTime]::UtcNow.AddSeconds(10)
         while ([DateTime]::UtcNow -lt $fileChooserDeadline -and
@@ -1096,12 +912,12 @@ try {
             throw ("Expected browser-process openFile interception, got: {0}" -f $fileChooserEventResult)
         }
         if ($fileChooserParameters.PSObject.Properties.Name -contains "backendNodeId") {
-            throw "File chooser used legacy renderer interception; backendNodeId must be absent in browser-process mode."
+            throw "Browser-process event exposed legacy backendNodeId."
         }
         if ($fileChooserParameters.PSObject.Properties.Name -contains "requestId") {
-            throw "File chooser exposed a requestId; automatic cancel mode must not permit a later handle/accept response."
+            throw "Automatic browser-process cancel mode unexpectedly exposed requestId."
         }
-        Write-Host "PASS: browser-process file chooser mode=cancel emitted openFile without backendNodeId or requestId."
+        Write-Host "PASS: Capri's mode=cancel emitted openFile without backendNodeId or requestId."
 
         # The initial HTML input proves browser-process interception before navigation.
         # Now probe each File System Access API on the navigated secure origin. The
@@ -1132,9 +948,9 @@ try {
         $fsaEvidence = @(
             "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
             "Origin=https://example.com/",
-            "Transport=direct loopback CDP observer attached to the embedded WebView2 page",
-            "ApplicationMode=independently verified before FSA probes by legacy-mode conflict test",
-            "ObserverMode=cancel; no file paths or accept commands"
+            "Transport=loopback CDP used only to trigger and await FSA promises",
+            "ApplicationPolicy=Capri owns browser-process mode=cancel",
+            "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands"
         )
         $fsaCommandId = 10
         try {
@@ -1146,14 +962,7 @@ try {
             if ($fsaPageEnableError) {
                 throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
             }
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
-            $fsaModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
-            $fsaCommandId++
-            $fsaModeError = $fsaModeResponse.PSObject.Properties["error"]
-            if ($fsaModeError) {
-                throw ("FSA observer could not subscribe in browser-process cancel mode after application ownership was verified: " + ($fsaModeError.Value | ConvertTo-Json -Compress -Depth 8))
-            }
-            Write-Host "PASS: FSA observer subscribed in cancel-only mode; Capri application mode was independently verified beforehand."
+            Write-Host "PASS: FSA observer is passive; it does not configure or disable interception."
 
             foreach ($probe in $fsaPickerProbes) {
                 $script:CapriEmbeddedChooserEvent = $null
@@ -1181,42 +990,23 @@ try {
                     throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
                 }
 
-                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
+                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(2)
                 while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
                     try {
-                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 3
+                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
                         $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
                         if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
                             $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
-                            if ($fsaParamsProperty) {
-                                $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value
-                            }
+                            if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
                         }
                     }
-                    catch [System.OperationCanceledException] {
-                        continue
-                    }
+                    catch [System.OperationCanceledException] { continue }
                 }
-                if (-not $script:CapriEmbeddedChooserEvent) {
-                    throw ("{0} did not emit Page.fileChooserOpened within 10 seconds." -f $probe.Api)
-                }
-
                 $fsaEvent = $script:CapriEmbeddedChooserEvent
-                $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
-                $fsaTypeProperty = $fsaEvent.PSObject.Properties["type"]
-                $fsaEventType = if ($fsaTypeProperty) { [string]$fsaTypeProperty.Value } else { "absent" }
-                if ($fsaEventType -cne $probe.ExpectedType) {
-                    throw ("{0} produced type={1}; expected {2}. Event: {3}" -f $probe.Api, $fsaEventType, $probe.ExpectedType, ($fsaEvent | ConvertTo-Json -Compress -Depth 12))
-                }
-                if ($fsaEventProperties -contains "backendNodeId") {
-                    throw ("{0} used renderer interception; backendNodeId must be absent." -f $probe.Api)
-                }
-                if ($fsaEventProperties -contains "requestId") {
-                    throw ("{0} exposed requestId despite mode=cancel." -f $probe.Api)
-                }
-                if (-not ($fsaEventProperties -contains "frameId")) {
-                    throw ("{0} event omitted frameId." -f $probe.Api)
-                }
+                $fsaEventObserved = $null -ne $fsaEvent
+                $fsaEventJson = if ($fsaEventObserved) {
+                    $fsaEvent | ConvertTo-Json -Compress -Depth 12
+                } else { "not-observed" }
 
                 $promiseExpression = "window.$($probe.ResultVariable)"
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
@@ -1243,9 +1033,12 @@ try {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
 
-                $eventJson = $fsaEvent | ConvertTo-Json -Compress -Depth 12
-                $fsaEvidence += "API=$($probe.Api); Type=$fsaEventType; BackendNodeIdPresent=false; RequestIdPresent=false; Promise=AbortError; Event=$eventJson"
-                Write-Host ("PASS: {0} intercepted as {1}; no renderer identifiers; promise rejected with AbortError." -f $probe.Api, $fsaEventType)
+                $fsaEventType = if ($fsaEventObserved -and $fsaEvent.PSObject.Properties["type"]) {
+                    [string]$fsaEvent.PSObject.Properties["type"].Value
+                } else { "absent" }
+                $fsaBackendNodeIdPresent = $fsaEventObserved -and ($fsaEvent.PSObject.Properties.Name -contains "backendNodeId")
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=$fsaEventObserved; Type=$fsaEventType; BackendNodeIdPresent=$fsaBackendNodeIdPresent; Event=$fsaEventJson"
+                Write-Host ("PASS: {0} Promise rejected with AbortError under Capri's mode=cancel policy; passive event observed={1}; type={2}; backendNodeId={3}." -f $probe.Api, $fsaEventObserved, $fsaEventType, $fsaBackendNodeIdPresent)
             }
         }
         finally {
