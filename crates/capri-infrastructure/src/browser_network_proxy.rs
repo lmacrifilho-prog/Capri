@@ -6,6 +6,7 @@
 //! The proxy accepts HTTPS CONNECT on port 443 only; plain HTTP and arbitrary ports fail closed.
 
 use crate::browser_navigation_policy::BrowserNavigationPolicy;
+use crate::dns_resolution_gate::shared_dns_resolution_gate;
 use capri_domain::mcp::McpServerEndpoint;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
@@ -16,7 +17,6 @@ use tokio::sync::{Semaphore, watch};
 use url::{Host, Url};
 
 const MAX_CONCURRENT_TUNNELS: usize = 8;
-const MAX_CONCURRENT_DNS_RESOLUTIONS: usize = 1;
 const MAX_DNS_ANSWERS: usize = 32;
 const MAX_CONNECT_HEADER_BYTES: usize = 8 * 1024;
 const CONNECT_HEADER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -374,12 +374,6 @@ fn parse_connect_target(authority: &str) -> Result<ConnectTarget, ProxyRequestFa
     })
 }
 
-fn dns_resolution_gate() -> Arc<Semaphore> {
-    static GATE: OnceLock<Arc<Semaphore>> = OnceLock::new();
-    GATE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_RESOLUTIONS)))
-        .clone()
-}
-
 /// Runs one blocking system-resolver call under a shared concurrency gate.
 ///
 /// The permit belongs to the blocking closure, not the async waiter. If the
@@ -422,7 +416,7 @@ async fn resolve_target_with_deadline(
     }
 
     let deadline = tokio::time::Instant::now() + DNS_RESOLUTION_TIMEOUT;
-    run_bounded_dns_lookup(dns_resolution_gate(), deadline, move || {
+    run_bounded_dns_lookup(shared_dns_resolution_gate(), deadline, move || {
         // The system resolver cannot be forcibly cancelled. Its permit remains
         // held until the blocking call exits, even after the async deadline.
         resolve_and_validate_target(&target)
