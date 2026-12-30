@@ -1,15 +1,14 @@
-## Snapshot prioritário — M0012 — 2026-12-30
+## Snapshot prioritário — M0012 — 2026-12-30 (atualização FSA/RustSec)
 
-- Repositório oficial `lmacrifilho-prog/Capri`; branch documental de pesquisa `research/M0012-app-owned-browser-cancel-proof`. PR #32 segue Draft/open/não merged em `integration/M0012-browser-supply-chain`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
-- M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser continua Must.
-- FSA runs Canary x64 `52853567798`, Canary Win11 ARM64 `52853293665`, Evergreen Stable 159 `52852566002`, Dev 161 `52847356061` ainda QUEUED; PR #32 integrated validation `52844690388` PENDING; feature graph `52844690363` QUEUED. A última leitura dos run IDs não apresentou mudança desde 22:31 UTC.
-- GitHub Status às 22:56 UTC informou mitigação de runner em rollout amplo e melhora em pods tratados, mas Actions ainda degradado; isso não equivale a job Capri iniciado.
-- R6 aberto: Evergreen Stable 159 ainda não prova cancelamento browser-process dos três FSA pickers. Canary/Dev são apenas diagnósticos. A janela da sessão Browser pode ser fechada manualmente, mas não há gerenciador/ação central no painel.
-- R2/R8 DNS com residual: resolver atual usa `ToSocketAddrs` bloqueante com gate; `rama-dns 0.5.0` não é integração direta segura (lease de concorrência liberada antes da callback atrasada, parser sem cap interno e single-label não forçado FQDN). Ver auditoria detalhada no registro de riscos.
-- R2/R8 correction: DNS gate is not global; MCP and Browser each define an independent capacity-1 OnceLock semaphore. Up to two blocking OS resolver workers may coexist; cross-subsystem saturation test missing. B-014 OPEN; evidence https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
-- R5 aberto: auditoria anterior de RustSec/SBOM não cobre o novo grafo atualizado da PR #32, cuja execução integrada ainda aguarda runner. Quatro crates Capri ainda aguardam decisão de licença. O backport local `rav1e` tem 32 substituições de macro estáticas e exatas, mas o arquivo `vendor/rav1e/PATENTS` contém 14 U+FFFD em sete linhas e não é idêntico ao upstream; correção/restauração e prova de notices de distribuição ainda necessárias. Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
-- CR-0001 continua DRAFT/AWAITING HUMAN DECISION; nenhuma mudança da baseline Must aprovada. B-008 continua GATED.
-- Nenhuma mesclagem, release, aceitação de risco, advisory suppression, grants Sensitive/Destructive, OAuth, STDIO ou ativação de tools MCP remotas ocorreu.
+- M0012 permanece **IN_PROGRESS / NOT_READY_FOR_DONE**.
+- 7/7 PASS permanece limitado ao slice MCP. FR-014 Browser é Must e permanece bloqueante.
+- Canary WebView2 Preview 162.0.4496.0: FSA três pickers PASS diagnóstico em x64 e ARM64. Dev Preview 161 não produziu campo type no evento FSA; Stable Evergreen 159.0.4402.78 recusou Browser com enabled=false. Não promover Canary a Stable.
+- R5: PR #32 ainda contém `zbus 6.9.0` e falha audit com RUSTSEC-2026-0740. Teste isolado com zbus 6.11.1 passou audit, mas não foi aplicado na PR.
+- R2/R8: dois semáforos independentes MCP/Browser, up to two blocked workers; B-014 requer um shared gate e mixed test.
+- R5 rav1e PATENTS still corrupted (14 U+FFFD / 7 lines); four internal crate licenses undecided.
+- PR #32 Draft/open/not merged, head be55c661c60d0ded69924678f06a30c4f02e7be7. Main 4940282a88f95b113654cf379df26d96cdd484f2 unchanged.
+- Research references: FSA https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md; DNS gate https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md; DNS resolver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md; rav1e https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
+- No merge, release, risk acceptance, requirement weakening, OAuth/STDIO, tools/call, resources/read or Sensitive/Destructive grants.
 
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 
