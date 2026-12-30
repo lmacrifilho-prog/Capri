@@ -19,6 +19,7 @@ Continue diretamente a M0012 no repositório oficial `lmacrifilho-prog/Capri`, u
 - Evidência nova DNS: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md
 
 ## Próxima sequência recomendada
+- **R2/R8 gate:** two independent capacity-1 statics mean aggregate up to two blocked DNS workers (MCP and Browser). Do not rely on the older “global one slot” wording. Centralize/inject a single Arc<Semaphore> and add a mixed MCP↔Browser saturation test plus timeout retention test; see https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
 
 1. Consultar os seis run IDs listados acima uma vez, inspecionar jobs/logs/artifacts para qualquer execução que tenha começado; não fazer novo push nas branches dos probes enquanto workflows com cancel-in-progress estiverem aguardando.
 2. Se Canary/Dev passarem, atualizar apenas evidência diagnóstica; não promover FR-014. Exigir resultado em Evergreen Stable para os três pickers (open/save/directory) com evento browser-process emitido pelo handler da Capri, mode selectSingle, tipos openFile/saveFile/directory, sem backendNodeId/requestId e promessas rejeitadas com AbortError. Observer deve permanecer passivo durante probes.
