@@ -1,3 +1,15 @@
+## Snapshot prioritário — M0012 — 2026-12-30
+
+- Repositório oficial `lmacrifilho-prog/Capri`; branch documental de pesquisa `research/M0012-app-owned-browser-cancel-proof`, HEAD após atualização deste conjunto será identificado no commit mais recente. PR #32 segue Draft/open/não merged em `integration/M0012-browser-supply-chain`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser continua Must.
+- FSA runs Canary x64 `52853567798`, Canary Win11 ARM64 `52853293665`, Evergreen Stable 159 `52852566002`, Dev 161 `52847356061` ainda QUEUED; PR #32 integrated validation `52844690388` PENDING; feature graph `52844690363` QUEUED. A última leitura dos run IDs não apresentou mudança desde 22:31 UTC.
+- GitHub Status às 22:56 UTC informou mitigação de runner em rollout amplo e melhora em pods tratados, mas Actions ainda degradado; isso não equivale a job Capri iniciado.
+- R6 aberto: Evergreen Stable 159 ainda não prova cancelamento browser-process dos três FSA pickers. Canary/Dev são apenas diagnósticos. A janela da sessão Browser pode ser fechada manualmente, mas não há gerenciador/ação central no painel.
+- R2/R8 DNS com residual: resolver atual usa `ToSocketAddrs` bloqueante com gate; `rama-dns 0.5.0` não é integração direta segura (lease de concorrência liberada antes da callback atrasada, parser sem cap interno e single-label não forçado FQDN). Ver auditoria detalhada no registro de riscos.
+- R5 aberto: auditoria anterior de RustSec/SBOM não cobre o novo grafo atualizado da PR #32, cuja execução integrada ainda aguarda runner. Quatro crates Capri ainda aguardam decisão de licença. O backport local `rav1e` tem 32 substituições de macro estáticas e exatas, mas o arquivo `vendor/rav1e/PATENTS` contém 14 U+FFFD em sete linhas e não é idêntico ao upstream; correção/restauração e prova de notices de distribuição ainda necessárias. Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
+- CR-0001 continua DRAFT/AWAITING HUMAN DECISION; nenhuma mudança da baseline Must aprovada. B-008 continua GATED.
+- Nenhuma mesclagem, release, aceitação de risco, advisory suppression, grants Sensitive/Destructive, OAuth, STDIO ou ativação de tools MCP remotas ocorreu.
+
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 
 - Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código/CI `7d5847ad7ac6a79680861241a03f270d1e0db6f4`.
@@ -26,7 +38,7 @@
 
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-25  
+**Atualizado:** 2026-12-30  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch M0012:** `mission/M0012-discovery-integration`.  
 **PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** merged na branch M0009 em 2026-12-24. **PR #14 (M0012):** Draft e aberta, base M0009.
 
@@ -43,7 +55,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS somente no slice MCP delimitado; DoD bloqueado por Browser/CR-0001, R5 audit BLOCKED (SBOM PASS; RustSec nega 2 advisories unmaintained), R2/R8 e CI integrada final; #1594 Windows x64 + GUI PASS, supply-chain FAIL; PR #16/#22 mergeable** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS somente MCP; R6/FR-014 FSA Stable não verificado; R5 OPEN (PATENTS rav1e corrompido + 4 licenças internas pendentes); R2/R8 residual; CI atual queued/pending; PR #32 Draft** | M0009, M0011 — integração/revisão pendente |
 
 ## M0008 — critérios
 
