@@ -430,3 +430,6 @@ Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Nã
 - B-008 permanece GATED; nenhum grant Sensitive/Destructive.
 
 **Regra de encerramento preservada:** nenhuma mudança de estado para DONE até todas as condições Must receberem evidência e revisão válidas, riscos críticos serem resolvidos ou explicitamente aceitos no processo correto, e revisão humana ser concluída.
+
+
+GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Actions runners" remains in Investigating / Actions Degraded Performance; mitigation is rolling out broadly and faster run starts are seen on pods where applied (official: https://www.githubstatus.com). This is service-level recovery only; Capri workflow runs last queried still had no status change since 22:31 UTC.
