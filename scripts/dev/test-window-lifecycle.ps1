@@ -1133,8 +1133,8 @@ try {
             "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
             "Origin=https://example.com/",
             "Transport=direct loopback CDP observer attached to the embedded WebView2 page",
-            "ApplicationMode=independently verified before FSA probes by legacy-mode conflict test",
-            "ObserverMode=cancel; no file paths or accept commands"
+            "ApplicationMode=Capri-owned mode=cancel; independently verified by legacy-mode conflict test",
+            "ObserverMode=read-only; no Page.setInterceptFileChooserDialog command; no file paths or accept commands"
         )
         $fsaCommandId = 10
         try {
@@ -1146,17 +1146,11 @@ try {
             if ($fsaPageEnableError) {
                 throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
             }
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.setInterceptFileChooserDialog" -Parameters @{ enabled = $true; mode = "cancel" }
-            $fsaModeResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
-            $fsaCommandId++
-            $fsaModeError = $fsaModeResponse.PSObject.Properties["error"]
-            if ($fsaModeError) {
-                throw ("FSA observer could not subscribe in browser-process cancel mode after application ownership was verified: " + ($fsaModeError.Value | ConvertTo-Json -Compress -Depth 8))
-            }
-            Write-Host "PASS: FSA observer subscribed in cancel-only mode; Capri application mode was independently verified beforehand."
+            Write-Host "PASS: FSA observer is read-only; Capri's application-owned mode=cancel is the only active interception policy."
 
             foreach ($probe in $fsaPickerProbes) {
-                $script:CapriEmbeddedChooserEvent = $null
+                $eventContentsBefore = Get-Content -LiteralPath $browserFileChooserEventResultPath -Raw
+                $baselineEventCount = ([regex]::Matches($eventContentsBefore, "(?m)^parameters=")).Count
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
                     expression = $probe.Expression
                     userGesture = $true
@@ -1181,32 +1175,37 @@ try {
                     throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
                 }
 
+                # This CDP session is read-only. The application-owned WebView2
+                # session must emit and record the event that cancels the FSA Promise.
                 $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
-                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
-                    try {
-                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 3
-                        $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
-                        if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
-                            $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
-                            if ($fsaParamsProperty) {
-                                $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value
-                            }
+                $fsaEvent = $null
+                $fsaEventJson = "not-observed"
+                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $fsaEvent) {
+                    $eventContents = Get-Content -LiteralPath $browserFileChooserEventResultPath -Raw
+                    $eventMatches = [regex]::Matches($eventContents, "(?m)^parameters=(.+)$")
+                    if ($eventMatches.Count -gt $baselineEventCount) {
+                        $fsaEventJson = $eventMatches[$eventMatches.Count - 1].Groups[1].Value
+                        try {
+                            $fsaEvent = $fsaEventJson | ConvertFrom-Json -ErrorAction Stop
                         }
+                        catch {
+                            throw ("{0} application event marker contained invalid JSON: {1}" -f $probe.Api, $fsaEventJson)
+                        }
+                        break
                     }
-                    catch [System.OperationCanceledException] {
-                        continue
-                    }
+                    Start-Sleep -Milliseconds 100
                 }
-                if (-not $script:CapriEmbeddedChooserEvent) {
-                    throw ("{0} did not emit Page.fileChooserOpened within 10 seconds." -f $probe.Api)
+                if (-not $fsaEvent) {
+                    throw ("{0} was not recorded by Capri's own Page.fileChooserOpened handler while the observer remained read-only." -f $probe.Api)
                 }
 
-                $fsaEvent = $script:CapriEmbeddedChooserEvent
                 $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
-                $fsaTypeProperty = $fsaEvent.PSObject.Properties["type"]
-                $fsaEventType = if ($fsaTypeProperty) { [string]$fsaTypeProperty.Value } else { "absent" }
+                $fsaEventType = [string]$fsaEvent.type
+                if ($fsaEvent.mode -cne "selectSingle") {
+                    throw ("{0} emitted unexpected chooser mode: {1}" -f $probe.Api, $fsaEventJson)
+                }
                 if ($fsaEventType -cne $probe.ExpectedType) {
-                    throw ("{0} produced type={1}; expected {2}. Event: {3}" -f $probe.Api, $fsaEventType, $probe.ExpectedType, ($fsaEvent | ConvertTo-Json -Compress -Depth 12))
+                    throw ("{0} produced type={1}; expected {2}. Event: {3}" -f $probe.Api, $fsaEventType, $probe.ExpectedType, $fsaEventJson)
                 }
                 if ($fsaEventProperties -contains "backendNodeId") {
                     throw ("{0} used renderer interception; backendNodeId must be absent." -f $probe.Api)
@@ -1244,8 +1243,8 @@ try {
                 }
 
                 $eventJson = $fsaEvent | ConvertTo-Json -Compress -Depth 12
-                $fsaEvidence += "API=$($probe.Api); Type=$fsaEventType; BackendNodeIdPresent=false; RequestIdPresent=false; Promise=AbortError; Event=$eventJson"
-                Write-Host ("PASS: {0} intercepted as {1}; no renderer identifiers; promise rejected with AbortError." -f $probe.Api, $fsaEventType)
+                $fsaEvidence += "API=$($probe.Api); EventSource=CapriApplicationHandler; ObserverInterception=disabled; Type=$fsaEventType; BackendNodeIdPresent=false; RequestIdPresent=false; Promise=AbortError; Event=$eventJson"
+                Write-Host ("PASS: Capri's own mode=cancel intercepted {0} as {1}; read-only observer did not configure interception; Promise rejected with AbortError." -f $probe.Api, $fsaEventType)
             }
         }
         finally {
