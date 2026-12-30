@@ -1,3 +1,4 @@
+- R2/R8: two independent DNS semaphores (MCP=1, Browser=1), not one global gate; combined up to two blocking workers. B-014 requires one shared semaphore and mixed saturation/timeout tests. Evidence: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
 ## CONTEXTO PRIORITÁRIO — M0012 — 2026-12-30
 - **R5 adicional:** `vendor/rav1e/PATENTS` em PR #32 contém 14 caracteres U+FFFD em sete linhas, divergindo de `xiph/rav1e@v0.8.1`. Dez arquivos de fonte passaram comparação do backport com 32 macros, mas notice AOM precisa de restauração e validação de distribuição. Relatório: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
 
