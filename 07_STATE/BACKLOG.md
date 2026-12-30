@@ -15,6 +15,7 @@
 | B-011 | Aplicar privacidade do repositório conforme DEC-004 | DEC-004 / DEC-019 | Must decision | **N/A_APPROVED — DEC-019** — visibilidade pública explicitamente aceita pelo responsável; não é requisito nem bloqueio; nenhuma mudança necessária |
 | B-012 | Alinhar limites de ID e serialização JSON entre Domain e catálogo SQLite de Skills | Revisão de código M0010 | Must para persistência coerente | **RESOLVED / PASS** — V1/V2 preservadas; V3 amplia `files_json` para 1 MiB; SHA-256 runtime; testes migração V1→V3, V2→V3, SkillId 96 caracteres e round-trip JSON escapado; CI PR #51429298118 2/2 SUCCESS (Windows x64 + Windows 11); evidência `CI-RUN-51429298118-2026-12-23.md` |
 | B-013 | Restaurar integridade do aviso AOM PATENTS vendorizado de rav1e e provar sua entrega nos pacotes binários quando a feature AV1 estiver ativa | M0012-R5 | Must para supply-chain closeout | OPEN — cópia atual contém 14 U+FFFD em sete linhas; comparar/restaurar bytes upstream e validar pacote legal-notices; evidência `R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md` |
+| B-014 | Unificar o limite de workers DNS entre MCP e Browser e provar saturação cruzada | M0012-R2/R8 | Must para closeout seguro | OPEN — dois semáforos module-local com capacidade 1 permitem até dois workers simultâneos; exigir um gate `Arc<Semaphore>` compartilhado e teste mixed MCP/Browser com timeout |
 
 ## Regras
 
