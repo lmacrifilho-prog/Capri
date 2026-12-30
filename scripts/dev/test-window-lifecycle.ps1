@@ -949,12 +949,16 @@ try {
             "Origin=https://example.com/",
             "Transport=loopback CDP used only to trigger and await FSA promises",
             "ApplicationPolicy=Capri configured legacy enabled=true,cancel=true",
-            "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands"
+            "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands",
+            "ObserverPageEnableEventSubscription=enableFileChooserOpenedEvent true; event delivery only",
+            "ObserverPageEnableEventSubscription=enableFileChooserOpenedEvent true; event delivery only"
         )
         $fsaCommandId = 10
         try {
             $fsaSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{}
+            # Subscribe this read-only session to chooser events even though it does not own interception.
+            # enableFileChooserOpenedEvent changes event delivery only; it does not set/cancel a file picker.
+            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{ enableFileChooserOpenedEvent = $true }
             $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
             $fsaCommandId++
             $fsaPageEnableError = $fsaPageEnabled.PSObject.Properties["error"]
