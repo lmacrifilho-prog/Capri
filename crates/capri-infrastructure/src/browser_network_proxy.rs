@@ -9,7 +9,7 @@ use crate::browser_navigation_policy::BrowserNavigationPolicy;
 use crate::dns_resolution_gate::shared_dns_resolution_gate;
 use capri_domain::mcp::McpServerEndpoint;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
