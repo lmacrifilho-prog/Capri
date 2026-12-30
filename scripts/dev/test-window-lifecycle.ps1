@@ -950,7 +950,6 @@ try {
             "Transport=loopback CDP used only to trigger and await FSA promises",
             "ApplicationPolicy=Capri configured legacy enabled=true,cancel=true",
             "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands",
-            "ObserverPageEnableEventSubscription=enableFileChooserOpenedEvent true; event delivery only",
             "ObserverPageEnableEventSubscription=enableFileChooserOpenedEvent true; event delivery only"
         )
         $fsaCommandId = 10
