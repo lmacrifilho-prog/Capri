@@ -4,6 +4,7 @@
 Continue diretamente a M0012 no repositório oficial `lmacrifilho-prog/Capri`, usando a conta GitHub Primary. O branch documental de pesquisa é `research/M0012-app-owned-browser-cancel-proof`, HEAD `ad4318bfc894183a0bcf1119666e46cbf6ae3979`. A PR #32 continua na branch `integration/M0012-browser-supply-chain`, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; não confundir as branches. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 
 ## Snapshot prioritário — 2026-12-30
+- R5 adicional: restaurar `vendor/rav1e/PATENTS` byte a byte a partir de `xiph/rav1e@v0.8.1`; 14 U+FFFD foram confirmados em sete linhas. Ver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
 
 - Estado M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser é Must e segue bloqueante.
 - FSA runs queued: Canary x64 `52853567798`; Canary Win11 ARM64 `52853293665`; Evergreen Stable 159 `52852566002`; Dev 161 `52847356061`.
