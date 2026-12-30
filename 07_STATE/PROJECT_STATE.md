@@ -1,3 +1,20 @@
+## Snapshot prioritário — M0012 — verificação 2026-12-30
+
+Este bloco é o snapshot mais recente disponível neste branch documental e prevalece sobre snapshots históricos abaixo. Ele não representa merge nem release.
+
+- Repositório oficial: `lmacrifilho-prog/Capri`. Branch documental de pesquisa: `research/M0012-app-owned-browser-cancel-proof`; HEAD após auditoria DNS: `ad4318bfc894183a0bcf1119666e46cbf6ae3979`.
+- Branch integrada da PR #32: `integration/M0012-browser-supply-chain`; PR #32 aberta/Draft/não merged; head `be55c661c60d0ded69924678f06a30c4f02e7be7`; base `e38b119ac9c9248cdc040594e0d8169dd34b9dac`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2` — inalterada.
+- M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS vale somente para o slice MCP definido; não cobre FR-014 Browser.
+- FSA CI: runs `52853567798` (Canary x64), `52853293665` (Canary Win11 ARM64), `52852566002` (Evergreen Stable 159) e `52847356061` (Dev 161) ainda estavam QUEUED na última leitura. CI integrada PR #32 `52844690388` estava PENDING; feature graph `52844690363` QUEUED. Não inventar logs/artifacts/resultados.
+- R6 / FR-014 Browser continua Must e bloqueante. Runtime Evergreen Stable conhecido é 159.0.4402.78; evento legado fail-closed não comprova FSA. Canary/Dev não substitui o teste de produção Stable. Janela isolada fecha manualmente e encerra WebView2/proxy/perfil; painel ainda não tem session handle/stop central.
+- R2/R8 DNS: implementação atual retém gate global enquanto `ToSocketAddrs` bloqueante trabalha, mas não cancela a syscall. Auditoria de `rama-dns 0.5.0` encontrou lease de concorrência solta antes da callback atrasada, parser sem cap interno e nome single-label não forçado a FQDN. Não integrar diretamente. Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md.
+- R5 permanece OPEN: audit/SBOM anterior passou, mas quatro crates Capri próprias ainda não têm declaração de licença; exige decisão do titular e revisão de obrigações. Não inventar licença.
+- CR-0001: DRAFT / AWAITING HUMAN DECISION. Nenhuma alteração da baseline ou deferimento de FR-014 foi aprovado.
+- R1 mitigado somente para metadados MCP; R3 OAuth/credentials e R4 STDIO fora de escopo; R7 Dispatcher guard aplicado. B-008 GATED; sem tools/call, resources/read, OAuth/bearer/secrets, STDIO, Browser pessoal ou grants Sensitive/Destructive.
+- Nenhum merge, fechamento de PR, mudança de main, aceitação de advisory, decisão de licença ou release foi executado.
+- Última pesquisa DNS registrada em https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md.
+
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 
 - Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código/CI `7d5847ad7ac6a79680861241a03f270d1e0db6f4`.
