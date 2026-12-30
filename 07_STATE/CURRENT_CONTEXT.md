@@ -230,3 +230,6 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - AC-M0012-01..07 = 7 NOT_VERIFIED. B-008 GATED. Main segue `4940282a88f95b113654cf379df26d96cdd484f2`.
 - Futuro transporte deve validar DNS/IP/SSRF/redirect/TLS; endpoint HTTPS armazenado não é prova de segurança de conexão.
 - Antes de escrever, reconferir HEAD; agentes concorrentes podem alterar a branch.
+
+
+GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Actions runners" remains in Investigating / Actions Degraded Performance; mitigation is rolling out broadly and faster run starts are seen on pods where applied (official: https://www.githubstatus.com). This is service-level recovery only; Capri workflow runs last queried still had no status change since 22:31 UTC.
