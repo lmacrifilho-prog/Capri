@@ -67,13 +67,11 @@ mod tests {
                 .await
                 .expect("simulated blocking resolver task must complete");
 
-            let browser_permit = tokio::time::timeout(
-                Duration::from_secs(2),
-                browser_gate.acquire_owned(),
-            )
-            .await
-            .expect("Browser should acquire the shared slot after MCP resolver exits")
-            .expect("shared DNS gate must remain open");
+            let browser_permit =
+                tokio::time::timeout(Duration::from_secs(2), browser_gate.acquire_owned())
+                    .await
+                    .expect("Browser should acquire the shared slot after MCP resolver exits")
+                    .expect("shared DNS gate must remain open");
             drop(browser_permit);
         });
     }
