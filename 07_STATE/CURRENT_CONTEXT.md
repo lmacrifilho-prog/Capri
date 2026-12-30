@@ -2,7 +2,7 @@
 **Atualizado em 2026-12-30 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
 
 - Repositório oficial: `lmacrifilho-prog/Capri`; missão ativa M0012.
-- Branch de integração: `integration/M0012-browser-supply-chain`; HEAD atual observado: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`.
+- Branch de integração: `integration/M0012-browser-supply-chain`; HEAD de código validado: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`; os commits posteriores nesta branch são exclusivamente documentais e não alteram o código executável.
 - PR #32: [aberta / Draft](https://github.com/lmacrifilho-prog/Capri/pull/32), base `mission/M0012-discovery-integration`, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. Os 7/7 AC PASS continuam limitados ao slice MCP; FR-014 Browser é Must e R6 permanece OPEN/BLOCKED.
 - Run integrado anterior [#52580734603](https://github.com/lmacrifilho-prog/Capri/actions/runs/52580734603), commit `1bf1cec`: Windows x64 e RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE somente no gate Browser. O artefato foi inspecionado: janela Capri capturada, mas o seletor reportou `enabled=false` e evento legado com `backendNodeId`; a navegação de destino foi bloqueada. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.
