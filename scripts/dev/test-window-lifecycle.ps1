@@ -990,10 +990,10 @@ try {
                     throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
                 }
 
-                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(2)
+                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
                 while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
                     try {
-                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
+                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 2
                         $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
                         if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
                             $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
@@ -1007,6 +1007,24 @@ try {
                 $fsaEventJson = if ($fsaEventObserved) {
                     $fsaEvent | ConvertTo-Json -Compress -Depth 12
                 } else { "not-observed" }
+                if (-not $fsaEventObserved) {
+                    throw ("{0} did not emit Page.fileChooserOpened within 10 seconds under Capri's app-owned mode=cancel policy." -f $probe.Api)
+                }
+                $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
+                $fsaTypeProperty = $fsaEvent.PSObject.Properties["type"]
+                $fsaEventType = if ($fsaTypeProperty) { [string]$fsaTypeProperty.Value } else { "absent" }
+                if ($fsaEventType -cne $probe.ExpectedType) {
+                    throw ("{0} emitted type={1}; expected {2}. Event: {3}" -f $probe.Api, $fsaEventType, $probe.ExpectedType, $fsaEventJson)
+                }
+                if ($fsaEventProperties -contains "backendNodeId") {
+                    throw ("{0} used legacy renderer interception; backendNodeId must be absent: {1}" -f $probe.Api, $fsaEventJson)
+                }
+                if ($fsaEventProperties -contains "requestId") {
+                    throw ("{0} emitted requestId despite automatic browser-process cancellation: {1}" -f $probe.Api, $fsaEventJson)
+                }
+                if (-not ($fsaEventProperties -contains "frameId")) {
+                    throw ("{0} event omitted frameId: {1}" -f $probe.Api, $fsaEventJson)
+                }
 
                 $promiseExpression = "window.$($probe.ResultVariable)"
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
@@ -1033,12 +1051,8 @@ try {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
 
-                $fsaEventType = if ($fsaEventObserved -and $fsaEvent.PSObject.Properties["type"]) {
-                    [string]$fsaEvent.PSObject.Properties["type"].Value
-                } else { "absent" }
-                $fsaBackendNodeIdPresent = $fsaEventObserved -and ($fsaEvent.PSObject.Properties.Name -contains "backendNodeId")
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=$fsaEventObserved; Type=$fsaEventType; BackendNodeIdPresent=$fsaBackendNodeIdPresent; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} Promise rejected with AbortError under Capri's mode=cancel policy; passive event observed={1}; type={2}; backendNodeId={3}." -f $probe.Api, $fsaEventObserved, $fsaEventType, $fsaBackendNodeIdPresent)
+                $fsaEvidence += "API=$($probe.Api); Type=$fsaEventType; BackendNodeIdPresent=false; RequestIdPresent=false; Promise=AbortError; Event=$fsaEventJson"
+                Write-Host ("PASS: {0} emitted browser-process type={1} without renderer identifiers and rejected with AbortError under Capri's app-owned mode=cancel policy." -f $probe.Api, $fsaEventType)
             }
         }
         finally {
