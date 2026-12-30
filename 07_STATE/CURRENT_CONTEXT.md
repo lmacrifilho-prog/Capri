@@ -1,15 +1,15 @@
 # CONTEXTO ATUAL — CAPRI / M0012
-**Atualizado em 2026-12-29 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
+**Atualizado em 2026-12-30 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
 
 - Repositório oficial: `lmacrifilho-prog/Capri`; missão ativa M0012.
-- Branch de integração: `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental: `2e93fa2d64288d09b18619e9d6f66435f1926780`.
-- PR #32: Draft/open/mergeable/não mesclada; base `mission/M0012-discovery-integration`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
-- M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS apenas no slice MCP; FR-014 Browser é Must e R6 permanece OPEN/BLOCKED.
-- CI integrada #1752 / run `52528250615`: Windows x64 PASS; RustSec/SBOM PASS; Windows 11 GUI FAIL no gate do seletor (`enabled=false`). Feature graph #52528250717 PASS.
-- Pesquisa isolada Canary: `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`, CI #52565732733 SUCCESS em Windows Server 2022 x64 com Microsoft-signed WebView2 Preview 162.0.4494.0. Evento browser-process `type=openFile`, sem `backendNodeId`/`requestId`; os três FSA pickers foram cancelados com `AbortError`. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`; artifact #18165615174, SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`.
-- A prova Canary não cobre Windows 11 ARM64/target x64 nem Evergreen/Stable de produção. Próxima etapa: validar Canary 162 x64 em Windows 11 ARM64, mantendo o job Evergreen sem alteração e fail-closed.
-- R2: mitigado com residual; o permit único contém workers DNS após timeout, mas `ToSocketAddrs` continua não cancelável à força. R8: parcial/residual.
-- R5: OPEN; quatro crates Capri aguardam decisão explícita do titular sobre licença. Não inferir licença.
+- Branch de integração: `integration/M0012-browser-supply-chain`; HEAD atual observado: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`.
+- PR #32: [aberta / Draft](https://github.com/lmacrifilho-prog/Capri/pull/32), base `mission/M0012-discovery-integration`, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. Os 7/7 AC PASS continuam limitados ao slice MCP; FR-014 Browser é Must e R6 permanece OPEN/BLOCKED.
+- Run integrado anterior [#52580734603](https://github.com/lmacrifilho-prog/Capri/actions/runs/52580734603), commit `1bf1cec`: Windows x64 e RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE somente no gate Browser. O artefato foi inspecionado: janela Capri capturada, mas o seletor reportou `enabled=false` e evento legado com `backendNodeId`; a navegação de destino foi bloqueada. Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.
+- No artefato #525807, quatro SBOMs CycloneDX 1.6 foram validadas (456 Desktop, 58 Domain, 59 Application, 154 Infrastructure); `cargo audit --deny warnings` passou e `paste`/`ttf-parser` estão ausentes do lockfile daquele snapshot. R5 continua OPEN porque os quatro crates Capri não declaram licença; não inferir licença.
+- CI do HEAD atual: Windows toolchain/workspace [#52843644476](https://github.com/lmacrifilho-prog/Capri/actions/runs/52843644476) PENDING, com x64, GUI e RustSec/SBOM aguardando runners; feature graph [#52843644443](https://github.com/lmacrifilho-prog/Capri/actions/runs/52843644443) QUEUED.
+- Testes Browser dedicados: Stable 159 legacy cancel + FSA [#52841866580] queued; Dev 161 strict app-owned FSA [#52842808678] queued. O Dev strict substitui o teste anterior menos rigoroso [#52842141250]. Nenhuma dessas filas é evidência de PASS.
+- R2: mitigado com residual; o permit único limita workers concorrentes, mas `ToSocketAddrs` continua não cancelável à força. R8: parcial/residual.
 - CR-0001: DRAFT/AWAITING HUMAN DECISION; FR-014 segue Must.
 - B-008 GATED: sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal ou grants Sensitive/Destructive.
 - Respeitar DEC-020 e gates de policy/approval/audit. Não alterar `main`, fazer merge, fechar PR, publicar release ou promover AC sem evidência e aprovação aplicável.
