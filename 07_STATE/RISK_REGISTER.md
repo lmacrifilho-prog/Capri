@@ -433,3 +433,11 @@ Não promover R2/R8 por leitura de upstream sem integração e testes Capri. Nã
 
 
 GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Actions runners" remains in Investigating / Actions Degraded Performance; mitigation is rolling out broadly and faster run starts are seen on pods where applied (official: https://www.githubstatus.com). This is service-level recovery only; Capri workflow runs last queried still had no status change since 22:31 UTC.
+
+## R5 — adicional de integridade de notice AOM (2026-12-30)
+
+- A auditoria byte a byte em https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md encontrou 14 U+FFFD em sete linhas de `vendor/rav1e/PATENTS` (60, 63, 73, 82, 84, 101 e 105), divergindo do arquivo autoritativo `xiph/rav1e@v0.8.1`. O documento legal não pode ser considerado preservado.
+- O código backport do `rav1e` passou comparação estática para os 32 callsites: dez arquivos são idênticos ao upstream após reverter exclusivamente a substituição `pastey::item!` → `paste::item!`. `LICENSE`, `README.md` e `build.rs` também coincidem com a tag.
+- A AOM Patent License 1.0 exige reprodução do texto com o Implementation distribuído: fonte no diretório do código; binário com documentação/legal notices. Ainda é necessário provar qual build de produto habilita AV1 e que notice acompanha o pacote correspondente.
+- O CI RustSec/SBOM anterior foi executado num grafo anterior; não fecha a revisão do lock/patch atual da PR #32. O run integrado atual ainda não iniciou.
+- **R5 permanece OPEN** até: restaurar bytes de PATENTS, validar notice no pacote, inspecionar SBOM/lock do commit atual e resolver quatro licenças de crates próprias sem inferir titularidade.
