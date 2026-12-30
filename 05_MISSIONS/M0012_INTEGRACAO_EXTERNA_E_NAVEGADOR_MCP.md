@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — slice MCP com 7/7 AC PASS apenas no escopo delimitado. Na CI #1741 / run `52352022681` (HEAD `796b0715`), Windows x64 e RustSec/SBOM passaram; Windows 11 GUI falhou no gate do file chooser, corretamente fail-closed. `paste` e `ttf-parser` estão ausentes do grafo/lock; R5 permanece OPEN por revisão de licenças/metadados. Browser FR-014/R6 seguem bloqueados; R2/R8 mantêm residual DNS e CR-0001 permanece sem aprovação.
+**Estado atual:** `IN_PROGRESS / NOT_READY_FOR_DONE` — 7/7 AC PASS permanece limitado ao slice MCP. Em 2026-12-30, os probes estritos de FSA (Canary x64/ARM64, Evergreen Stable 159 e Dev 161) continuam `queued`; a validação integrada da PR #32 está `pending` e o feature graph `queued`. Não há evidência nova de runtime Stable com cancelamento browser-process. R5 segue OPEN por decisão de licenças das crates Capri; R2/R8 seguem com residual do resolver DNS; CR-0001 permanece DRAFT/AWAITING HUMAN DECISION.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -268,3 +268,17 @@ Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) est�
 - Windows 11: Runtime 159.0.4402.78; comando CDP válido não retornou erro, mas o evento real permaneceu legado (backendNodeId presente, type ausente); policy enabled=false; navegação não iniciada.
 - Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52352022681-2026-12-28.md`.
 - A aceitação do comando isoladamente não basta; a prova exige evento real browser-process. R6 OPEN/BLOCKED; R5 OPEN; R2/R8 com residual; B-008 GATED. Main inalterada.
+
+
+## 25. Atualização de evidências: DNS nativo, Browser e CI — 2026-12-30
+
+- Branch documental de pesquisa: `research/M0012-app-owned-browser-cancel-proof`, HEAD `ad4318bfc894183a0bcf1119666e46cbf6ae3979`. Esta branch contém apenas evidência/documentação deste avanço; não substitui a branch integrada da PR #32.
+- Auditoria aprofundada de `rama-dns 0.5.0`: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md.
+- Resultado DNS: o upstream usa `DnsQueryEx` com callback e mantém request/result/cancel storage até a callback, mas não é apto para integração direta. A vaga de concorrência pertence ao future externo e é liberada quando o caller abandona o stream, antes de uma callback nativa atrasada; o parser acumula todos os registros em Vec antes do limite externo; o resolver envia nomes de uma etiqueta com DNS_QUERY_STANDARD e pode aplicar sufixos de pesquisa. R2/R8 não são promovidos. Uma PoC futura precisa manter a lease no estado nativo até callback final, limitar o RRset dentro do parser e forçar/restringir FQDN.
+- A porta de cancelamento atual do DNS segue bloqueante em `ToSocketAddrs`, com deadline e gate global. Nenhuma dependência, FFI, manifest ou Cargo.lock foi alterado. A crate de infraestrutura mantém `#![forbid(unsafe_code)]`.
+- Browser: o usuário pode encerrar uma sessão isolada fechando sua janela do sistema operacional; a janela finaliza WebView2, proxy e cleanup do perfil. O painel principal ainda não mantém um handle central de sessão nem oferece botão de parada/revogação centralizada. Não confundir ausência de gerenciador central com impossibilidade de encerramento manual.
+- Browser FSA: Stable Evergreen conhecido segue em 159.0.4402.78; 160 estava em Preview, não deve ser tratado como runtime de produção. As execuções atuais em Canary/Dev são diagnósticas, não substituem a prova em Evergreen Stable.
+- Execuções monitoradas na última consulta: Canary x64 `52853567798` QUEUED; Canary Win11 ARM64 `52853293665` QUEUED; Evergreen Stable 159 `52852566002` QUEUED; Dev 161 `52847356061` QUEUED; PR #32 integrated validation `52844690388` PENDING; feature graph `52844690363` QUEUED. Não reivindicar resultado para nenhuma delas.
+- PR #32 continua Draft/open, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- R5: audit/SBOM de um run anterior passou, mas isso não fecha direitos/obrigações das 4 crates Capri sem metadados de licença. Nenhuma licença deve ser inferida. CR-0001 continua sem aprovação.
+- **Conclusão:** M0012 continua `IN_PROGRESS / NOT_READY_FOR_DONE`. Não alterar requisito Must, não aceitar risco por inferência e não mesclar/fechar PR ou publicar release.
