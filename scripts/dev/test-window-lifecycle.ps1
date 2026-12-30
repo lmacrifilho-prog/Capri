@@ -946,19 +946,19 @@ try {
                 Api = "showOpenFilePicker"
                 ExpectedType = "openFile"
                 ResultVariable = "__capriFsaOpenPickerResult"
-                Expression = '(() => { if (typeof window.showOpenFilePicker !== "function") return "unsupported"; window.__capriFsaOpenPickerResult = window.showOpenFilePicker().then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+                Expression = '(() => { if (typeof window.showOpenFilePicker !== "function") return "unsupported"; window.__capriFsaOpenPickerResult = window.showOpenFilePicker().then(() => JSON.stringify({ name: "resolved", message: "" }), error => JSON.stringify({ name: error && error.name ? error.name : "unknown-error", message: error && error.message ? error.message : "" })); return "triggered"; })()'
             },
             [pscustomobject]@{
                 Api = "showSaveFilePicker"
                 ExpectedType = "saveFile"
                 ResultVariable = "__capriFsaSavePickerResult"
-                Expression = '(() => { if (typeof window.showSaveFilePicker !== "function") return "unsupported"; window.__capriFsaSavePickerResult = window.showSaveFilePicker({ suggestedName: "capri-ci-probe.txt" }).then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+                Expression = '(() => { if (typeof window.showSaveFilePicker !== "function") return "unsupported"; window.__capriFsaSavePickerResult = window.showSaveFilePicker({ suggestedName: "capri-ci-probe.txt" }).then(() => JSON.stringify({ name: "resolved", message: "" }), error => JSON.stringify({ name: error && error.name ? error.name : "unknown-error", message: error && error.message ? error.message : "" })); return "triggered"; })()'
             },
             [pscustomobject]@{
                 Api = "showDirectoryPicker"
                 ExpectedType = "directory"
                 ResultVariable = "__capriFsaDirectoryPickerResult"
-                Expression = '(() => { if (typeof window.showDirectoryPicker !== "function") return "unsupported"; window.__capriFsaDirectoryPickerResult = window.showDirectoryPicker({ mode: "read" }).then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+                Expression = '(() => { if (typeof window.showDirectoryPicker !== "function") return "unsupported"; window.__capriFsaDirectoryPickerResult = window.showDirectoryPicker({ mode: "read" }).then(() => JSON.stringify({ name: "resolved", message: "" }), error => JSON.stringify({ name: error && error.name ? error.name : "unknown-error", message: error && error.message ? error.message : "" })); return "triggered"; })()'
             }
         )
 
@@ -1064,13 +1064,26 @@ try {
                 } else {
                     $null
                 }
-                if (-not $promiseValueProperty -or $promiseValueProperty.Value -cne "AbortError") {
-                    $actualPromiseResult = if ($promiseValueProperty) { $promiseValueProperty.Value } else { "missing" }
+                $actualPromiseResult = if ($promiseValueProperty) {
+                    [string]$promiseValueProperty.Value
+                } else {
+                    ""
+                }
+                try {
+                    $promiseDiagnostic = $actualPromiseResult | ConvertFrom-Json -ErrorAction Stop
+                }
+                catch {
+                    throw ("{0} returned an invalid FSA promise diagnostic: {1}" -f $probe.Api, $actualPromiseResult)
+                }
+                if ($promiseDiagnostic.name -cne "AbortError") {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
+                if ($promiseDiagnostic.message -cne "Intercepted by Page.setInterceptFileChooserDialog().") {
+                    throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
+                }
 
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=true; Mode=$($fsaEvent.mode); FrameIdPresent=true; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and its promise rejected with AbortError under Capri's app-owned cancel=true policy." -f $probe.Api)
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; Mode=$($fsaEvent.mode); FrameIdPresent=true; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
+                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's app-owned cancel=true policy." -f $probe.Api)
             }
         }
         finally {
