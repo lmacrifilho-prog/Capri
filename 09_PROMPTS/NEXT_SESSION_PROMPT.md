@@ -1,6 +1,35 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0012
 
-Continue diretamente a M0012 no GitHub. Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; último HEAD conhecido `7d5847ad7ac6a79680861241a03f270d1e0db6f4`. Outros agentes podem trabalhar simultaneamente: antes de cada escrita, releia branch HEAD/PR/arquivos, use `expected_sha`, fast-forward somente e nunca force-push.
+Continue diretamente a M0012 no repositório oficial `lmacrifilho-prog/Capri`, usando a conta GitHub Primary. O branch documental de pesquisa é `research/M0012-app-owned-browser-cancel-proof`, HEAD `ad4318bfc894183a0bcf1119666e46cbf6ae3979`. A PR #32 continua na branch `integration/M0012-browser-supply-chain`, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; não confundir as branches. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+## Snapshot prioritário — 2026-12-30
+
+- Estado M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser é Must e segue bloqueante.
+- FSA runs queued: Canary x64 `52853567798`; Canary Win11 ARM64 `52853293665`; Evergreen Stable 159 `52852566002`; Dev 161 `52847356061`.
+- PR #32 integrated validation `52844690388` pending; feature graph `52844690363` queued. Não declarar resultado sem logs/artifacts.
+- Stable Evergreen conhecido 159.0.4402.78 falhou em demonstrar browser-process mode; legado event com backendNodeId/type ausente deve falhar fechado. Canary/Dev não substituem Stable de produção.
+- Sessão Browser fecha manualmente pela janela do SO e encerra WebView2/proxy/tenta remover perfil temporário; painel não retém handle central nem tem stop/revoke central.
+- R2/R8: resolver atual usa `ToSocketAddrs` bloqueante com deadline/gate. Auditoria `rama-dns 0.5.0` identificou concorrência liberada quando stream é abandonado antes da callback native, parser sem limite de alocação interno, e semântica single-label não forçada a FQDN. NÃO integrar diretamente.
+- R5: audit/SBOM anterior passou, mas quatro crates Capri continuam sem licença explícita e revisão de obrigações transitive permanece. Não inventar license.
+- CR-0001 é DRAFT / AWAITING HUMAN DECISION; não alterar FR-014 Must por inferência.
+- B-008 permanece GATED; nenhum tools/call, resources/read, OAuth/bearer/secrets, STDIO/child process, browser pessoal ou grants Sensitive/Destructive.
+- Evidência nova DNS: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-RAMA-0.5.0-DEEP-AUDIT-2026-12-30.md
+
+## Próxima sequência recomendada
+
+1. Consultar os seis run IDs listados acima uma vez, inspecionar jobs/logs/artifacts para qualquer execução que tenha começado; não fazer novo push nas branches dos probes enquanto workflows com cancel-in-progress estiverem aguardando.
+2. Se Canary/Dev passarem, atualizar apenas evidência diagnóstica; não promover FR-014. Exigir resultado em Evergreen Stable para os três pickers (open/save/directory) com evento browser-process emitido pelo handler da Capri, mode selectSingle, tipos openFile/saveFile/directory, sem backendNodeId/requestId e promessas rejeitadas com AbortError. Observer deve permanecer passivo durante probes.
+3. Para DNS, não adicionar dependência a Cargo.toml ainda. Qualquer PoC isolada requer lease global mantida no estado nativo até callback final, parser interno cap 32 com rejeição da RRset inteira, FQDN-only/TREAT_AS_FQDN, gate compartilhado MCP/Browser, testes x64+ARM64 de cancelamento/NRPT/VPN/HOSTS/network changes, lock/audit/SBOM/MSRV/license.
+4. Resolver R5 por meio de ledger de licenças e decisão expressa do titular para os quatro crates internos; não mudar metadados sem aprovação.
+5. Manter R2/R8 como residual até cancelamento real comprovado ou aceitação formal; não alegar cancelamento forçado.
+6. Revisar PR #32 file-by-file e DoD após CI completo; não mesclar, fechar ou rebasear sem autorização explícita.
+7. M0012 só pode ser DONE com FR-014 atendido (ou CR-0001 aprovado com requisito Must ainda mantido para missão futura), R5 resolvido, R2/R8 resolvidos/aceitos corretamente, CI completa, artefatos inspecionados, todos ACs obrigatórios PASS/N/A_APPROVED e revisão humana.
+
+## Guardrails
+
+Nunca force-push, nunca enfraquecer política de segurança, nunca ocultar advisory, nunca atribuir licença por suposição, nunca ativar ferramentas MCP remotas, OAuth/bearer/secrets, STDIO/child processes, Browser pessoal ou grants Sensitive/Destructive. Sem merge/release/alteração da baseline ou aceitação de risco sem aprovação específica. Antes de qualquer escrita, verificar HEAD, PR e SHA dos arquivos para evitar conflito concorrente.
+
+---
 
 ## Snapshot validado — 2026-12-25
 - CI PR #1594 / run `51859224284`: Windows x64 + Windows 11 GUI SUCCESS; supply-chain FAIL. Total 2/3 jobs SUCCESS.
