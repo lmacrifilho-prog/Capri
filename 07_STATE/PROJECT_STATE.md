@@ -1,14 +1,17 @@
-## Snapshot vigente — M0012 — 2026-12-30
+## Snapshot vigente — M0012 — 2026-12-30 (revalidação)
 
-- Repositório: lmacrifilho-prog/Capri.
-- Branch integrada: integration/M0012-browser-supply-chain; HEAD/PR #32: 1bf1cec577e7cd49bc6d09655b7787e09d6813c3. PR #32 está aberta, Draft e não mesclada. main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
-- M0012: IN_PROGRESS / NOT_READY_FOR_DONE. 7/7 AC PASS aplica-se apenas ao slice MCP; FR-014-BROWSER continua Must e R6 OPEN/BLOCKED.
-- CI integrada mais recente #52580734603: Windows x64 MSVC e RustSec/SBOM SUCCESS; Windows 11 GUI FAIL no gate Browser enabled=false com Stable 159.0.4402.78. Falha fail-closed; navegação não iniciou.
-- Matriz runtime: Stable 159 e Beta 160 não anunciam mode; Dev 161 e Canary 162 anunciam mode=cancel. Os primeiros FSA probes Preview passaram, mas exigem revalidação sem segundo configurador externo. Relatório: 07_STATE/EVIDENCE/M0012/WEBVIEW2-RUNTIME-MATRIX-AND-FSA-EVIDENCE-2026-12-30.md.
-- Revalidações em fila: Stable 159 cancel=true + FSA #52841866580 e Dev 161 app-owned mode #52842141250. Ambos QUEUED na última consulta; nenhum resultado atribuído.
-- DNS: MAX_DNS_ANSWERS=32 foi backportado no commit acima. CI isolada #52578593773 passou; a CI x64 integrada também. O resolver do SO continua bloqueante e não foi substituído/cancelado; R2/R8 mantêm residual.
-- R5 continua OPEN: quatro crates Capri sem decisão de licença. CR-0001 segue DRAFT / AWAITING HUMAN DECISION. B-008 permanece GATED.
-- Sem merge, release, mudança de main, aceite de advisory/risco ou habilitação de execução MCP/browser pessoal.
+- Repositório: `lmacrifilho-prog/Capri`.
+- Branch integrada: `integration/M0012-browser-supply-chain`; HEAD atual da PR #32: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`. PR #32 aberta, Draft, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0012: `IN_PROGRESS / NOT_READY_FOR_DONE`. 7/7 AC PASS apenas no slice MCP; FR-014 Browser continua Must e R6 OPEN/BLOCKED.
+- CI integrada anterior [#52580734603](https://github.com/lmacrifilho-prog/Capri/actions/runs/52580734603), commit `1bf1cec`: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no gate Browser (`enabled=false`, evento legado com `backendNodeId`). O aplicativo foi capturado; a navegação de destino não iniciou. Evidência detalhada: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.
+- SBOMs do run #525807: Desktop 456, Domain 58, Application 59 e Infrastructure 154 componentes; `cargo audit --deny warnings` SUCCESS. R5 permanece OPEN pela ausência de licença declarada em quatro crates Capri; nenhuma licença foi presumida.
+- HEAD atual: [Windows toolchain/workspace #52843644476](https://github.com/lmacrifilho-prog/Capri/actions/runs/52843644476) PENDING com três jobs na fila; [feature graph #52843644443](https://github.com/lmacrifilho-prog/Capri/actions/runs/52843644443) QUEUED.
+- Browser dedicado: [Stable 159 legacy cancel/FSA #52841866580](https://github.com/lmacrifilho-prog/Capri/actions/runs/52841866580) QUEUED; [Dev 161 strict app-owned FSA #52842808678](https://github.com/lmacrifilho-prog/Capri/actions/runs/52842808678) QUEUED. O Dev strict supersede o teste anterior #52842141250; nenhum resultado novo pode ser atribuído enquanto queued.
+- Matriz runtime: Stable 159 e Beta 160 não anunciam `mode` no schema CDP incorporado; Dev 161 e Canary 162 anunciam `mode=cancel`. Canary Preview passou probes FSA em Windows Server 2022 x64, mas ainda não comprova Evergreen/Stable de produção nem o ambiente Windows 11 ARM64/target x64.
+- DNS: `MAX_DNS_ANSWERS=32` limita as respostas únicas aceitas, sem cancelar o resolver do SO. R2/R8 mantêm residual.
+- R5 continua OPEN por decisão de licença dos quatro crates Capri. CR-0001 segue DRAFT / AWAITING HUMAN DECISION. B-008 permanece GATED.
+- Sem merge, release, alteração de `main`, aceite de advisory/risco ou habilitação de execução MCP/browser pessoal.
+
 
 
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
