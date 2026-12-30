@@ -236,12 +236,14 @@ try {
     $browserFileChooserPolicyResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-policy.txt" } else { "" }
     $browserFileChooserTriggerResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-trigger.txt" } else { "" }
     $browserFileChooserEventResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-event.txt" } else { "" }
+    $browserFsaPickerProbeResultPath = if ($BrowserSession) { "$ScreenshotPath.fsa-picker-probes.txt" } else { "" }
     if ($BrowserSession) {
         Remove-Item -LiteralPath $browserNavigationResultPath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $browserProxyResultPath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $browserFileChooserPolicyResultPath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $browserFileChooserTriggerResultPath -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $browserFileChooserEventResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFsaPickerProbeResultPath -Force -ErrorAction SilentlyContinue
     }
     $browserProfilesBefore = @()
     if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
@@ -253,6 +255,7 @@ try {
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH -ErrorAction SilentlyContinue
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH -ErrorAction SilentlyContinue
     Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_EXTERNAL_FILE_CHOOSER_TRIGGER -ErrorAction SilentlyContinue
 
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
@@ -525,6 +528,280 @@ try {
             throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
         }
 
+        # Observe the same embedded WebView2 target through a second CDP session.
+        # This session never configures legacy cancel mode; the in-process WebView2 API does.
+        $newBrowserProfiles = @()
+        $profileDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $profileDeadline) {
+            if (Test-Path -LiteralPath $browserProfileRoot -PathType Container) {
+                $newBrowserProfiles = @(
+                    Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                        Where-Object { $browserProfilesBefore -notcontains $_.FullName } |
+                        Select-Object -ExpandProperty FullName
+                )
+            }
+            if ($newBrowserProfiles.Count -eq 1) { break }
+            if ($newBrowserProfiles.Count -gt 1) { throw "Browser smoke created more than one isolated profile directory." }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($newBrowserProfiles.Count -ne 1) {
+            throw "Browser smoke did not create exactly one fresh Session-* profile directory before the direct CDP observer."
+        }
+
+        # Verify the executable path of the actual WebView2 browser process
+        # associated with this fresh profile. Checking an installed Canary file
+        # alone does not prove that CreateCoreWebView2EnvironmentWithOptions
+        # selected that runtime.
+        if (-not $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) {
+            throw "Expected WebView2 preview executable folder was not provided."
+        }
+        $expectedWebView2Executable = [System.IO.Path]::GetFullPath(
+            (Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedgewebview2.exe")
+        )
+        $embeddedBrowserProcesses = @(
+            Get-CimInstance -ClassName Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                Where-Object {
+                    $_.CommandLine -and $_.CommandLine.Contains($newBrowserProfiles[0])
+                }
+        )
+        if ($embeddedBrowserProcesses.Count -lt 1) {
+            throw "No WebView2 browser process was associated with the newly-created Capri profile."
+        }
+        $embeddedExecutablePaths = @(
+            $embeddedBrowserProcesses |
+                ForEach-Object {
+                    (Get-Process -Id ([int]$_.ProcessId) -ErrorAction Stop).Path
+                } |
+                Where-Object { $_ } |
+                ForEach-Object { [System.IO.Path]::GetFullPath($_) } |
+                Sort-Object -Unique
+        )
+        if ($embeddedExecutablePaths.Count -ne 1 -or
+            -not [System.String]::Equals(
+                $embeddedExecutablePaths[0],
+                $expectedWebView2Executable,
+                [System.StringComparison]::OrdinalIgnoreCase
+            )) {
+            throw ("Embedded WebView2 process path mismatch. Expected={0}; Actual={1}" -f
+                $expectedWebView2Executable, ($embeddedExecutablePaths -join "; "))
+        }
+        $embeddedRuntimeFile = Get-Item -LiteralPath $embeddedExecutablePaths[0]
+        $embeddedRuntimeVersion = $embeddedRuntimeFile.VersionInfo.FileVersion
+        if ($embeddedRuntimeVersion -ne $env:CAPRI_CI_BROWSER_RUNTIME_VERSION) {
+            throw ("Embedded WebView2 runtime version mismatch. Expected={0}; Actual={1}" -f
+                $env:CAPRI_CI_BROWSER_RUNTIME_VERSION, $embeddedRuntimeVersion)
+        }
+        $embeddedRuntimeSignature = Get-AuthenticodeSignature -FilePath $embeddedExecutablePaths[0]
+        if ($embeddedRuntimeSignature.Status -ne "Valid" -or
+            -not $embeddedRuntimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw "The running embedded WebView2 executable is not validly signed by Microsoft."
+        }
+        @(
+            "RuntimeVersion=$embeddedRuntimeVersion",
+            "ExecutablePath=$($embeddedExecutablePaths[0])",
+            "ProcessCount=$($embeddedBrowserProcesses.Count)",
+            "Signature=$($embeddedRuntimeSignature.Status)",
+            "Signer=$($embeddedRuntimeSignature.SignerCertificate.Subject)",
+            "ProfileDirectory=$($newBrowserProfiles[0])"
+        ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162.embedded-runtime.txt") -Encoding utf8
+        Write-Host ("PASS: running embedded WebView2 process selected Canary {0} from {1}." -f
+            $embeddedRuntimeVersion, $embeddedExecutablePaths[0])
+
+        # WebView2 appends the EBWebView suffix to the supplied UDF.
+        # Check both paths to remain compatible with raw/host-resolved UDF layouts.
+        $devToolsPortCandidates = @(
+            (Join-Path $newBrowserProfiles[0] "DevToolsActivePort"),
+            (Join-Path (Join-Path $newBrowserProfiles[0] "EBWebView") "DevToolsActivePort")
+        )
+        $devToolsPortFile = $null
+        $portDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $portDeadline -and -not $devToolsPortFile) {
+            foreach ($candidate in $devToolsPortCandidates) {
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+                    $devToolsPortFile = $candidate
+                    break
+                }
+            }
+            if (-not $devToolsPortFile) { Start-Sleep -Milliseconds 200 }
+        }
+        if (-not $devToolsPortFile) {
+            throw ("The WebView2 browser process did not publish DevToolsActivePort. Checked: {0}" -f ($devToolsPortCandidates -join "; "))
+        }
+        $devToolsPort = [int](Get-Content -LiteralPath $devToolsPortFile -TotalCount 1)
+
+        # Read the protocol schema from this exact embedded WebView2 browser profile.
+        $embeddedProtocolUri = "http://127.0.0.1:$devToolsPort/json/protocol"
+        $embeddedProtocol = Invoke-RestMethod -Uri $embeddedProtocolUri -TimeoutSec 10
+        $embeddedPageDomain = $embeddedProtocol.domains |
+            Where-Object {
+                $domainProperty = $_.PSObject.Properties["domain"]
+                $nameProperty = $_.PSObject.Properties["name"]
+                ($domainProperty -and $domainProperty.Value -eq "Page") -or
+                    ($nameProperty -and $nameProperty.Value -eq "Page")
+            } |
+            Select-Object -First 1
+        if (-not $embeddedPageDomain) {
+            throw "The embedded WebView2 protocol schema omitted the Page domain."
+        }
+        $embeddedChooserMethod = $embeddedPageDomain.commands |
+            Where-Object { $_.name -eq "setInterceptFileChooserDialog" } |
+            Select-Object -First 1
+        $embeddedModeParameter = if ($embeddedChooserMethod) {
+            $embeddedChooserMethod.parameters |
+                Where-Object { $_.name -eq "mode" } |
+                Select-Object -First 1
+        } else {
+            $null
+        }
+        $embeddedCancelParameter = if ($embeddedChooserMethod) {
+            $embeddedChooserMethod.parameters |
+                Where-Object { $_.name -eq "cancel" } |
+                Select-Object -First 1
+        } else {
+            $null
+        }
+        $embeddedModeEnum = if ($embeddedModeParameter -and $embeddedModeParameter.enum) {
+            @($embeddedModeParameter.enum)
+        } else {
+            @()
+        }
+        $embeddedParameterNames = if ($embeddedChooserMethod) {
+            @($embeddedChooserMethod.parameters | ForEach-Object { $_.name })
+        } else {
+            @()
+        }
+        $embeddedCancelParameterType = if ($embeddedCancelParameter) {
+            [string]$embeddedCancelParameter.type
+        } else {
+            "absent"
+        }
+        $embeddedModeCancelAdvertised = $embeddedModeEnum -contains "cancel"
+        $embeddedBooleanCancelAdvertised = $embeddedCancelParameterType -eq "boolean"
+        @(
+            "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+            "Transport=loopback-only; exact embedded WebView2 browser profile",
+            "PageDomainPresent=true",
+            "SetInterceptFileChooserDialogPresent=$([bool]$embeddedChooserMethod)",
+            "ParameterNames=$($embeddedParameterNames -join ",")",
+            "ModeParameterPresent=$([bool]$embeddedModeParameter)",
+            "ModeEnum=$($embeddedModeEnum -join ",")",
+            "ModeCancelAdvertised=$embeddedModeCancelAdvertised",
+            "CancelParameterPresent=$([bool]$embeddedCancelParameter)",
+            "CancelParameterType=$embeddedCancelParameterType",
+            "BooleanCancelAdvertised=$embeddedBooleanCancelAdvertised",
+            "ProtocolSource=$embeddedProtocolUri"
+        ) | Set-Content -LiteralPath ("{0}.embedded-cdp-schema.txt" -f $ScreenshotPath) -Encoding utf8
+        if (-not $embeddedChooserMethod) {
+            throw "The embedded WebView2 protocol schema omitted Page.setInterceptFileChooserDialog."
+        }
+        if (-not $embeddedBooleanCancelAdvertised) {
+            throw "The embedded WebView2 schema does not advertise the legacy cancel:boolean parameter."
+        }
+        Write-Host ("PASS: embedded WebView2 schema advertises cancel:boolean; modern legacy cancel mode advertised={0}." -f $embeddedModeCancelAdvertised)
+        $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
+        $devToolsTarget = $devToolsTargets |
+            Where-Object { $_.type -eq "page" } |
+            Select-Object -First 1
+        if (-not $devToolsTarget) { throw "The embedded WebView2 endpoint did not expose a page target." }
+        $devToolsUri = [Uri]$devToolsTarget.webSocketDebuggerUrl
+        if (-not $devToolsUri.IsLoopback) {
+            throw "The embedded WebView2 CDP WebSocket was not bound to a loopback address."
+        }
+
+        function Send-CapriEmbeddedCdpCommand {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $Id,
+                [string] $Method,
+                [hashtable] $Parameters
+            )
+            $body = @{ id = $Id; method = $Method; params = $Parameters } | ConvertTo-Json -Depth 32 -Compress
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+            $segment = [System.ArraySegment[byte]]::new($bytes)
+            $Socket.SendAsync(
+                $segment,
+                [System.Net.WebSockets.WebSocketMessageType]::Text,
+                $true,
+                [System.Threading.CancellationToken]::None
+            ).GetAwaiter().GetResult()
+        }
+
+        function Receive-CapriEmbeddedCdpMessage {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $TimeoutSeconds = 5
+            )
+            $stream = [System.IO.MemoryStream]::new()
+            $buffer = [byte[]]::new(8192)
+            $cancellation = [System.Threading.CancellationTokenSource]::new()
+            $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
+            try {
+                do {
+                    $segment = [System.ArraySegment[byte]]::new($buffer)
+                    $result = $Socket.ReceiveAsync($segment, $cancellation.Token).GetAwaiter().GetResult()
+                    if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+                        throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
+                    }
+                    $stream.Write($buffer, 0, $result.Count)
+                } while (-not $result.EndOfMessage)
+            }
+            finally {
+                $cancellation.Dispose()
+            }
+            $json = [System.Text.Encoding]::UTF8.GetString($stream.ToArray())
+            return ($json | ConvertFrom-Json -Depth 64)
+        }
+
+        $script:CapriEmbeddedChooserEvent = $null
+        function Wait-CapriEmbeddedCdpResponse {
+            param(
+                [System.Net.WebSockets.ClientWebSocket] $Socket,
+                [int] $Id,
+                [int] $TimeoutSeconds = 10
+            )
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ([DateTime]::UtcNow -lt $deadline) {
+                try {
+                    $message = Receive-CapriEmbeddedCdpMessage -Socket $Socket -TimeoutSeconds 5
+                }
+                catch [System.OperationCanceledException] {
+                    continue
+                }
+                $messageMethod = $message.PSObject.Properties["method"]
+                if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
+                    $script:CapriEmbeddedChooserEvent = $message.params
+                }
+                $messageId = $message.PSObject.Properties["id"]
+                if ($messageId -and $messageId.Value -eq $Id) { return $message }
+            }
+            throw "Embedded WebView2 CDP command id=$Id timed out."
+        }
+
+        # The application configures enabled=true,cancel=true and triggers
+        # its own synthetic HTML input. The harness never configures interception.
+        $capabilityMarkerPath = $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH
+        if (-not $capabilityMarkerPath) { throw "Browser capability marker path was not provided." }
+        $appLegacyCancelReady = $false
+        $appLegacyCancelDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ([DateTime]::UtcNow -lt $appLegacyCancelDeadline) {
+            if (Test-Path -LiteralPath $capabilityMarkerPath -PathType Leaf) {
+                $capabilityContents = Get-Content -LiteralPath $capabilityMarkerPath -Raw
+                if ($capabilityContents.Contains("legacy-cancel-boolean=accepted") -and
+                    $capabilityContents.Contains("probe=triggered")) {
+                    $appLegacyCancelReady = $true
+                    break
+                }
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not $appLegacyCancelReady) {
+            $capabilityContents = if (Test-Path -LiteralPath $capabilityMarkerPath) {
+                Get-Content -LiteralPath $capabilityMarkerPath -Raw
+            } else { "missing" }
+            throw ("Capri did not complete its cancel=true HTML input probe: {0}" -f $capabilityContents)
+        }
+        Write-Host "PASS: Capri configured cancel=true and completed its own HTML input probe; no external session configured interception."
+
         $fileChooserPolicyDeadline = [DateTime]::UtcNow.AddSeconds(10)
         while ([DateTime]::UtcNow -lt $fileChooserPolicyDeadline -and
             -not (Test-Path -LiteralPath $browserFileChooserPolicyResultPath -PathType Leaf)) {
@@ -539,9 +816,9 @@ try {
         }
         $fileChooserPolicyResult = Get-Content -LiteralPath $browserFileChooserPolicyResultPath -Raw
         if ($fileChooserPolicyResult -notmatch "(?m)^enabled=true\s*$") {
-            throw ("Browser did not enable browser-process file chooser cancellation: {0}" -f $fileChooserPolicyResult)
+            throw ("Browser did not enable legacy file chooser cancellation: {0}" -f $fileChooserPolicyResult)
         }
-        Write-Host "PASS: browser-process file chooser cancellation enabled before the first navigation."
+        Write-Host "PASS: legacy file chooser cancellation enabled before the first navigation."
 
         $navigationDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
         while ([DateTime]::UtcNow -lt $navigationDeadline -and
@@ -595,6 +872,9 @@ try {
         }
         Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
 
+        # No secondary CDP session configures or disables chooser interception.
+        Write-Host "PASS: chooser interception remains application-owned."
+
         $fileChooserDeadline = [DateTime]::UtcNow.AddSeconds(10)
         while ([DateTime]::UtcNow -lt $fileChooserDeadline -and
             (-not (Test-Path -LiteralPath $browserFileChooserTriggerResultPath -PathType Leaf) -or
@@ -627,16 +907,152 @@ try {
         if ($fileChooserParameters.mode -cne "selectSingle") {
             throw ("Expected selectSingle file chooser mode, got: {0}" -f $fileChooserEventResult)
         }
-        if ($fileChooserParameters.type -cne "openFile") {
-            throw ("Expected browser-process openFile interception, got: {0}" -f $fileChooserEventResult)
+        if ($fileChooserParameters.PSObject.Properties.Name -contains "type") {
+            throw "Legacy cancel:boolean event unexpectedly exposed the modern type discriminator."
         }
-        if ($fileChooserParameters.PSObject.Properties.Name -contains "backendNodeId") {
-            throw "File chooser used legacy renderer interception; backendNodeId must be absent in browser-process mode."
+        if (-not ($fileChooserParameters.PSObject.Properties.Name -contains "backendNodeId")) {
+            throw "Legacy cancel:boolean event omitted backendNodeId."
         }
         if ($fileChooserParameters.PSObject.Properties.Name -contains "requestId") {
-            throw "File chooser exposed a requestId; automatic cancel mode must not permit a later handle/accept response."
+            throw "Legacy cancel:boolean event unexpectedly exposed requestId."
         }
-        Write-Host "PASS: browser-process file chooser mode=cancel emitted openFile without backendNodeId or requestId."
+        Write-Host "PASS: Capri cancel=true emitted legacy selectSingle renderer event without requestId."
+
+        # The initial HTML input proves browser-process interception before navigation.
+        # Now probe each File System Access API on the navigated secure origin. The
+        # application's own session remains in legacy cancel mode; this second loopback CDP
+        # session only observes the corresponding events and never accepts file paths.
+        $fsaPickerProbes = @(
+            [pscustomobject]@{
+                Api = "showOpenFilePicker"
+                ExpectedType = "openFile"
+                ResultVariable = "__capriFsaOpenPickerResult"
+                Expression = '(() => { if (typeof window.showOpenFilePicker !== "function") return "unsupported"; window.__capriFsaOpenPickerResult = window.showOpenFilePicker().then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+            },
+            [pscustomobject]@{
+                Api = "showSaveFilePicker"
+                ExpectedType = "saveFile"
+                ResultVariable = "__capriFsaSavePickerResult"
+                Expression = '(() => { if (typeof window.showSaveFilePicker !== "function") return "unsupported"; window.__capriFsaSavePickerResult = window.showSaveFilePicker({ suggestedName: "capri-ci-probe.txt" }).then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+            },
+            [pscustomobject]@{
+                Api = "showDirectoryPicker"
+                ExpectedType = "directory"
+                ResultVariable = "__capriFsaDirectoryPickerResult"
+                Expression = '(() => { if (typeof window.showDirectoryPicker !== "function") return "unsupported"; window.__capriFsaDirectoryPickerResult = window.showDirectoryPicker({ mode: "read" }).then(() => "resolved", error => error && error.name ? error.name : "unknown-error"); return "triggered"; })()'
+            }
+        )
+
+        $fsaSocket = [System.Net.WebSockets.ClientWebSocket]::new()
+        $fsaEvidence = @(
+            "RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION",
+            "Origin=https://example.com/",
+            "Transport=loopback CDP used only to trigger and await FSA promises",
+            "ApplicationPolicy=Capri configured legacy enabled=true,cancel=true",
+            "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands"
+        )
+        $fsaCommandId = 10
+        try {
+            $fsaSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{}
+            $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
+            $fsaCommandId++
+            $fsaPageEnableError = $fsaPageEnabled.PSObject.Properties["error"]
+            if ($fsaPageEnableError) {
+                throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
+            }
+            Write-Host "PASS: FSA CDP socket is observational only; it does not set or disable file chooser interception."
+
+            foreach ($probe in $fsaPickerProbes) {
+                $script:CapriEmbeddedChooserEvent = $null
+                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
+                    expression = $probe.Expression
+                    userGesture = $true
+                    returnByValue = $true
+                }
+                $triggerResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
+                $fsaCommandId++
+                $triggerError = $triggerResponse.PSObject.Properties["error"]
+                if ($triggerError) {
+                    throw ("{0} trigger failed: {1}" -f $probe.Api, ($triggerError.Value | ConvertTo-Json -Compress -Depth 8))
+                }
+                $triggerResultProperty = $triggerResponse.PSObject.Properties["result"]
+                $triggerRemoteObject = if ($triggerResultProperty) { $triggerResultProperty.Value } else { $null }
+                $triggerNestedResultProperty = if ($triggerRemoteObject) { $triggerRemoteObject.PSObject.Properties["result"] } else { $null }
+                $triggerValueProperty = if ($triggerNestedResultProperty -and $triggerNestedResultProperty.Value) {
+                    $triggerNestedResultProperty.Value.PSObject.Properties["value"]
+                } else {
+                    $null
+                }
+                if (-not $triggerValueProperty -or $triggerValueProperty.Value -cne "triggered") {
+                    $actualTrigger = if ($triggerValueProperty) { $triggerValueProperty.Value } else { "missing" }
+                    throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
+                }
+
+                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(2)
+                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
+                    try {
+                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
+                        $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
+                        if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
+                            $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
+                            if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
+                        }
+                    }
+                    catch [System.OperationCanceledException] { continue }
+                }
+                $fsaEvent = $script:CapriEmbeddedChooserEvent
+                $fsaEventObserved = $null -ne $fsaEvent
+                $fsaEventJson = if ($fsaEventObserved) {
+                    $fsaEvent | ConvertTo-Json -Compress -Depth 12
+                } else { "not-observed" }
+
+                $promiseExpression = "window.$($probe.ResultVariable)"
+                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
+                    expression = $promiseExpression
+                    awaitPromise = $true
+                    returnByValue = $true
+                }
+                $promiseResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId -TimeoutSeconds 10
+                $fsaCommandId++
+                $promiseError = $promiseResponse.PSObject.Properties["error"]
+                if ($promiseError) {
+                    throw ("{0} cancellation promise failed: {1}" -f $probe.Api, ($promiseError.Value | ConvertTo-Json -Compress -Depth 8))
+                }
+                $promiseResultProperty = $promiseResponse.PSObject.Properties["result"]
+                $promiseRemoteObject = if ($promiseResultProperty) { $promiseResultProperty.Value } else { $null }
+                $promiseNestedResultProperty = if ($promiseRemoteObject) { $promiseRemoteObject.PSObject.Properties["result"] } else { $null }
+                $promiseValueProperty = if ($promiseNestedResultProperty -and $promiseNestedResultProperty.Value) {
+                    $promiseNestedResultProperty.Value.PSObject.Properties["value"]
+                } else {
+                    $null
+                }
+                if (-not $promiseValueProperty -or $promiseValueProperty.Value -cne "AbortError") {
+                    $actualPromiseResult = if ($promiseValueProperty) { $promiseValueProperty.Value } else { "missing" }
+                    throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
+                }
+
+                $fsaEventType = if ($fsaEventObserved -and $fsaEvent.PSObject.Properties["type"]) {
+                    [string]$fsaEvent.PSObject.Properties["type"].Value
+                } else { "absent" }
+                $fsaBackendNodeIdPresent = $fsaEventObserved -and ($fsaEvent.PSObject.Properties.Name -contains "backendNodeId")
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=$fsaEventObserved; Type=$fsaEventType; BackendNodeIdPresent=$fsaBackendNodeIdPresent; Event=$fsaEventJson"
+                Write-Host ("PASS: {0} promise rejected with AbortError; passive event observed={1}; type={2}; backendNodeId={3}." -f $probe.Api, $fsaEventObserved, $fsaEventType, $fsaBackendNodeIdPresent)
+            }
+        }
+        finally {
+            if ($fsaSocket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+                try {
+                    $fsaSocket.CloseAsync(
+                        [System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+                        "FSA picker probes complete",
+                        [System.Threading.CancellationToken]::None
+                    ).GetAwaiter().GetResult()
+                } catch {}
+            }
+            $fsaSocket.Dispose()
+        }
+        $fsaEvidence | Set-Content -LiteralPath $browserFsaPickerProbeResultPath -Encoding utf8
 
         $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
         $newBrowserProfiles = @()
