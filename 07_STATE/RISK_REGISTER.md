@@ -449,3 +449,20 @@ GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Action
 - Os testes existentes validam isolamento de cada gate separadamente; falta teste de saturação cruzada.
 - Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
 - A correção de produção requerida é um único gate compartilhado/injetado nas duas rotas e teste cruzado com timeout/abandonamento. R2/R8 seguem PARTIALLY MITIGATED / RESIDUAL até essa correção e revalidação Windows. Não declarar cancelamento forçado.
+
+
+## R6 — FSA runtime matrix update (2026-12-30)
+
+- Canary 162.0.4496.0: **DIAGNOSTIC PASS** em x64 e ARM64. Três pickers com tipos corretos e Promise `AbortError`, app-owned `mode=cancel`, observer read-only; artefatos `18286872892` e `18288215186`. Ver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md.
+- Dev 161.0.4465.0: **FAIL CLOSED**; probe FSA recebeu evento `mode=selectSingle` sem `type`.
+- Evergreen Stable 159.0.4402.78: **FAIL CLOSED / UNAVAILABLE**; PR #32 GUI job terminou com Browser `enabled=false`, sem navegação; não houve prova de FSA em Stable.
+- Stable 160 está programado para 07/01/2027; Stable 162 para 04/02/2027, segundo release schedule Microsoft. Canary 162 não é substitute para Stable.
+- Não há aprovação para habilitar Browser em runtime Stable 159 por fallback. R6/FR-014 permanece OPEN e bloqueante. Qualquer retomada precisa testar Stable real e manter gate fechado.
+
+## R5 — RustSec zbus remediation proof (2026-12-30)
+
+- PR #32 audit reportou `RUSTSEC-2026-0740`, `zbus 6.9.0`, CVSS 5.5. O reverse dependency chain é Linux GPUI platform; Windows x64 target tree é vazio.
+- Prova isolada `cargo update --package zbus --precise 6.11.1` atualizou zbus e dependências relacionadas e `cargo audit --deny warnings` terminou SUCCESS. A branch/lock da PR ainda não foi atualizada, portanto não fechar R5.
+- Exigir SBOM e validação Windows x64/ARM64 no commit final; não suprimir advisories.
+- Evidência do FSA: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md. Evidência de lock: https://github.com/lmacrifilho-prog/Capri/actions/runs/52864356034.
+
