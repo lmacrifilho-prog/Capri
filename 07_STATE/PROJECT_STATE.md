@@ -1,7 +1,7 @@
 ## Snapshot vigente — M0012 — 2026-12-30 (revalidação)
 
 - Repositório: `lmacrifilho-prog/Capri`.
-- Branch integrada: `integration/M0012-browser-supply-chain`; HEAD atual da PR #32: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`. PR #32 aberta, Draft, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Branch integrada: `integration/M0012-browser-supply-chain`; HEAD de código em validação: `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`. A PR #32 contém commits documentais posteriores, sem mudanças no código executável; continua aberta, Draft e não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - M0012: `IN_PROGRESS / NOT_READY_FOR_DONE`. 7/7 AC PASS apenas no slice MCP; FR-014 Browser continua Must e R6 OPEN/BLOCKED.
 - CI integrada anterior [#52580734603](https://github.com/lmacrifilho-prog/Capri/actions/runs/52580734603), commit `1bf1cec`: Windows x64 SUCCESS; RustSec/SBOM SUCCESS; Windows 11 GUI FAILURE no gate Browser (`enabled=false`, evento legado com `backendNodeId`). O aplicativo foi capturado; a navegação de destino não iniciou. Evidência detalhada: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.
 - SBOMs do run #525807: Desktop 456, Domain 58, Application 59 e Infrastructure 154 componentes; `cargo audit --deny warnings` SUCCESS. R5 permanece OPEN pela ausência de licença declarada em quatro crates Capri; nenhuma licença foi presumida.
