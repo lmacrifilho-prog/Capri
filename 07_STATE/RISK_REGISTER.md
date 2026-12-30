@@ -441,3 +441,11 @@ GitHub Status update 2026-12-30 22:56 UTC: incident "Run start delays for Action
 - A AOM Patent License 1.0 exige reprodução do texto com o Implementation distribuído: fonte no diretório do código; binário com documentação/legal notices. Ainda é necessário provar qual build de produto habilita AV1 e que notice acompanha o pacote correspondente.
 - O CI RustSec/SBOM anterior foi executado num grafo anterior; não fecha a revisão do lock/patch atual da PR #32. O run integrado atual ainda não iniciou.
 - **R5 permanece OPEN** até: restaurar bytes de PATENTS, validar notice no pacote, inspecionar SBOM/lock do commit atual e resolver quatro licenças de crates próprias sem inferir titularidade.
+
+## R2/R8 — correção do limite agregado de workers DNS (2026-12-30)
+
+- A descrição “gate global de uma vaga” estava incorreta. `mcp_streamable_http.rs` declara seu próprio `OnceLock<Arc<Semaphore>>` com capacidade 1; `browser_network_proxy.rs` declara outro static independente, também capacidade 1.
+- Cada módulo retém sua vaga dentro do seu `spawn_blocking` até o resolver OS terminar após timeout, mas ambos podem ter um worker ativo ao mesmo tempo. O limite agregado observado é **até dois workers bloqueantes**, um MCP e um Browser, não um worker global.
+- Os testes existentes validam isolamento de cada gate separadamente; falta teste de saturação cruzada.
+- Evidência: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
+- A correção de produção requerida é um único gate compartilhado/injetado nas duas rotas e teste cruzado com timeout/abandonamento. R2/R8 seguem PARTIALLY MITIGATED / RESIDUAL até essa correção e revalidação Windows. Não declarar cancelamento forçado.
