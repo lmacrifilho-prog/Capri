@@ -1,3 +1,39 @@
+## Snapshot autoritativo — M0013 em execução (2026-12-30, America/Sao_Paulo)
+
+- Repositório oficial: https://github.com/lmacrifilho-prog/Capri
+- Missão ativa: **M0013 — Computer Use — inspeção somente leitura**, estado `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`.
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; base `mission/M0009-controlled-tool-execution`, commit-base `5284c50a5e525fe2db7d963769384f17390ed964`.
+- HEAD observado após o primeiro incremento: `8f5db55c2cf1e84f8f8855e7c6f01d1d70887343`.
+- Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Working tree local não é observável pela integração GitHub: `NOT_VERIFIED`.
+- CI push #1797 / run `52886522157`, disparada no HEAD `8f5db55...`: job Windows x64 em execução; o job Windows 11 GUI foi ignorado porque o evento foi push, e será coberto por PR draft depois do primeiro gate. Não há resultado PASS declarado.
+- Primeiro incremento de código:
+  - `crates/capri-domain/src/computer_use.rs`: IDs opacos, bounds, snapshots de janela/árvore UIA, proteção de password fields, captura BGRA transitória e limites de observação.
+  - `crates/capri-application/src/computer_use.rs`: `ReadOnlyDesktopPort` com exatamente três operações observacionais (enumerar, inspecionar e capturar), validação de identidade/limites/árvore e testes unitários com adapter fake.
+  - Módulos registrados nos respectivos `lib.rs`.
+- Limite real do incremento: ainda não há implementação Windows UIA/COM MTA, Windows Graphics Capture, integração GPUI, nem teste real de ausência de mutação no desktop. Não afirmar Computer Use funcional.
+- Dependências M0013: M0003, M0004 e M0009 DONE por evidência. M0013 não depende de M0012.
+- **DEC-022 / CR-0001 aprovada:** M0012 DONE apenas para FR-014-MCP (7/7 PASS) e nunca será reaberta. FR-014-BROWSER continua Must e pertence a M0017A (BLOCKED/fail-closed). M0017 audita R5/licenças e R2/R8/DNS; transferência não equivale a aceite.
+- PR #32 segue Draft/open/não mesclada; PR #34 permanece independente. Não fazer merge, release, publicação ou alteração de main.
+
+## Estado de critérios M0013
+
+- AC-M0013-01 — `NOT_VERIFIED`: fronteira read-only definida no contrato; falta adapter real e teste de comportamento sem input/side effect.
+- AC-M0013-02 — `NOT_VERIFIED`: IDs opacos e vínculo de PID/start time definidos; falta identificação/revalidação real de HWND/janela.
+- AC-M0013-03 — `NOT_VERIFIED`: categorias de falha foram estabelecidas no port; falta comprovação de falhas reais de UIA/captura.
+- AC-M0013-04 — `NOT_VERIFIED`: buffers limitados e captura transitória; falta provar retenção/ciclo de vida e minimização em runtime.
+- AC-M0013-05 — `NOT_VERIFIED`: a interface pública de Application só oferece três operações de leitura; falta revisão do adapter e de todas as fronteiras de API.
+- AC-M0013-06 — `NOT_VERIFIED`: testes unitários de contrato escritos; precisam passar em CI e ser complementados por teste de integração Windows que prove que o modo não possui caminho de mutação.
+
+## Próximo passo exato
+
+1. Consultar o run `52886522157` e os logs; corrigir formatação, Clippy, compilação ou testes sem enfraquecer critérios.
+2. Quando o gate Windows x64 estiver verde no HEAD correto, abrir uma PR Draft para `mission/M0009-controlled-tool-execution` para disparar o job Windows 11 GUI; não mesclar.
+3. Revisar diff integral e desenvolver adapter Windows real, em `capri-infrastructure`, usando worker COM MTA para UI Automation e captura nativa segura; não passar handles/objetos COM crus entre camadas e não introduzir APIs de input.
+4. Só atualizar ACs para PASS com evidência real por critério. Manter Browser/CR-0001 fora desta missão.
+
+O restante deste arquivo contém registros históricos de M0010/M0011/M0012 e não deve sobrepor este snapshot vigente.
+
+---
 # Contexto atual da Capri
 
 Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
