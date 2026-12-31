@@ -511,7 +511,9 @@ mod tests {
 
         assert_eq!(
             service.enumerate_windows(ObservationLimits::default(), &context),
-            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::TimedOut))
+            Err(ReadOnlyDesktopFailure::Adapter(
+                DesktopAdapterFailure::TimedOut
+            ))
         );
         assert_eq!(fake.call_count(), 0);
     }
@@ -554,7 +556,9 @@ mod tests {
 
         assert_eq!(
             service.enumerate_windows(ObservationLimits::default(), &context),
-            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::TimedOut))
+            Err(ReadOnlyDesktopFailure::Adapter(
+                DesktopAdapterFailure::TimedOut
+            ))
         );
     }
 
