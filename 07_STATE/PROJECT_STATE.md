@@ -1,3 +1,18 @@
+## Snapshot autoritativo — DEC-022 / 2026-12-30 (America/Sao_Paulo)
+
+- Repositório: `lmacrifilho-prog/Capri`. Branch da decisão: `integration/M0012-browser-supply-chain`. PR #32 aberta/Draft, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- **M0012: DONE** exclusivamente para FR-014-MCP, 7/7 AC PASS. CR-0001/DEC-022 aprovada. A missão não será reaberta.
+- **M0013: READY**; suas dependências M0003, M0004 e M0009 estão DONE e M0012 não integra sua DAG.
+- **M0017A: BLOCKED**, nova missão de Browser isolado, seis ACs próprios e gate fail-closed. Recebe FR-014-BROWSER (Must).
+- **M0017: BLOCKED**, depende de M0012 (MCP), M0014, M0015, M0016 e M0017A. Recebe auditoria final de R5 (licenças internas), R2/R8 (DNS nativo) e NFR-010.
+- FR-014 continua Must e fica satisfeito apenas quando FR-014-MCP/M0012 e FR-014-BROWSER/M0017A estiverem PASS.
+- R6/Browser transferido a M0017A; R5/licenças e R2/R8/DNS transferidos a M0017. Nenhum risco foi aceito/fechado por transferência.
+- A pesquisa Dev 161 #52879891220 pode terminar como evidência histórica, mas não é gate de M0012 nem impede M0013. Não abrir nova rodada de pesquisa dentro de M0012.
+- Nenhum merge, release, publicação ou alteração de `main` foi autorizado pela DEC-022.
+
+**Nota histórica:** snapshots anteriores preservados abaixo refletem o estado anterior à aprovação da CR-0001 e não substituem este registro autoritativo.
+
+---
 ## Snapshot operacional — M0012 — 2026-12-31 (BRT), zbus corrigido e Browser Stable em teste
 
 - Repositório oficial: `lmacrifilho-prog/Capri`. PR [#32](https://github.com/lmacrifilho-prog/Capri/pull/32) está aberta, Draft e não mesclada; branch `integration/M0012-browser-supply-chain`; HEAD da PR/código `40f2f04d7f76ec2473d2255af3e14bed7ef73257`. O blob de `Cargo.lock` é o validado `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`. Commit documental adicional do relatório: `6eaf151893f2411a9bcd5b28c4aa255e6f7027a3`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
