@@ -451,4 +451,4 @@
 - M0017 permanece BLOCKED e depende de M0012 (slice MCP concluído), M0014, M0015, M0016 e M0017A concluída. Deve auditar NFR-010/licenças internas (R5) e os resíduos DNS R2/R8, com mitigação ou aceite humano explícito antes de GO.
 - R5, R2 e R8 continuam sem encerramento/aceite por transferência. R6/Browser continua OPEN/BLOCKED sob M0017A.
 - Repositório oficial: `lmacrifilho-prog/Capri`; branch candidata M0012: `integration/M0012-browser-supply-chain`; PR #32 permanece Draft/open/não mesclada. `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Próxima missão válida: **M0013 — Computer Use, inspeção somente leitura**. Nenhuma alteração, evidência ou dependência de M0013 deve exigir reabrir M0012.
+- **M0013 está IN_PROGRESS** na branch `mission/M0013-computer-use-observe`, criada sobre a base de governança DEC-022 `cdf242063e359c1d745dc6ba02bcae6c25c429ab`; a inspeção técnica está começando, 0/6 AC PASS. Dependências M0003/M0004/M0009 estão DONE. Nenhuma alteração, evidência ou dependência de M0013 deve exigir reabrir M0012.
