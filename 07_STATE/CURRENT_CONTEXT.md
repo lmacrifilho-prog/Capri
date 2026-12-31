@@ -1,7 +1,7 @@
 # CONTEXTO ATUAL — CAPRI / M0013
 **Atualizado em 2026-12-31 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
 
-- Repositório oficial: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`; HEAD documental atual `a3edd8cb30424bd71e86cbceda9790569c832c24`. Commit de código submetido à CI `368fe4a678e24c471e1cb05aea42a8824d0b51c4`.
+- Repositório oficial: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`; consultar o HEAD real antes de cada escrita. Commit de código submetido à CI `368fe4a678e24c471e1cb05aea42a8824d0b51c4`; commits documentais posteriores registram o handoff.
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. PR #32 continua Draft/open/não mesclada na linha de integração M0012; não alterar nem mesclar.
 - M0012 está `DONE` exclusivamente para MCP (7/7 AC PASS), por DEC-022; não reabrir. FR-014-BROWSER foi transferido para M0017A, ainda BLOCKED/fail-closed. R5 e R2/R8 continuam sem aceite e destinados à auditoria M0017.
 - M0013 está `IN_PROGRESS`. Os contratos read-only de Domain/Application existem. O serviço Application agora compartilha um único worker de observação in-flight; timeout mantém o slot ocupado até a saída real do worker, chamadas repetidas recebem `WorkerBusy`, e um teste com provider bloqueante cobre essa proteção.
