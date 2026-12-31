@@ -110,7 +110,9 @@ impl BrowserDnsPinnedProxy {
 #[cfg(any(feature = "ci-browser-session-smoke", test))]
 fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
     if enabled {
-        format!("{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*")
+        format!(
+            "{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*"
+        )
     } else {
         arguments
     }
@@ -572,16 +574,13 @@ mod tests {
 
     #[test]
     fn remote_debugging_is_loopback_only_and_uses_an_ephemeral_port() {
-        let arguments = with_ci_remote_debugging(
-            "--proxy-server=http://127.0.0.1:43210".to_owned(),
-            true,
-        );
+        let arguments =
+            with_ci_remote_debugging("--proxy-server=http://127.0.0.1:43210".to_owned(), true);
         assert!(arguments.contains("--remote-debugging-address=127.0.0.1"));
         assert!(arguments.contains("--remote-debugging-port=0"));
         assert!(arguments.contains("--remote-allow-origins=*"));
         assert!(!arguments.contains("--remote-debugging-address=0.0.0.0"));
     }
-
 
     #[test]
     fn connect_authority_requires_public_https_port_443() {
