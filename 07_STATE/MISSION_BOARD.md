@@ -1,12 +1,15 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-30  
+**Atualizado:** 2026-12-30 (BRT).  
+**Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-**M0012 ativa:** branch `integration/M0012-browser-supply-chain`, HEAD de código `f35b9fb7d11aa67d481cc719762c8d72f2e4c290`; commits posteriores apenas documentais; PR #32 Draft/open, não mesclada, base `mission/M0012-discovery-integration`.  
-**CI atual do HEAD:** Windows toolchain/workspace #52843644476 PENDING (x64, GUI Windows 11 e RustSec/SBOM aguardando runners); feature graph #52843644443 QUEUED.  
-**Browser:** Stable 159 legacy cancel/FSA #52841866580 QUEUED; Dev 161 strict app-owned FSA #52842808678 QUEUED.  
-**Última CI integrada concluída:** #52580734603 — x64 e supply chain SUCCESS; GUI falhou no gate fail-closed do Browser (`enabled=false`). Evidência do artefato inspecionado: `07_STATE/EVIDENCE/M0012/CI-RUN-52580734603-ARTIFACT-REVIEW-2026-12-30.md`.  
-**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; FR-014 Browser continua Must; R5 aguarda decisão de licença dos quatro crates Capri; R2/R8 mantêm residual DNS; B-008 GATED. Nenhum merge nem alteração de `main`.
+**M0012 ativa:** branch `integration/M0012-browser-supply-chain`; HEAD documental `032b685c31e57fcb8dc32330f9a9663614e4f0f4`; HEAD de código em validação `64885e35dceb7f81f04e47c5d415131ff70b99a9`.  
+**PR #32:** Draft/open/não mesclada; base `mission/M0012-discovery-integration`.  
+**CI do HEAD documental:** [#52871161072](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871161072) — x64 e GUI em execução; RustSec/SBOM em execução na última consulta.  
+**CI anterior de código:** #52870521707 foi supersedida; RustSec falhou por `zbus 6.9.0 / RUSTSEC-2026-0740`, x64/GUI cancelados. A remediação [#52869045330](https://github.com/lmacrifilho-prog/Capri/actions/runs/52869045330) passou audit e SBOM com `zbus 6.11.1`, mas Windows/AVIF ainda validava o mesmo lockfile.  
+**Browser:** Canary/Preview 162 passou em Windows 11 ARM64 [#52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665); Stable/Evergreen 159 segue sem `mode` no schema. Probe legado `cancel=true` [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) ainda estava em fmt/lint/test/build; sem resultado funcional.  
+**DNS:** MCP e Browser compartilham gate process-wide (um worker); testes de fronteira Browser adicionados. Resolver do SO continua não cancelável; R2/R8 mantêm residual.  
+**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 AC PASS somente no slice MCP; FR-014 Browser/R6 e licenças/R5 abertos; B-008 GATED. Sem merge/alteração de main.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
