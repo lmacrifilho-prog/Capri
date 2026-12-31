@@ -7,7 +7,6 @@
 **Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
 **Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
 **Estado atual após DEC-022:** `IN_PROGRESS` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
-**Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 
 ## 1. Objetivo
@@ -101,21 +100,23 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## Relatório de execução — atualização 2026-12-30
 
-- Ambiente: GitHub branch updates; validação Windows CI.
+- Ambiente: alterações via GitHub API; validação automática em Windows Server 2022 x64 / Rust 1.100.1.
 - Repo/branch: `lmacrifilho-prog/Capri`, `mission/M0013-computer-use-read-only-independent-base`.
 - Base: `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
-- Incremento: contratos puros Domain e serviço Application read-only; nenhum adapter Windows real ainda.
-- Arquivos de código: `crates/capri-domain/src/computer_use.rs`, `crates/capri-application/src/computer_use.rs`, ambos os `lib.rs`.
-- Evidência inicial: `07_STATE/EVIDENCE/M0013/CONTRACTS-INITIAL-IMPLEMENTATION-2026-12-30.md`.
-- CI #1797 / run `52886522157`: FAIL por `cargo fmt --all -- --check` nos dois módulos novos. O gate completo do workspace não chegou a executar depois da verificação de formatação; o smoke crate passou.
-- Corrigida formatação e disparada CI #1804 / run `52887096765` no commit de código `b494dfed9728b08386ef7d6dfe098daa7e249239`; estado pendente na atualização deste relatório.
+- Código atual testado: `f91727b715da24c3bfc7dcb7df19c906e95e621e`; HEAD atual inclui apenas documento de revisão de dependências `8ed39a23a244e2cb4a0f2ed689949b2eae46f4fc` além desse código.
+- Implementado: contratos Domain e serviço Application estritamente read-only, hard limits, IDs opacos, proteção de password fields, árvore UIA validada e captura BGRA transitória. Testes unitários com fake adapter adicionados.
+- Revisão de dependências: `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`. Sem dependência nova; Cargo.lock sem alteração.
+- CI #1797 / run `52886522157`: FAIL em `cargo fmt --all -- --check`, diferenças nos dois módulos.
+- CI #1804 / run `52887096765`: FAIL em `cargo fmt`, diferenças residuais em `capri-application/src/computer_use.rs`.
+- CI #1808 / run `52887305254`: FAIL em `cargo fmt`, duas diferenças residuais na aplicação.
+- CI #1809 / run `52887567191`: Windows x64 `in_progress` na última consulta; job Windows 11 GUI `skipped` por ser evento push. Validar logs e resultado final antes de qualquer PR.
+- Nenhuma CI ainda passou pelo conjunto completo de verificações do workspace; os erros anteriores ocorreram na etapa `fmt` antes de clippy/test/build completos.
 - Critérios aprovados: 0/6.
 - Critérios reprovados: 0.
 - Critérios não verificados: 6/6.
-- Riscos residuais: adapter nativo UIA/COM MTA e captura Windows ainda não implementados; ausência de input precisa de prova real.
-- Decisões: DEC-022/CR-0001 aprovada; M0012 MCP-only não reabrir; Browser movido para M0017A.
+- Riscos residuais: falta adapter Windows real (UIA worker COM MTA e captura), OCR local ainda não selecionado, lifecycle de alvos/buffers e prova real de ausência de input/side effects.
+- DEC-022/CR-0001: M0012 MCP-only, não reabrir; Browser continua Must em M0017A; R5/R2/R8 continuam sob M0017 sem aceite.
 - Estado: `IN_PROGRESS`; não concluir até DoD completo.
-
 ## 12. Encerramento
 
 Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
