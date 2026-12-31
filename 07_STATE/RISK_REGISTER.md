@@ -474,3 +474,15 @@ Evidência: `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-20
 | M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | Limite de respostas DNS, deadline, gate de worker e shutdown limitado reduzem alocação/fan-out. Não interrompem o resolver do sistema; sem cancelamento forçado e sem validação NRPT/VPN/split DNS. |
 
 Evidência consolidada: 07_STATE/EVIDENCE/M0012/WEBVIEW2-RUNTIME-MATRIX-AND-FSA-EVIDENCE-2026-12-30.md. Não promover R6, R2, R5 ou R8 além dos estados descritos. PR #32 Draft/open/não mesclada; CR-0001 continua aguardando decisão humana; main inalterada.
+
+
+## Atualização M0012 — DNS compartilhado e revalidação WebView2 / 2026-12-30
+
+| ID | Estado atual | Evidência / residual |
+|---|---|---|
+| M0012-R2 | **MITIGATED WITH RESIDUAL** | Browser proxy e MCP Streamable HTTP usam o mesmo singleton DNS com um permit por processo. O worker bloqueante retém o permit após timeout; teste global cobre exclusão mútua entre consumidores e testes Browser cobrem vazio/dedup/32/33. O resolvedor do SO não pode ser cancelado à força e o limite 32 é aplicado depois da chamada nativa; um worker preso retém o slot. CI do HEAD #52870521707 ainda em execução. |
+| M0012-R5 | **OPEN — LICENSE DECISION PENDING** | RustSec cargo audit --deny warnings e quatro SBOMs CycloneDX 1.6 passaram no snapshot com zbus 6.11.1; Windows x64/AVIF ainda em validação para o mesmo lockfile. Quatro crates Capri continuam sem license; nenhuma licença foi presumida. |
+| M0012-R6 | **OPEN — PRODUCTION RUNTIME BLOCKED** | Canary/Preview 162 passou no Windows 11 ARM64 nativo #52853293665, mas Stable 159 não expõe mode no schema observado. Experimento Stable cancel=true anterior #52852566002 não atingiu o probe devido a Rustfmt; revalidação #52870849641 em execução. Chromium upstream documenta a separação entre legacy renderer cancel e mode=cancel browser-process; compatibilidade precisa ser provada no runtime efetivo. |
+| M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Gate global evita fan-out de resoluções e limita a concorrência a um worker. Isso pode causar starvation enquanto um resolver nativo estiver preso; não há cancelamento forçado nem prova NRPT/VPN/split DNS. |
+
+Referências: CI #52870521707 (PR head 64885e35), feature graph #52870521647, Canary ARM64 #52853293665, zbus remediation #52869045330. Não promover R2/R5/R6/R8 para PASS sem evidência adicional e decisão aplicável.
