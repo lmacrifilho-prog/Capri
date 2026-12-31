@@ -1,0 +1,190 @@
+name: M0012 WebView2 Evergreen Stable / disable local FSA API diagnostic
+
+on:
+  push:
+    branches:
+      - research/M0012-stable159-disable-fsa-local
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m0012-webview2-disable-fsa-local-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evergreen_cdp_schema:
+    name: Windows Server 2022 x64 / Evergreen Stable / disable local FSA + legacy HTML cancel
+    runs-on: windows-2022
+    timeout-minutes: 75
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout isolated Evergreen diagnostic branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Rust 1.100.1 and x64 MSVC target
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          if ($LASTEXITCODE -ne 0) { throw "Rust 1.100.1 installation failed." }
+          rustup target add --toolchain 1.100.1 x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "x64 MSVC target installation failed." }
+          rustc +1.100.1 -vV
+
+      - name: Install and verify Microsoft Evergreen WebView2 x64 Runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installerUri = "https://go.microsoft.com/fwlink/?linkid=2124701"
+          $installer = Join-Path $env:RUNNER_TEMP "MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+          Invoke-WebRequest -Uri $installerUri -OutFile $installer -TimeoutSec 300
+          $installerSignature = Get-AuthenticodeSignature -FilePath $installer
+          if ($installerSignature.Status -ne "Valid" -or
+              -not $installerSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
+            throw "Evergreen x64 installer is not validly signed by Microsoft."
+          }
+          $installerSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          $install = Start-Process -FilePath $installer -ArgumentList @("/silent", "/install") -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 3010)) { throw ("Evergreen x64 installer failed with exit code {0}." -f $install.ExitCode) }
+
+          $runtimeKey = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          $runtime = Get-ItemProperty -LiteralPath $runtimeKey -ErrorAction SilentlyContinue
+          if (-not $runtime -or [string]::IsNullOrWhiteSpace([string]$runtime.pv)) { throw "Evergreen runtime was not registered." }
+          $runtimeVersion = [version]$runtime.pv
+          $runtimeRoots = @()
+          if (-not [string]::IsNullOrWhiteSpace([string]$runtime.location)) { $runtimeRoots += [string]$runtime.location }
+          $runtimeRoots += @(
+            (Join-Path ${env:ProgramFiles(x86)} "Microsoft\EdgeWebView\Application"),
+            (Join-Path $env:ProgramFiles "Microsoft\EdgeWebView\Application")
+          )
+
+          function Get-PeMachine {
+            param([Parameter(Mandatory = $true)][string]$Path)
+            $stream = [System.IO.File]::OpenRead($Path)
+            $reader = [System.IO.BinaryReader]::new($stream)
+            try {
+              if ($reader.ReadUInt16() -ne 0x5A4D) { throw "Invalid DOS signature: $Path" }
+              $stream.Position = 0x3C
+              $peOffset = $reader.ReadInt32()
+              if ($peOffset -lt 64 -or $peOffset -gt ($stream.Length - 6)) { throw "Invalid PE offset: $Path" }
+              $stream.Position = $peOffset
+              if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature: $Path" }
+              return [uint16]$reader.ReadUInt16()
+            }
+            finally { $reader.Dispose(); $stream.Dispose() }
+          }
+
+          $runtimeExecutable = $null
+          foreach ($root in ($runtimeRoots | Where-Object { $_ } | Select-Object -Unique)) {
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+            $candidates = @()
+            $direct = Join-Path $root "msedgewebview2.exe"
+            if (Test-Path -LiteralPath $direct -PathType Leaf) { $candidates += $direct }
+            $candidates += Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { Join-Path $_.FullName "msedgewebview2.exe" }
+            foreach ($candidate in $candidates) {
+              if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+              if ([version](Get-Item -LiteralPath $candidate).VersionInfo.FileVersion -ne $runtimeVersion) { continue }
+              if ((Get-PeMachine -Path $candidate) -ne [uint16]0x8664) { continue }
+              $signature = Get-AuthenticodeSignature -FilePath $candidate
+              if ($signature.Status -ne "Valid" -or -not $signature.SignerCertificate.Subject.Contains("Microsoft Corporation")) { continue }
+              $runtimeExecutable = $candidate
+              break
+            }
+            if ($runtimeExecutable) { break }
+          }
+          if (-not $runtimeExecutable) { throw ("Could not verify Microsoft-signed x64 Evergreen runtime {0}." -f $runtimeVersion) }
+
+          $runtimeFolder = Split-Path -Parent $runtimeExecutable
+          $runtimeSignature = Get-AuthenticodeSignature -FilePath $runtimeExecutable
+          @(
+            "Product=Microsoft WebView2 Evergreen Runtime",
+            "RuntimeVersion=$($runtimeVersion.ToString())",
+            "Architecture=x64",
+            "RuntimeExecutable=$runtimeExecutable",
+            "RuntimeSigner=$($runtimeSignature.SignerCertificate.Subject)",
+            "InstallerSigner=$($installerSignature.SignerCertificate.Subject)",
+            "InstallerSHA256=$installerSha256",
+            "InstallerSource=$installerUri",
+            "BrowserExecutableFolder=$runtimeFolder"
+          ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-evergreen-legacy-runtime-identity-x64.txt") -Encoding utf8
+          "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$runtimeFolder" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CAPRI_CI_BROWSER_RUNTIME_VERSION=$($runtimeVersion.ToString())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host ("PASS: Microsoft-signed Evergreen x64 WebView2 Runtime {0} verified; PE=x64." -f $runtimeVersion)
+
+      - name: Configure native MSVC x64 host / target x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vswhere = Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found." }
+          $vsInstall = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "MSVC x86/x64 toolset not found." }
+          $vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
+          $devCommand = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsDevCmd
+          $environmentLines = & $env:ComSpec /d /s /c $devCommand
+          if ($LASTEXITCODE -ne 0) { throw "VsDevCmd failed to configure native x64 host / target." }
+          foreach ($line in $environmentLines) {
+            $separator = $line.IndexOf("=")
+            if ($separator -le 0) { continue }
+            $name = $line.Substring(0, $separator)
+            if ($name -match "^[A-Za-z_][A-Za-z0-9_]*$") { [Environment]::SetEnvironmentVariable($name, $line.Substring($separator + 1), "Process") }
+          }
+          Get-Command cl.exe -ErrorAction Stop
+          Get-Command link.exe -ErrorAction Stop
+          Write-Host ("MSVC host/target: {0} / {1}" -f $env:VSCMD_ARG_HOST_ARCH, $env:VSCMD_ARG_TGT_ARCH)
+
+      - name: Format, lint, test and build Capri x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed." }
+          cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed." }
+          cargo +1.100.1 test --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed." }
+          cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-browser-session-smoke"
+          if ($LASTEXITCODE -ne 0) { throw "cargo build release failed." }
+
+      - name: Run Evergreen legacy cancel:boolean and FSA picker diagnostic
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Capri x64 release executable was not produced." }
+          if (-not $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER) { throw "Evergreen browser executable folder was not set." }
+          $runtimeExecutable = Join-Path $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER "msedgewebview2.exe"
+          $actualVersion = (Get-Item -LiteralPath $runtimeExecutable).VersionInfo.FileVersion
+          if ($actualVersion -ne $env:CAPRI_CI_BROWSER_RUNTIME_VERSION) { throw "Evergreen runtime version changed before the smoke." }
+          $prepare = Join-Path $PWD "scripts\dev\prepare-webview2-loader.ps1"
+          & $prepare -Architecture x64 -DestinationDirectory (Split-Path -Parent $exe)
+          if (-not $?) { throw "Failed to stage WebView2Loader.dll." }
+          $shot = Join-Path $env:RUNNER_TEMP "capri-browser-session-evergreen-disable-fsa-local-x64.png"
+          $capability = Join-Path $env:RUNNER_TEMP "capri-browser-session-evergreen-disable-fsa-local-x64.capability.txt"
+          $env:CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH = $capability
+          $env:CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING = "1"
+          $env:CAPRI_CI_BROWSER_DISABLE_LOCAL_FSA = "1"
+          $env:CAPRI_CI_BROWSER_EXPECT_LOCAL_FSA_DISABLED = "1"
+          "CAPRI_CI_BROWSER_FILE_CHOOSER_CAPABILITY_RESULT_PATH=$capability" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -BrowserSession
+
+      - name: Upload Evergreen runtime and embedded CDP schema evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-evergreen-disable-fsa-local-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}\capri-evergreen-legacy-runtime-identity-x64.txt
+            ${{ runner.temp }}\capri-browser-session-evergreen-disable-fsa-local-x64*
+            ${{ runner.temp }}\capri-browser-session-embedded-runtime.txt
+          if-no-files-found: warn
+          retention-days: 14
