@@ -28,6 +28,15 @@ pub enum BrowserLaunchError {
     BrowserThreadUnavailable,
 }
 
+/// Enables a loopback-only DevTools endpoint only for an explicitly requested CI probe.
+fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
+    if enabled {
+        format!("{arguments} --remote-debugging-port=0")
+    } else {
+        arguments
+    }
+}
+
 pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchError> {
     let policy = BrowserNavigationPolicy::new(initial_url)
         .map_err(|_| BrowserLaunchError::InvalidOrUnsafeUrl)?;
@@ -70,7 +79,13 @@ pub fn launch_isolated_browser(initial_url: &str) -> Result<(), BrowserLaunchErr
             return Err(BrowserLaunchError::NetworkPolicyUnavailable);
         }
     };
-    let proxy_arguments = proxy.browser_arguments();
+    #[cfg(feature = "ci-browser-session-smoke")]
+    let remote_debugging_enabled =
+        std::env::var_os("CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING").is_some();
+    #[cfg(not(feature = "ci-browser-session-smoke"))]
+    let remote_debugging_enabled = false;
+    let proxy_arguments =
+        with_ci_remote_debugging(proxy.browser_arguments(), remote_debugging_enabled);
 
     // The preview-runtime CI fixture must select Canary explicitly. Merely
     // installing the runtime beside the runner does not make WebView2 use it.
@@ -637,7 +652,30 @@ where
 
 #[cfg(test)]
 mod file_chooser_policy_tests {
-    use super::{confirms_legacy_cancel_boolean_file_chooser, confirms_protocol_command_success};
+    use super::{
+        confirms_legacy_cancel_boolean_file_chooser, confirms_protocol_command_success,
+        with_ci_remote_debugging,
+    };
+
+    #[test]
+    fn remote_debugging_is_absent_without_explicit_ci_opt_in() {
+        let arguments = "--proxy-server=http://127.0.0.1:43210".to_owned();
+        assert_eq!(
+            with_ci_remote_debugging(arguments.clone(), false),
+            arguments
+        );
+    }
+
+    #[test]
+    fn remote_debugging_uses_an_ephemeral_port_only_when_explicitly_enabled() {
+        assert_eq!(
+            with_ci_remote_debugging(
+                "--proxy-server=http://127.0.0.1:43210".to_owned(),
+                true,
+            ),
+            "--proxy-server=http://127.0.0.1:43210 --remote-debugging-port=0"
+        );
+    }
 
     #[test]
     fn recognizes_only_successful_protocol_command_responses() {
