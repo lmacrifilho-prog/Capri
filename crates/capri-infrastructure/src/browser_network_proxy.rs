@@ -728,6 +728,51 @@ mod tests {
         });
     }
     #[test]
+    fn dns_answer_collection_deduplicates_and_accepts_the_limit() {
+        let mut answers = (1..=MAX_DNS_ANSWERS)
+            .map(|last_octet| {
+                SocketAddr::new(
+                    IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)),
+                    443,
+                )
+            })
+            .collect::<Vec<_>>();
+        answers.push(answers[0]);
+
+        let collected = collect_bounded_unique_addresses(answers).unwrap();
+        assert_eq!(collected.len(), MAX_DNS_ANSWERS);
+        assert!(collected.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn dns_answer_collection_stops_on_first_unique_answer_over_the_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let observed = AtomicUsize::new(0);
+        let answers = (1..=100).map(|last_octet| {
+            observed.fetch_add(1, Ordering::SeqCst);
+            SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)),
+                443,
+            )
+        });
+
+        assert_eq!(
+            collect_bounded_unique_addresses(answers),
+            Err(ProxyRequestFailure::ForbiddenDestination)
+        );
+        assert_eq!(observed.load(Ordering::SeqCst), MAX_DNS_ANSWERS + 1);
+    }
+
+    #[test]
+    fn dns_answer_collection_rejects_empty_results() {
+        assert_eq!(
+            collect_bounded_unique_addresses(std::iter::empty()),
+            Err(ProxyRequestFailure::DnsFailed)
+        );
+    }
+
+    #[test]
     fn dns_timeout_keeps_the_single_worker_permit_until_the_os_lookup_exits() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
