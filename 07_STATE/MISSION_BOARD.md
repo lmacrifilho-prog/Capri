@@ -41,3 +41,40 @@
 1. Concluir revisão e merge autorizado da PR #6 após confirmar CI do HEAD atual; conferir a main após integração.
 2. Iniciar M0008 em branch própria, lendo integralmente o contrato/governança e os critérios da missão.
 3. Na M0008, não presumir política de exclusão, retenção, backup ou anexos: B-002 continua OPEN e exige decisão do responsável antes de ações destrutivas.
+
+
+---
+
+# Programa pós-1.0 — expansão aprovada (DEC-021 / CR-0002)
+
+**Aprovado:** 2026-12-30 (America/Sao_Paulo).  
+**Baseline:** CAPRI-POST1-EXP-0.1.  
+**Escopo:** M0020–M0031, fora da release Capri 1.0.  
+**Regra:** não iniciar antes de M0019 estar DONE por evidência. Esta seção é planejamento adicional e não substitui o estado operacional M0012 mantido na branch de integração.
+
+| ID | Estado | Progresso | Dependência | Objetivo |
+|---|---|---:|---|---|
+| M0020 | BLOCKED | 0% | M0019 | Auditoria sistêmica e baseline |
+| M0021 | BLOCKED | 0% | M0020 | Revisão visual GPUI |
+| M0022 | BLOCKED | 0% | M0020 | Estudo DeskDive |
+| M0023 | BLOCKED | 0% | M0020 | Capri Adaptive Runtime |
+| M0024 | BLOCKED | 0% | M0023 | Model Analyzer e Memory Planner |
+| M0025 | BLOCKED | 0% | M0024 | Storage Streaming, Expert Cache e precisão |
+| M0026 | BLOCKED | 0% | M0025 | Inferência nativa Rust |
+| M0027 | BLOCKED | 0% | M0020, M0023 | Distributed Compute Fabric |
+| M0028 | BLOCKED | 0% | M0026, M0027 | Inferência distribuída |
+| M0029 | BLOCKED | 0% | M0027 | Android Mobile Node |
+| M0030 | BLOCKED | 0% | M0027 | Google Colab provider |
+| M0031 | BLOCKED | 0% | M0028, M0029, M0030 | Scheduler e recuperação |
+
+## Regras e limites aprovados
+
+- M0013–M0019 permanecem reservadas e inalteradas.
+- Rust + GPUI, modular monolith e quatro crates preservados.
+- Policy Engine, Effect Dispatcher, budgets, permissões, fail-closed e aprovação humana não enfraquecidos.
+- Ollama e seleção explícita seguem DEC-013/018; modo automático de seleção exige decisão específica.
+- DeskDive é objeto de estudo e adaptação seletiva; cópia exige auditoria por componente.
+- Colab não pode contornar cotas, autenticação ou termos; custos não são iniciados automaticamente.
+- Missões não são iniciadas apenas por estarem listadas; a DAG e dependências DONE prevalecem.
+
+Arquivos individuais M0020–M0031 e roadmap detalhado em 04_ROADMAP/POST_1_0_EXPANSION.md.
