@@ -359,13 +359,24 @@ mod tests {
     fn adapter_failures_are_preserved_without_permissive_fallback() {
         struct Denied;
         impl ReadOnlyDesktopPort for Denied {
-            fn enumerate_windows(&self, _limits: ObservationLimits) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
+            fn enumerate_windows(
+                &self,
+                _limits: ObservationLimits,
+            ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
-            fn inspect_window(&self, _target: &WindowTargetId, _limits: ObservationLimits) -> Result<WindowInspection, DesktopAdapterFailure> {
+            fn inspect_window(
+                &self,
+                _target: &WindowTargetId,
+                _limits: ObservationLimits,
+            ) -> Result<WindowInspection, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
-            fn capture_window(&self, _target: &WindowTargetId, _limits: ObservationLimits) -> Result<CapturedFrame, DesktopAdapterFailure> {
+            fn capture_window(
+                &self,
+                _target: &WindowTargetId,
+                _limits: ObservationLimits,
+            ) -> Result<CapturedFrame, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
         }
