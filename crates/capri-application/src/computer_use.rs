@@ -107,7 +107,9 @@ impl ReadOnlyDesktopService {
     where
         P: ReadOnlyDesktopPort + 'static,
     {
-        Self { port: Arc::new(port) }
+        Self {
+            port: Arc::new(port),
+        }
     }
 
     pub fn from_shared_port(port: Arc<dyn ReadOnlyDesktopPort>) -> Self {
@@ -286,10 +288,7 @@ mod tests {
             2
         );
         assert_eq!(
-            service
-                .capture_window(&target, limits)
-                .unwrap()
-                .byte_len(),
+            service.capture_window(&target, limits).unwrap().byte_len(),
             16
         );
         assert_eq!(fake.call_count(), 3);
