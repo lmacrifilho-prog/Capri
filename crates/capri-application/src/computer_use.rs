@@ -13,7 +13,6 @@ use capri_domain::computer_use::{
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -245,6 +244,7 @@ impl ReadOnlyDesktopService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use capri_domain::computer_use::{
         AutomationElementSnapshot, ElementId, ObservedBounds, WindowSnapshot,
     };
