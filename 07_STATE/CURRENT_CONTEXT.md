@@ -1,3 +1,14 @@
+## CONTEXTO PRIORITÁRIO — 2026-12-30 — FSA/RustSec
+
+- FSA Canary Preview 162.0.4496.0: todos os três pickers passaram no x64 e ARM64 com app-owned mode=cancel, evento tipado e AbortError. Artefatos 18286872892 e 18288215186.
+- Dev 161.0.4465.0: o evento FSA veio sem type; falha fechada.
+- Evergreen Stable 159.0.4402.78: Browser enabled=false no CI integrado; falha fechada. Stable 160 previsto em 07/01/2027, Stable 162 em 04/02/2027. Não usar Canary como substituto de Stable.
+- R6/FR-014 Must continua aberto. Ver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md.
+- R5: zbus 6.9.0 em PR #32 é RUSTSEC-2026-0740. Atualização experimental para 6.11.1 passou cargo audit, mas lock ainda não foi aplicado na PR. Não suprimir o advisory.
+- R5 também inclui rav1e PATENTS com 14 U+FFFD em 7 linhas e quatro crates internas sem licença decidida.
+- R2/R8: branch shared DNS gate d8329ead... CI ainda em execução; exige teste cruzado e build.
+- Branch PR #32 e main não foram alteradas.
+
 - R2/R8: two independent DNS semaphores (MCP=1, Browser=1), not one global gate; combined up to two blocking workers. B-014 requires one shared semaphore and mixed saturation/timeout tests. Evidence: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/WINDOWS-DNS-CROSS-SUBSYSTEM-GATE-AUDIT-2026-12-30.md.
 ## CONTEXTO PRIORITÁRIO — M0012 — 2026-12-30
 - **R5 adicional:** `vendor/rav1e/PATENTS` em PR #32 contém 14 caracteres U+FFFD em sete linhas, divergindo de `xiph/rav1e@v0.8.1`. Dez arquivos de fonte passaram comparação do backport com 32 macros, mas notice AOM precisa de restauração e validação de distribuição. Relatório: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
