@@ -25,12 +25,13 @@
 | M0009 | P03 | Registro e execução controlada de ferramentas | M0003, M0008 | BLOCKED |
 | M0010 | P03 | Sistema de Skills | M0009 | BLOCKED |
 | M0011 | P03 | Orquestração de agentes e tarefas | M0009, M0010 | BLOCKED |
-| M0012 | P03 | Integração externa, navegador e MCP | M0009, M0011 | BLOCKED |
-| M0013 | P04 | Computer Use: inspeção somente leitura | M0003, M0004, M0009 | BLOCKED |
+| M0012 | P03 | Integração externa e MCP (slice) | M0009, M0011 | DONE — 7/7 PASS MCP; não reabrir |
+| M0013 | P04 | Computer Use: inspeção somente leitura | M0003, M0004, M0009 | READY |
 | M0014 | P04 | Computer Use: interação controlada | M0013, M0011 | BLOCKED |
 | M0015 | P04 | Painel integrado de desenvolvimento e operação | M0006, M0011, M0013 | BLOCKED |
 | M0016 | P05 | Voz e avatar: decisão de inclusão | M0002, M0007, M0008 | BLOCKED |
-| M0017 | P06 | Auditoria geral, segurança e testes de sistema | M0012, M0014, M0015, M0016 | BLOCKED* |
+| M0017A | P06 | Browser isolado e navegação controlada | M0003, M0004, M0009, M0012 | BLOCKED |
+| M0017 | P06 | Auditoria geral, segurança e testes de sistema | M0012, M0014, M0015, M0016, M0017A | BLOCKED* |
 | M0018 | P06 | Empacotamento, instalação e documentação | M0004, M0005, M0017 | BLOCKED |
 | M0019 | P06 | Release Capri 1.0 e encerramento | M0018 | BLOCKED |
 
@@ -57,7 +58,7 @@ flowchart TD
  M0002 --> M0016
  M0007 --> M0016
  M0008 --> M0016
- M0012 --> M0017
+ M0012 --> M0017A --> M0017
  M0014 --> M0017
  M0015 --> M0017
  M0016 --> M0017
