@@ -440,3 +440,15 @@
 - Próxima etapa: workflow isolado em `windows-11-arm`, com Edge/WebView2 Canary 162 x64 e MSVC host ARM64 / target x64. Não alterar o job Evergreen existente.
 - R2/R8 mantêm residual DNS; R5 OPEN por decisão de licença das quatro crates; CR-0001 aguarda decisão humana; B-008 GATED.
 - M0012 continua IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 AC PASS são apenas do slice MCP. Sem merge/PR close/release/main change.
+
+## Estado vigente após DEC-022 — 2026-12-30 (America/Sao_Paulo)
+
+- Decisão humana: CR-0001 aprovada integralmente por DEC-022. **M0012 está DONE exclusivamente para FR-014-MCP (7/7 AC PASS) e é imutável para execução: não reabrir, não editar para trabalho futuro e não exigir retorno a esta missão.**
+- FR-014 continua **Must** na Capri 1.0. FR-014-MCP pertence a M0012; FR-014-BROWSER pertence a M0017A. O requisito agregado só passa quando ambos os slices forem PASS.
+- M0017A permanece BLOCKED, com seis ACs NOT_VERIFIED. O Browser permanece desabilitado/fail-closed. A evidência de Dev 161 (#52879891220) confirma o bloqueio funcional AbortError dos três FSA pickers, mas os eventos individuais foram renderer-legados sem `type`; AC-M0017A-03 não passa.
+- Dev 161 (#52879891220): workflow SUCCESS em Windows 11 ARM64, WebView2 Preview 161.0.4465.0; artifact #18295810527, SHA-256 `f9cdc16760f8d27ce1f62aeedac7092059323fc40f1cc118e6fc70fc80604cf2`. O evento HTML inicial foi browser-process (`type=openFile`); para showOpenFilePicker/showSaveFilePicker/showDirectoryPicker não houve evento browser-process tipado. HTTPS/proxy DNS-pinned, limpeza do perfil e ExitCode 0 passaram. Esta coleta encerra o diagnóstico histórico, não libera Browser.
+- M0013 está READY porque M0003, M0004 e M0009 estão DONE; segue independente de M0012 e pode iniciar sem aguardar M0017A.
+- M0017 permanece BLOCKED e depende de M0012 (slice MCP concluído), M0014, M0015, M0016 e M0017A concluída. Deve auditar NFR-010/licenças internas (R5) e os resíduos DNS R2/R8, com mitigação ou aceite humano explícito antes de GO.
+- R5, R2 e R8 continuam sem encerramento/aceite por transferência. R6/Browser continua OPEN/BLOCKED sob M0017A.
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch candidata M0012: `integration/M0012-browser-supply-chain`; PR #32 permanece Draft/open/não mesclada. `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Próxima missão válida: **M0013 — Computer Use, inspeção somente leitura**. Nenhuma alteração, evidência ou dependência de M0013 deve exigir reabrir M0012.
