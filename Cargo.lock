@@ -643,6 +643,7 @@ dependencies = [
  "sha2",
  "seaworthy-fsguard",
  "win-desktop-utils",
+ "winsafe",
  "url",
  "windows-native-keyring-store",
  "zeroize",
@@ -5809,6 +5810,12 @@ checksum = "90ccc7073a8ab68843f3c6ccf45e84ee209cc07ae77ee41e51e7832b6f37b39e"
 dependencies = [
  "windows 0.62.2",
 ]
+
+[[package]]
+name = "winsafe"
+version = "0.0.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ef0ffc427f045c0cc9ebffd6f4f91153dcd2a1547b5c3c29ee3f541e16e95c6"
 
 [[package]]
 name = "winapi"
