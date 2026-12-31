@@ -49,7 +49,7 @@ A M0016 ainda deve comparar INCLUDE, DEFER e inclusão incremental. Nenhuma dura
 
 ## 5. Mudança na DAG
 
-Nenhuma dependência ou ID é alterado nesta proposta. M0016 continua dependendo de M0002, M0007 e M0008; M0017 continua dependente de M0016. Caso M0016 decida INCLUDE e a implementação não couber no escopo aprovado, a missão deverá propor uma missão incremental e um CR próprio para a posição correta antes de qualquer implementação. Caso decida DEFER, a exclusão da voz da 1.0 e o tratamento do gate M0017 continuam sujeitos à decisão/CR já prevista.
+Nenhuma dependência ou ID é alterado nesta proposta. M0016 continua dependendo de M0002, M0007 e M0008; M0017 continua dependente de M0016. Caso M0016 decida INCLUDE e a implementação não couber no escopo aprovado, a missão deverá propor uma missão incremental e um CR próprio para a posição correta antes de qualquer implementação. A missão nova deverá ser concluída e adicionada como predecessora explícita de M0017; M0018 permanece protegida pela dependência de M0017. Caso decida DEFER, a exclusão da voz da 1.0 e o tratamento do gate M0017 continuam sujeitos à decisão/CR já prevista.
 
 ## 6. Arquivos a atualizar
 
