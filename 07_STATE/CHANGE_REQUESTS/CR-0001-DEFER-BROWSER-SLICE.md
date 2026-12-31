@@ -2,8 +2,8 @@
 
 - **Solicitante:** proposta técnica para decisão do responsável do produto.
 - **Data:** 2026-12-25.
-- **Estado:** `DRAFT — AWAITING HUMAN DECISION`.
-- **Decisor/aprovador:** responsável do produto (não aprovado).
+- **Estado:** `APPROVED`.
+- **Decisor/aprovador:** responsável do produto; aprovação expressa em 2026-12-30 (America/Sao_Paulo), nesta conversa.
 - **Relacionada:** M0012, FR-014, PD-M0002-05, risco M0012-R6.
 
 ## Problema e evidência
@@ -66,3 +66,30 @@ O browser isolado não estará disponível até a conclusão da missão futura. 
 ## Arquivos/IDs atualizados após aprovação
 
 Apenas após decisão expressa: `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`, `04_ROADMAP/ROADMAP.md`, `04_ROADMAP/PHASE_GATES.md`, `07_STATE/MISSION_BOARD.md`, M0012 e a nova missão futura. Até lá, nenhuma baseline é alterada.
+
+## DECISÃO APROVADA — 2026-12-30
+
+**DEC-022 — Aprovação integral da CR-0001.** O responsável aprovou expressamente o desdobramento e a regra de não reabertura da M0012.
+
+### Escopo e destino vinculantes
+
+1. **M0012 é encerrada como DONE exclusivamente para FR-014-MCP**, preservando os sete ACs existentes (`AC-M0012-01..07`) e seus 7/7 PASS. Os critérios ficam restritos ao slice MCP controlado. O Browser não é considerado entregue por M0012.
+2. **FR-014 permanece Must na Capri 1.0**, dividido em `FR-014-MCP` (M0012) e `FR-014-BROWSER` (M0017A). O FR-014 agregado só estará satisfeito quando ambos os sub-requisitos forem PASS.
+3. M0017A é inserida imediatamente antes da auditoria M0017, sem renumerar M0013–M0019 e sem usar IDs M0020–M0031. Dependências: M0003, M0004, M0009 e M0012 DONE. M0017 permanece condicionado a M0017A DONE.
+4. **M0012 não será reaberta.** Qualquer correção, implementação, teste adicional ou atualização futura relacionada a Browser pertence exclusivamente a M0017A ou a CR/ADR posterior. Nenhuma dependência futura poderá solicitar alteração da missão M0012 encerrada.
+5. `M0012-R6` / `FR-014-BROWSER` são transferidos para M0017A. `M0012-R5` (licenças das crates internas Capri) e os resíduos `M0012-R2`/`M0012-R8` (resolver DNS nativo) são transferidos à revisão de risco e supply chain de M0017.
+6. A transferência **não aceita riscos, não os fecha e não reduz requisitos Must**. M0017 deve resolver ou obter aceitação humana explícita para R2/R5/R8 antes da recomendação GO da release.
+7. O protótipo Browser existente pode ser inspecionado/reutilizado em M0017A, mas permanece inativo/fail-closed e não conta como prova de entrega.
+8. A execução experimental Dev 161 já iniciada pode terminar e ser preservada como evidência histórica; não bloqueia M0013 nem o encerramento de M0012. Nenhuma pesquisa adicional de runtime está autorizada dentro de M0012.
+9. A PR #32 permanece aberta/Draft e sujeita a revisão e autorização de merge separadas. Esta decisão não autoriza merge, release, publicação nem mudança direta em `main`.
+
+### Mudanças obrigatórias de rastreabilidade
+
+- Atualizar requisitos, rastreabilidade, decisão de produto, fichas M0012/M0017, índice, roadmap, phase gates, board, backlog, risk register e project state.
+- Criar `05_MISSIONS/M0017A_BROWSER_ISOLADO_E_FILE_CHOOSER.md` com ACs próprios, runtime de produção, perfil isolado, proxy obrigatório e comportamento fail-closed.
+- Manter PD-M0002-05 parcialmente aberto até FR-014-BROWSER ser concluído.
+- Registrar M0013 como READY porque suas dependências próprias estão DONE por evidência.
+
+### Regra final de não retorno
+
+Após o registro de M0012 como DONE no escopo MCP, a missão é imutável para fins de execução. Browser, licenças e resíduos DNS serão tratados nos novos pontos de rastreabilidade. O projeto não deve solicitar retorno à M0012 para concluir a Capri 1.0.
