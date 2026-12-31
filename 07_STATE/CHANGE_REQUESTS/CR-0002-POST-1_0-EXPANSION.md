@@ -413,13 +413,15 @@ A missão ativa M0012 e a PR #32 não devem ser editadas para incluir CAR, infer
 - Dependências, formatos, dados e checkpoints deverão possuir migração/recovery explícitos.
 - Nenhuma PR será mesclada automaticamente.
 
-## 12. Decisão solicitada
+## 12. Decisão registrada
 
-Solicita-se ao responsável do produto que decida:
+O responsável do projeto aprovou expressamente a CR-0002 em 2026-12-30 (America/Sao_Paulo), respondendo “Sim” à solicitação de aprovação.
 
-1. Aprovar ou rejeitar a criação do programa pós-1.0 com as missões candidatas M0020–M0031.
-2. Confirmar que M0013–M0019 permanecem inalteradas para a Capri 1.0.
-3. Aprovar o princípio de que a otimização automática de parâmetros/recursos pode ser autônoma dentro de limites aprovados, mas que a seleção/troca do modelo seguirá DEC-013/018 até uma decisão explícita de produto sobre um modo automático.
-4. Confirmar que DeskDive será primeiro objeto de estudo e adaptação seletiva, não cópia indiscriminada de seu repositório.
+Ficam aprovados:
 
-**Estado da decisão: APPROVED em 2026-12-30 (America/Sao_Paulo).** A aprovação autoriza formalizar o programa e criar suas missões/documentação em branch e PR próprias. Não autoriza merge, release, alteração da M0012/PR #32 ou `main`, nem troca automática de modelo fora de uma decisão de produto específica.
+1. A criação do programa pós-1.0 CAPRI-POST1-EXP-0.1 e a formalização das missões M0020–M0031.
+2. A preservação integral das missões M0013–M0019 para a Capri 1.0.
+3. A adaptação automática de parâmetros/recursos somente dentro de limites autorizados; a seleção/troca automática de modelo permanece sujeita a decisão de produto específica, respeitando DEC-013/018.
+4. O estudo e a adaptação seletiva do DeskDive, nunca a cópia indiscriminada do repositório.
+
+A documentação foi formalizada na branch `change/CR-0002-post-v1-expansion` e submetida para revisão na PR #34. A aprovação da CR não autoriza merge, release, alteração da M0012/PR #32 ou `main`, nem mudança automática da seleção de modelo.
