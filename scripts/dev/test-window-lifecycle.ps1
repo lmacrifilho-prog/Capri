@@ -1020,13 +1020,23 @@ try {
                 }
                 $disabledApiResultProperty = $disabledApiResponse.PSObject.Properties["result"]
                 $disabledApiRemoteObject = if ($disabledApiResultProperty) { $disabledApiResultProperty.Value } else { $null }
-                $disabledApiValueProperty = if ($disabledApiRemoteObject) {
-                    $disabledApiRemoteObject.PSObject.Properties["value"]
+                $disabledApiNestedResultProperty = if ($disabledApiRemoteObject) {
+                    $disabledApiRemoteObject.PSObject.Properties["result"]
+                } else {
+                    $null
+                }
+                $disabledApiNestedResult = if ($disabledApiNestedResultProperty) {
+                    $disabledApiNestedResultProperty.Value
+                } else {
+                    $null
+                }
+                $disabledApiValueProperty = if ($disabledApiNestedResult) {
+                    $disabledApiNestedResult.PSObject.Properties["value"]
                 } else {
                     $null
                 }
                 if (-not $disabledApiValueProperty) {
-                    throw "Runtime.evaluate did not return the File System Access API capability snapshot."
+                    throw ("Runtime.evaluate did not return the File System Access API capability snapshot: {0}" -f ($disabledApiResponse | ConvertTo-Json -Compress -Depth 12))
                 }
                 $disabledApiSnapshot = [string]$disabledApiValueProperty.Value | ConvertFrom-Json -ErrorAction Stop
                 if (-not $disabledApiSnapshot.isSecureContext -or
