@@ -596,14 +596,28 @@ try {
             -not $embeddedRuntimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
             throw "The running embedded WebView2 executable is not validly signed by Microsoft."
         }
+        $localFsaDisableFlag = "--disable-features=FileSystemAccessLocal"
+        $localFsaDisableFlagProcesses = @(
+            $embeddedBrowserProcesses |
+                Where-Object { $_.CommandLine.Contains($localFsaDisableFlag) }
+        )
+        $expectLocalFsaDisabled = $env:CAPRI_CI_BROWSER_EXPECT_LOCAL_FSA_DISABLED -eq "1"
+        if ($expectLocalFsaDisabled -and $localFsaDisableFlagProcesses.Count -lt 1) {
+            throw "The embedded WebView2 browser process did not receive --disable-features=FileSystemAccessLocal."
+        }
+        if ($expectLocalFsaDisabled) {
+            Write-Host "PASS: the running embedded WebView2 browser process received the FileSystemAccessLocal disable feature flag."
+        }
         @(
             "RuntimeVersion=$embeddedRuntimeVersion",
             "ExecutablePath=$($embeddedExecutablePaths[0])",
             "ProcessCount=$($embeddedBrowserProcesses.Count)",
             "Signature=$($embeddedRuntimeSignature.Status)",
             "Signer=$($embeddedRuntimeSignature.SignerCertificate.Subject)",
+            "FileSystemAccessLocalDisableFlagExpected=$expectLocalFsaDisabled",
+            "FileSystemAccessLocalDisableFlagProcesses=$($localFsaDisableFlagProcesses.Count)",
             "ProfileDirectory=$($newBrowserProfiles[0])"
-        ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-browser-session-canary162.embedded-runtime.txt") -Encoding utf8
+        ) | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP "capri-browser-session-embedded-runtime.txt") -Encoding utf8
         Write-Host ("PASS: running embedded WebView2 process selected Canary {0} from {1}." -f
             $embeddedRuntimeVersion, $embeddedExecutablePaths[0])
 
@@ -985,8 +999,40 @@ try {
             }
             Write-Host "PASS: FSA CDP socket is observational only; it does not set or disable file chooser interception."
 
-            foreach ($probe in $fsaPickerProbes) {
-                $script:CapriEmbeddedChooserEvent = $null
+            if ($expectLocalFsaDisabled) {
+                $disabledApiExpression = 'JSON.stringify({ isSecureContext: window.isSecureContext, showOpenFilePicker: typeof window.showOpenFilePicker, showSaveFilePicker: typeof window.showSaveFilePicker, showDirectoryPicker: typeof window.showDirectoryPicker })'
+                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
+                    expression = $disabledApiExpression
+                    returnByValue = $true
+                }
+                $disabledApiResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId -TimeoutSeconds 10
+                $fsaCommandId++
+                $disabledApiError = $disabledApiResponse.PSObject.Properties["error"]
+                if ($disabledApiError) {
+                    throw ("Could not inspect disabled File System Access APIs: " + ($disabledApiError.Value | ConvertTo-Json -Compress -Depth 8))
+                }
+                $disabledApiResultProperty = $disabledApiResponse.PSObject.Properties["result"]
+                $disabledApiRemoteObject = if ($disabledApiResultProperty) { $disabledApiResultProperty.Value } else { $null }
+                $disabledApiValueProperty = if ($disabledApiRemoteObject) {
+                    $disabledApiRemoteObject.PSObject.Properties["value"]
+                } else {
+                    $null
+                }
+                if (-not $disabledApiValueProperty) {
+                    throw "Runtime.evaluate did not return the File System Access API capability snapshot."
+                }
+                $disabledApiSnapshot = [string]$disabledApiValueProperty.Value | ConvertFrom-Json -ErrorAction Stop
+                if (-not $disabledApiSnapshot.isSecureContext -or
+                    $disabledApiSnapshot.showOpenFilePicker -cne "undefined" -or
+                    $disabledApiSnapshot.showSaveFilePicker -cne "undefined" -or
+                    $disabledApiSnapshot.showDirectoryPicker -cne "undefined") {
+                    throw ("FileSystemAccessLocal disable flag did not remove all local picker APIs in a secure context: {0}" -f ($disabledApiSnapshot | ConvertTo-Json -Compress))
+                }
+                $fsaEvidence += "FileSystemAccessLocalDisabled=true; CommandLineFlagPresent=true; SecureContext=true; showOpenFilePicker=undefined; showSaveFilePicker=undefined; showDirectoryPicker=undefined; HTMLInputFileChooser=legacy-cancel-event-observed"
+                Write-Host "PASS: FileSystemAccessLocal is disabled in the embedded runtime; all three local FSA picker APIs are absent from the secure page."
+            } else {
+                foreach ($probe in $fsaPickerProbes) {
+                    $script:CapriEmbeddedChooserEvent = $null
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
                     expression = $probe.Expression
                     userGesture = $true
@@ -1088,6 +1134,7 @@ try {
 
                 $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; FsaEventShape=frameId+mode-selectSingle; FrameIdPresent=true; ModePresent=true; Mode=selectSingle; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
                 Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's enabled=true,cancel=true policy." -f $probe.Api)
+                }
             }
         }
         finally {
