@@ -60,7 +60,7 @@ O estudo do CapriCore 1.5.0 Afterglow e da revisão 1.5.2 foi registrado em 06_R
 11. Desenhar a arquitetura candidata Rust + GPUI respeitando as quatro crates e seus limites. Domain mantém invariantes; Application orquestra sessão e portas; Infrastructure implementa captura/ASR/VAD/wake/TTS; Desktop apresenta estado e controles. Operações de áudio e modelos nunca executam no render thread.
 12. Preservar DEC-013/018: provider/model continua sob seleção explícita e não há hot-swap durante uma geração. Voz não cria permissão implícita para tools, Computer Use ou Effect Dispatcher.
 13. Auditar versões, licenças, avisos, proveniência e dependências de cada alternativa. CapriCore declara GPL-3.0: usar apenas como referência comportamental nesta missão; não copiar/adaptar código ou assets. Qualquer reutilização futura exige análise e CR específica.
-14. Comparar INCLUDE completo, INCLUDE incremental e DEFER. Se INCLUDE, definir escopo mínimo, critérios, teste em hardware real e missão de implementação necessária; submeter mudança de missão/DAG por CR antes de implementá-la. Se DEFER, explicitar o que fica fora da 1.0 e o destino pós-1.0, se desejado.
+14. Comparar INCLUDE completo, INCLUDE incremental e DEFER. Se INCLUDE, definir escopo mínimo, critérios, teste em hardware real e missão de implementação necessária; submeter mudança de missão/DAG por CR antes de implementá-la. A missão de implementação deve ser concluída e registrada como dependência formal de M0017 antes do início da auditoria. Se DEFER, explicitar o que fica fora da 1.0 e o destino pós-1.0, se desejado.
 15. Registrar decisão humana e atualizar escopo, rastreabilidade, roadmap, riscos e handoff conforme governança.
 
 ## 6. Limites e não objetivos
@@ -121,7 +121,7 @@ O estudo do CapriCore 1.5.0 Afterglow e da revisão 1.5.2 foi registrado em 06_R
 - [ ] **AC-M0016-09:** A decisão inclui plano incremental, requisitos e testes; qualquer nova missão/dependência/DAG foi submetida à CR apropriada.
   - Evidência: AC-M0016-09.md e ADR/CR.
   - Estado inicial: NOT_VERIFIED.
-- [ ] **AC-M0016-10:** Se DEFER, voz/avatar estão explicitamente fora da 1.0 e o gate M0017 trata os testes de voz como N/A_APPROVED somente com decisão formal; se INCLUDE, a implementação necessária tem missão, ordem e aceite humanos antes de começar.
+- [ ] **AC-M0016-10:** Se DEFER, voz/avatar estão explicitamente fora da 1.0 e o gate M0017 trata os testes de voz como N/A_APPROVED somente com decisão formal; se INCLUDE, a implementação necessária tem missão, ordem, dependências e aceite humanos antes de começar; sua missão concluída é predecessora formal de M0017.
   - Evidência: AC-M0016-10.md.
   - Estado inicial: NOT_VERIFIED.
 
