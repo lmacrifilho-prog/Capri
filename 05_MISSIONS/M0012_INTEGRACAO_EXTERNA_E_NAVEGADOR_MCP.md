@@ -14,7 +14,7 @@ Concluir o primeiro slice MCP controlado dentro de boundaries de confiança e au
 
 ## 2. Resultado esperado
 
-Adapters e registro controlado de servidores/serviços, com política, isolamento e testes.
+Adapter MCP Streamable HTTP e registro controlado de servidores/serviços, com política, isolamento, revisão do catálogo e testes.
 
 ## 3. Por que esta missão existe
 
@@ -32,7 +32,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 5. Tarefas detalhadas
 
-1. Confirmar requisitos e subset MCP/browser da 1.0.
+1. Confirmar requisitos e subset MCP da 1.0 conforme CR-0001/DEC-022.
 2. Definir registro/identidade/versão/transporte/auth de cada servidor.
 3. Enumerar tools/resources expostos e revisar schema/permissões.
 4. Implementar cliente/adapter com timeout, TLS e tratamento de redirects.
@@ -114,13 +114,13 @@ Por CR-0001/DEC-022, todos os sete critérios abaixo se aplicam exclusivamente a
 - Critérios aprovados: 7/7 (AC-07 PASS limitado à rejeição de resposta de autenticação expirada; sem lifecycle OAuth/token).
 - Critérios reprovados: 0
 - Critérios não verificados: 0 dentro do escopo dos ACs atuais.
-- Riscos residuais: browser isolado, execução MCP remota e auditoria formal de supply chain; auth/OAuth permanece não implementada por DEC-020; resolução DNS bloqueante tem residual documentado.
+- Riscos transferidos: Browser/R6 para M0017A; licenças internas/R5 e resolver DNS/R2/R8 para M0017. OAuth/bearer e execução remota permanecem fora do primeiro slice por DEC-020. Nenhuma transferência representa aceite.
 - Decisões/CRs: DEC-020 mantida, sem ampliação de escopo de credenciais.
 - Estado final: `DONE` limitado a FR-014-MCP, por CR-0001/DEC-022. Browser permanece pendente em M0017A; riscos R5/R2/R8 permanecem abertos para auditoria M0017.
 
 ## 12. Encerramento
 
-Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
+Aplicar DoD ao escopo MCP, que está 7/7 PASS. Por DEC-022, o risco Browser/R6 e os riscos de supply chain/DNS foram formalmente transferidos para missões específicas, sem aceite: M0017A e M0017. Esta missão está DONE em seu escopo e não será reaberta. Atualizações futuras de Browser, R5 ou R2/R8 devem ocorrer exclusivamente nas missões responsáveis, sem editar esta ficha.
 
 ## 13. Prompt de execução
 
