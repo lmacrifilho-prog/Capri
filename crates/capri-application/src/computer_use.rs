@@ -5,9 +5,9 @@ use capri_domain::computer_use::{
     ScreenRect, WindowInspectionSnapshot, WindowTargetId,
 };
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -128,9 +128,8 @@ impl DesktopObservationService {
     ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
         validate_timeout(timeout)?;
         let target = target.clone();
-        let snapshot = self.execute_bounded(timeout, move |port| {
-            port.inspect_window(&target, timeout)
-        })?;
+        let snapshot =
+            self.execute_bounded(timeout, move |port| port.inspect_window(&target, timeout))?;
         validate_inspection(&target, &snapshot)?;
         Ok(snapshot)
     }
@@ -142,9 +141,8 @@ impl DesktopObservationService {
     ) -> Result<CapturedWindowFrame, ObservationFailure> {
         validate_timeout(timeout)?;
         let target = target.clone();
-        let frame = self.execute_bounded(timeout, move |port| {
-            port.capture_window(&target, timeout)
-        })?;
+        let frame =
+            self.execute_bounded(timeout, move |port| port.capture_window(&target, timeout))?;
         validate_frame(&frame)?;
         Ok(frame)
     }
@@ -557,5 +555,4 @@ mod tests {
             }
         }
     }
-
 }
