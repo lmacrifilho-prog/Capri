@@ -54,3 +54,42 @@ A arquitetura aprovada para Computer Use define OCR local como fallback apenas q
 - A próxima etapa é concluir CI do contrato inicial; depois implementar e testar o adapter em etapas independentes.
 
 **Fontes principais:** Microsoft Learn UIA threading; crates.io/docs.rs de `uiautomation`, `wgc` e `win-desktop-utils`, consultados em 2026-12-30.
+## 6. Reavaliação da seleção — wrapper Win32 e compatibilidade de bindings
+
+### `winsafe` 0.0.29
+
+- MIT; edition 2024; MSRV declarado 1.87 (inferior ao Rust 1.100.1 fixado no projeto).
+- Feature flags mínimos para enumeração, identificação de processo e COM: `user`, `kernel` (implícita em `user`) e `ole` (implícita em `user`, conforme grafo da crate). Não habilitar `gui`, `shell`, `advapi`, `wininet`, `winspool` ou superfícies não necessárias.
+- APIs seguras documentadas incluem `EnumWindows`, `HWND::GetWindowThreadProcessId`, `IsWindow`, `IsWindowVisible`, `IsIconic`, `GetWindowRect`, `GetWindowText`, `HPROCESS::OpenProcess`, `GetProcessTimes` e `CoInitializeEx` com guard RAII de `CoUninitialize`.
+- A crate não adiciona dependências transitivas no manifesto consultado. A integração deve permanecer em `capri-infrastructure` e não deve expor `HWND`, PID handle ou objetos COM para Application/Domain.
+- Candidata para Win32 enumeration + MTA lifetime; ainda não adicionada nem compilada no workspace.
+
+Fontes: [manifest/versão/features](https://docs.rs/crate/winsafe/0.0.29/source/Cargo.toml.orig), [HWND](https://docs.rs/winsafe/0.0.29/i686-pc-windows-msvc/winsafe/struct.HWND.html), [crate API](https://docs.rs/winsafe/0.0.29/winsafe/).
+
+### Escolha da versão UIA
+
+- `uiautomation` 0.26.0 é a versão mais recente localizada, mas seu grafo publicado passou a depender de `windows`/`windows-core` 0.101.x; a base Capri já contém `windows` 0.62.2 e usa esse conjunto em componentes nativos. Introduzir duas famílias de bindings do Windows cria custo de compilação, lock e interoperabilidade de tipos.
+- `uiautomation` 0.25.1 tem grafo documentado com `windows`/`windows-core` 0.62.2, compatível com a base existente. Essa versão continua com defaults perigosos (`input` e `control`), então qualquer dependência futura deverá declarar `default-features = false` e nenhum feature extra.
+- Mesmo sem defaults, `UIElement` expõe `set_focus` na API base. Isso não é uma garantia estrutural de read-only. Se usada, deve ficar confinada numa crate/módulo privado, sem reexportar `UIAutomation`/`UIElement`, com chamadas explicitamente permitidas de leitura auditadas por revisão e testes.
+- `UIAutomation::new_direct()` cria a automação sem inicializar COM; o worker deve inicializar COM MTA por `winsafe::CoInitializeEx`, manter o guard vivo, criar `new_direct`, destruir todos os wrappers UIA e só então descartar o guard.
+- A `UIAutomation` não é `Send`/`Sync`; criação, uso e destruição devem ocorrer no mesmo worker MTA. Não transferir `UIElement`, `UITreeWalker` ou interface COM para outras threads.
+
+Fontes: [features 0.25.1](https://docs.rs/crate/uiautomation/0.25.1/features), [UIAutomation::new_direct](https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UIAutomation.html), [crate features 0.26.0](https://docs.rs/crate/uiautomation/0.26.0/features).
+
+### Captura: `wgc` 3.1.0
+
+- O manifesto runtime lista `smart-default 0.7.1`, `thiserror 2.0.18`, `tracing 0.1.44`, `windows 0.62.2` e `windows-future 0.3.2`; os exemplos de captura demonstram fila de frames limitada e `capture_cursor(false)`.
+- A crate usa Windows.Graphics.Capture e suporta inicialização por HWND e formato BGRA8. A janela alvo ainda deve ser revalidada pelo adapter; não confiar em HWND antigo.
+- O `Cargo.lock` atual já contém `windows 0.62.2` e `windows-future 0.3.2`, mas ainda não contém `wgc` nem `smart-default`. Adicionar `wgc` exigirá lock correto e auditoria de SBOM; não editar lock manualmente sem validação por Cargo.
+- Captura ainda é apenas candidata. O `CapturedFrame` no Domain é não clonável e zera os bytes no Drop, mas a cópia temporária feita por WGC deverá ser medida e reduzida ao mínimo.
+
+Fontes: [manifest runtime WGC](https://docs.rs/crate/wgc/3.1.0/source/Cargo.toml), [API WGC](https://docs.rs/wgc/3.1.0/wgc/), [frame capture docs](https://docs.rs/wgc/3.1.0/wgc/struct.Wgc.html).
+
+## 7. Sequência recomendada de implementação
+
+1. Primeiro integrar `winsafe` e validar CI/feature graph; depois criar worker COM MTA com fila bounded e `UIAutomation::new_direct()` via UIA 0.25.1 sem default features.
+2. O worker armazena handles HWND e interfaces COM privadamente. O contrato exporta somente IDs opaque, PID/process start time e snapshots limitados.
+3. Revalidar `IsWindow`, thread/PID e process creation time em cada pedido; se houver divergência, invalidar ID e retornar `TargetChanged`.
+4. Travamento/timeout UIA torna o worker terminalmente `WorkerUnavailable`; não criar substituto automático e não repetir request.
+5. Só depois adicionar WGC para captura, com queue length 1–2, cursor desabilitado, frame descartado rapidamente e buffers zerados. Revalidar HWND imediatamente antes da captura.
+6. Não marcar AC de captura/desktop como PASS até execução GUI Windows 11 e evidência de ausência de input/side effects.
