@@ -3,7 +3,7 @@
 **Fase:** P06  
 **Ordem:** 16  
 **Estado inicial:** BLOCKED  
-**Dependências:** M0012, M0014, M0015, M0016  
+**Dependências:** M0012, M0014, M0015, M0016; missão de implementação de voz aprovada e DONE quando M0016=INCLUDE  
 **Peso inicial:** 1 unidade no roadmap documental.
 
 ## 1. Objetivo
@@ -27,7 +27,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - 04_ROADMAP/ROADMAP.md e PHASE_GATES.md.
 - 07_STATE/PROJECT_STATE.md, MISSION_BOARD.md e RISK_REGISTER.md.
 - Entregáveis/evidências das dependências M0012, M0014, M0015 e M0016.
-- Se M0016=INCLUDE: missão/CR de implementação de voz concluída, ADR, contratos, testes, evidências de privacidade e matriz de hardware.
+- Se M0016=INCLUDE: missão/CR de implementação de voz concluída e listada como predecessora explícita de M0017 na DAG, ADR, contratos, testes, evidências de privacidade e matriz de hardware.
 - Se M0016=DEFER: aprovação humana e evidência da exclusão formal da voz/avatar da 1.0.
 
 ## 5. Tarefas detalhadas
