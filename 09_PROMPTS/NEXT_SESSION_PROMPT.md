@@ -30,7 +30,7 @@ Leia `07_STATE/EVIDENCE/M0013/TECH_RESEARCH_01_READONLY_APIS_2026-12-30.md` inte
 - UIA: `uiautomation 0.26.0`, apenas por facade privada, sem expor tipos crus; COM via `windows_core::init_mta` (uma vez) + `UIAutomation::new_direct()`; não chamar `UIAutomation::new()`.
 - Captura: `wgc 3.1.0`, apenas uma frame por HWND validado, cursor OFF, border ON, sem persistência; worker/timeout com slot retido em falha bloqueante.
 - Descoberta: raiz UIA, filhos imediatos, budgets; sem crate adicional até demonstrar necessidade.
-- Não adicionar OCR no primeiro slice; a divergência de escopo já está registrada.
+- OCR local permanece obrigatório dentro de M0013, mas é sequenciado após UIA/WGC. Não remover ou marcar N/A. Avaliar `Windows.Media.Ocr` (exige MSIX/package identity), `ocr 0.1.6` (Rust puro; CRNN ainda em evolução) e `ocrs` (pesos CC BY-SA 4.0). Selecionar somente após benchmarking real, review da licença dos modelos, prova de caixas/confiança e garantia local-only.
 
 Nenhuma dessas dependências foi incorporada ainda. Confirmar Cargo feature set, MSRV, licença e CI antes de adicionar. Preservar `#![forbid(unsafe_code)]` e lint Cargo do projeto.
 
@@ -51,11 +51,12 @@ Nenhuma dessas dependências foi incorporada ainda. Confirmar Cargo feature set,
 
 1. Inspecione a arquitetura e o código existente, identificando APIs/referências já disponíveis e lacunas.
 2. Pesquise documentação oficial atual das APIs Windows utilizadas; diferencie suporte do SDK, runtime e host.
-3. Defina contratos mínimos e capability read-only antes de implementar.
-4. Faça incrementos pequenos, com testes negativos para provar ausência de APIs mutáveis.
-5. Valide os seis ACs de M0013 individualmente, mantendo NOT_VERIFIED quando a evidência não cobrir integralmente o critério.
-6. Atualize ficha, evidências, board, Project State, Risk Register, Backlog e próximo prompt.
-7. Ao concluir ou bloquear, entregue relatório preciso, branch/HEAD, comandos, testes, artifacts e limitações.
+3. Os contratos iniciais já foram adicionados em Domain/Application; revise-os, rode CI e corrija os problemas antes de ampliar.
+4. Implementar adapters UIA/WGC estritamente read-only, com limites de árvore/frame, worker MTA e falhas stale/timeout explícitas.
+5. Implementar depois o fallback OCR local dentro de target/region explícitos, com confidence/boxes, egress zero, sem retenção; não considerar M0013 DONE sem essa trilha testada.
+6. Valide os seis ACs de M0013 individualmente, mantendo NOT_VERIFIED quando a evidência não cobrir integralmente o critério.
+7. Atualize ficha, evidências, board, Project State, Risk Register, Backlog e próximo prompt.
+8. Ao concluir ou bloquear, entregue relatório preciso, branch/HEAD, comandos, testes, artifacts e limitações.
 
 ## Critérios M0013
 
@@ -66,4 +67,4 @@ Nenhuma dessas dependências foi incorporada ainda. Confirmar Cargo feature set,
 - AC-M0013-05: capability read-only não contém APIs de mutação.
 - AC-M0013-06: testes provam que ações mutáveis são inacessíveis neste modo.
 
-**Próximo passo imediato:** inspecionar a arquitetura e o código existente para M0013 na branch ativa, então definir contratos read-only mínimos antes de implementar. Nenhuma ação futura deve solicitar retorno à M0012. Nenhuma ação futura deve solicitar retorno à M0012.
+**Próximo passo imediato:** conferir o resultado do Windows CI no HEAD atual; corrigir qualquer falha de fmt/compile/teste e implementar os adapters UIA/WGC a partir dos contratos Domain/Application já presentes. Preservar OCR local como gate M0013 posterior e obrigatório. Não solicitar retorno à M0012.
