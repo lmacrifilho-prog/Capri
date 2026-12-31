@@ -309,9 +309,7 @@ mod tests {
             Self {
                 windows: vec![window.clone()],
                 inspection,
-                frame: Mutex::new(Some(
-                    CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap(),
-                )),
+                frame: Mutex::new(Some(CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap())),
                 calls: AtomicUsize::new(0),
             }
         }
@@ -435,9 +433,7 @@ mod tests {
     #[test]
     fn service_rejects_frames_over_the_requested_limit() {
         let mut fake = ObservationOnlyFake::new();
-        fake.frame = Mutex::new(Some(
-            CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap(),
-        ));
+        fake.frame = Mutex::new(Some(CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap()));
         let service = ReadOnlyDesktopService::new(fake);
         let target = WindowTargetId::new("window-0123456789").unwrap();
         let limits = ObservationLimits::new(4, 10, 8, 8).unwrap();
@@ -501,7 +497,9 @@ mod tests {
         let context = context();
         assert_eq!(
             service.enumerate_windows(ObservationLimits::default(), &context),
-            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::Cancelled))
+            Err(ReadOnlyDesktopFailure::Adapter(
+                DesktopAdapterFailure::Cancelled
+            ))
         );
     }
 
