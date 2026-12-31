@@ -16,7 +16,7 @@ Execute exclusivamente **M0013 — Computer Use — inspeção somente leitura**
 ## Base e branch
 
 - Use como base de integração a branch `integration/M0012-browser-supply-chain`, que contém o estado governado por DEC-022.
-- Crie/continue a branch `mission/M0013-computer-use-observe` a partir do HEAD mais recente dessa base.
+- Branch ativa: `mission/M0013-computer-use-observe`, criada a partir do commit-base `cdf242063e359c1d745dc6ba02bcae6c25c429ab`; continue nela e confirme o HEAD atual.
 - PR #32 continua Draft/open/não mesclada; não faça merge nem altere `main`.
 - Confirme branch, HEAD, working tree, dependências e evidências antes de qualquer alteração.
 
@@ -56,4 +56,4 @@ Leia integralmente `AGENTS.md`, `AI_RULES.md`, `README.md`, `QUICK_REFERENCE.md`
 - AC-M0013-05: capability read-only não contém APIs de mutação.
 - AC-M0013-06: testes provam que ações mutáveis são inacessíveis neste modo.
 
-**Próximo passo imediato:** conferir/criar `mission/M0013-computer-use-observe` sobre o HEAD atual de `integration/M0012-browser-supply-chain`, então iniciar a inspeção read-only. Nenhuma ação futura deve solicitar retorno à M0012.
+**Próximo passo imediato:** inspecionar a arquitetura e o código existente para M0013 na branch ativa, então definir contratos read-only mínimos antes de implementar. Nenhuma ação futura deve solicitar retorno à M0012. Nenhuma ação futura deve solicitar retorno à M0012.
