@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use capri_domain::computer_use::{
-    CapturedFrame, ComputerUseFailure, ObservationLimits,
-    WindowInspection, WindowSnapshot, WindowTargetId,
+    CapturedFrame, ComputerUseFailure, ObservationLimits, WindowInspection, WindowSnapshot,
+    WindowTargetId,
 };
 use std::collections::BTreeSet;
 use std::fmt;
@@ -58,15 +58,31 @@ pub enum ReadOnlyDesktopFailure {
 impl fmt::Display for ReadOnlyDesktopFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Adapter(DesktopAdapterFailure::Unavailable) => f.write_str("adapter de desktop indisponível"),
-            Self::Adapter(DesktopAdapterFailure::AccessDenied) => f.write_str("acesso à observação negado"),
-            Self::Adapter(DesktopAdapterFailure::Unsupported) => f.write_str("capacidade de observação não suportada"),
-            Self::Adapter(DesktopAdapterFailure::TimedOut) => f.write_str("observação excedeu o prazo"),
-            Self::Adapter(DesktopAdapterFailure::TargetChanged) => f.write_str("alvo mudou durante a observação"),
-            Self::Adapter(DesktopAdapterFailure::Internal) => f.write_str("falha interna do adapter"),
+            Self::Adapter(DesktopAdapterFailure::Unavailable) => {
+                f.write_str("adapter de desktop indisponível")
+            }
+            Self::Adapter(DesktopAdapterFailure::AccessDenied) => {
+                f.write_str("acesso à observação negado")
+            }
+            Self::Adapter(DesktopAdapterFailure::Unsupported) => {
+                f.write_str("capacidade de observação não suportada")
+            }
+            Self::Adapter(DesktopAdapterFailure::TimedOut) => {
+                f.write_str("observação excedeu o prazo")
+            }
+            Self::Adapter(DesktopAdapterFailure::TargetChanged) => {
+                f.write_str("alvo mudou durante a observação")
+            }
+            Self::Adapter(DesktopAdapterFailure::Internal) => {
+                f.write_str("falha interna do adapter")
+            }
             Self::TooManyWindows => f.write_str("adapter excedeu o limite de janelas"),
-            Self::DuplicateWindow => f.write_str("adapter retornou identificadores de janela duplicados"),
-            Self::TargetChanged => f.write_str("adapter retornou uma janela diferente do alvo solicitado"),
+            Self::DuplicateWindow => {
+                f.write_str("adapter retornou identificadores de janela duplicados")
+            }
+            Self::TargetChanged => {
+                f.write_str("adapter retornou uma janela diferente do alvo solicitado")
+            }
             Self::InvalidTree(error) => write!(f, "árvore de acessibilidade inválida: {error}"),
             Self::FrameTooLarge => f.write_str("captura excedeu o limite configurado"),
         }
@@ -102,7 +118,10 @@ impl ReadOnlyDesktopService {
         &self,
         limits: ObservationLimits,
     ) -> Result<Vec<WindowSnapshot>, ReadOnlyDesktopFailure> {
-        let windows = self.port.enumerate_windows(limits).map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let windows = self
+            .port
+            .enumerate_windows(limits)
+            .map_err(ReadOnlyDesktopFailure::Adapter)?;
         if windows.len() > limits.max_windows() {
             return Err(ReadOnlyDesktopFailure::TooManyWindows);
         }
@@ -120,7 +139,10 @@ impl ReadOnlyDesktopService {
         target: &WindowTargetId,
         limits: ObservationLimits,
     ) -> Result<WindowInspection, ReadOnlyDesktopFailure> {
-        let inspection = self.port.inspect_window(target, limits).map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let inspection = self
+            .port
+            .inspect_window(target, limits)
+            .map_err(ReadOnlyDesktopFailure::Adapter)?;
         if inspection.window().target_id() != target {
             return Err(ReadOnlyDesktopFailure::TargetChanged);
         }
@@ -135,7 +157,10 @@ impl ReadOnlyDesktopService {
         target: &WindowTargetId,
         limits: ObservationLimits,
     ) -> Result<CapturedFrame, ReadOnlyDesktopFailure> {
-        let frame = self.port.capture_window(target, limits).map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let frame = self
+            .port
+            .capture_window(target, limits)
+            .map_err(ReadOnlyDesktopFailure::Adapter)?;
         if frame.byte_len() > limits.max_frame_bytes() {
             return Err(ReadOnlyDesktopFailure::FrameTooLarge);
         }
@@ -162,16 +187,45 @@ mod tests {
         fn new() -> Self {
             let target = WindowTargetId::new("window-0123456789").unwrap();
             let window = WindowSnapshot::new(
-                target.clone(), 123, Some(1_700_000_000_000), "test-app",
-                None, Some(ObservedBounds::new(0, 0, 320, 200).unwrap()), true, false,
-            ).unwrap();
+                target.clone(),
+                123,
+                Some(1_700_000_000_000),
+                "test-app",
+                None,
+                Some(ObservedBounds::new(0, 0, 320, 200).unwrap()),
+                true,
+                false,
+            )
+            .unwrap();
             let root = ElementId::new("element-root-0001").unwrap();
             let child = ElementId::new("element-child-001").unwrap();
             let inspection = WindowInspection::new(
                 window.clone(),
                 vec![
-                    AutomationElementSnapshot::new(root.clone(), None, 0, "Window", None, None, None, false, false).unwrap(),
-                    AutomationElementSnapshot::new(child, Some(root), 1, "Text", None, Some("visible label".to_owned()), None, false, false).unwrap(),
+                    AutomationElementSnapshot::new(
+                        root.clone(),
+                        None,
+                        0,
+                        "Window",
+                        None,
+                        None,
+                        None,
+                        false,
+                        false,
+                    )
+                    .unwrap(),
+                    AutomationElementSnapshot::new(
+                        child,
+                        Some(root),
+                        1,
+                        "Text",
+                        None,
+                        Some("visible label".to_owned()),
+                        None,
+                        false,
+                        false,
+                    )
+                    .unwrap(),
                 ],
             );
             Self {
@@ -182,21 +236,34 @@ mod tests {
             }
         }
 
-        fn call_count(&self) -> usize { self.calls.load(Ordering::SeqCst) }
+        fn call_count(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
     }
 
     impl ReadOnlyDesktopPort for ObservationOnlyFake {
-        fn enumerate_windows(&self, _limits: ObservationLimits) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
+        fn enumerate_windows(
+            &self,
+            _limits: ObservationLimits,
+        ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.windows.clone())
         }
 
-        fn inspect_window(&self, _target: &WindowTargetId, _limits: ObservationLimits) -> Result<WindowInspection, DesktopAdapterFailure> {
+        fn inspect_window(
+            &self,
+            _target: &WindowTargetId,
+            _limits: ObservationLimits,
+        ) -> Result<WindowInspection, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.inspection.clone())
         }
 
-        fn capture_window(&self, _target: &WindowTargetId, _limits: ObservationLimits) -> Result<CapturedFrame, DesktopAdapterFailure> {
+        fn capture_window(
+            &self,
+            _target: &WindowTargetId,
+            _limits: ObservationLimits,
+        ) -> Result<CapturedFrame, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.frame.clone())
         }
@@ -210,8 +277,21 @@ mod tests {
         let target = WindowTargetId::new("window-0123456789").unwrap();
 
         assert_eq!(service.enumerate_windows(limits).unwrap().len(), 1);
-        assert_eq!(service.inspect_window(&target, limits).unwrap().elements().len(), 2);
-        assert_eq!(service.capture_window(&target, limits).unwrap().byte_len(), 16);
+        assert_eq!(
+            service
+                .inspect_window(&target, limits)
+                .unwrap()
+                .elements()
+                .len(),
+            2
+        );
+        assert_eq!(
+            service
+                .capture_window(&target, limits)
+                .unwrap()
+                .byte_len(),
+            16
+        );
         assert_eq!(fake.call_count(), 3);
     }
 
@@ -243,18 +323,21 @@ mod tests {
     fn service_rejects_trees_over_the_requested_limit() {
         let mut fake = ObservationOnlyFake::new();
         let target = fake.inspection.window().target_id().clone();
-        let elements = (0..3).map(|index| {
-            let id = ElementId::new(format!("element-node-{index:04}")).unwrap();
-            AutomationElementSnapshot::new(
-                id, None, 0, "Pane", None, None, None, false, false
-            ).unwrap()
-        }).collect::<Vec<_>>();
+        let elements = (0..3)
+            .map(|index| {
+                let id = ElementId::new(format!("element-node-{index:04}")).unwrap();
+                AutomationElementSnapshot::new(id, None, 0, "Pane", None, None, None, false, false)
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
         fake.inspection = WindowInspection::new(fake.windows[0].clone(), elements);
         let service = ReadOnlyDesktopService::new(fake);
         let limits = ObservationLimits::new(4, 2, 8, 1024).unwrap();
         assert_eq!(
             service.inspect_window(&target, limits),
-            Err(ReadOnlyDesktopFailure::InvalidTree(ComputerUseFailure::InvalidLimits))
+            Err(ReadOnlyDesktopFailure::InvalidTree(
+                ComputerUseFailure::InvalidLimits
+            ))
         );
     }
 
@@ -289,7 +372,9 @@ mod tests {
         let service = ReadOnlyDesktopService::new(Denied);
         assert_eq!(
             service.enumerate_windows(ObservationLimits::default()),
-            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::AccessDenied))
+            Err(ReadOnlyDesktopFailure::Adapter(
+                DesktopAdapterFailure::AccessDenied
+            ))
         );
     }
 }
