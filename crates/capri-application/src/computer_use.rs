@@ -12,8 +12,8 @@ use capri_domain::computer_use::{
 };
 use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,9 +128,7 @@ impl fmt::Display for ReadOnlyDesktopFailure {
             Self::Adapter(DesktopAdapterFailure::TimedOut) => {
                 f.write_str("observação excedeu o prazo")
             }
-            Self::Adapter(DesktopAdapterFailure::Cancelled) => {
-                f.write_str("observação cancelada")
-            }
+            Self::Adapter(DesktopAdapterFailure::Cancelled) => f.write_str("observação cancelada"),
             Self::Adapter(DesktopAdapterFailure::WorkerUnavailable) => {
                 f.write_str("worker nativo indisponível após falha ou timeout")
             }
@@ -356,7 +354,10 @@ mod tests {
         let target = WindowTargetId::new("window-0123456789").unwrap();
         let context = context();
 
-        assert_eq!(service.enumerate_windows(limits, &context).unwrap().len(), 1);
+        assert_eq!(
+            service.enumerate_windows(limits, &context).unwrap().len(),
+            1
+        );
         assert_eq!(
             service
                 .inspect_window(&target, limits, &context)
@@ -366,7 +367,10 @@ mod tests {
             2
         );
         assert_eq!(
-            service.capture_window(&target, limits, &context).unwrap().byte_len(),
+            service
+                .capture_window(&target, limits, &context)
+                .unwrap()
+                .byte_len(),
             16
         );
         assert_eq!(fake.call_count(), 3);
@@ -432,7 +436,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn cancelled_context_is_rejected_before_the_adapter_is_called() {
         let fake = Arc::new(ObservationOnlyFake::new());
@@ -442,7 +445,9 @@ mod tests {
 
         assert_eq!(
             service.enumerate_windows(ObservationLimits::default(), &context),
-            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::Cancelled))
+            Err(ReadOnlyDesktopFailure::Adapter(
+                DesktopAdapterFailure::Cancelled
+            ))
         );
         assert_eq!(fake.call_count(), 0);
     }
