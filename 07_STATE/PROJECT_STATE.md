@@ -1,3 +1,13 @@
+## Update prioritário — runtime FSA e RustSec — 2026-12-30
+
+- Browser FSA: Canary Preview 162.0.4496.0 passou em x64 e ARM64 para showOpenFilePicker/openFile, showSaveFilePicker/saveFile, showDirectoryPicker/directory; todas as Promises AbortError. Dev 161 não incluiu `type` no evento e falhou fechado. Stable Evergreen 159.0.4402.78 falhou fechado com Browser `enabled=false`. Ver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md.
+- Microsoft Stable atual é 159.0.4402.78; Stable 160 previsto 07/01/2027 e 162 previsto 04/02/2027. Canary não equivale a Stable.
+- R6/FR-014 mantém Must e bloqueia M0012.
+- R5: audit integrado PR #32 falha por `RUSTSEC-2026-0740` em zbus 6.9.0. Experimento em branch de pesquisa com `zbus 6.11.1` e dependências corrigidas passou `cargo audit --deny warnings`, mas lockfile da PR ainda está em 6.9.0; a correção ainda não foi aplicada. A árvore afetada é Linux GPUI, árvore target Windows é vazia.
+- R5 permanece também bloqueado pelo notice AOM PATENTS corrompido no vendoring rav1e e quatro licenças internas sem decisão.
+- R2/R8: shared gate correction está em CI na branch `mission/M0012-shared-dns-gate`, head `d8329ead19152a76e7b006d247be41c7b9856742`; não declarar PASS até conclusão.
+- PR #32 continua Draft/open; main inalterada.
+
 ## Snapshot prioritário — M0012 — verificação 2026-12-30
 
 Este bloco é o snapshot mais recente disponível neste branch documental e prevalece sobre snapshots históricos abaixo. Ele não representa merge nem release.
