@@ -372,7 +372,10 @@ fn write_file_chooser_policy_marker(
 fn confirms_legacy_cancel_boolean_file_chooser(parameters: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(parameters).is_ok_and(|value| {
         value.get("mode").and_then(serde_json::Value::as_str) == Some("selectSingle")
-            && value.get("backendNodeId").and_then(serde_json::Value::as_u64).is_some()
+            && value
+                .get("backendNodeId")
+                .and_then(serde_json::Value::as_u64)
+                .is_some()
             && value.get("type").is_none()
             && value.get("requestId").is_none()
     })
