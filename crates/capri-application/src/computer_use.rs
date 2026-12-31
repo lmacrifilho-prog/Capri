@@ -13,6 +13,7 @@ use capri_domain::computer_use::{
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -253,7 +254,7 @@ mod tests {
     struct ObservationOnlyFake {
         windows: Vec<WindowSnapshot>,
         inspection: WindowInspection,
-        frame: CapturedFrame,
+        frame: Mutex<Option<CapturedFrame>>,
         calls: AtomicUsize,
     }
 
@@ -305,7 +306,9 @@ mod tests {
             Self {
                 windows: vec![window.clone()],
                 inspection,
-                frame: CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap(),
+                frame: Mutex::new(Some(
+                    CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap(),
+                )),
                 calls: AtomicUsize::new(0),
             }
         }
@@ -342,7 +345,11 @@ mod tests {
             _context: &ObservationContext,
         ) -> Result<CapturedFrame, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(self.frame.clone())
+            self.frame
+                .lock()
+                .map_err(|_| DesktopAdapterFailure::Internal)?
+                .take()
+                .ok_or(DesktopAdapterFailure::Unavailable)
         }
     }
 
@@ -425,7 +432,9 @@ mod tests {
     #[test]
     fn service_rejects_frames_over_the_requested_limit() {
         let mut fake = ObservationOnlyFake::new();
-        fake.frame = CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap();
+        fake.frame = Mutex::new(Some(
+            CapturedFrame::new(2, 2, 8, 1, vec![0; 16]).unwrap(),
+        ));
         let service = ReadOnlyDesktopService::new(fake);
         let target = WindowTargetId::new("window-0123456789").unwrap();
         let limits = ObservationLimits::new(4, 10, 8, 8).unwrap();
