@@ -207,10 +207,10 @@ fn validate_inspection(
         }
     }
     for node in &snapshot.nodes {
-        if let Some(parent_id) = node.parent_id.as_deref() {
-            if !node_ids.contains(parent_id) {
-                return Err(ObservationFailure::ProviderFailure);
-            }
+        if let Some(parent_id) = node.parent_id.as_deref()
+            && !node_ids.contains(parent_id)
+        {
+            return Err(ObservationFailure::ProviderFailure);
         }
     }
     Ok(())
