@@ -22,7 +22,7 @@ Shell, provider, conversa, histórico e cancelamento integrados; erros tratados;
 
 ## G5 — Extensibilidade
 
-Tools e Skills não executam sem policy; agentes têm budgets; MCP/browser isolados; logs e revogação funcionam; testes negativos passam.
+Tools e Skills não executam sem policy; agentes têm budgets; MCP isolado, inventário/revisão e revogação funcionam; testes negativos passam. Browser não é liberado por G5 e permanece fail-closed até M0017A/G7.
 
 ## G6 — Controle
 
@@ -30,7 +30,7 @@ Modo read-only não muta; ação exige aprovação; pós-condição verificada; 
 
 ## G7 — Release candidate
 
-Threat review, auditorias, testes de integração/regressão, compatibilidade, recuperação e riscos residuais avaliados.
+M0017A Browser PASS; auditoria de licenças/crates internas (R5), supply chain, DNS nativo (R2/R8), threat review, testes integrados/regressão, compatibilidade e riscos residuais resolvidos ou formalmente aceitos. M0017 não inicia sem M0017A DONE.
 
 ## G8 — Distribuição
 
@@ -39,3 +39,7 @@ Instalação, upgrade, rollback quando suportado, desinstalação, assinatura/ha
 ## G9 — 1.0
 
 Checklist fechado, release notes, known issues, matriz real de suporte e aprovação humana para publicar.
+
+## Gate Browser independente — DEC-022
+
+FR-014-BROWSER é Must e pertence a M0017A. Nenhuma falha de runtime é contornada por fallback permissivo. M0012 DONE (MCP) não implica Browser DONE. M0017A deve concluir antes do gate G7/M0017.
