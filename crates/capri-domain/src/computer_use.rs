@@ -1,6 +1,6 @@
 //! Contratos puros para observação do desktop.
- //!
- //! Este módulo não expõe HWND, objetos COM, operações de input ou métodos de
+//!
+//! Este módulo não expõe HWND, objetos COM, operações de input ou métodos de
  //! mutação. O identificador de janela é opaco e temporário; snapshots são
  //! observações efêmeras e não devem ser persistidos automaticamente.
 
