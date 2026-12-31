@@ -21,7 +21,7 @@ Leia integralmente:
 ## Estado observado no último handoff (revalidar, não presumir)
 
 - Branch integrada: `integration/M0012-browser-supply-chain`.
-- HEAD de código: `64885e35dceb7f81f04e47c5d415131ff70b99a9`; HEAD documental conhecido: `032b685c31e57fcb8dc32330f9a9663614e4f0f4`.
+- HEAD de código em validação: `64885e35dceb7f81f04e47c5d415131ff70b99a9`. Os documentos de handoff, board e backlog receberam commits subsequentes; confirme o HEAD documental atual na ref da branch antes de editar.
 - PR #32 permanece Draft/open/não mesclada, base `mission/M0012-discovery-integration`.
 - `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
 - M0012 continua `IN_PROGRESS / NOT_READY_FOR_DONE`. Os 7/7 AC PASS são apenas do slice MCP. Browser FR-014/R6 continua Must e OPEN/BLOCKED.
@@ -29,7 +29,7 @@ Leia integralmente:
 - R2/R8 permanecem com residual: `ToSocketAddrs` não pode ser cancelado à força; worker preso retém o único slot; o limite de 32 é aplicado aos resultados depois da chamada do SO.
 - Canary/Preview 162 passou em Windows 11 ARM64 nativo [CI #52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665), com Browser por proxy, evento browser-process e três FSA pickers em `AbortError`. Isso não prova Evergreen/Stable.
 - Stable 159.0.4402.78 não anuncia `mode` no schema CDP incorporado. O teste legado `cancel=true` [CI #52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) estava em fmt/lint/test/build; a tentativa anterior #52852566002 parou antes do probe por Rustfmt. O Chromium distingue `cancel=true` renderer/legacy de `mode="cancel"` browser-process; não tratá-los como equivalentes sem prova funcional, incluindo os três FSA pickers.
-- PR CI [#52871161072](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871161072) estava em execução. A CI anterior #52870521707 teve audit fail por `zbus 6.9.0 / RUSTSEC-2026-0740`; x64/GUI foram cancelados quando supersedida.
+- PR CI [#52871517168](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871517168) estava em execução. A CI anterior #52870521707 teve audit fail por `zbus 6.9.0 / RUSTSEC-2026-0740`; x64/GUI foram cancelados quando supersedida.
 - Remediação isolada [#52869045330](https://github.com/lmacrifilho-prog/Capri/actions/runs/52869045330): atualizou `zbus`/`zbus_macros` para 6.11.1; RustSec audit e quatro SBOMs CycloneDX 1.6 passaram. Windows x64 e AVIF ainda precisavam validar o exato lockfile; não integrar antes de o workflow terminar e publicar o lockfile validado.
 - R5 OPEN: quatro crates Capri sem licença declarada (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`). Somente o titular pode decidir; nunca inferir ou preencher licença.
 - CR-0001 continua DRAFT / AWAITING HUMAN DECISION. B-008 permanece GATED; sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal ou grants Sensitive/Destructive.
