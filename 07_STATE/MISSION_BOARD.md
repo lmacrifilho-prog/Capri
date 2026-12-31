@@ -1,15 +1,17 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-31 (BRT).  
-**Repositório:** https://github.com/lmacrifilho-prog/Capri  
+**Atualizado:** 2026-12-30 (America/Sao_Paulo)  
+**Repositório oficial:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-**M0012 ativa:** `integration/M0012-browser-supply-chain`, HEAD `40f2f04d7f76ec2473d2255af3e14bed7ef73257`; lockfile corrigido e validado (blob `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`).  
-**PR #32:** Draft/open/não mesclada; base `mission/M0012-discovery-integration`.  
-**Supply chain:** CI #52869045330 SUCCESS (audit, 4 SBOMs, Windows x64, AVIF); remediação `zbus 6.11.1` aplicada. Relatório `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.  
-**CI no HEAD corrigido:** [#52872680126](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680126); feature graph [#52872680241](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680241).  
-**Browser:** Canary/Preview 162 passou Windows 11 ARM64; Evergreen Stable 159 está sendo testado no run [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641), ainda sem resultado funcional. O harness cobre HTML e três FSA pickers sob policy `cancel=true`; não equiparar com `mode=cancel` browser-process.  
-**DNS:** gate global compartilhado Browser/MCP; R2/R8 seguem com residual do resolver do SO não cancelável.  
-**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 PASS somente no slice MCP; FR-014/R6 e licenças R5 abertos; B-008 GATED.
+**Decisão vigente:** CR-0001 aprovada pela DEC-022; M0012 DONE apenas para MCP e não será reaberta.  
+**M0012:** 7/7 AC PASS no slice MCP; FR-014-BROWSER foi atribuído a M0017A.  
+**M0013:** READY — dependências próprias M0003/M0004/M0009 estão DONE; não depende de M0012.  
+**M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
+**M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
+**PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
+**Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
+**DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
+**Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -24,7 +26,15 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS somente no slice MCP; DoD bloqueado por Browser/R6, decisão de licenças R5, residual DNS R2/R8 e CI final** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **DONE** | **100% (7/7 AC PASS) — FR-014-MCP exclusivamente; DEC-022 proíbe reabertura** | M0009, M0011 — DONE por evidência |
+| M0013 | P04 | READY | 0% | M0003, M0004, M0009 — DONE por evidência |
+| M0014 | P04 | BLOCKED | 0% | M0013, M0011 |
+| M0015 | P04 | BLOCKED | 0% | M0006, M0011, M0013 |
+| M0016 | P05 | BLOCKED | 0% | M0002, M0007, M0008 |
+| M0017A | P06 | BLOCKED | 0% | M0003, M0004, M0009, M0012 (DONE MCP) |
+| M0017 | P06 | BLOCKED | 0% | M0012, M0014, M0015, M0016, M0017A |
+| M0018 | P06 | BLOCKED | 0% | M0004, M0005, M0017 |
+| M0019 | P06 | BLOCKED | 0% | M0018 |
 
 ## M0008 — critérios
 
@@ -411,3 +421,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - **R6 não promovido**: prova apenas Preview 162 / Windows Server 2022 x64; falta Windows 11 ARM64/target x64 e suporte Evergreen/Stable de produção. Não relaxar gate nem trocar runtime padrão.
 - Próximo: workflow isolado `windows-11-arm` para Preview 162 x64, repetindo ownership/CDP/FSA; preservar o teste Evergreen.
 - R5 OPEN (licenças internas); R2/R8 residual DNS; CR-0001 AWAITING HUMAN DECISION; B-008 GATED. M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 PASS só MCP. Sem merge.
+
+## DEC-022 — encerramento M0012 e redistribuição
+
+- M0012: DONE, 7/7 PASS exclusivamente para FR-014-MCP; missão imutável/não reabrir.
+- M0013: READY. Começar com inspeção read-only; nenhuma dependência de M0012.
+- M0017A: nova missão Browser; seis ACs NOT_VERIFIED; gate fail-closed.
+- M0017: recebe auditoria R5/R2/R8 e depende de M0017A DONE.
+- Transferências não aceitam riscos. PR #32 continua Draft e não foi mesclada.
