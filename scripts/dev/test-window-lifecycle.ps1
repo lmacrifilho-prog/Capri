@@ -730,10 +730,10 @@ try {
         if (-not $embeddedBooleanCancelAdvertised) {
             throw "The embedded WebView2 schema does not advertise the legacy cancel:boolean parameter."
         }
-        if (-not $embeddedEnableFileChooserEventAdvertised) {
+        if (-not $expectLocalFsaDisabled -and -not $embeddedEnableFileChooserEventAdvertised) {
             throw "The embedded WebView2 schema does not advertise Page.enable(enableFileChooserOpenedEvent:boolean); FSA event corroboration would be inconclusive."
         }
-        Write-Host ("PASS: embedded WebView2 schema advertises legacy cancel:boolean and independent FSA chooser event delivery; browser-process mode advertised={0}." -f $embeddedModeCancelAdvertised)
+        Write-Host ("PASS: embedded WebView2 schema advertises legacy cancel:boolean; FSA event delivery advertised={0}; local FSA disable experiment={1}; browser-process mode advertised={2}." -f $embeddedEnableFileChooserEventAdvertised, $expectLocalFsaDisabled, $embeddedModeCancelAdvertised)
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
             Where-Object { $_.type -eq "page" } |
