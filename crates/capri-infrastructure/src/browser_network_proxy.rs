@@ -91,10 +91,27 @@ impl BrowserDnsPinnedProxy {
     /// QUIC and unproxied WebRTC UDP are disabled so those transports cannot silently
     /// skip the TCP CONNECT enforcement path.
     pub fn browser_arguments(&self) -> String {
-        format!(
+        let arguments = format!(
             "--proxy-server=http://{} --proxy-bypass-list=<-loopback> --disable-quic --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             self.address
-        )
+        );
+
+        // The remote debugging endpoint exists only in the opt-in CI fixture
+        // and binds explicitly to loopback on an ephemeral port.
+        #[cfg(feature = "ci-browser-session-smoke")]
+        if std::env::var_os("CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING").is_some() {
+            return with_ci_remote_debugging(arguments, true);
+        }
+
+        arguments
+    }
+}
+
+fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
+    if enabled {
+        format!("{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*")
+    } else {
+        arguments
     }
 }
 
@@ -543,6 +560,27 @@ async fn reject(stream: &mut TcpStream, status: u16, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remote_debugging_is_absent_without_explicit_opt_in() {
+        let arguments = "--proxy-server=http://127.0.0.1:43210".to_owned();
+        assert_eq!(
+            with_ci_remote_debugging(arguments.clone(), false),
+            arguments
+        );
+    }
+
+    #[test]
+    fn remote_debugging_is_loopback_only_and_uses_an_ephemeral_port() {
+        let arguments = with_ci_remote_debugging(
+            "--proxy-server=http://127.0.0.1:43210".to_owned(),
+            true,
+        );
+        assert!(arguments.contains("--remote-debugging-address=127.0.0.1"));
+        assert!(arguments.contains("--remote-debugging-port=0"));
+        assert!(arguments.contains("--remote-allow-origins=*"));
+        assert!(!arguments.contains("--remote-debugging-address=0.0.0.0"));
+    }
+
 
     #[test]
     fn connect_authority_requires_public_https_port_443() {
