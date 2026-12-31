@@ -12,7 +12,9 @@ use capri_domain::computer_use::{
 };
 use std::collections::BTreeSet;
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopAdapterFailure {
@@ -20,28 +22,84 @@ pub enum DesktopAdapterFailure {
     AccessDenied,
     Unsupported,
     TimedOut,
+    Cancelled,
+    WorkerUnavailable,
+    InvalidRequest,
     TargetChanged,
     Internal,
 }
 
+/// Contexto de uma única observação, com prazo monotônico e cancelamento cooperativo.
+///
+/// O adapter nativo deve encaminhar o prazo ao worker e usar espera limitada.
+/// Se uma chamada COM/UIA bloquear além do prazo, o worker deve ser marcado como
+/// indisponível; não se deve criar threads substitutas nem repetir a chamada às cegas.
+#[derive(Debug, Clone)]
+pub struct ObservationContext {
+    deadline: Instant,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl ObservationContext {
+    pub fn with_timeout(timeout: Duration) -> Result<Self, DesktopAdapterFailure> {
+        if timeout.is_zero() {
+            return Err(DesktopAdapterFailure::InvalidRequest);
+        }
+        let deadline = Instant::now()
+            .checked_add(timeout)
+            .ok_or(DesktopAdapterFailure::InvalidRequest)?;
+        Ok(Self {
+            deadline,
+            cancelled: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub fn check(&self) -> Result<(), DesktopAdapterFailure> {
+        if self.is_cancelled() {
+            return Err(DesktopAdapterFailure::Cancelled);
+        }
+        if Instant::now() >= self.deadline {
+            return Err(DesktopAdapterFailure::TimedOut);
+        }
+        Ok(())
+    }
+
+    pub fn remaining(&self) -> Result<Duration, DesktopAdapterFailure> {
+        self.check()?;
+        Ok(self.deadline.saturating_duration_since(Instant::now()))
+    }
+}
+
 /// Fronteira estritamente observacional. Implementações não devem executar
 /// UIA patterns mutáveis nem enviar input para a sessão desktop.
+/// A implementação nativa deve usar worker limitado e nunca bloquear o thread GPUI.
 pub trait ReadOnlyDesktopPort: Send + Sync {
     fn enumerate_windows(
         &self,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure>;
 
     fn inspect_window(
         &self,
         target: &WindowTargetId,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<WindowInspection, DesktopAdapterFailure>;
 
     fn capture_window(
         &self,
         target: &WindowTargetId,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<CapturedFrame, DesktopAdapterFailure>;
 }
 
@@ -69,6 +127,15 @@ impl fmt::Display for ReadOnlyDesktopFailure {
             }
             Self::Adapter(DesktopAdapterFailure::TimedOut) => {
                 f.write_str("observação excedeu o prazo")
+            }
+            Self::Adapter(DesktopAdapterFailure::Cancelled) => {
+                f.write_str("observação cancelada")
+            }
+            Self::Adapter(DesktopAdapterFailure::WorkerUnavailable) => {
+                f.write_str("worker nativo indisponível após falha ou timeout")
+            }
+            Self::Adapter(DesktopAdapterFailure::InvalidRequest) => {
+                f.write_str("prazo ou contexto de observação inválido")
             }
             Self::Adapter(DesktopAdapterFailure::TargetChanged) => {
                 f.write_str("alvo mudou durante a observação")
@@ -119,11 +186,12 @@ impl ReadOnlyDesktopService {
     pub fn enumerate_windows(
         &self,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<Vec<WindowSnapshot>, ReadOnlyDesktopFailure> {
-        let windows = self
-            .port
-            .enumerate_windows(limits)
-            .map_err(ReadOnlyDesktopFailure::Adapter)?;
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let result = self.port.enumerate_windows(limits, context);
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let windows = result.map_err(ReadOnlyDesktopFailure::Adapter)?;
         if windows.len() > limits.max_windows() {
             return Err(ReadOnlyDesktopFailure::TooManyWindows);
         }
@@ -140,11 +208,12 @@ impl ReadOnlyDesktopService {
         &self,
         target: &WindowTargetId,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<WindowInspection, ReadOnlyDesktopFailure> {
-        let inspection = self
-            .port
-            .inspect_window(target, limits)
-            .map_err(ReadOnlyDesktopFailure::Adapter)?;
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let result = self.port.inspect_window(target, limits, context);
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let inspection = result.map_err(ReadOnlyDesktopFailure::Adapter)?;
         if inspection.window().target_id() != target {
             return Err(ReadOnlyDesktopFailure::TargetChanged);
         }
@@ -158,11 +227,12 @@ impl ReadOnlyDesktopService {
         &self,
         target: &WindowTargetId,
         limits: ObservationLimits,
+        context: &ObservationContext,
     ) -> Result<CapturedFrame, ReadOnlyDesktopFailure> {
-        let frame = self
-            .port
-            .capture_window(target, limits)
-            .map_err(ReadOnlyDesktopFailure::Adapter)?;
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let result = self.port.capture_window(target, limits, context);
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
+        let frame = result.map_err(ReadOnlyDesktopFailure::Adapter)?;
         if frame.byte_len() > limits.max_frame_bytes() {
             return Err(ReadOnlyDesktopFailure::FrameTooLarge);
         }
@@ -177,6 +247,10 @@ mod tests {
         AutomationElementSnapshot, ElementId, ObservedBounds, WindowSnapshot,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn context() -> ObservationContext {
+        ObservationContext::with_timeout(Duration::from_secs(5)).unwrap()
+    }
 
     struct ObservationOnlyFake {
         windows: Vec<WindowSnapshot>,
@@ -247,6 +321,7 @@ mod tests {
         fn enumerate_windows(
             &self,
             _limits: ObservationLimits,
+            _context: &ObservationContext,
         ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.windows.clone())
@@ -256,6 +331,7 @@ mod tests {
             &self,
             _target: &WindowTargetId,
             _limits: ObservationLimits,
+            _context: &ObservationContext,
         ) -> Result<WindowInspection, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.inspection.clone())
@@ -265,6 +341,7 @@ mod tests {
             &self,
             _target: &WindowTargetId,
             _limits: ObservationLimits,
+            _context: &ObservationContext,
         ) -> Result<CapturedFrame, DesktopAdapterFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(self.frame.clone())
@@ -277,18 +354,19 @@ mod tests {
         let service = ReadOnlyDesktopService::from_shared_port(fake.clone());
         let limits = ObservationLimits::default();
         let target = WindowTargetId::new("window-0123456789").unwrap();
+        let context = context();
 
-        assert_eq!(service.enumerate_windows(limits).unwrap().len(), 1);
+        assert_eq!(service.enumerate_windows(limits, &context).unwrap().len(), 1);
         assert_eq!(
             service
-                .inspect_window(&target, limits)
+                .inspect_window(&target, limits, &context)
                 .unwrap()
                 .elements()
                 .len(),
             2
         );
         assert_eq!(
-            service.capture_window(&target, limits).unwrap().byte_len(),
+            service.capture_window(&target, limits, &context).unwrap().byte_len(),
             16
         );
         assert_eq!(fake.call_count(), 3);
@@ -301,7 +379,7 @@ mod tests {
         let unknown = WindowTargetId::new("window-9876543210").unwrap();
 
         assert_eq!(
-            service.inspect_window(&unknown, ObservationLimits::default()),
+            service.inspect_window(&unknown, ObservationLimits::default(), &context()),
             Err(ReadOnlyDesktopFailure::TargetChanged)
         );
     }
@@ -313,7 +391,7 @@ mod tests {
         let service = ReadOnlyDesktopService::new(fake);
 
         assert_eq!(
-            service.enumerate_windows(ObservationLimits::default()),
+            service.enumerate_windows(ObservationLimits::default(), &context()),
             Err(ReadOnlyDesktopFailure::DuplicateWindow)
         );
     }
@@ -333,7 +411,7 @@ mod tests {
         let service = ReadOnlyDesktopService::new(fake);
         let limits = ObservationLimits::new(4, 2, 8, 1024).unwrap();
         assert_eq!(
-            service.inspect_window(&target, limits),
+            service.inspect_window(&target, limits, &context()),
             Err(ReadOnlyDesktopFailure::InvalidTree(
                 ComputerUseFailure::InvalidLimits
             ))
@@ -349,9 +427,32 @@ mod tests {
         let limits = ObservationLimits::new(4, 10, 8, 8).unwrap();
 
         assert_eq!(
-            service.capture_window(&target, limits),
+            service.capture_window(&target, limits, &context()),
             Err(ReadOnlyDesktopFailure::FrameTooLarge)
         );
+    }
+
+
+    #[test]
+    fn cancelled_context_is_rejected_before_the_adapter_is_called() {
+        let fake = Arc::new(ObservationOnlyFake::new());
+        let service = ReadOnlyDesktopService::from_shared_port(fake.clone());
+        let context = context();
+        context.cancel();
+
+        assert_eq!(
+            service.enumerate_windows(ObservationLimits::default(), &context),
+            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::Cancelled))
+        );
+        assert_eq!(fake.call_count(), 0);
+    }
+
+    #[test]
+    fn zero_timeout_is_rejected_as_an_invalid_request() {
+        assert!(matches!(
+            ObservationContext::with_timeout(Duration::ZERO),
+            Err(DesktopAdapterFailure::InvalidRequest)
+        ));
     }
 
     #[test]
@@ -361,6 +462,7 @@ mod tests {
             fn enumerate_windows(
                 &self,
                 _limits: ObservationLimits,
+                _context: &ObservationContext,
             ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
@@ -368,6 +470,7 @@ mod tests {
                 &self,
                 _target: &WindowTargetId,
                 _limits: ObservationLimits,
+                _context: &ObservationContext,
             ) -> Result<WindowInspection, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
@@ -375,13 +478,14 @@ mod tests {
                 &self,
                 _target: &WindowTargetId,
                 _limits: ObservationLimits,
+                _context: &ObservationContext,
             ) -> Result<CapturedFrame, DesktopAdapterFailure> {
                 Err(DesktopAdapterFailure::AccessDenied)
             }
         }
         let service = ReadOnlyDesktopService::new(Denied);
         assert_eq!(
-            service.enumerate_windows(ObservationLimits::default()),
+            service.enumerate_windows(ObservationLimits::default(), &context()),
             Err(ReadOnlyDesktopFailure::Adapter(
                 DesktopAdapterFailure::AccessDenied
             ))
