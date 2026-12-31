@@ -646,6 +646,19 @@ try {
         $embeddedChooserMethod = $embeddedPageDomain.commands |
             Where-Object { $_.name -eq "setInterceptFileChooserDialog" } |
             Select-Object -First 1
+        $embeddedPageEnableMethod = $embeddedPageDomain.commands |
+            Where-Object { $_.name -eq "enable" } |
+            Select-Object -First 1
+        $embeddedEnableFileChooserEventParameter = if ($embeddedPageEnableMethod) {
+            $embeddedPageEnableMethod.parameters |
+                Where-Object { $_.name -eq "enableFileChooserOpenedEvent" } |
+                Select-Object -First 1
+        } else {
+            $null
+        }
+        $embeddedEnableFileChooserEventAdvertised =
+            $embeddedEnableFileChooserEventParameter -and
+            $embeddedEnableFileChooserEventParameter.type -eq "boolean"
         $embeddedModeParameter = if ($embeddedChooserMethod) {
             $embeddedChooserMethod.parameters |
                 Where-Object { $_.name -eq "mode" } |
@@ -689,6 +702,9 @@ try {
             "CancelParameterPresent=$([bool]$embeddedCancelParameter)",
             "CancelParameterType=$embeddedCancelParameterType",
             "BooleanCancelAdvertised=$embeddedBooleanCancelAdvertised",
+            "PageEnableFileChooserOpenedEventParameterPresent=$([bool]$embeddedEnableFileChooserEventParameter)",
+            "PageEnableFileChooserOpenedEventParameterType=$(if ($embeddedEnableFileChooserEventParameter) { $embeddedEnableFileChooserEventParameter.type } else { 'absent' })",
+            "PageEnableFileChooserOpenedEventAdvertised=$embeddedEnableFileChooserEventAdvertised",
             "ProtocolSource=$embeddedProtocolUri"
         ) | Set-Content -LiteralPath ("{0}.embedded-cdp-schema.txt" -f $ScreenshotPath) -Encoding utf8
         if (-not $embeddedChooserMethod) {
@@ -697,7 +713,10 @@ try {
         if (-not $embeddedModeCancelAdvertised) {
             throw "The embedded WebView2 schema does not advertise browser-process mode=cancel."
         }
-        Write-Host "PASS: embedded schema advertises browser-process mode=cancel."
+        if (-not $embeddedEnableFileChooserEventAdvertised) {
+            throw "The embedded WebView2 schema does not advertise Page.enable(enableFileChooserOpenedEvent:boolean); FSA event verification would be inconclusive."
+        }
+        Write-Host "PASS: embedded schema advertises browser-process mode=cancel and independent FSA chooser event delivery."
         $devToolsTargets = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/json/list" -f $devToolsPort) -TimeoutSec 10
         $devToolsTarget = $devToolsTargets |
             Where-Object { $_.type -eq "page" } |
@@ -985,7 +1004,7 @@ try {
         $fsaCommandId = 10
         try {
             $fsaSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{}
+            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{ enableFileChooserOpenedEvent = $true }
             $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
             $fsaCommandId++
             $fsaPageEnableError = $fsaPageEnabled.PSObject.Properties["error"]
