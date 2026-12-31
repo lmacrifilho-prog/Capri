@@ -119,3 +119,13 @@ A missão permanece `IN_PROGRESS / NOT_READY_FOR_DONE`; PR #32 não foi mesclada
 - [x] RISK_REGISTER.md e BACKLOG.md atualizados (backlog ainda precisa do commit nesta sessão).
 - [ ] README handoff index atualizado.
 - [ ] NEXT_SESSION_PROMPT.md atualizado.
+
+
+## Addendum — 2026-12-31 BRT: zbus resolvido na CI e lockfile aplicado à PR
+
+- A CI #52869045330 terminou **3/3 SUCCESS**. RustSec audit sem advisory com zbus/zbus_macros 6.11.1; quatro SBOMs CycloneDX 1.6; Windows x64 workspace, tests, Release, 139 infra tests, real Ollama, native window lifecycle e compilação AVIF passaram.
+- O commit fonte #5c7334c altera somente Cargo.lock; blob SHA validado `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`. Esse conteúdo exato foi aplicado à branch integrada por commit #40f2f04.
+- Evidência: `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.
+- Nova PR CI no HEAD corrigido: #52872680126; feature graph #52872680241. Revalidar status atual.
+- Stable 159 #52870849641 continuava em fmt/lint/test/build. O harness foi inspecionado e efetivamente testa HTML e os três FSA pickers; Capri é o único configurador de `cancel=true`, o observador não altera política, cada picker exige evento + Promise AbortError + mensagem exata. Nenhum resultado funcional foi emitido ainda.
+- PR #32 continua Draft/open; main inalterada; M0012 IN_PROGRESS/NOT_READY_FOR_DONE. R5/R6/R2/R8 continuam abertos/residuais; sem promoção de critérios.
