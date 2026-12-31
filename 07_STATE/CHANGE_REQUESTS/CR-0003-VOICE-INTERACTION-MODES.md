@@ -1,6 +1,9 @@
 # CR-0003 — Modos de interação por voz inspirados no estudo CapriCore Afterglow
 
-- **Estado:** PROPOSED — aguardando aprovação explícita do responsável.
+- **Estado:** APPROVED — aprovação humana explícita “Sim” registrada em 2026-12-30 (America/Sao_Paulo).
+- **Issue de rastreabilidade:** #36 — https://github.com/lmacrifilho-prog/Capri/issues/36.
+- **Evidência da aprovação:** `07_STATE/EVIDENCE/CR-0003/APPROVAL.md`.
+- **PR documental:** #35 — https://github.com/lmacrifilho-prog/Capri/pull/35; merge ainda não autorizado.
 - **Solicitante:** responsável do projeto, pedido de atualização das missões em 2026-12-30.
 - **Repositório:** lmacrifilho-prog/Capri.
 - **Referência de produto:** CapriCore 1.5.0 Afterglow; inspeção complementar v1.5.2.
