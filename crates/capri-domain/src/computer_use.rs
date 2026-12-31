@@ -363,6 +363,8 @@ impl CapturedFrame {
             || pixels.len() != expected_bytes
             || pixels.len() > HARD_MAX_FRAME_BYTES
         {
+            let mut pixels = pixels;
+            pixels.zeroize();
             return Err(ComputerUseFailure::InvalidFrame);
         }
         Ok(Self {
