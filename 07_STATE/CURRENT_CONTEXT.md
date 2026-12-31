@@ -1,3 +1,16 @@
+## Atualização vigente — M0013 / 2026-12-30
+
+- Branch: `mission/M0013-computer-use-read-only-independent-base`. HEAD atual após evidência documental: `8ed39a23a244e2cb4a0f2ed689949b2eae46f4fc`.
+- Último commit de código testado: `f91727b715da24c3bfc7dcb7df19c906e95e621e`.
+- CI #1809 / run `52887567191` no commit de código acima: Windows x64 ainda `in_progress` na validação de workspace; o job Windows 11 GUI foi `skipped` porque o evento é push. Não há PASS final nesta execução.
+- Runs anteriores: #1797 (run `52886522157`) falhou em `cargo fmt` em ambos os módulos; #1804 (run `52887096765`) e #1808 (run `52887305254`) detectaram diferenças de formatação remanescentes na aplicação. Essas diferenças foram corrigidas no commit de código #1809.
+- Código permanece apenas na camada de contratos: `capri-domain/src/computer_use.rs` e `capri-application/src/computer_use.rs`, além dos dois `lib.rs`. Nenhum adapter Windows real foi adicionado.
+- Revisão técnica de dependências está em `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`. Nenhuma nova dependência; Cargo.lock inalterado.
+- M0013: `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED. M0003/M0004/M0009 são DONE por evidência; M0012 não é dependência.
+- DEC-022/CR-0001 permanece vinculante: M0012 concluída só para MCP, nunca reabrir; Browser Must transferido à M0017A, fail-closed; R5/R2/R8 transferidos à M0017 sem aceite.
+- Main permanece sem alterações; não houve merge, release ou publicação.
+
+---
 ## Snapshot autoritativo — M0013 em execução (2026-12-30, America/Sao_Paulo)
 
 - Repositório oficial: https://github.com/lmacrifilho-prog/Capri
