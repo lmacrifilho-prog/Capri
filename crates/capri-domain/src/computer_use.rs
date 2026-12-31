@@ -1,0 +1,114 @@
+//! Contratos puros para observação do desktop.
+ //!
+ //! Este módulo não expõe HWND, objetos COM, operações de input ou métodos de
+ //! mutação. O identificador de janela é opaco e temporário; snapshots são
+ //! observações efêmeras e não devem ser persistidos automaticamente.
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObservationValueError(&'static str);
+
+impl fmt::Display for ObservationValueError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl std::error::Error for ObservationValueError {}
+
+/// Identificador opaco e efêmero de uma janela descoberta pelo backend.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WindowTargetId(String);
+
+impl WindowTargetId {
+    pub fn new(value: impl Into<String>) -> Result<Self, ObservationValueError> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > 64
+            || !value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Err(ObservationValueError("window target id inválido"));
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Retângulo em pixels no espaço de coordenadas de tela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ScreenRect {
+    pub const fn new(left: i32, top: i32, width: u32, height: u32) -> Self {
+        Self {
+            left,
+            top,
+            width,
+            height,
+        }
+    }
+}
+
+/// Metadados mínimos de uma janela top-level.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopWindowSnapshot {
+    pub target_id: WindowTargetId,
+    pub process_id: u32,
+    pub title: String,
+    pub class_name: String,
+    pub bounds: Option<ScreenRect>,
+}
+
+/// Nó de árvore de acessibilidade, sem valor de controle ou padrão mutável.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccessibilityNodeSnapshot {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub role: String,
+    pub name: Option<String>,
+    pub depth: u8,
+    pub bounds: Option<ScreenRect>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowInspectionSnapshot {
+    pub window: DesktopWindowSnapshot,
+    pub nodes: Vec<AccessibilityNodeSnapshot>,
+    pub visited_nodes: usize,
+    pub truncated: bool,
+}
+
+/// Um único frame efêmero em RGBA8 premultiplicado. Não contém caminho de
+/// arquivo e a camada de observação não persiste o buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapturedWindowFrame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba_premultiplied: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObservationFailure {
+    InvalidRequest,
+    Unavailable,
+    WorkerBusy,
+    Timeout,
+    InvalidTarget,
+    StaleTarget,
+    AccessDenied,
+    Unsupported,
+    CaptureUnavailable,
+    ResourceLimit,
+    ProviderFailure,
+}
