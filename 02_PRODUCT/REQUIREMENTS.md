@@ -20,7 +20,7 @@
 | FR-011 | Must | Importar e inspecionar Skills com segurança | Import/list/preview não executa; origem/integridade/capabilities aparecem antes da ativação | M0010 |
 | FR-012 | Must, limitado | Invocar Skills autorizadas | Skills só invocam tools/capabilities registradas; scripts arbitrários permanecem bloqueados salvo sandbox aprovada | M0010 |
 | FR-013 | Must | Orquestrar agents/tasks com limites | DAG inválida é rejeitada; budgets finitos, cancelamento e falha parcial têm estado correto | M0011 |
-| FR-014 | Must, limitado | Integrar browser/MCP explicitamente | Integração desabilitada até configuração; tools/resources inspecionados; sessão revogável | M0012 |
+| FR-014 | Must, agregado | Integrar browser/MCP explicitamente | FR-014-MCP e FR-014-BROWSER devem estar PASS; nada conecta sem configuração/aprovação | M0012 + M0017A |
 | FR-015 | Must, modos delimitados | Computer Use controlado | OBSERVE não muta; ASSISTED_ACTION exige alvo, preview, approval e pós-condição por ação | M0013/M0014 |
 | FR-016 | Must | Painel operacional integrado | Painel reflete runtime real e usa mesmos controles/policy do produto | M0015 |
 | FR-017 | Should | Exportar diagnóstico sem secrets | Preview/export sanitiza tokens e dados privados e identifica o conteúdo incluído | M0015 |
@@ -50,7 +50,8 @@
 - **FR-008/009:** Given tool desconhecida, schema inválido ou approval ausente, When o modelo solicita execução, Then chamada é negada antes de efeito externo.
 - **FR-011/012:** Given Skill recém-importada, When é listada/inspecionada, Then nenhum código é executado e capacidades não ficam habilitadas até aprovação.
 - **FR-013:** Given DAG cíclica ou budget excedido, When é submetida, Then é rejeitada/encerrada no limite e não reportada como sucesso.
-- **FR-014:** Given MCP/browser não configurado, When a conversa solicita integração, Then nada se conecta automaticamente; somente configuração/allowlist aprovada habilita.
+- **FR-014-MCP:** Given MCP não configurado/revisado, When a conversa solicita integração, Then nada se conecta automaticamente; apenas servidores e tools revisados/autorizados ficam disponíveis, com revogação.
+- **FR-014-BROWSER:** Given runtime/política Browser sem capability comprovada, When uma navegação é solicitada, Then a sessão não navega; file chooser e FSA pickers são negados antes de diálogo nativo até prova de cancelamento no processo do navegador.
 - **FR-015:** Given OBSERVE, When a inspeção ocorre, Then nenhum input mutável é enviado; Given ASSISTED_ACTION, When usuário não confirma preview, Then ação não ocorre.
 - **NFR-002:** Given logs/export, When são gerados, Then tokens e conteúdo privado estão ausentes por padrão.
 - **NFR-007:** Given teste de compatibilidade, When um ambiente Windows é avaliado, Then edição, build, arquitetura e lifecycle são identificados no relatório.
@@ -62,3 +63,9 @@
 3. Não criar metas numéricas de performance sem hardware/workload e método reproduzível.
 4. Critério de segurança ou privacidade não pode ser substituído por mock ou mensagem de UI; precisa de validação no backend.
 5. Rastreabilidade individual está em `ACCEPTANCE_TRACEABILITY.md`.
+
+## Desdobramento aprovado de FR-014 — DEC-022
+
+- `FR-014-MCP`: Must; missão M0012; 7/7 AC PASS no slice MCP. O encerramento de M0012 não declara Browser entregue.
+- `FR-014-BROWSER`: Must; missão M0017A; permanece pendente e indisponível/fail-closed até validação do runtime suportado de produção, perfil isolado e bloqueio dos seletores HTML/File System Access no processo do navegador.
+- O requisito agregado FR-014 só passa quando os dois sub-requisitos passarem. Esta divisão não rebaixa nem exclui capacidade da baseline 1.0.
