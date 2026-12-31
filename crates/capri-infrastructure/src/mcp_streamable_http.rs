@@ -5,10 +5,12 @@
 //! registros no dispatcher ou capacidades de execução remota.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::Semaphore;
+
+use crate::dns_resolution_gate::shared_dns_resolution_gate;
 
 use capri_application::mcp_catalog::{
     MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
@@ -35,7 +37,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const DNS_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_DNS_ANSWERS: usize = 32;
-const MAX_CONCURRENT_DNS_RESOLUTIONS: usize = 1;
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -391,17 +392,11 @@ pub async fn discover_streamable_http_tools(
 
 type EndpointResolution = Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
 
-fn dns_resolution_gate() -> Arc<Semaphore> {
-    static GATE: OnceLock<Arc<Semaphore>> = OnceLock::new();
-    GATE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_RESOLUTIONS)))
-        .clone()
-}
-
 async fn resolve_endpoint_with_deadline(
     endpoint: McpServerEndpoint,
     timeout: Duration,
 ) -> EndpointResolution {
-    await_bounded_blocking_resolution(dns_resolution_gate(), timeout, move || {
+    await_bounded_blocking_resolution(shared_dns_resolution_gate(), timeout, move || {
         resolve_and_validate_endpoint(&endpoint)
     })
     .await
@@ -847,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn timed_out_dns_worker_keeps_global_slot_until_resolver_returns() {
+    fn timed_out_dns_worker_keeps_gate_permit_until_resolver_returns() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::thread;
         use std::time::Instant;
