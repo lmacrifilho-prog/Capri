@@ -21,6 +21,8 @@
 | FR-012 | Must, limitado | Invocar Skills autorizadas | Skills só invocam tools/capabilities registradas; scripts arbitrários permanecem bloqueados salvo sandbox aprovada | M0010 |
 | FR-013 | Must | Orquestrar agents/tasks com limites | DAG inválida é rejeitada; budgets finitos, cancelamento e falha parcial têm estado correto | M0011 |
 | FR-014 | Must, agregado | Integrar browser/MCP explicitamente | FR-014-MCP e FR-014-BROWSER devem estar PASS; nada conecta sem configuração/aprovação | M0012 + M0017A |
+| FR-014-MCP | Must (slice) | Integrar MCP explicitamente e sob revisão | Servidores/tools são inventariados, revisados, limitados, revogáveis e nunca ativados sem policy; AC-M0012-01..07 | M0012 |
+| FR-014-BROWSER | Must (slice) | Navegador isolado com controle de sessão e arquivos | Perfil efêmero, proxy obrigatório, sem sessão pessoal; seletores HTML/FSA bloqueados no browser process e lifecycle comprovado | M0017A |
 | FR-015 | Must, modos delimitados | Computer Use controlado | OBSERVE não muta; ASSISTED_ACTION exige alvo, preview, approval e pós-condição por ação | M0013/M0014 |
 | FR-016 | Must | Painel operacional integrado | Painel reflete runtime real e usa mesmos controles/policy do produto | M0015 |
 | FR-017 | Should | Exportar diagnóstico sem secrets | Preview/export sanitiza tokens e dados privados e identifica o conteúdo incluído | M0015 |
