@@ -504,6 +504,61 @@ mod tests {
     }
 
     #[test]
+    fn expired_deadline_is_rejected_before_the_adapter_is_called() {
+        let fake = Arc::new(ObservationOnlyFake::new());
+        let service = ReadOnlyDesktopService::from_shared_port(fake.clone());
+        let context = ObservationContext::with_timeout(Duration::from_nanos(1)).unwrap();
+
+        assert_eq!(
+            service.enumerate_windows(ObservationLimits::default(), &context),
+            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::TimedOut))
+        );
+        assert_eq!(fake.call_count(), 0);
+    }
+
+    #[test]
+    fn service_discards_success_returned_after_deadline() {
+        struct SlowSuccess(ObservationOnlyFake);
+
+        impl ReadOnlyDesktopPort for SlowSuccess {
+            fn enumerate_windows(
+                &self,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
+                std::thread::sleep(Duration::from_millis(20));
+                self.0.enumerate_windows(limits, context)
+            }
+
+            fn inspect_window(
+                &self,
+                target: &WindowTargetId,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<WindowInspection, DesktopAdapterFailure> {
+                self.0.inspect_window(target, limits, context)
+            }
+
+            fn capture_window(
+                &self,
+                target: &WindowTargetId,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<CapturedFrame, DesktopAdapterFailure> {
+                self.0.capture_window(target, limits, context)
+            }
+        }
+
+        let service = ReadOnlyDesktopService::new(SlowSuccess(ObservationOnlyFake::new()));
+        let context = ObservationContext::with_timeout(Duration::from_millis(1)).unwrap();
+
+        assert_eq!(
+            service.enumerate_windows(ObservationLimits::default(), &context),
+            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::TimedOut))
+        );
+    }
+
+    #[test]
     fn zero_timeout_is_rejected_as_an_invalid_request() {
         assert!(matches!(
             ObservationContext::with_timeout(Duration::ZERO),
