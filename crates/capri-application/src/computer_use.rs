@@ -1,8 +1,8 @@
 //! Application port and bounded service for read-only desktop observation.
 
 use capri_domain::computer_use::{
-    CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure,
-    WindowInspectionSnapshot, WindowTargetId,
+    CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure, WindowInspectionSnapshot,
+    WindowTargetId,
 };
 use std::sync::Arc;
 use std::time::Duration;
