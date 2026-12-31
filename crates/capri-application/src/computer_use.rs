@@ -7,7 +7,7 @@
 #![forbid(unsafe_code)]
 
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ComputerUseFailure, ObservationLimits,
+    CapturedFrame, ComputerUseFailure, ObservationLimits,
     WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use std::collections::BTreeSet;
@@ -243,7 +243,6 @@ mod tests {
     fn service_rejects_trees_over_the_requested_limit() {
         let mut fake = ObservationOnlyFake::new();
         let target = fake.inspection.window().target_id().clone();
-        let root = ElementId::new("element-root-0002").unwrap();
         let elements = (0..3).map(|index| {
             let id = ElementId::new(format!("element-node-{index:04}")).unwrap();
             AutomationElementSnapshot::new(
@@ -257,7 +256,6 @@ mod tests {
             service.inspect_window(&target, limits),
             Err(ReadOnlyDesktopFailure::InvalidTree(ComputerUseFailure::InvalidLimits))
         );
-        let _ = root;
     }
 
     #[test]
