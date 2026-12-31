@@ -44,11 +44,13 @@ enum WorkerCommand {
     },
     Inspect {
         target: WindowTargetId,
+        limits: ObservationLimits,
         context: ObservationContext,
         reply: Sender<Result<WindowInspection, DesktopAdapterFailure>>,
     },
     Capture {
         target: WindowTargetId,
+        limits: ObservationLimits,
         context: ObservationContext,
         reply: Sender<Result<CapturedFrame, DesktopAdapterFailure>>,
     },
@@ -173,10 +175,12 @@ impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
     fn inspect_window(
         &self,
         target: &WindowTargetId,
+        limits: ObservationLimits,
         context: &ObservationContext,
     ) -> Result<WindowInspection, DesktopAdapterFailure> {
         self.submit(context, |reply, context| WorkerCommand::Inspect {
             target: target.clone(),
+            limits,
             context,
             reply,
         })
@@ -185,10 +189,12 @@ impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
     fn capture_window(
         &self,
         target: &WindowTargetId,
+        limits: ObservationLimits,
         context: &ObservationContext,
     ) -> Result<CapturedFrame, DesktopAdapterFailure> {
         self.submit(context, |reply, context| WorkerCommand::Capture {
             target: target.clone(),
+            limits,
             context,
             reply,
         })
@@ -210,6 +216,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             }
             WorkerCommand::Inspect {
                 target,
+                limits: _limits,
                 context,
                 reply,
             } => {
@@ -221,6 +228,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             }
             WorkerCommand::Capture {
                 target,
+                limits: _limits,
                 context,
                 reply,
             } => {
