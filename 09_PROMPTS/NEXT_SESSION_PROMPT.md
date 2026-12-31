@@ -68,3 +68,28 @@ Nenhuma dessas dependências foi incorporada ainda. Confirmar Cargo feature set,
 - AC-M0013-06: testes provam que ações mutáveis são inacessíveis neste modo.
 
 **Próximo passo imediato:** conferir o resultado do Windows CI no HEAD atual; corrigir qualquer falha de fmt/compile/teste e implementar os adapters UIA/WGC a partir dos contratos Domain/Application já presentes. Preservar OCR local como gate M0013 posterior e obrigatório. Não solicitar retorno à M0012.
+
+## Progresso operacional registrado — 2026-12-31
+
+Branch ativa continua mission/M0013-computer-use-observe. Foram acrescentados:
+- Serialização das operações DesktopObservationPort por um único worker in-flight compartilhado entre clones do DesktopObservationService.
+- Timeout retorna sem liberar o slot enquanto o worker nativo continua bloqueado; novas chamadas recebem WorkerBusy. Guard RAII libera o slot ao terminar, inclusive em panic; falha de spawn e desconexão são explícitas.
+- Teste com provider bloqueante cobre timeout, WorkerBusy e recuperação depois da liberação.
+- Lint let-chain corrigido e Rustfmt aplicado.
+
+Commits de código: 81ab3de87afe53884603aaf831aa57e04622f766; a72f69d6946c9b56dc586818b71dd25ce7db4bd0; 58aed511ca10055eb4d1102e9e53cba5b868cae3; 368fe4a678e24c471e1cb05aea42a8824d0b51c4.
+
+CI: run 53052437146 valida o commit de código 368fe4a678e24c471e1cb05aea42a8824d0b51c4. Na última consulta, Windows x64 e RustSec/SBOM estavam em andamento; Windows 11 desktop foi skipped por ser evento push. O run anterior 53052283516 falhou apenas em cargo fmt --check; a formatação foi corrigida no commit 368fe4a. Não reutilize esse failure antigo como resultado do commit atual. Revalidar a execução 53052437146 antes de assumir qualquer PASS.
+
+Status da missão permanece 0/6 AC PASS, todos NOT_VERIFIED. O worker limitado é uma proteção transversal, não substitui as provas read-only de UIA, WGC e OCR.
+
+Documentação atualizada: seção 17 da ficha M0013; 07_STATE/CURRENT_CONTEXT.md; 07_STATE/MISSION_BOARD.md. Não reabrir M0012, não editar PR #32, não mesclar e não alterar main.
+
+## Próxima sequência obrigatória
+
+1. Consultar o estado final do run 53052437146 e inspecionar logs se houver falha; exigir fmt, Clippy -D warnings, testes do workspace, build Release e RustSec/SBOM correspondentes ao commit-fonte.
+2. Não iniciar adapter nativo antes de estabilizar a validação desse slice.
+3. Implementar adapter UIA privado, sem expor tipos crus nem API de input; inicializar MTA no worker e usar UIAutomation::new_direct(). Identificar targets por fingerprint opaco e revalidar cada target antes de inspecionar.
+4. Traversal da árvore deve ter limites de profundidade/nós/deadline e distinguir fim normal da árvore de erro do provider. Não usar UITreeWalker::get_children(), pois a implementação encerra silenciosamente em qualquer erro e materializa todos os irmãos; não transformar árvore parcial em sucesso.
+5. Depois, integrar WGC com uma única frame sob demanda, cursor OFF/border ON e limites de bytes/pixels. OCR local por região continua obrigatório, após UIA/WGC, com boxes/confiança, ativos fixos e hashes, sem rede ou persistência.
+6. Manter cada AC M0013 em NOT_VERIFIED até evidência específica e reproduzível. Windows x64 push não substitui GUI real Windows 11 ARM64/target x64; planejar esse gate em PR com base permitida pelo workflow, sem criar PR prematura nem apontar para integração M0012.
