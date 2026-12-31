@@ -15,6 +15,8 @@ pub mod browser_navigation_policy;
 pub mod browser_network_proxy;
 pub mod mcp_streamable_http;
 
+pub(crate) mod dns_resolution_gate;
+
 #[cfg(windows)]
 pub mod browser_webview;
 pub mod sqlite_agent_run_store;
