@@ -622,6 +622,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.browser_launch_service.is_some(),
             )
             .field(
+                "desktop_observation_configured",
+                &self.desktop_observation_service.is_some(),
+            )
+            .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
             )
@@ -684,6 +688,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
@@ -711,6 +716,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
@@ -749,6 +755,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
@@ -792,6 +799,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
@@ -830,6 +838,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
