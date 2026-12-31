@@ -7,6 +7,7 @@
 pub mod agent_orchestration;
 pub mod browser;
 pub mod conversation;
+pub mod computer_use;
 pub mod mcp_catalog;
 pub mod mcp_discovery;
 pub mod mcp_servers;
@@ -566,6 +567,7 @@ pub struct ApplicationRuntime {
     mcp_tool_catalog: Option<mcp_catalog::McpToolCatalogService>,
     mcp_discovery: Option<mcp_discovery::McpDiscoveryService>,
     browser_launch_service: Option<browser::BrowserLaunchService>,
+    desktop_observation_service: Option<computer_use::DesktopObservationService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -652,6 +654,7 @@ impl ApplicationRuntime {
             mcp_tool_catalog: None,
             mcp_discovery: None,
             browser_launch_service: None,
+            desktop_observation_service: None,
         }
     }
 
@@ -890,6 +893,22 @@ impl ApplicationRuntime {
 
     pub fn browser_launch_service(&self) -> Option<&browser::BrowserLaunchService> {
         self.browser_launch_service.as_ref()
+    }
+
+    /// Attaches the read-only desktop observation adapter. The runtime gains no input/action API.
+    pub fn with_desktop_observation_port(
+        mut self,
+        port: Arc<dyn computer_use::DesktopObservationPort>,
+    ) -> Self {
+        self.desktop_observation_service =
+            Some(computer_use::DesktopObservationService::new(port));
+        self
+    }
+
+    pub fn desktop_observation_service(
+        &self,
+    ) -> Option<&computer_use::DesktopObservationService> {
+        self.desktop_observation_service.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
