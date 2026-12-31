@@ -6,7 +6,7 @@
 **Branch ativa:** `mission/M0013-computer-use-read-only-independent-base`.
 **Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
 **Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
-**Estado atual após DEC-022:** `READY` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
+**Estado atual após DEC-022:** `IN_PROGRESS` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -99,19 +99,22 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+## Relatório de execução — atualização 2026-12-30
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/6
-- Critérios reprovados: 0
-- Critérios não verificados: 6
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Ambiente: GitHub branch updates; validação Windows CI.
+- Repo/branch: `lmacrifilho-prog/Capri`, `mission/M0013-computer-use-read-only-independent-base`.
+- Base: `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Incremento: contratos puros Domain e serviço Application read-only; nenhum adapter Windows real ainda.
+- Arquivos de código: `crates/capri-domain/src/computer_use.rs`, `crates/capri-application/src/computer_use.rs`, ambos os `lib.rs`.
+- Evidência inicial: `07_STATE/EVIDENCE/M0013/CONTRACTS-INITIAL-IMPLEMENTATION-2026-12-30.md`.
+- CI #1797 / run `52886522157`: FAIL por `cargo fmt --all -- --check` nos dois módulos novos. O gate completo do workspace não chegou a executar depois da verificação de formatação; o smoke crate passou.
+- Corrigida formatação e disparada CI #1804 / run `52887096765` no commit de código `b494dfed9728b08386ef7d6dfe098daa7e249239`; estado pendente na atualização deste relatório.
+- Critérios aprovados: 0/6.
+- Critérios reprovados: 0.
+- Critérios não verificados: 6/6.
+- Riscos residuais: adapter nativo UIA/COM MTA e captura Windows ainda não implementados; ausência de input precisa de prova real.
+- Decisões: DEC-022/CR-0001 aprovada; M0012 MCP-only não reabrir; Browser movido para M0017A.
+- Estado: `IN_PROGRESS`; não concluir até DoD completo.
 
 ## 12. Encerramento
 
