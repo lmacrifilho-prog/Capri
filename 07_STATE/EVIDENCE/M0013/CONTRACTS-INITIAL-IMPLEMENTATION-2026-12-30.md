@@ -45,3 +45,24 @@
 ## Validação
 
 Aguarda conclusão do run #52886522157. Corrigir qualquer falha antes de abrir PR Draft para acionar o job Windows 11 GUI.
+## Correções de formatação / CI
+
+- Run #1797 (`52886522157`), commit `8f5db55c2cf1e84f8f8855e7c6f01d1d70887343`: FAIL em `cargo fmt --all -- --check` nos dois módulos novos. O smoke crate passou, mas o gate do workspace não prosseguiu.
+- Run #1804 (`52887096765`), commit `b494dfed9728b08386ef7d6dfe098daa7e249239`: FAIL em diferenças residuais de rustfmt no Application.
+- Run #1808 (`52887305254`): FAIL em mais dois blocos de rustfmt no Application.
+- Correções aplicadas; último commit de código testado é `f91727b715da24c3bfc7dcb7df19c906e95e621e`.
+- Run #1809 (`52887567191`) estava `in_progress` na última consulta: job Windows x64 na etapa de validação do workspace; job Windows 11 GUI `skipped` pelo evento push. Nenhum PASS final foi declarado.
+- A branch atualmente está em `c571c2f18faad9293d47b4a02edd0235c27c7066`; commits depois do código f917 são apenas documentação, sem mudança executável.
+
+## Revisão de dependências
+
+- Nenhuma dependência foi adicionada. Cargo.lock inalterado.
+- Revisão técnica: `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`.
+- `uiautomation` não foi adotada: defaults incluem input/control e o wrapper também expõe set_focus fora de feature gate; exigir leitura da superfície completa e encapsulamento antes da decisão.
+- `wgc 3.1.0` é candidato para captura, pendente CI/integração Windows e auditoria de licença/feature graph.
+
+## Estado consolidado
+
+- CI ainda não aprovou o workspace completo neste registro.
+- ACs: 0/6 PASS; 6/6 NOT_VERIFIED.
+- Sem adapter UIA/COM MTA, captura WGC, OCR local, integração GPUI ou teste real de ausência de input/side effects.
