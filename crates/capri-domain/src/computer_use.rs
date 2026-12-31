@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use zeroize::Zeroize;
 
 pub const HARD_MAX_WINDOWS: usize = 128;
 pub const HARD_MAX_ELEMENTS: usize = 4096;
@@ -323,7 +324,7 @@ pub enum PixelFormat {
     Bgra8,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct CapturedFrame {
     width: u32,
     height: u32,
@@ -331,6 +332,12 @@ pub struct CapturedFrame {
     pixel_format: PixelFormat,
     captured_at_ms: u64,
     pixels: Vec<u8>,
+}
+
+impl Drop for CapturedFrame {
+    fn drop(&mut self) {
+        self.pixels.zeroize();
+    }
 }
 
 impl CapturedFrame {
