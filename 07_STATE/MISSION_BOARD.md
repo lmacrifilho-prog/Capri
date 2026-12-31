@@ -9,7 +9,7 @@
 **M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
 **M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
 **PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
-**Branch ativa M0013:** `mission/M0013-computer-use-observe`, HEAD documental `582dbc253391002e5e6f335d65d17dcba6272873`; contratos Domain/Application e contenção de worker com teste negativo já adicionados. Adapters UIA/WGC/OCR ainda não implementados; todos os AC permanecem NOT_VERIFIED.  
+**Branch ativa M0013:** `mission/M0013-computer-use-observe`; consultar o HEAD real antes de cada escrita. Contratos Domain/Application e contenção de worker com teste negativo já adicionados. Adapters UIA/WGC/OCR ainda não implementados; todos os AC permanecem NOT_VERIFIED.  
 **Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
 **DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
 **Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
