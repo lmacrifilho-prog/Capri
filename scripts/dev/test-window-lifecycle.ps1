@@ -802,6 +802,7 @@ try {
         }
 
         $script:CapriEmbeddedChooserEvent = $null
+        $script:CapriEmbeddedChooserEvents = [System.Collections.Generic.List[object]]::new()
         function Wait-CapriEmbeddedCdpResponse {
             param(
                 [System.Net.WebSockets.ClientWebSocket] $Socket,
@@ -818,7 +819,13 @@ try {
                 }
                 $messageMethod = $message.PSObject.Properties["method"]
                 if ($messageMethod -and $messageMethod.Value -eq "Page.fileChooserOpened") {
-                    $script:CapriEmbeddedChooserEvent = $message.params
+                    $parameters = $message.params
+                    if ($parameters) {
+                        $script:CapriEmbeddedChooserEvents.Add($parameters)
+                        if (-not $script:CapriEmbeddedChooserEvent) {
+                            $script:CapriEmbeddedChooserEvent = $parameters
+                        }
+                    }
                 }
                 $messageId = $message.PSObject.Properties["id"]
                 if ($messageId -and $messageId.Value -eq $Id) { return $message }
@@ -1015,6 +1022,7 @@ try {
 
             foreach ($probe in $fsaPickerProbes) {
                 $script:CapriEmbeddedChooserEvent = $null
+                $script:CapriEmbeddedChooserEvents = [System.Collections.Generic.List[object]]::new()
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
                     expression = $probe.Expression
                     userGesture = $true
@@ -1040,22 +1048,22 @@ try {
                 }
 
                 $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(2)
-                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
+                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and $script:CapriEmbeddedChooserEvents.Count -eq 0) {
                     try {
                         $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
                         $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
                         if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
                             $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
-                            if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
+                            if ($fsaParamsProperty -and $fsaParamsProperty.Value) {
+                                $script:CapriEmbeddedChooserEvents.Add($fsaParamsProperty.Value)
+                                if (-not $script:CapriEmbeddedChooserEvent) {
+                                    $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value
+                                }
+                            }
                         }
                     }
                     catch [System.TimeoutException] { continue }
                 }
-                $fsaEvent = $script:CapriEmbeddedChooserEvent
-                $fsaEventObserved = $null -ne $fsaEvent
-                $fsaEventJson = if ($fsaEventObserved) {
-                    $fsaEvent | ConvertTo-Json -Compress -Depth 12
-                } else { "not-observed" }
 
                 $promiseExpression = "window.$($probe.ResultVariable)"
                 Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
@@ -1082,12 +1090,53 @@ try {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
 
-                $fsaEventType = if ($fsaEventObserved -and $fsaEvent.PSObject.Properties["type"]) {
-                    [string]$fsaEvent.PSObject.Properties["type"].Value
-                } else { "absent" }
-                $fsaBackendNodeIdPresent = $fsaEventObserved -and ($fsaEvent.PSObject.Properties.Name -contains "backendNodeId")
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventObserved=$fsaEventObserved; Type=$fsaEventType; BackendNodeIdPresent=$fsaBackendNodeIdPresent; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} Promise rejected with AbortError under Capri's mode=cancel policy; passive event observed={1}; type={2}; backendNodeId={3}." -f $probe.Api, $fsaEventObserved, $fsaEventType, $fsaBackendNodeIdPresent)
+                # The same API can surface a renderer-side legacy event before a
+                # browser-process event. Drain the passive stream briefly after the
+                # Promise settles and retain every Page.fileChooserOpened payload.
+                $eventDrainDeadline = [DateTime]::UtcNow.AddMilliseconds(750)
+                while ([DateTime]::UtcNow -lt $eventDrainDeadline) {
+                    try {
+                        $drainedMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 1
+                        $drainedMethod = $drainedMessage.PSObject.Properties["method"]
+                        if ($drainedMethod -and $drainedMethod.Value -eq "Page.fileChooserOpened") {
+                            $drainedParameters = $drainedMessage.params
+                            if ($drainedParameters) {
+                                $script:CapriEmbeddedChooserEvents.Add($drainedParameters)
+                                if (-not $script:CapriEmbeddedChooserEvent) {
+                                    $script:CapriEmbeddedChooserEvent = $drainedParameters
+                                }
+                            }
+                        }
+                    }
+                    catch [System.TimeoutException] { break }
+                }
+
+                $fsaEvents = @($script:CapriEmbeddedChooserEvents.ToArray())
+                $fsaEventObserved = $fsaEvents.Count -gt 0
+                if (-not $fsaEventObserved) {
+                    throw ("{0} Promise rejected with AbortError but no Page.fileChooserOpened event was observed." -f $probe.Api)
+                }
+                $browserProcessFsaEvents = @(
+                    $fsaEvents | Where-Object {
+                        ($_.PSObject.Properties.Name -contains "type") -and
+                        ([string]$_.type -ceq [string]$probe.ExpectedType) -and
+                        -not ($_.PSObject.Properties.Name -contains "backendNodeId")
+                    }
+                )
+                $legacyFsaEvents = @(
+                    $fsaEvents | Where-Object {
+                        -not ($_.PSObject.Properties.Name -contains "type")
+                    }
+                )
+                $fsaEventTypes = @(
+                    $fsaEvents | ForEach-Object {
+                        if ($_.PSObject.Properties.Name -contains "type") { [string]$_.type } else { "legacy" }
+                    }
+                ) -join ","
+                $fsaEventsJson = $fsaEvents | ConvertTo-Json -Compress -Depth 12
+                $browserProcessFsaEventObserved = $browserProcessFsaEvents.Count -gt 0
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; PageFileChooserEventCount=$($fsaEvents.Count); BrowserProcessEventObserved=$browserProcessFsaEventObserved; ExpectedBrowserProcessType=$($probe.ExpectedType); BrowserProcessEventCount=$($browserProcessFsaEvents.Count); LegacyRendererEventCount=$($legacyFsaEvents.Count); EventTypes=$fsaEventTypes; Events=$fsaEventsJson"
+                Write-Host ("PASS: {0} Promise rejected with AbortError under Capri's mode=cancel policy; events={1}; browser-process event with type={2} observed={3}." -f $probe.Api, $fsaEvents.Count, $probe.ExpectedType, $browserProcessFsaEventObserved)
             }
         }
         finally {
