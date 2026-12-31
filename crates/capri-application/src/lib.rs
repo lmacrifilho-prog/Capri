@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agent_orchestration;
+pub mod computer_use;
 pub mod conversation;
 pub mod provider_connection;
 pub mod provider_gateway;
