@@ -5,10 +5,12 @@
 //! registros no dispatcher ou capacidades de execução remota.
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::Semaphore;
+
+use crate::dns_resolution_gate::shared_dns_resolution_gate;
 
 use capri_application::mcp_catalog::{
     MAX_DISCOVERED_RESOURCES_PER_SERVER, MAX_DISCOVERED_TOOLS_PER_SERVER,
@@ -34,7 +36,7 @@ use url::{Host, Url};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 const DNS_RESOLUTION_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_CONCURRENT_DNS_RESOLUTIONS: usize = 1;
+const MAX_DNS_ANSWERS: usize = 32;
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RECOVERY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -57,6 +59,7 @@ pub enum McpStreamableHttpFailure {
     DnsResolutionFailed,
     DnsResolutionTimeout,
     DnsReturnedNoAddresses,
+    TooManyDnsAnswers,
     UnsafeResolvedAddress,
     HttpClientBuildFailed,
     HandshakeTimeout,
@@ -389,17 +392,11 @@ pub async fn discover_streamable_http_tools(
 
 type EndpointResolution = Result<(Option<String>, Vec<SocketAddr>), McpStreamableHttpFailure>;
 
-fn dns_resolution_gate() -> Arc<Semaphore> {
-    static GATE: OnceLock<Arc<Semaphore>> = OnceLock::new();
-    GATE.get_or_init(|| Arc::new(Semaphore::new(MAX_CONCURRENT_DNS_RESOLUTIONS)))
-        .clone()
-}
-
 async fn resolve_endpoint_with_deadline(
     endpoint: McpServerEndpoint,
     timeout: Duration,
 ) -> EndpointResolution {
-    await_bounded_blocking_resolution(dns_resolution_gate(), timeout, move || {
+    await_bounded_blocking_resolution(shared_dns_resolution_gate(), timeout, move || {
         resolve_and_validate_endpoint(&endpoint)
     })
     .await
@@ -488,12 +485,10 @@ fn resolve_and_validate_endpoint(
         .ok_or(McpStreamableHttpFailure::InvalidEndpoint)?
     {
         Host::Domain(domain) => {
-            let mut addresses = (domain, port)
+            let resolved = (domain, port)
                 .to_socket_addrs()
-                .map_err(|_| McpStreamableHttpFailure::DnsResolutionFailed)?
-                .collect::<Vec<_>>();
-            addresses.sort_unstable();
-            addresses.dedup();
+                .map_err(|_| McpStreamableHttpFailure::DnsResolutionFailed)?;
+            let addresses = collect_bounded_unique_addresses(resolved)?;
             (Some(domain.to_owned()), addresses)
         }
         Host::Ipv4(address) => (None, vec![SocketAddr::new(IpAddr::V4(address), port)]),
@@ -502,6 +497,30 @@ fn resolve_and_validate_endpoint(
 
     validate_resolved_addresses(endpoint, &addresses)?;
     Ok((host_to_pin, addresses))
+}
+
+fn collect_bounded_unique_addresses<I>(
+    resolved: I,
+) -> Result<Vec<SocketAddr>, McpStreamableHttpFailure>
+where
+    I: IntoIterator<Item = SocketAddr>,
+{
+    let mut addresses = Vec::with_capacity(MAX_DNS_ANSWERS);
+    for address in resolved {
+        if !addresses.contains(&address) {
+            addresses.push(address);
+            if addresses.len() > MAX_DNS_ANSWERS {
+                return Err(McpStreamableHttpFailure::TooManyDnsAnswers);
+            }
+        }
+    }
+
+    if addresses.is_empty() {
+        return Err(McpStreamableHttpFailure::DnsReturnedNoAddresses);
+    }
+
+    addresses.sort_unstable();
+    Ok(addresses)
 }
 
 fn validate_resolved_addresses(
@@ -641,9 +660,53 @@ impl McpDiscoveryPort for TokioMcpStreamableHttpDiscoveryAdapter {
 mod tests {
     use super::*;
     use capri_domain::mcp_catalog::McpDiscoveredResource;
+    use std::net::Ipv4Addr;
 
     fn endpoint(value: &str) -> McpServerEndpoint {
         McpServerEndpoint::parse(value).unwrap()
+    }
+
+    #[test]
+    fn dns_answer_collection_deduplicates_sorts_and_accepts_the_limit() {
+        let first = "1.1.1.2:443".parse::<SocketAddr>().unwrap();
+        let second = "1.1.1.1:443".parse::<SocketAddr>().unwrap();
+        let mut answers = vec![first, second, first];
+        for index in 3..=MAX_DNS_ANSWERS {
+            answers.push(SocketAddr::new(
+                IpAddr::V4(Ipv4Addr::new(1, 1, 1, index as u8)),
+                443,
+            ));
+        }
+
+        let collected = collect_bounded_unique_addresses(answers).unwrap();
+        assert_eq!(collected.len(), MAX_DNS_ANSWERS);
+        assert!(collected.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!(collected[0], "1.1.1.1:443".parse::<SocketAddr>().unwrap());
+    }
+
+    #[test]
+    fn dns_answer_collection_stops_at_first_unique_answer_over_the_limit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let observed = AtomicUsize::new(0);
+        let answers = (0..100).map(|index| {
+            observed.fetch_add(1, Ordering::SeqCst);
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, (index + 1) as u8)), 443)
+        });
+
+        assert_eq!(
+            collect_bounded_unique_addresses(answers),
+            Err(McpStreamableHttpFailure::TooManyDnsAnswers)
+        );
+        assert_eq!(observed.load(Ordering::SeqCst), MAX_DNS_ANSWERS + 1);
+    }
+
+    #[test]
+    fn dns_answer_collection_rejects_empty_results() {
+        assert_eq!(
+            collect_bounded_unique_addresses(std::iter::empty()),
+            Err(McpStreamableHttpFailure::DnsReturnedNoAddresses)
+        );
     }
 
     #[test]
@@ -779,7 +842,7 @@ mod tests {
     }
 
     #[test]
-    fn timed_out_dns_worker_keeps_global_slot_until_resolver_returns() {
+    fn timed_out_dns_worker_keeps_gate_permit_until_resolver_returns() {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::thread;
         use std::time::Instant;

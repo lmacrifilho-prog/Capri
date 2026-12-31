@@ -10,7 +10,8 @@ param(
     [string]$ScreenshotPath = "",
     [switch]$SkillReview,
     [switch]$AgentRecovery,
-    [switch]$McpDiscovery
+    [switch]$McpDiscovery,
+    [switch]$BrowserSession
 )
 
 $ErrorActionPreference = "Stop"
@@ -218,29 +219,84 @@ try {
     Write-Host ("Executable: {0}" -f $ExecutablePath)
     Write-Host ("Session: {0}; User: {1}" -f $env:SESSIONNAME, [System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
 
-    if (($SkillReview -and $AgentRecovery) -or ($SkillReview -and $McpDiscovery) -or ($AgentRecovery -and $McpDiscovery)) {
+    $fixtureModes = @()
+    if ($SkillReview) { $fixtureModes += "SkillReview" }
+    if ($AgentRecovery) { $fixtureModes += "AgentRecovery" }
+    if ($McpDiscovery) { $fixtureModes += "McpDiscovery" }
+    if ($BrowserSession) { $fixtureModes += "BrowserSession" }
+    if ($fixtureModes.Count -gt 1) {
         throw "Only one dedicated CI screenshot fixture can run per process."
     }
+    if ($BrowserSession -and [string]::IsNullOrWhiteSpace($ScreenshotPath)) {
+        throw "BrowserSession requires ScreenshotPath so the isolated WebView2 window is captured."
+    }
+    $browserProfileRoot = Join-Path (Join-Path $env:LOCALAPPDATA "Capri") "BrowserProfiles"
+    $browserNavigationResultPath = if ($BrowserSession) { "$ScreenshotPath.navigation.txt" } else { "" }
+    $browserProxyResultPath = if ($BrowserSession) { "$ScreenshotPath.proxy.txt" } else { "" }
+    $browserFileChooserPolicyResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-policy.txt" } else { "" }
+    $browserFileChooserTriggerResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-trigger.txt" } else { "" }
+    $browserFileChooserEventResultPath = if ($BrowserSession) { "$ScreenshotPath.file-chooser-event.txt" } else { "" }
+    if ($BrowserSession) {
+        Remove-Item -LiteralPath $browserNavigationResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserProxyResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserPolicyResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserTriggerResultPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $browserFileChooserEventResultPath -Force -ErrorAction SilentlyContinue
+    }
+    $browserProfilesBefore = @()
+    if ($BrowserSession -and (Test-Path -LiteralPath $browserProfileRoot -PathType Container)) {
+        $browserProfilesBefore = @(
+            Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                Select-Object -ExpandProperty FullName
+        )
+    }
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH -ErrorAction SilentlyContinue
+
     if ($SkillReview) {
         $env:CAPRI_CI_SKILL_REVIEW_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($AgentRecovery) {
         $env:CAPRI_CI_AGENT_RECOVERY_SMOKE = "1"
         $env:CAPRI_CI_AGENT_RECOVERY_DIR = Join-Path $env:RUNNER_TEMP ("capri-agent-recovery-{0}" -f $env:GITHUB_RUN_ID)
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     } elseif ($McpDiscovery) {
         $env:CAPRI_CI_MCP_DISCOVERY_SMOKE = "1"
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
+    } elseif ($BrowserSession) {
+        $env:CAPRI_CI_BROWSER_SESSION_SMOKE = "1"
+        $env:CAPRI_CI_BROWSER_SESSION_RESULT_PATH = $browserNavigationResultPath
+        $env:CAPRI_CI_BROWSER_PROXY_RESULT_PATH = $browserProxyResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_POLICY_RESULT_PATH = $browserFileChooserPolicyResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_TRIGGER_RESULT_PATH = $browserFileChooserTriggerResultPath
+        $env:CAPRI_CI_BROWSER_FILE_CHOOSER_EVENT_RESULT_PATH = $browserFileChooserEventResultPath
+        Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
     } else {
         Remove-Item Env:\CAPRI_CI_SKILL_REVIEW_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_SMOKE -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_AGENT_RECOVERY_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\CAPRI_CI_MCP_DISCOVERY_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_SMOKE -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_SESSION_RESULT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:\CAPRI_CI_BROWSER_PROXY_RESULT_PATH -ErrorAction SilentlyContinue
     }
     $process = Start-Process -FilePath $ExecutablePath -PassThru -NoNewWindow -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
     Write-Host ("Started PID: {0}" -f $process.Id)
@@ -389,7 +445,8 @@ try {
             "InitialDpi=$initialDpi",
             "FinalDpi=$finalDpi",
             "Session=$env:SESSIONNAME",
-            "OS=$([System.Environment]::OSVersion.VersionString)"
+            "OS=$([System.Environment]::OSVersion.VersionString)",
+            "WebView2RuntimeVersion=$env:CAPRI_CI_BROWSER_RUNTIME_VERSION"
         ) | Set-Content -LiteralPath "$ScreenshotPath.metrics.txt" -Encoding utf8
 
         [CapriWindowProbe]::ResizeWindow($windowHandle, $width, $height)
@@ -442,6 +499,250 @@ try {
             "KeyboardTargetHWND=0x$($windowHandle.ToInt64().ToString('X'))",
             "ForegroundActivationGranted=$activated"
         ) | Add-Content -LiteralPath "$ScreenshotPath.metrics.txt" -Encoding utf8
+    }
+
+    if ($BrowserSession) {
+        $browserWindowHandle = [IntPtr]::Zero
+        $browserDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $browserDeadline) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                break
+            }
+            $browserWindowHandle = [CapriWindowProbe]::FindVisibleWindow(
+                $process.Id,
+                "Capri — Navegador isolado"
+            )
+            if ($browserWindowHandle -ne [IntPtr]::Zero) {
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+
+        if ($browserWindowHandle -eq [IntPtr]::Zero) {
+            $stdout = if (Test-Path $stdoutPath) { Get-Content $stdoutPath -Raw } else { "" }
+            $stderr = if (Test-Path $stderrPath) { Get-Content $stderrPath -Raw } else { "" }
+            throw ("No isolated WebView2 HWND was found within {0}s. STDOUT:{1}{2}{1}STDERR:{1}{3}" -f $StartupTimeoutSeconds, [Environment]::NewLine, $stdout, $stderr)
+        }
+
+        $fileChooserPolicyDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $fileChooserPolicyDeadline -and
+            -not (Test-Path -LiteralPath $browserFileChooserPolicyResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before confirming file chooser policy."
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserPolicyResultPath -PathType Leaf)) {
+            throw "Browser did not confirm file chooser interception before navigation."
+        }
+        $fileChooserPolicyResult = Get-Content -LiteralPath $browserFileChooserPolicyResultPath -Raw
+        if ($fileChooserPolicyResult -notmatch "(?m)^enabled=true\s*$") {
+            throw ("Browser did not enable browser-process file chooser cancellation: {0}" -f $fileChooserPolicyResult)
+        }
+        Write-Host "PASS: browser-process file chooser cancellation enabled before the first navigation."
+
+        $navigationDeadline = [DateTime]::UtcNow.AddSeconds($StartupTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $navigationDeadline -and
+            -not (Test-Path -LiteralPath $browserNavigationResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before WebView2 navigation completed."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not (Test-Path -LiteralPath $browserNavigationResultPath -PathType Leaf)) {
+            throw "WebView2 did not report NavigationCompleted within the startup timeout."
+        }
+
+        $navigationResult = Get-Content -LiteralPath $browserNavigationResultPath -Raw
+        $successMatch = [regex]::Match($navigationResult, "(?m)^success=(true|false)$")
+        $sourceMatch = [regex]::Match($navigationResult, "(?m)^source=(.+)$")
+        $titleMatch = [regex]::Match($navigationResult, "(?m)^title=(.*)$")
+        if (-not $successMatch.Success -or $successMatch.Groups[1].Value -cne "true") {
+            throw ("WebView2 navigation did not complete successfully. Result: {0}" -f $navigationResult)
+        }
+        if (-not $sourceMatch.Success) {
+            throw ("WebView2 NavigationCompleted result omitted the source URL: {0}" -f $navigationResult)
+        }
+        $completedUri = [uri]$sourceMatch.Groups[1].Value
+        if ($completedUri.Scheme -cne "https" -or
+            $completedUri.Host -ine "example.com" -or
+            $completedUri.AbsolutePath -cne "/") {
+            throw ("WebView2 completed an unexpected URL: {0}" -f $completedUri.AbsoluteUri)
+        }
+        if (-not $titleMatch.Success -or $titleMatch.Groups[1].Value -cne "Example Domain") {
+            throw ("WebView2 document title was not Example Domain. Result: {0}" -f $navigationResult)
+        }
+        Write-Host ("PASS: WebView2 NavigationCompleted success; source={0}; title={1}." -f $completedUri.AbsoluteUri, $titleMatch.Groups[1].Value)
+
+        $proxyDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $proxyDeadline -and
+            -not (Test-Path -LiteralPath $browserProxyResultPath -PathType Leaf)) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited before the DNS-pinned proxy reported a CONNECT."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if (-not (Test-Path -LiteralPath $browserProxyResultPath -PathType Leaf)) {
+            throw "WebView2 navigation completed without a CONNECT being recorded by the DNS-pinned proxy."
+        }
+        $proxyTargets = Get-Content -LiteralPath $browserProxyResultPath
+        if ($proxyTargets -notcontains "target=example.com:443") {
+            throw ("The DNS-pinned proxy did not confirm CONNECT example.com:443. Targets: {0}" -f ($proxyTargets -join ", "))
+        }
+        Write-Host "PASS: WebView2 sent HTTPS CONNECT example.com:443 through the DNS-pinned proxy."
+
+        $fileChooserDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        while ([DateTime]::UtcNow -lt $fileChooserDeadline -and
+            (-not (Test-Path -LiteralPath $browserFileChooserTriggerResultPath -PathType Leaf) -or
+             -not (Test-Path -LiteralPath $browserFileChooserEventResultPath -PathType Leaf))) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited while exercising file chooser cancellation."
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserTriggerResultPath -PathType Leaf)) {
+            throw "Runtime.evaluate did not complete the synthetic file input probe."
+        }
+        $fileChooserTriggerResult = Get-Content -LiteralPath $browserFileChooserTriggerResultPath -Raw
+        if ($fileChooserTriggerResult -notmatch "(?m)^triggered=true\s*$") {
+            throw ("Synthetic file input probe failed: {0}" -f $fileChooserTriggerResult)
+        }
+        if (-not (Test-Path -LiteralPath $browserFileChooserEventResultPath -PathType Leaf)) {
+            throw "Browser did not emit Page.fileChooserOpened for the synthetic file input."
+        }
+        $fileChooserEventResult = Get-Content -LiteralPath $browserFileChooserEventResultPath -Raw
+        if ($fileChooserEventResult -notmatch "(?m)^opened=true\s*$") {
+            throw ("File chooser event was not confirmed: {0}" -f $fileChooserEventResult)
+        }
+        $fileChooserParametersMatch = [regex]::Match($fileChooserEventResult, "(?m)^parameters=(.+)$")
+        if (-not $fileChooserParametersMatch.Success) {
+            throw ("File chooser event omitted its parameters: {0}" -f $fileChooserEventResult)
+        }
+        $fileChooserParameters = $fileChooserParametersMatch.Groups[1].Value | ConvertFrom-Json
+        if ($fileChooserParameters.mode -cne "selectSingle") {
+            throw ("Expected selectSingle file chooser mode, got: {0}" -f $fileChooserEventResult)
+        }
+        if ($fileChooserParameters.type -cne "openFile") {
+            throw ("Expected browser-process openFile interception, got: {0}" -f $fileChooserEventResult)
+        }
+        if ($fileChooserParameters.PSObject.Properties.Name -contains "backendNodeId") {
+            throw "File chooser used legacy renderer interception; backendNodeId must be absent in browser-process mode."
+        }
+        if ($fileChooserParameters.PSObject.Properties.Name -contains "requestId") {
+            throw "File chooser exposed a requestId; automatic cancel mode must not permit a later handle/accept response."
+        }
+        Write-Host "PASS: browser-process file chooser mode=cancel emitted openFile without backendNodeId or requestId."
+
+        $browserProfileDeadline = [DateTime]::UtcNow.AddSeconds(10)
+        $newBrowserProfiles = @()
+        while ([DateTime]::UtcNow -lt $browserProfileDeadline) {
+            if (Test-Path -LiteralPath $browserProfileRoot -PathType Container) {
+                $newBrowserProfiles = @(
+                    Get-ChildItem -LiteralPath $browserProfileRoot -Directory -Filter "Session-*" |
+                        Where-Object { $browserProfilesBefore -notcontains $_.FullName } |
+                        Select-Object -ExpandProperty FullName
+                )
+            }
+            if ($newBrowserProfiles.Count -eq 1) {
+                break
+            }
+            if ($newBrowserProfiles.Count -gt 1) {
+                throw "Browser smoke created more than one isolated profile directory."
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($newBrowserProfiles.Count -ne 1) {
+            throw "Browser smoke did not create exactly one fresh Session-* profile directory."
+        }
+
+        $mainWindowHandle = $windowHandle
+        $windowHandle = $browserWindowHandle
+        $browserBounds = [CapriWindowProbe]::GetBounds($browserWindowHandle)
+        $browserWidth = $browserBounds[2] - $browserBounds[0]
+        $browserHeight = $browserBounds[3] - $browserBounds[1]
+        if ($browserWidth -lt 200 -or $browserHeight -lt 120) {
+            throw ("Isolated WebView2 window bounds are too small: {0}x{1}." -f $browserWidth, $browserHeight)
+        }
+        $browserScreenshotPath = "$ScreenshotPath.browser.png"
+        Save-CapriWindowCapture -Path $browserScreenshotPath -ExpectedWidth $browserWidth -ExpectedHeight $browserHeight
+        Write-Host ("PASS: separate isolated WebView2 HWND captured. PID={0}; HWND=0x{1:X}; bounds={2}x{3}." -f $process.Id, $browserWindowHandle.ToInt64(), $browserWidth, $browserHeight)
+        $windowHandle = $mainWindowHandle
+
+        if (-not [CapriWindowProbe]::CloseWindow($browserWindowHandle)) {
+            throw ("WM_CLOSE failed for isolated WebView2 HWND 0x{0:X}." -f $browserWindowHandle.ToInt64())
+        }
+        $browserCloseDeadline = [DateTime]::UtcNow.AddSeconds($ShutdownTimeoutSeconds)
+        $browserStillVisible = $true
+        while ([DateTime]::UtcNow -lt $browserCloseDeadline) {
+            $process.Refresh()
+            if ($process.HasExited) {
+                throw "Capri host process exited when only the isolated Browser window was closed."
+            }
+            $remainingBrowserWindow = [CapriWindowProbe]::FindVisibleWindow(
+                $process.Id,
+                "Capri — Navegador isolado"
+            )
+            if ($remainingBrowserWindow -eq [IntPtr]::Zero) {
+                $browserStillVisible = $false
+                break
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($browserStillVisible) {
+            throw "Isolated WebView2 window remained visible after WM_CLOSE."
+        }
+
+        $profileDirectory = [System.IO.Path]::GetFullPath($newBrowserProfiles[0])
+        $profileRootFull = [System.IO.Path]::GetFullPath($browserProfileRoot).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+        if (-not $profileDirectory.StartsWith($profileRootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "New Browser profile escaped the expected private BrowserProfiles root."
+        }
+
+        $cleanupDeadline = [DateTime]::UtcNow.AddSeconds($ShutdownTimeoutSeconds)
+        while ([DateTime]::UtcNow -lt $cleanupDeadline -and (Test-Path -LiteralPath $profileDirectory)) {
+            Start-Sleep -Milliseconds 250
+        }
+        if (Test-Path -LiteralPath $profileDirectory) {
+            $acl = Get-Acl -LiteralPath $profileDirectory
+            if (-not $acl.AreAccessRulesProtected) {
+                throw "Retained Browser profile DACL is not protected; refusing to accept unsafe cleanup fallback."
+            }
+
+            $requiredSids = @(
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
+                "S-1-5-18",
+                "S-1-5-32-544"
+            )
+            $actualSids = @(
+                foreach ($rule in $acl.Access) {
+                    try {
+                        $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+                    }
+                    catch {
+                        throw "Could not resolve a SID from the retained Browser profile DACL."
+                    }
+                }
+            )
+            foreach ($sid in $requiredSids) {
+                if ($actualSids -notcontains $sid) {
+                    throw ("Retained Browser profile DACL is missing required SID {0}." -f $sid)
+                }
+            }
+            foreach ($sid in $actualSids) {
+                if ($requiredSids -notcontains $sid) {
+                    throw ("Retained Browser profile DACL contains an unexpected principal {0}." -f $sid)
+                }
+            }
+            Write-Warning ("WebView2 retained its profile folder after close; verified protected DACL and required principals. Path={0}" -f $profileDirectory)
+            Write-Host "PASS: retained Browser profile remains restricted to the current user, SYSTEM, and Administrators."
+        } else {
+            Write-Host "PASS: isolated Browser profile directory was removed after WebView2 closed."
+        }
     }
 
     if (-not [CapriWindowProbe]::CloseWindow($windowHandle)) {

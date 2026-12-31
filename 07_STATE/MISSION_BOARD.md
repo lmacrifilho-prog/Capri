@@ -1,34 +1,17 @@
-## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
-
-- Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código/CI `7d5847ad7ac6a79680861241a03f270d1e0db6f4`.
-- **CI PR #1594 / run `51859224284`** no HEAD acima: Windows x64 job `160330078520` **SUCCESS**; Windows 11 GUI job `160330078266` **SUCCESS**; RustSec/SBOM job `160330078687` **FAIL**. Total: 2/3 jobs SUCCESS; o workflow não está verde por causa do gate de supply chain.
-- Windows x64: 361 testes do workspace + `skill_catalog_import` PASS; build Release PASS; integração Ollama oficial PASS (modelo baixado, identidade verificada e streaming `/api/chat`); janela encerrou com ExitCode 0.
-- Windows 11 GUI: 361 testes do workspace + `skill_catalog_import` PASS; build Release, smoke de janela, resize/foco/seleção, captura das rotas Skills/Agents/MCP e encerramento limpo PASS. Artefato `17878020993`, 28 arquivos, SHA-256 `0c8a2226d1c1c7026c32352ec4a20c4e01cc3921ceda21e56a6d2275a06ea4e8`. Captura MCP inspecionada: fixture `CI MCP discovery fixture` permanece `Desativado`, indicação `Local · sem conexões`; nenhum botão de discovery/review/revoke foi acionado. A tela explicita que a aprovação local não cria grants, não registra execução nem habilita tools. Captura Agents mostra Aprovar, Negar e Retomar recuperação como ações distintas; nenhum controle de decisão foi acionado. Foreground activation não foi concedida pelo runner.
-- **CI push #1593 / run `51859219749`**: Windows x64 `160330019284` terminou SUCCESS; RustSec/SBOM `160330019339` FAIL; GUI skipped pelo evento push. Artefato supply-chain `17877850342`.
-- Supply chain no run PR #1594: novo gate de árvore normal/build Windows x64 PASS; CycloneDX 1.6 gerou/validou quatro SBOMs (468/58/59/153 componentes) e upload PASS, artifact `17877342119` (SHA-256 `3beb480996e57036ec45d365dc62c4e171bd4a2316da0dc67ad3018bf2b7b9b6`). `cargo audit --file Cargo.lock --deny warnings` FAIL após examinar 699 dependências: RUSTSEC-2024-0436 (`paste 1.0.15`, unmaintained) e RUSTSEC-2026-0192 (`ttf-parser 0.25.1`, unmaintained). Nenhuma ignore-list foi adicionada; `--deny warnings` permanece.
-- O grafo efetivo `capri-desktop`, target `x86_64-pc-windows-msvc`, edges `normal,build` (dev-only excluído) não encontrou caminho para `paste` (`warning: nothing to print`). Isso não remove o advisory do inventário global Cargo.lock nem o faz passar no `cargo audit`. `ttf-parser 0.25.1` está presente no grafo de produção via `gpui`, `gpui_platform`, `gpui_platform_windows` e `gpui_renderer_d3d11`; R5 permanece bloqueado.
-- Revisão de licença segue aberta: 25 ocorrências de metadados transitivos não-SPDX e quatro crates Capri sem declaração `license`; não presumir licença do produto nem normalizar metadados sem decisão do titular.
-- PR #16: conflito no teste de timeout foi reconciliado sem force-push; branch `mission/M0012-mcp-registry-ui` HEAD `43cf5721079c94f94a420580bf6d3895a2c23625`, GitHub `mergeable=true`. CI #1596 / run `51859352127`: GUI `160330444489` SUCCESS; x64 `160330444828` ainda IN_PROGRESS na última consulta. CI push #1595 / run `51859348133`: x64 `160330431938` ainda IN_PROGRESS.
-- PR #22 continua Draft/open, base `mission/M0012-capability-negotiation`, HEAD acima, `mergeable=true`. Nenhuma PR foi mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
-- M0012 permanece **IN_PROGRESS / NOT_READY_FOR_DONE**. **7/7 AC PASS somente no slice MCP atualmente delimitado**, não na missão inteira. FR-014 Browser continua Must e não implementado; CR-0001 aguarda decisão humana; R2/R8 ainda têm residual do resolver DNS bloqueante; R5 está OPEN — AUDIT BLOCKED. B-008 permanece GATED; sem `tools/call`, `resources/read`, OAuth/bearer/secrets, STDIO/child process, browser pessoal ou grants Sensitive/Destructive.
-- Nenhum merge, fechamento de PR, alteração da baseline, aceitação de advisory ou release foi realizado.
-## Snapshot vigente — M0012 — pós-CI #1579 — 2026-12-25
-
-- Repo `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; último HEAD documental validado por CI `823129e6adc67558a09f21c3784aa0266201013b`; código validado `1a0a82943f717a9d26d911eafe9f09683620265c`. Esta sincronização documental cria um novo HEAD.
-- CI #1579 / run `51837092615`: **2/2 SUCCESS**, Windows x64 e Windows 11 Enterprise ARM64/target x64. Em cada ambiente: 361 testes centrais; adicionalmente passou `skill_catalog_import`; Rustfmt, Clippy `-D warnings` e Release.
-- Smoke Ollama real 1/1 no x64. GUI Windows 11: artefato #17869705103 inspecionado; fixture MCP Disabled; Tab/Enter navegaram até “Painel operacional”; nenhum botão MCP de discovery/review/revoke foi clicado.
-- CI #1578 / run `51835691410`: CANCELLED por supersessão; não foi falha de teste.
-- ACs M0012: **7/7 PASS** (AC-07 limitado à rejeição de resposta HTTP 401 `invalid_token` sem credenciais/retry; sem token real/OAuth por DEC-020).
-- **Prontidão:** `NOT_READY_FOR_DONE`. FR-014-Browser permanece não entregue (PD-M0002-05 OPEN); auditoria formal de supply chain/R5 pendente; resíduos DNS/runtime R2/R8 precisam de mitigação ou aceitação explícita; cadeia PR #16–#22 precisa ser reconciliada.
-- CR-0001 em rascunho. Nenhuma alteração de baseline aplicada. PR #22 segue Draft/open e foi revalidada mergeable clean; PR #16 segue reportada dirty. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
-- Nenhum merge, fechamento de PR, release ou grant Sensitive/Destructive autorizado.
-
-
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-25  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch M0012:** `mission/M0012-discovery-integration`.  
-**PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** merged na branch M0009 em 2026-12-24. **PR #14 (M0012):** Draft e aberta, base M0009.
+**Atualizado:** 2026-12-30 (America/Sao_Paulo)  
+**Repositório oficial:** https://github.com/lmacrifilho-prog/Capri  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
+**Decisão vigente:** CR-0001 aprovada pela DEC-022; M0012 DONE apenas para MCP e não será reaberta.  
+**M0012:** 7/7 AC PASS no slice MCP; FR-014-BROWSER foi atribuído a M0017A.  
+**M0013:** READY — dependências próprias M0003/M0004/M0009 estão DONE; não depende de M0012.  
+**M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
+**M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
+**PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
+**Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
+**DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
+**Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -43,7 +26,15 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
-| **M0012** | **P03** | **IN_PROGRESS** | **7/7 AC PASS somente no slice MCP delimitado; DoD bloqueado por Browser/CR-0001, R5 audit BLOCKED (SBOM PASS; RustSec nega 2 advisories unmaintained), R2/R8 e CI integrada final; #1594 Windows x64 + GUI PASS, supply-chain FAIL; PR #16/#22 mergeable** | M0009, M0011 — DONE por evidência e integração em branch |
+| **M0012** | **P03** | **DONE** | **100% (7/7 AC PASS) — FR-014-MCP exclusivamente; DEC-022 proíbe reabertura** | M0009, M0011 — DONE por evidência |
+| M0013 | P04 | READY | 0% | M0003, M0004, M0009 — DONE por evidência |
+| M0014 | P04 | BLOCKED | 0% | M0013, M0011 |
+| M0015 | P04 | BLOCKED | 0% | M0006, M0011, M0013 |
+| M0016 | P05 | BLOCKED | 0% | M0002, M0007, M0008 |
+| M0017A | P06 | BLOCKED | 0% | M0003, M0004, M0009, M0012 (DONE MCP) |
+| M0017 | P06 | BLOCKED | 0% | M0012, M0014, M0015, M0016, M0017A |
+| M0018 | P06 | BLOCKED | 0% | M0004, M0005, M0017 |
+| M0019 | P06 | BLOCKED | 0% | M0018 |
 
 ## M0008 — critérios
 
@@ -333,3 +324,108 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Runtime Tokio no desktop, lockfile e adaptador HTTP ainda não implementados; não declarar transporte funcional.
 - CI #1237 falhou somente em Rustfmt; correção aplicada em 6890b60. CI #1240 cancelada; PR CI #1241 foi enfileirada no commit documental anterior.
 - Critérios: 0/7 PASS, 7/7 NOT_VERIFIED. B-008 GATED. Main inalterada.
+
+## M0012 — atualização operacional 2026-12-28
+
+- Missão permanece **IN_PROGRESS / NOT_READY_FOR_DONE**.
+- PR #32 Draft/open, branch `integration/M0012-browser-supply-chain`; HEAD atual deve ser consultado antes de qualquer escrita concorrente.
+- CI #1714: Windows x64 PASS; RustSec/SBOM PASS; Windows 11 GUI FAIL no gate de file chooser.
+- Browser WebView2 Evergreen 159.0.4402.78 emitiu evento legado `Page.fileChooserOpened` com `backendNodeId`, sem `type`; o runtime não provou browser-process cancellation. Navegação foi bloqueada fail-closed.
+- Evidência: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`.
+- ACs MCP 01–07 permanecem PASS apenas no escopo delimitado; Browser FR-014 Must, R5 license review e residual DNS R2/R8 impedem DONE. CR-0001 continua sem aprovação humana registrada. B-008 GATED; `main` inalterada.
+
+
+## M0012 — atualização 2026-12-28: handshake CDP e candidatura DNS
+
+- M0012 continua IN_PROGRESS / NOT_READY_FOR_DONE.
+- PR #32 Draft/open; novo commit `706995e` adiciona handshake de capability para o parâmetro CDP `mode`, exigindo erro `InvalidParams/-32602` de valor deliberadamente inválido com `enabled=false` antes de ativar modo `cancel`. CI Windows ainda precisa confirmar compilação e comportamento.
+- Runtime da CI #1714 `159.0.4402.78` era Stable mais recente em 21/12/2026; não é correto inferir que ele é antigo a partir de `cdproto v0.161.4`, que é versão de bindings Go. Causa do evento legado segue não verificada.
+- Rama DNS 0.5.0 avaliado como candidato nativo Windows DnsQueryEx; não foi integrado. Dependências adicionais são substanciais e `BoundedDnsResolver` não limita a alocação interna do parser. R2/R8 permanecem com residual.
+- Evidências: `07_STATE/EVIDENCE/M0012/WEBVIEW2-FILE-CHOOSER-RUNTIME-BLOCKER-2026-12-28.md`; `07_STATE/EVIDENCE/M0012/WINDOWS-NATIVE-DNS-RESOLVER-REVIEW-2026-12-28.md`.
+- R6 Browser segue OPEN; R5 revisão de licenças aberta; B-008 GATED; `main` inalterada. Nenhum merge realizado.
+
+
+## M0012 — atualização vigente após CI #1741 (2026-12-28)
+
+- Repositório `lmacrifilho-prog/Capri`; branch `integration/M0012-browser-supply-chain`; HEAD `796b0715772c07461497fe0cd7f623f937e1fb29`; PR #32 Draft/open, sem merge.
+- CI #1741: Windows x64 PASS, RustSec/SBOM PASS, Windows 11 GUI FAIL no file chooser; feature graph #48 SUCCESS.
+- R6: Runtime 159.0.4402.78 aceitou comando CDP, mas emitiu evento legado com backendNodeId e sem type; policy false; navegação bloqueada.
+- R5: cargo audit passou; quatro SBOMs válidas; 25 ocorrências não-SPDX e quatro crates internas sem licença; revisão OPEN.
+- R2/R8 com residual DNS; Rama DNS não integrado. MCP slice 7/7 PASS apenas no escopo delimitado.
+- M0012 IN_PROGRESS / NOT_READY_FOR_DONE; B-008 GATED; CR-0001 sem aprovação; main inalterada.
+
+
+## M0012 — atualização de Browser e SBOM (2026-12-28, pós-CI #1742)
+
+- PR #32 segue **Draft / OPEN / não mesclada**; integração de código/evidência: `75861da675477885aee91e7bce6b3fea721869d4`. `main` não foi alterada.
+- CI #1742 / run `52358759883`: Windows x64 **SUCCESS**; RustSec/SBOM **SUCCESS**; Windows 11 GUI **FAIL** no gate de file chooser. Evergreen Runtime `159.0.4402.78` emitiu evento legado com `backendNodeId`, sem `type`; policy manteve `enabled=false` e a navegação inicial não foi liberada.
+- Experimento Beta 160 isolado: run `52359689173`, runtime `160.0.4443.35`, artefato `18077622280`. Build x64 e pré-requisitos passaram; o evento continuou legado, com `backendNodeId`, sem `type`; gate permaneceu **FAIL-CLOSED**. Beta 160 não resolve R6.
+- Experimento Edge Dev 161 isolado: branch `research/M0012-webview2-runtime161-filechooser`, commit `eb0ab62b652973945b5d11fc456ae2c5df36b800`, run `52365912504`. MSI `161.0.4465.0` validado pelo feed oficial, SHA-256 e assinatura Microsoft. No último snapshot, build/testes x64 ainda estavam em execução; nenhum resultado de file chooser foi observado. Não foi promovido à branch de integração.
+- R5: quatro SBOMs CycloneDX 1.6 e `cargo audit --deny warnings` **PASS** no run #1742. Foram identificadas 22 tuplas de terceiros com labels não-SPDX (25 ocorrências). A PR agora inclui allowlist estrita e script de normalização para expressões SPDX, evidência upstream por versão e validação fail-closed do inventário. A execução local sobre o artefato #1742 normalizou 25/25 entradas e deixou zero `license.name` de terceiros.
+- **Pendência R5:** os quatro pacotes do próprio Capri (`capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure`) continuam sem `license`/`license-file`. Nenhuma licença foi inferida ou acrescentada. R5 fica **PARTIAL / OPEN** até decisão explícita do titular. A nova CI para o HEAD com o normalizador é run `52367043850`; no registro, ainda em andamento.
+- M0012 continua **IN_PROGRESS / NOT_READY_FOR_DONE**; R6 Browser aberto; R2/R8 com residual DNS; B-008 GATED; CR-0001 sem aprovação registrada. Nenhum merge, bypass de segurança ou alteração de `main` foi realizado.
+
+
+## M0012 — atualização integrada após CI #52367131459 (2026-12-28)
+
+- PR #32 permanece **Draft / OPEN / não mesclada**; branch `integration/M0012-browser-supply-chain`, HEAD validado pela CI `139d34ed6c3c7dd25c4fdad48b9be5278ba08261`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #52367131459: Windows x64 **SUCCESS** (385 testes, Rustfmt, Clippy, Release, smoke real Ollama); RustSec/SBOM **SUCCESS**; Windows 11 GUI **FAIL** apenas no gate file chooser. Artefatos #18080347124 (SBOM) e #18079414766 (GUI) inspecionados.
+- R5: normalizador integrado passou 25/25 ocorrências de licenças de terceiros nos quatro SBOMs; `cargo audit --deny warnings` passou sobre 679 dependências. Quatro pacotes internos do Capri permanecem sem licença declarada; nenhuma licença foi presumida. R5 **PARTIAL / OPEN** aguardando decisão do titular.
+- R6: runtimes Stable 159, Beta 160, Dev 161 e Canary 162 emitiram o evento legado de file chooser (com `backendNodeId`, sem `type`); policy `enabled=false`, sem navegação inicial. Não atribuir causalidade apenas à versão.
+- Canary 162 foi validado em Windows x64 nativo e compilou o Capri; o teste de seletor sem handshake falhou no mesmo contrato legado. Artefato #18080094059 inspecionado.
+- O diagnóstico de handshake está em branch isolada `research/M0012-webview2-mode-handshake`, commit `6ecdc7eaf30f91b9c185d212d17e01d1bfd6a8fd`, CI #52373501371. A CI anterior #52372920295 parou somente no rustfmt, antes da compilação e do probe. No último registro, a nova execução estava em checkout/Rust setup; nenhum resultado do handshake está disponível. Não integrar até prova e CI.
+- O código Browser já contém perfil efêmero com ACL auditada, modo privado, SSO/extensões desativadas, permissões/pop-ups/downloads bloqueados e proxy obrigatório. Isso corrige a descrição histórica de que não existia perfil isolado, mas não satisfaz aceite: file chooser não provado e FSA pickers não testados.
+- CR-0001 foi atualizada somente factual; continua `DRAFT — AWAITING HUMAN DECISION`. Nenhuma aprovação de mudança de escopo, FR-014 ou fechamento foi presumida.
+- R2/R8 continuam com residual DNS; B-008 GATED; M0012 **IN_PROGRESS / NOT_READY_FOR_DONE**. Nenhum bypass, merge ou alteração de `main`.
+
+
+## Atualização factual — Canary 162 / CI #52383561174 (2026-12-28)
+
+- Branch de pesquisa isolada: `research/M0012-webview2-mode-handshake`; commit validado `6426ced30758ae7819e60ce1625ca05a8f3cc01d`.
+- Runner Windows Server 2022 x64: Rust 1.100.1, MSVC x64 e Microsoft Edge Canary / WebView2 Preview Runtime `162.0.4482.0` instalados; assinatura Authenticode Microsoft validada. `cargo fmt --check`, Clippy `-D warnings`, testes do workspace e build Release passaram.
+- O diagnóstico foi simplificado: não usa mais handshake com parâmetro inválido; envia o comando real `Page.setInterceptFileChooserDialog {"enabled":true,"mode":"cancel"}` e aciona um `input[type=file]` sintético.
+- Marcador de capability: `page-enable=accepted`, `mode-cancel=accepted`, `probe=triggered`. Isso prova somente aceitação do comando e disparo do probe, não a aplicação do modo.
+- Evento observado: `{"backendNodeId":2,"frameId":"AFDE141D3B49CC34A54A4E2FADD611CA","mode":"selectSingle"}`. O evento não contém `type` nem `requestId`, e contém `backendNodeId`; portanto permanece renderer/legado e não prova interceptação browser-process.
+- Policy marker: `enabled=false`; trigger: `triggered=true`. O harness falhou deliberadamente em `scripts/dev/test-window-lifecycle.ps1:542`, encerrou o processo e não iniciou navegação ao destino. O screenshot mostra a shell Capri; o proxy só registrou tráfego de configuração `config.edge.skype.com:443`.
+- Artefato CI: [capri-browser-mode-handshake-canary162 #18087646814](https://github.com/lmacrifilho-prog/Capri/actions/runs/52383561174/artifacts/18087646814), SHA-256 `d5be5e57113d369c1b1c43d6d2b1a4197f7d9a97b1ab5b245aa9d3acfd12f44c`.
+- Conclusão: R6/FR-014-BROWSER continua OPEN/BLOCKED. Não inferir que o runtime suporta o modo a partir da resposta vazia do comando. Não habilitar navegação nem relaxar as asserções.
+- Escopo restante: mesmo uma futura prova browser-process para HTML `input[type=file]` não fechará FSA sem probes individuais de `showOpenFilePicker`, `showSaveFilePicker` e `showDirectoryPicker` em contexto seguro e com user gesture.
+- O branch integrado e a PR #32 não receberam código experimental. PR #32 permanece Draft/open/não mesclada; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+
+## Pesquisa DNS independente — estado de validação
+
+- Branch: `research/M0012-dns-worker-bound`; código `b1728bfce958111599375fceb2043ca401586faa`; workflow dedicado acrescentado no commit `31bd78238628d3fa59d7686db24899c6a5aac2dc`.
+- A alteração extrai o helper `run_bounded_dns_lookup` e acrescenta teste determinístico para verificar que um timeout do waiter não libera o único permit enquanto o worker `spawn_blocking` continua ativo; uma segunda resolução não inicia e a vaga só volta após o worker terminar.
+- CI Windows x64 run `52384996971` estava em execução no último registro; não promover resultado nem reduzir R2/R8 até fmt/Clippy/test/build passarem e os testes serem inspecionados.
+- O teste não afirma cancelamento do resolvedor do SO. O resolvedor atual continua sem cancelamento forçado; o objetivo é provar contenção de workers e evitar fan-out após timeout.
+
+ 
+## Evidência complementar — contenção do worker DNS após timeout (2026-12-28)
+
+- CI Windows x64: [run #52391503285](https://github.com/lmacrifilho-prog/Capri/actions/runs/52391503285), commit experimental 85abf345134205ac97d771bdbb39352a8ac170b6; conclusão **SUCCESS**.
+- Rustfmt, Clippy com -D warnings, testes do workspace e Release build passaram com Rust 1.100.1/MSVC x64. A suíte de capri-infrastructure passou **136/136** testes; o caso novo dns_timeout_keeps_the_single_worker_permit_until_the_os_lookup_exits passou.
+- O teste determinístico manteve o único permit ocupado enquanto o worker spawn_blocking aguardava liberação; uma segunda resolução não iniciou, o waiter expirou e, depois da liberação do primeiro worker, uma terceira chamada completou e o permit retornou ao estado disponível.
+- A primeira execução [#52384996971](https://github.com/lmacrifilho-prog/Capri/actions/runs/52384996971) falhou apenas porque o worker bloqueante não iniciou dentro da janela curta do teste. A janela do sinal de inicialização foi ampliada para 10 s; a segunda execução passou.
+- **Limite:** o teste usa um worker controlado por fixture. Ele comprova a posse do permit e evita fan-out de workers após timeout; não demonstra cancelamento de ToSocketAddrs, não força a interrupção do resolvedor do Windows e não substitui testes NRPT/VPN/split DNS ou de travamento real do resolver.
+- Código permanece na branch isolada research/M0012-dns-worker-bound; nada dessa pesquisa foi integrado à PR #32. R2/R8 permanecem **PARTIALLY MITIGATED / RESIDUAL** até validação mais ampla e decisão sobre resolver cancelável.
+- Evidência detalhada: 07_STATE/EVIDENCE/M0012/DNS-WORKER-BOUND-PROOF-2026-12-28.md.
+
+
+## M0012 — evidência Canary 162 / CI #52565732733 (2026-12-29)
+
+- PR #32 Draft/open/mergeable/não mesclada; branch `integration/M0012-browser-supply-chain`; HEAD pré-atualização documental `2e93fa2d64288d09b18619e9d6f66435f1926780`. `main` inalterada.
+- CI integrada #1752 / run `52528250615`: Windows x64 PASS, RustSec/SBOM PASS, Windows 11 GUI FAIL fechado (`enabled=false`). Feature graph #52528250717 PASS.
+- Pesquisa isolada `research/M0012-webview2-fsa-picker-probes`, commit `60187eb25013209d3009a6e4cf93458c119ce54a`: CI #52565732733 SUCCESS em Windows Server 2022 x64 com WebView2 Preview 162.0.4494.0.
+- Evento real browser-process `type=openFile`, sem `backendNodeId`/`requestId`; ownership de `mode=cancel` verificado contra terceira sessão CDP; três FSA pickers cancelados com `AbortError`; proxy DNS-pinado e cleanup passaram.
+- Artifact #18165615174; SHA-256 `9847c4ccba083f1ed01ecca90c5a2c7ff74dd109e28d2708e4ea7c125094a953`. Evidência `07_STATE/EVIDENCE/M0012/CI-RUN-52565732733-CANARY162-FSA-PICKERS-2026-12-29.md`.
+- **R6 não promovido**: prova apenas Preview 162 / Windows Server 2022 x64; falta Windows 11 ARM64/target x64 e suporte Evergreen/Stable de produção. Não relaxar gate nem trocar runtime padrão.
+- Próximo: workflow isolado `windows-11-arm` para Preview 162 x64, repetindo ownership/CDP/FSA; preservar o teste Evergreen.
+- R5 OPEN (licenças internas); R2/R8 residual DNS; CR-0001 AWAITING HUMAN DECISION; B-008 GATED. M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 PASS só MCP. Sem merge.
+
+## DEC-022 — encerramento M0012 e redistribuição
+
+- M0012: DONE, 7/7 PASS exclusivamente para FR-014-MCP; missão imutável/não reabrir.
+- M0013: READY. Começar com inspeção read-only; nenhuma dependência de M0012.
+- M0017A: nova missão Browser; seis ACs NOT_VERIFIED; gate fail-closed.
+- M0017: recebe auditoria R5/R2/R8 e depende de M0017A DONE.
+- Transferências não aceitam riscos. PR #32 continua Draft e não foi mesclada.

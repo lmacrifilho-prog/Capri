@@ -1,3 +1,39 @@
+# CONTEXTO ATUAL — CAPRI / M0012
+**Atualizado em 2026-12-31 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
+
+- Repositório: `lmacrifilho-prog/Capri`; PR #32 [Draft/open/não mesclada](https://github.com/lmacrifilho-prog/Capri/pull/32), branch `integration/M0012-browser-supply-chain`, HEAD `40f2f04d7f76ec2473d2255af3e14bed7ef73257`. `main` `4940282a88f95b113654cf379df26d96cdd484f2`, intacta.
+- M0012 segue `IN_PROGRESS / NOT_READY_FOR_DONE`; 7/7 AC PASS continuam só no slice MCP. FR-014/R6 Browser Must e OPEN/BLOCKED. R5 OPEN por decisão de licença; R2/R8 mantêm residual DNS.
+- `Cargo.lock` da PR tem blob SHA `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`, idêntico ao arquivo validado na branch de remediação. CI #52869045330 SUCCESS: audit RustSec sem advisory, 4 SBOM CycloneDX 1.6, Windows x64 workspace/test/build Release, 139 testes de infraestrutura, Ollama real, lifecycle de janela e compilação AVIF passaram. Relatório: `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.
+- Nova CI no HEAD corrigido: [#52872680126](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680126) com x64, GUI Windows 11 e RustSec/SBOM; feature graph [#52872680241](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680241). Revalidar os estados atuais antes de qualquer ação.
+- DNS Browser+MCP usam singleton `shared_dns_resolution_gate()`, um worker global; o permit pertence ao worker bloqueante além do timeout do waiter. Browser testa empty/dedup/32/33. R2/R8 seguem residuais: resolver do SO não é cancelável à força; limite 32 só atua sobre a iteração dos resultados retornados.
+- Canary/Preview 162 em Windows 11 ARM64 [CI #52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665) passou FSA; isso não valida Evergreen Stable.
+- Stable 159.0.4402.78 [CI #52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) segue em fmt/lint/test/build. O probe legado está pronto para rodar: Capri configura `cancel=true`; harness secundário apenas observa; HTML e três FSA pickers exigem evento + `AbortError` e mensagem exata. Sem resultado funcional até o último snapshot.
+- Não equiparar `cancel=true` (renderer legacy) a `mode="cancel"` (browser-process). Mesmo uma prova positiva no legado não fecha automaticamente FR-014/R6.
+- R5: `capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure` seguem sem licença declarada; não inferir ou editar. CR-0001 aguarda decisão humana.
+- B-008 GATED; sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal, grants Sensitive/Destructive.
+- Não alterar `main`, mesclar PR #32, marcar Ready, publicar release, aceitar riscos ou promover critérios sem evidência e autorização aplicáveis.
+
+---
+
+## Histórico de contexto anterior
+## Snapshot vigente — M0012 — 2026-12-29
+
+- Repositório: `lmacrifilho-prog/Capri`.
+- Branch integrada da missão: `integration/M0012-browser-supply-chain`.
+- HEAD atual da branch/PR: `fc598563823b2510f2337b0251a450a508dfc1b5`. O commit `f41fdf669ec8fdd0480bdb1e4eec29b6e609cd49` contém a extração do helper DNS e o teste determinístico; o commit `f77b9f746a88b1224446f16ba60d2de1ed321c2a` registra evidências/documentação sem alterar código; o HEAD atual `fc598563823b2510f2337b0251a450a508dfc1b5` sincroniza painel, handoff e prompt, sem alterar código.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #32: aberta, Draft, mergeable; base `mission/M0012-discovery-integration`; **não mesclada**.
+- M0012: `IN_PROGRESS / NOT_READY_FOR_DONE`. Os 7/7 AC PASS referem-se apenas ao slice MCP documentado; Browser FR-014/R6 continua Must e bloqueado.
+- Evidência DNS: pesquisa isolada #52391503285 SUCCESS (Windows x64, Rust 1.100.1, fmt, Clippy -D warnings, testes workspace e Release). O helper/teste foram incorporados ao branch integrado; a CI integrada atual ainda não terminou.
+- CI Windows integrada atual: [run #52528079645](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079645), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`; Windows x64, Windows 11 e RustSec/SBOM iniciaram na última consulta.
+- Feature graph: [run #52528079650](https://github.com/lmacrifilho-prog/Capri/actions/runs/52528079650), HEAD `fc598563823b2510f2337b0251a450a508dfc1b5`, em execução. A execução anterior #52527530000 passou no código `f41fdf6`; artefato #18146503299, SHA-256 `721c00e60adb6f5dbfa0b1f470d1544002817a785cd8f1474396495b9831cd53`, sem caminho para `paste`, `ravif` ou `rav1e` no grafo analisado.
+- Browser research: branch `research/M0012-webview2-session-mode-ordered`, HEAD `789ddaba9702968381a063f83baf8ece690bc36d`; [run #52526271656](https://github.com/lmacrifilho-prog/Capri/actions/runs/52526271656) ainda aparecia em `fmt/Clippy/test/build`, sem resultado do probe incorporado. Essa branch é experimental e não foi integrada.
+- DNS: R2/R8 continuam com risco residual; a chamada do resolver do SO não pode ser cancelada à força. O teste comprova a contenção de workers após timeout, não cancelamento do resolver.
+- Supply chain: RustSec/SBOM e normalização dos metadados de terceiros têm evidência positiva; R5 continua aberto pela decisão de licença dos quatro pacotes Capri.
+- CR-0001: `DRAFT — AWAITING HUMAN DECISION`. FR-014 permanece Must; nenhuma mudança de escopo foi presumida.
+- B-008 segue GATED; não habilitar `tools/call`, `resources/read`, OAuth/bearer, STDIO/child process, browser pessoal ou grants Sensitive/Destructive.
+- Nenhum merge, release, alteração de `main`, aceitação de advisory ou aceitação humana de risco foi realizado.
+
 ## Snapshot vigente — M0012 — pós-CI #1594 e reconciliação da pilha — 2026-12-25
 
 - Repositório `lmacrifilho-prog/Capri`; branch `mission/M0012-discovery-integration`; HEAD de código/CI `7d5847ad7ac6a79680861241a03f270d1e0db6f4`.

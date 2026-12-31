@@ -3,7 +3,7 @@
 **Fase:** P06  
 **Ordem:** 16  
 **Estado inicial:** `BLOCKED`  
-**Dependências:** M0012, M0014, M0015, M0016  
+**Dependências:** M0012 (DONE, slice MCP), M0014, M0015, M0016, M0017A (DONE, Browser isolado)  
 **Peso inicial:** 1 unidade no roadmap documental.
 
 ## 1. Objetivo
@@ -26,18 +26,18 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md` e documentos do domínio correspondente.
 - `04_ROADMAP/ROADMAP.md` e `PHASE_GATES.md`.
 - `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`.
-- Entregáveis/evidências de todas as dependências: M0012, M0014, M0015, M0016.
+- Entregáveis/evidências de todas as dependências: M0012 (somente FR-014-MCP), M0014, M0015, M0016 e M0017A (FR-014-BROWSER). M0012 é uma dependência encerrada; não reabrir.
 
 ## 5. Tarefas detalhadas
 
 1. Revisar rastreabilidade completa e critérios de todos requisitos Must.
 2. Executar unit/integration/UI/system tests nos ambientes disponíveis.
 3. Executar threat review e testes negativos de tools/Skills/agents/MCP/Computer Use.
-4. Auditar dependências, licenças, secrets, configuração e update.
+4. Auditar dependências, licenças, secrets, configuração e update, incluindo decisão formal para as quatro crates internas Capri (R5), proveniência, notices, SBOM e advisory review.
 5. Testar persistência, migração, backup/restore e exclusão.
 6. Executar testes de compatibilidade Windows 10 22H2 e Windows 11 registrados.
 7. Avaliar performance/estabilidade sem inventar métricas; comparar com baselines.
-8. Classificar bugs, risco residual e recomendar GO/NO-GO.
+8. Reavaliar R2/R8 (resolver DNS nativo não cancelável e retenção do gate), obter mitigação técnica ou aceitação humana explícita; reavaliar R5/licenças internas; classificar riscos residuais e recomendar GO/NO-GO. Nenhum risco é considerado aceito por transferência da CR-0001.
 
 ## 6. Limites e não objetivos
 
@@ -120,4 +120,8 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
-Confirme repo/branch/commit/working tree e que dependências (M0012, M0014, M0015, M0016) estão `DONE` com evidências. Execute exclusivamente **M0017 — Auditoria geral, segurança e testes de sistema**. Objetivo: Validar Capri integrada contra requisitos, riscos, ameaças e cenários de uso da 1.0. Resultado esperado: Relatório de QA/security, suites integradas, matriz de compatibilidade, riscos e decisão de release candidate. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+Confirme repo/branch/commit/working tree e que dependências (M0012 MCP, M0014, M0015, M0016 e M0017A Browser) estão `DONE` com evidências; M0012 não deve ser reaberta nem editada. Execute exclusivamente **M0017 — Auditoria geral, segurança e testes de sistema**. Objetivo: Validar Capri integrada contra requisitos, riscos, ameaças e cenários de uso da 1.0. Resultado esperado: Relatório de QA/security, suites integradas, matriz de compatibilidade, riscos e decisão de release candidate. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+## Dependência adicional aprovada — DEC-022
+
+M0017A é a missão autônoma de Browser isolado e deve estar DONE antes desta auditoria. M0012 permanece DONE e imutável no escopo MCP. M0017 consolida a auditoria final de R5 (licenças/crates Capri), R2/R8 (resolvedor DNS e recursos), NFR-010 e todos os riscos Must da release. Não aceitar riscos automaticamente; exigir evidência de mitigação ou aceitação humana explícita.

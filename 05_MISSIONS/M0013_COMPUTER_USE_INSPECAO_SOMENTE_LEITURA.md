@@ -3,6 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado inicial:** `BLOCKED`  
+**Estado atual após DEC-022:** `READY` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 

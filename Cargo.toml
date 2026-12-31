@@ -16,3 +16,12 @@ edition = "2024"
 [workspace.dependencies]
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
+
+# M0012 R5: use the upstream-maintained font parser path. These exact upstream
+# commits preserve the published 0.3.0/0.19.0 package versions while removing
+# the unmaintained ttf-parser dependency from GPUI and cosmic-text/fontdb.
+[patch.crates-io]
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "892ab5540c8681b105e85b14a21bde6e844bf0af" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "892ab5540c8681b105e85b14a21bde6e844bf0af" }
+cosmic-text = { git = "https://github.com/pop-os/cosmic-text", rev = "59089955e1c8698c6b83b2e6ab6ebceff825ff96" }
+rav1e = { path = "vendor/rav1e" }

@@ -1,0 +1,24 @@
+# Capri vendor patch — rav1e 0.8.1
+
+## Original source and integrity
+
+- Original package: crates.io package `rav1e`, version `0.8.1`.
+- Original archive: `https://static.crates.io/crates/rav1e/rav1e-0.8.1.crate`.
+- Verified archive SHA-256: `43b6dd56e85d9483277cde964fd1bdb0428de4fec5ebba7540995639a21cb32b`.
+- The vendor snapshot is extracted from that archive; package version remains `0.8.1`.
+
+## Narrow maintenance backport
+
+- Upstream reference: [xiph/rav1e PR #3442 — Migrate from paste to pastey](https://github.com/xiph/rav1e/pull/3442).
+- Reference fork commit: `33e4e15dff434475cee5b5f7b1fee5eada6ebd9c`. The PR was closed without merge; this is a Capri-local backport, not an upstream merged release.
+- Dependency table changed from `[dependencies.paste]` / `paste = 1.0` to `[dependencies.pastey]` / `pastey = 0.1.0`.
+- The Rust source macro path changed from `paste::item!` to the API-compatible `pastey::item!` at 32 call sites.
+- No package version was fabricated, no advisory was suppressed, and no unrelated source, build files, license, or patent text was intentionally changed.
+
+## Validation requirements
+
+- Capri CI verifies the lockfile no longer contains the `paste` package and contains `pastey`, while retaining `rav1e 0.8.1`.
+- The opt-in `ci-avif-encoder-smoke` feature compiles the optional AVIF encoder dependency chain on Windows x64.
+- Strict `cargo audit --file Cargo.lock --deny warnings` must pass before this patch is accepted.
+- The vendor patch remains subject to review of its source diff and SBOM provenance.
+
