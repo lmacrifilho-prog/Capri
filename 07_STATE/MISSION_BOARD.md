@@ -9,6 +9,7 @@
 **M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
 **M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
 **PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
+**Branch ativa M0013:** `mission/M0013-computer-use-observe`, criada sobre a base de governança DEC-022 (`cdf242063e359c1d745dc6ba02bcae6c25c429ab`); sem alterações de código ainda.  
 **Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
 **DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
 **Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
@@ -27,7 +28,7 @@
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
 | **M0012** | **P03** | **DONE** | **100% (7/7 AC PASS) — FR-014-MCP exclusivamente; DEC-022 proíbe reabertura** | M0009, M0011 — DONE por evidência |
-| M0013 | P04 | READY | 0% | M0003, M0004, M0009 — DONE por evidência |
+| M0013 | P04 | IN_PROGRESS | 0% (início/inspeção; 0/6 AC PASS) | M0003, M0004, M0009 — DONE por evidência |
 | M0014 | P04 | BLOCKED | 0% | M0013, M0011 |
 | M0015 | P04 | BLOCKED | 0% | M0006, M0011, M0013 |
 | M0016 | P05 | BLOCKED | 0% | M0002, M0007, M0008 |
