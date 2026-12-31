@@ -157,3 +157,16 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - Consequências/gates: nenhuma dependência foi adicionada ainda. Antes da integração ao workspace, criar protótipo isolado com Cargo.lock regenerado, servidor local de teste, runtime Tokio gerenciado fora da thread GPUI, shutdown/cancelamento e testes de DNS pinning/redirect/TLS/limites. A decisão não significa que o transporte esteja implementado nem aprova mudança da baseline.
 - Evidência: 07_STATE/EVIDENCE/M0012/STREAMABLE-HTTP-TRANSPORT-DESIGN-2026-12-24.md; documentação oficial RMCP 3.17.0, MCP Streamable HTTP 2026-07-28 e reqwest 0.13.5.
 - Estado: APPROVED FOR FIRST PROTOTYPE; implementação e validação continuam pendentes.
+
+## DEC-022 — Aprovação da CR-0001 e encerramento definitivo do slice M0012
+
+- **Data:** 2026-12-30 (America/Sao_Paulo).
+- **Aprovador:** responsável do produto, confirmação expressa nesta conversa.
+- **Escopo:** CR-0001 — separação do primeiro slice MCP e da entrega Browser de FR-014.
+- **Decisão:** aprovar CR-0001 integralmente. M0012 encerra como DONE para o slice MCP, 7/7 AC PASS; M0012 não será reaberta. FR-014 permanece Must, dividido em FR-014-MCP (M0012) e FR-014-BROWSER (M0017A).
+- **Nova missão:** M0017A — Browser isolado e navegação controlada, inserida antes de M0017; dependências M0003, M0004, M0009 e M0012. M0017 só pode iniciar após M0017A DONE.
+- **Riscos transferidos:** R6/Browser para M0017A; R5/licenças internas e R2/R8/resolvedor DNS nativo para M0017. Transferência não é aceitação, waiver ou encerramento de risco. M0017 deve resolver ou obter aceite humano explícito antes de GO.
+- **Preservações:** nenhum requisito Must foi reduzido; Browser permanece fail-closed até M0017A; nenhum perfil pessoal de navegador; sem enfraquecimento de segurança; nenhum merge/release/publicação ou alteração direta em main foi autorizado.
+- **Execução experimental:** o run Dev 161 que já está em curso pode terminar como evidência histórica; não é gate para M0012 ou M0013.
+- **Consequência:** qualquer trabalho Browser futuro ocorre em M0017A ou CR posterior, nunca por reabertura de M0012. PR #32 continua sujeita a aprovação de merge separada.
+- **Estado:** APPROVED.
