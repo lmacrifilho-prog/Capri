@@ -2,7 +2,11 @@
 
 **Fase:** P04  
 **Ordem:** 12  
-**Estado inicial:** `BLOCKED`  
+**Estado:** `IN_PROGRESS` (iniciado em 2026-12-30).
+**Branch ativa:** `mission/M0013-computer-use-read-only-independent-base`.
+**Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+**Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
+**Estado atual após DEC-022:** `READY` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 
