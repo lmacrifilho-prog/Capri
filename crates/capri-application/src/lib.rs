@@ -6,8 +6,8 @@
 
 pub mod agent_orchestration;
 pub mod browser;
-pub mod conversation;
 pub mod computer_use;
+pub mod conversation;
 pub mod mcp_catalog;
 pub mod mcp_discovery;
 pub mod mcp_servers;
@@ -909,14 +909,11 @@ impl ApplicationRuntime {
         mut self,
         port: Arc<dyn computer_use::DesktopObservationPort>,
     ) -> Self {
-        self.desktop_observation_service =
-            Some(computer_use::DesktopObservationService::new(port));
+        self.desktop_observation_service = Some(computer_use::DesktopObservationService::new(port));
         self
     }
 
-    pub fn desktop_observation_service(
-        &self,
-    ) -> Option<&computer_use::DesktopObservationService> {
+    pub fn desktop_observation_service(&self) -> Option<&computer_use::DesktopObservationService> {
         self.desktop_observation_service.as_ref()
     }
 
