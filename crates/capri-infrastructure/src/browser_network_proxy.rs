@@ -107,6 +107,7 @@ impl BrowserDnsPinnedProxy {
     }
 }
 
+#[cfg(any(feature = "ci-browser-session-smoke", test))]
 fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
     if enabled {
         format!("{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*")
