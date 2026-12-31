@@ -1082,12 +1082,16 @@ try {
                 if ($promiseDiagnostic.name -cne "AbortError") {
                     throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
                 }
-                if ($promiseDiagnostic.message -cne "Intercepted by Page.setInterceptFileChooserDialog().") {
-                    throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
+                $expectedInterceptionMessage = "Intercepted by Page.setInterceptFileChooserDialog()."
+                $wrappedInterceptionMessage = "Failed to execute '{0}' on 'Window': {1}" -f $probe.Api, $expectedInterceptionMessage
+                if ($promiseDiagnostic.message -cne $expectedInterceptionMessage -and
+                    $promiseDiagnostic.message -cne $wrappedInterceptionMessage) {
+                    throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact or standard DOMException-wrapped interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
                 }
 
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; FsaEventShape=frameId+mode-selectSingle; FrameIdPresent=true; ModePresent=true; Mode=selectSingle; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's enabled=true,cancel=true policy." -f $probe.Api)
+                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=$($promiseDiagnostic.message); PageFileChooserEventObserved=true; FsaEventShape=frameId+mode-selectSingle; FrameIdPresent=true; ModePresent=true; Mode=selectSingle; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
+                $fsaEvidence | Set-Content -LiteralPath $browserFsaPickerProbeResultPath -Encoding utf8
+                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with AbortError under Capri's enabled=true,cancel=true policy; message form accepted exactly." -f $probe.Api)
             }
         }
         finally {
