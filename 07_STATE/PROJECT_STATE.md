@@ -1,3 +1,14 @@
+## Snapshot operacional — M0012 — 2026-12-30, após provas Canary ARM64 e remediação zbus
+
+- PR #32 permanece Draft/open; branch integrada `integration/M0012-browser-supply-chain`; sem merge. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- **Nova evidência experimental:** CI #52853293665 SUCCESS em Windows 11 ARM64 nativo com WebView2 Canary/Preview 162.0.4496.0. O smoke validou o Browser isolado, HTTPS CONNECT via proxy DNS-pinado, evento browser-process `type=openFile` sem `backendNodeId`/`requestId`, FSA open/save/directory com `AbortError`, sessão de observação read-only, cleanup do perfil e ExitCode 0. Evidência arquivada em `07_STATE/EVIDENCE/M0012/CI-RUN-52853293665-CANARY162-WINDOWS11-ARM64-2026-12-30.md`; artefato #18288215186, SHA-256 `d4c6847ba48bf870ba322a8a3e5fae3134e77b940661e49aae4f9267c98782ed`.
+- A prova é restrita a Canary Preview 162 no runner ARM64; **não demonstra suporte Evergreen/Stable**. R6/FR-014 Browser continuam OPEN/BLOCKED; não promover AC. A branch experimental está 40 commits à frente e 21 atrás da branch integrada; não mesclar a branch inteira.
+- **Supply chain:** CI de remediação #52869045330 gerou lockfile com `zbus 6.11.1`/`zbus_macros 6.11.1`; `cargo audit --deny warnings` passou e quatro SBOMs CycloneDX 1.6 foram validadas/publicadas no artefato #18290675358 (SHA-256 `c421530dbf9d17ede14fbb574eb02172257b2179c463b3c917d4abbb33c884c7`). Validação Windows x64 e AVIF smoke ainda IN_PROGRESS; o lockfile ainda não deve ser publicado/integrado até conclusão dessa validação.
+- Revisão de licenças continua aberta: quatro crates Capri sem licença declarada; nenhuma licença do produto foi presumida. R2/R8 continuam com risco residual do resolvedor DNS do SO sem cancelamento forçado. B-008 permanece GATED.
+- Nenhum merge, alteração de `main`, aceitação de risco/advisory ou promoção artificial de critérios foi realizado.
+
+---
+
 ## Snapshot vigente — M0012 — 2026-12-30 (revalidação)
 
 - Repositório: `lmacrifilho-prog/Capri`.
