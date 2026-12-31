@@ -244,10 +244,10 @@ impl ReadOnlyDesktopService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
     use capri_domain::computer_use::{
         AutomationElementSnapshot, ElementId, ObservedBounds, WindowSnapshot,
     };
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn context() -> ObservationContext {
