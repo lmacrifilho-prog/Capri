@@ -26,6 +26,8 @@ A fonte canônica de decisões aprovadas é 01_GOVERNANCE/DECISION_LOG.md. Propo
 | ADR-CAPRI-015 | UI Automation | Worker COM MTA dedicado; snapshots serializados; revalidar alvos antes de ação | APPROVED | 03_ARCHITECTURE/ADRS/ADR-CAPRI-015-UIAUTOMATION-MTA-WORKER.md |
 | ADR-CAPRI-016 | Criptografia/retention/backup | Escolhas de política do histórico continuam aguardando responsável de produto | PROPOSED | 03_ARCHITECTURE/ADRS/ADR-CAPRI-016-DATA-ENCRYPTION-AND-RETENTION.md |
 
+| DEC-021 | Programa de expansão pós-1.0 | Aprova CAPRI-POST1-EXP-0.1 e M0020–M0031; M0013–M0019 inalteradas; execução após M0019 | APPROVED | DECISION_LOG / DEC-021; CR-0002 / Issue #33 |
+
 ## Propostas pendentes M0002
 
 | ID | Tema | Estado | Responsável/next step |
@@ -37,3 +39,8 @@ DEC-012 ratifica a baseline e seus limites. Os detalhes em aberto permanecem con
 
 
 PD-M0002-01 foi aprovada pela DEC-013. Os demais itens de PD-M0002 permanecem no estado indicado individualmente em OPEN_PRODUCT_DECISIONS.md.
+
+
+## Limite DEC-021
+
+DEC-021 aprova o programa e sua estrutura de missões. Seleção automática de modelo, providers, dependências, protocolos, permissões, APIs, execução externa e transmissão de dados continuam sujeitos a validação e aprovação própria quando material.

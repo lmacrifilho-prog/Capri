@@ -15,3 +15,5 @@ Este arquivo recebe melhorias descobertas fora da missão ativa. Não é autoriz
 ## Regras
 
 Todo item precisa de motivo, impacto, dependência e critério de inclusão. Itens não entram em missão ativa sem priorização e aprovação quando alterarem baseline. Backlog não substitui aprovação de CR/ADR.
+
+| B-013 | Programa de expansão Capri pós-1.0 — UX, desempenho, IA local, inferência Rust e computação distribuída | CR-0002 / DEC-021 | Alto | Depende de M0019; decisões técnicas e evidências por missão | Pós-1.0 | APPROVED — missões M0020–M0031 formalizadas; não iniciar antes de M0019 |

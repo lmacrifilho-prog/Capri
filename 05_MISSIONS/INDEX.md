@@ -73,3 +73,35 @@ flowchart TD
 - [ ] Missão escolhida está READY.
 - [ ] Relatório e critérios da missão atualizados.
 - [ ] Próxima missão só será iniciada após encerramento formal.
+
+
+## Programa de expansão pós-1.0 — CAPRI-POST1-EXP-0.1
+
+Aprovado pela DEC-021 / CR-0002 em 2026-12-30. Não altera a baseline Capri 1.0 nem renumera M0013–M0019. Todas as missões dependem da conclusão formal de M0019.
+
+| ID | Fase | Missão | Dependências | Estado inicial |
+|---|---|---|---|---|
+| M0020 | X00 | Auditoria sistêmica, profiling e baseline | M0019 | BLOCKED |
+| M0021 | X01 | Revisão visual completa, UX e Design System GPUI | M0020 | BLOCKED |
+| M0022 | X01 | Estudo técnico e adaptação seletiva do DeskDive | M0020 | BLOCKED |
+| M0023 | X02 | Capri Adaptive Runtime (CAR) | M0020 | BLOCKED |
+| M0024 | X03 | Model Analyzer e Adaptive Memory Planner | M0023 | BLOCKED |
+| M0025 | X04 | Storage Streaming, Expert Cache e precisão | M0024 | BLOCKED |
+| M0026 | X05 | Native Rust Inference Engine | M0025 | BLOCKED |
+| M0027 | X02 | Distributed Compute Fabric — fundação de cluster | M0020, M0023 | BLOCKED |
+| M0028 | X06 | Distributed Inference, pipeline e model sharding | M0026, M0027 | BLOCKED |
+| M0029 | X06 | Capri Mobile Node — Android sem root | M0027 | BLOCKED |
+| M0030 | X06 | Provedor temporário Google Colab | M0027 | BLOCKED |
+| M0031 | X07 | Scheduler distribuído, topologia e recovery | M0028, M0029, M0030 | BLOCKED |
+
+### DAG do programa pós-1.0
+
+- M0019 → M0020.
+- M0020 → M0021, M0022, M0023.
+- M0023 → M0024 → M0025 → M0026.
+- M0020 e M0023 → M0027.
+- M0026 e M0027 → M0028.
+- M0027 → M0029 e M0030.
+- M0028, M0029 e M0030 → M0031.
+
+Uma missão por vez. Missões paralelas no grafo não autorizam execução concorrente. DONE exige evidência.

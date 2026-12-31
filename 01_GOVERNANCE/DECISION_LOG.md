@@ -92,3 +92,19 @@ Registrar: ID, data, solicitante, contexto, opções, trade-offs, decisão, cons
 - **Limitações de validação mantidas:** a CI comprovou Windows x64/MSVC e Windows 11 ARM64 com binário x64; não comprovou Windows 10 22H2 nem Windows x64 gráfico nativo. Não houve smoke opt-in contra Ollama real do usuário. A auditoria de dependências automatizada ampla permanece no gate M0017.
 - **Consequência:** M0007-R5 deixa de bloquear o encerramento, desde que a limitação permaneça documentada e não seja descrita como cancelamento total. AC-M0007-01..06 continuam PASS; a missão pode ser marcada DONE na branch da missão. PR #6 continua Draft e não é mesclada por esta decisão.
 - **Estado:** ACCEPTED WITH RESIDUAL RISK.
+
+
+## DEC-021 — Programa de expansão pós-Capri 1.0
+
+- **Data:** 2026-12-30 (America/Sao_Paulo).
+- **Solicitante/aprovador:** responsável do projeto; confirmação explícita recebida em chat: “Sim”, aprovando a CR-0002.
+- **Decisão:** criar o programa CAPRI-POST1-EXP-0.1 com missões M0020–M0031, escopos rastreados no índice, quadro e arquivos individuais.
+- **Sequência:** M0020–M0031 dependem da conclusão formal de M0019 e obedecem à DAG; uma missão por vez. M0020 começa read-only, sem código executável alterado.
+- **Preservação da 1.0:** M0013–M0019 permanecem reservadas e inalteradas. M0012 e PR #32 não são modificadas por esta decisão. CAPRI-1.0-RB-0.1 não é ampliada.
+- **Arquitetura:** Rust + GPUI, modular monolith e quatro crates. Policy Engine, Effect Dispatcher, budgets, deny-by-default, fail-closed e aprovação humana preservados.
+- **Ollama/modelos:** DEC-013/018 permanecem vigentes. Autotuning pode ajustar recursos dentro dos limites; seleção/troca automática de modelo exige decisão específica; sem hot-swap durante geração.
+- **DeskDive:** estudo/adaptação seletiva aprovados; não há autorização para cópia indiscriminada. Proveniência, licenças e segurança revisadas por componente.
+- **Computação distribuída:** nós voluntários, autenticados, limitados e revogáveis. Colab somente por mecanismos oficiais e permitidos, sem evasão de cotas, keepalive, rotação de contas, proxy ou despesa automática.
+- **Limite da aprovação:** aprova o programa e a estrutura de missões; não aprova automaticamente APIs, dependências, credenciais, permissões, serviços, implementação, merge ou release. Decisões materiais continuam sujeitas a ADR/CR.
+- **Evidência:** CR-0002, Issue #33, comentário de aprovação; baseline CAPRI-POST1-EXP-0.1.
+- **Estado:** APPROVED.
