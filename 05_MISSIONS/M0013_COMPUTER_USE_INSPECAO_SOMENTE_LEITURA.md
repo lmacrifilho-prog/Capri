@@ -158,3 +158,19 @@ Pesquisa comparativa inicial:
 - `ocr 0.1.6`: código Apache-2.0 e puro Rust; o CRNN bundled é reconhecido pelo próprio upstream como necessitando de checkpoints mais treinados. Precisa benchmark de interface real e conferência da licença do modelo exato.
 - `ocrs`: o repo de modelos agora publica LICENSE.md; código MIT/Apache, pesos CC BY-SA 4.0. Essa obrigação de licença dos pesos exige avaliação de distribuição; não é uma licença ausente.
 Nenhum motor foi selecionado/adicionado. Os seis ACs seguem NOT_VERIFIED.
+
+## 17. Orçamento do worker de observação — 2026-12-31
+
+A camada Application passou a serializar as operações do DesktopObservationPort por um único worker in-flight compartilhado entre cópias de DesktopObservationService.
+
+- list_windows, inspect_window e capture_window executam fora da thread chamadora, com timeout validado.
+- Se a chamada exceder o timeout do chamador, o resultado é ObservationFailure::Timeout, mas o slot permanece ocupado até o worker realmente terminar. Chamadas concorrentes/repetidas recebem WorkerBusy; não há criação ilimitada de workers quando um provider nativo fica bloqueado.
+- Um guard RAII libera o slot na saída do worker, inclusive em panic. Panic/desconexão retorna ProviderFailure; falha ao criar thread retorna Unavailable.
+- Foi adicionado teste negativo com provider bloqueante para provar timeout, retenção do slot, WorkerBusy e recuperação após liberação.
+- Foi corrigido o let-chain apontado pelo Clippy e aplicado Rustfmt no módulo.
+
+Evidência de código: commits 81ab3de87afe53884603aaf831aa57e04622f766, a72f69d6946c9b56dc586818b71dd25ce7db4bd0, 58aed511ca10055eb4d1102e9e53cba5b868cae3 e 368fe4a678e24c471e1cb05aea42a8824d0b51c4 na branch mission/M0013-computer-use-observe.
+
+Validação CI: workflow 53052437146 foi iniciado para o commit 368fe4a678e24c471e1cb05aea42a8824d0b51c4; no momento deste registro, os jobs Windows x64 e RustSec/SBOM permanecem em execução. O job de desktop Windows 11 não roda no evento push. Portanto, nenhum PASS funcional ou AC M0013 é inferido deste incremento.
+
+Limite atual: a alteração protege a concorrência e o timeout na camada de aplicação; não implementa UIA, WGC nem OCR. Os seis ACs M0013 permanecem NOT_VERIFIED. Próximo incremento: adapter Windows UIA privado, com inicialização COM/MTA por worker, identificação/revalidação de target e traversal bounded sem converter erro de provider em árvore parcial válida. WGC e OCR local continuam gates obrigatórios posteriores.
