@@ -130,3 +130,17 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Dependências M0003, M0004 e M0009 confirmadas como DONE no índice/board/evidências; M0012 não é dependência funcional ou de trabalho desta missão.
 - Estado inicial de execução: IN_PROGRESS; seis ACs permanecem NOT_VERIFIED (0/6 PASS).
 - Nenhuma implementação foi alterada no ato de criação da branch. Próxima atividade: inspecionar arquitetura Windows/Computer Use e código existente antes de selecionar APIs/dependências.
+
+
+## 15. Relatório de pesquisa técnica — 2026-12-30
+
+Foi criada a evidência `07_STATE/EVIDENCE/M0013/TECH_RESEARCH_01_READONLY_APIS_2026-12-30.md`.
+
+Resultados:
+- UIA via `uiautomation 0.26.0`: candidato, mas com feature/import issue e construtor `new()` que não demonstra pareamento de COM. A pesquisa identificou uma abordagem de MTA (`windows_core::init_mta` uma vez + `new_direct`) e a necessidade de esconder toda a dependência atrás de DTOs read-only.
+- WGC via `wgc 3.1.0`: candidato para frame único por HWND, cursor desativado e indicador de captura do Windows ativado. O iterador pode bloquear; timeout de chamador deve manter slot ocupado enquanto worker continuar ativo.
+- A raiz UIA será a primeira opção para descobrir janelas top-level; não adicionar outra crate de enumeração sem lacuna comprovada.
+- OCR fica fora do primeiro vertical slice; há divergência entre a menção condicional no documento de arquitetura e os ACs da missão. Não implementar OCR sem lacuna observada/decisão documentada.
+- Nenhuma dependência foi adicionada. O código permanece inalterado e todos os seis ACs continuam NOT_VERIFIED.
+
+**Próximo passo técnico:** confirmar APIs e contratos públicos com uma compilação Windows mínima, adicionar somente DTOs/ports read-only, depois adicionar os dois adaptadores candidatos com limites, sanitização, stale target e worker budget. Executar CI Windows x64 e Windows 11 ARM64 antes de promover qualquer AC.
