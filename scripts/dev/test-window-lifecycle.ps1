@@ -596,14 +596,14 @@ try {
             -not $embeddedRuntimeSignature.SignerCertificate.Subject.Contains("Microsoft Corporation")) {
             throw "The running embedded WebView2 executable is not validly signed by Microsoft."
         }
-        $localFsaDisableFlag = "--disable-features=FileSystemAccessLocal"
+        $localFsaDisableFlag = "--disable-blink-features=FileSystemAccessLocal"
         $localFsaDisableFlagProcesses = @(
             $embeddedBrowserProcesses |
                 Where-Object { $_.CommandLine.Contains($localFsaDisableFlag) }
         )
         $expectLocalFsaDisabled = $env:CAPRI_CI_BROWSER_EXPECT_LOCAL_FSA_DISABLED -eq "1"
         if ($expectLocalFsaDisabled -and $localFsaDisableFlagProcesses.Count -lt 1) {
-            throw "The embedded WebView2 browser process did not receive --disable-features=FileSystemAccessLocal."
+            throw "The embedded WebView2 browser process did not receive --disable-blink-features=FileSystemAccessLocal."
         }
         if (-not $expectLocalFsaDisabled -and $localFsaDisableFlagProcesses.Count -gt 0) {
             throw "FileSystemAccessLocal was unexpectedly disabled in a diagnostic that did not request the opt-in flag."

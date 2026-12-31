@@ -131,7 +131,7 @@ fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
 #[cfg(any(feature = "ci-browser-session-smoke", test))]
 fn with_ci_local_file_system_access_disabled(arguments: String, enabled: bool) -> String {
     if enabled {
-        format!("{arguments} --disable-features=FileSystemAccessLocal")
+        format!("{arguments} --disable-blink-features=FileSystemAccessLocal")
     } else {
         arguments
     }
@@ -616,7 +616,7 @@ mod tests {
             "--proxy-server=http://127.0.0.1:43210".to_owned(),
             true,
         );
-        assert!(arguments.contains("--disable-features=FileSystemAccessLocal"));
+        assert!(arguments.contains("--disable-blink-features=FileSystemAccessLocal"));
         assert!(!arguments.contains("--disable-blink-features"));
     }
 
