@@ -69,10 +69,10 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - [ ] **AC-M0013-02:** Alvos e janelas são identificados por evidência atual.
   - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-02.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-03:** Falha de UIA/captura resulta em estado explícito.
+- [ ] **AC-M0013-03:** Falha de UIA/captura/OCR resulta em estado explícito, sem fallback permissivo.
   - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-03.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-04:** Dados coletados são minimizados e não persistidos além da política.
+- [ ] **AC-M0013-04:** Dados coletados (UIA, imagens e OCR) são minimizados, locais e não persistidos além da política.
   - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-04.md` ou referência equivalente.
   - Estado inicial: `NOT_VERIFIED`.
 - [ ] **AC-M0013-05:** Capability read-only não contém APIs de mutação.
