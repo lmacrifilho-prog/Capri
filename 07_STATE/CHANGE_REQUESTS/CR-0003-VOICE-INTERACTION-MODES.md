@@ -61,7 +61,7 @@ Nenhuma dependência ou ID é alterado nesta proposta. M0016 continua dependendo
 
 Os documentos alterados permanecem em branch de revisão e não afetam main até aprovação e merge separados.
 
-## 7. Aprovação exigida
+## 7. Aprovação registrada
 
-A proposta altera detalhamento de requisitos e critérios de aceitação conforme o Operating Contract. O estado permanece PROPOSED até confirmação explícita do responsável. Aprovação desta CR não aprova automaticamente a decisão de produto INCLUDE da M0016, não autoriza implementação e não autoriza merge de pull request.
+A proposta altera detalhamento de requisitos e critérios de aceitação conforme o Operating Contract. O responsável aprovou explicitamente a CR-0003 com a resposta “Sim” em 2026-12-30 (America/Sao_Paulo). A aprovação está rastreada na Issue #36 e em `07_STATE/EVIDENCE/CR-0003/APPROVAL.md`. Ela autoriza formalizar e revisar o conteúdo documental da PR #35. Não aprova automaticamente INCLUDE na M0016, não autoriza implementação e não autoriza merge da pull request.
 
