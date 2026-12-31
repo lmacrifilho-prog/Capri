@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — 7/7 AC PASS somente no slice MCP; PR #32 permanece Draft e não mesclada. Browser FR-014/R6 continua Must e OPEN/BLOCKED. Canary/Preview 162 passou em Windows 11 ARM64 nativo com sessão app-owned, proxy DNS-pinado e os três FSA pickers cancelados; isso não comprova Evergreen/Stable. Stable 159 foi verificado e não anuncia mode; o experimento cancel=true anterior parou antes do probe por Rustfmt, e uma revalidação isolada está em execução. Browser e MCP agora usam um único gate DNS por processo; worker bloqueante retém o permit após timeout e testes de fronteira Browser cobrem 32/33 respostas. O resolver do SO continua não cancelável; R2/R8 permanecem com residual. RustSec/SBOM passaram para zbus 6.11.1, mas falta validar a mesma cópia do lockfile no Windows/AVIF. R5/licenças e CR-0001 continuam pendentes.
+**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — 7/7 AC PASS somente no slice MCP; PR #32 Draft/não mesclada. Browser FR-014/R6 segue Must e OPEN/BLOCKED; Canary/Preview 162 passou Windows 11 ARM64, mas Evergreen Stable 159 ainda está em diagnóstico app-owned de cancel=true + três FSA pickers. Supply chain zbus 6.11.1 auditado e validado em Windows x64/AVIF; Cargo.lock corrigido foi aplicado à PR e aguarda CI integrada completa. DNS Browser/MCP compartilha gate global, com residual do resolver do SO. R5/licenças e CR-0001 continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -344,3 +344,22 @@ O limite DNS MAX_DNS_ANSWERS=32 foi backportado à branch integrada no commit 1b
 - R5 permanece OPEN: licenças dos quatro crates internos Capri não foram presumidas; decisão do titular continua necessária.
 
 **Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; PR #32 Draft/open; CR-0001 aguarda decisão humana; B-008 GATED; main inalterada. Nenhum risco/AC foi fechado artificialmente.
+
+
+## 27.4 Supply chain — conclusão da remediação zbus / 2026-12-31
+
+- Workflow [#52869045330](https://github.com/lmacrifilho-prog/Capri/actions/runs/52869045330) terminou SUCCESS em 3/3 jobs. O audit RustSec passou com `zbus`/`zbus_macros` 6.11.1; quatro SBOMs CycloneDX 1.6 passaram (456/58/59/154 componentes).
+- O job Windows x64 passou fmt, Clippy, testes de workspace, build Release, 139 testes de infraestrutura, smoke real Ollama, lifecycle de janela e compilação do caminho AVIF `ci-avif-encoder-smoke`. Warnings deprecados em `vendor/rav1e` e warning de dependência opcional `image` foram observados, sem falha de build.
+- Commit de origem [`5c7334c3`](https://github.com/lmacrifilho-prog/Capri/commit/5c7334c3bf31fd801bc8df414d7ea72be4b0c12c) altera somente `Cargo.lock`. Blob SHA `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`; `zbus` e `zbus_macros` agora 6.11.1.
+- O conteúdo exato do blob validado foi aplicado à branch integrada pelo commit `40f2f04d7f76ec2473d2255af3e14bed7ef73257`; sem merge da branch de remediação, cujo restante está divergente.
+- Evidência detalhada: `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.
+- CI integrada sobre esse HEAD: [#52872680126](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680126), feature graph [#52872680241](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680241). Resultado ainda pendente no momento deste snapshot.
+- R5 permanece OPEN: SBOM/audit de terceiros não decide licença dos quatro crates internos Capri. Não alterar Cargo.toml license fields sem decisão do titular.
+
+## 27.5 Diagnóstico Evergreen Stable 159 — escopo real do teste
+
+- Workflow isolado [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) instala e verifica Evergreen Stable 159.0.4402.78, compila Capri x64 e executa o harness com `Page.setInterceptFileChooserDialog { enabled=true, cancel=true }` configurado pela própria sessão CDP da Capri.
+- A segunda sessão CDP é read-only: usa apenas `Page.enable(enableFileChooserOpenedEvent=true)` para receber eventos e não configura nem desativa a interceptação.
+- O harness dispara HTML `input[type=file]` e, individualmente, `showOpenFilePicker`, `showSaveFilePicker`, `showDirectoryPicker` com `userGesture=true`. Para cada FSA picker exige evento com `frameId + mode=selectSingle`, sem `backendNodeId`, `requestId` ou `type`; exige Promise `AbortError` e mensagem exata `Intercepted by Page.setInterceptFileChooserDialog().`.
+- No último estado observado, o job ainda estava em fmt/lint/test/build; o step funcional não começou. Não há resultado Stable funcional ainda.
+- Mesmo um PASS deste diagnóstico prova cancelamento legado no renderer e nas APIs testadas, não equivalência a `mode=cancel` browser-process. R6/FR-014 não recebe PASS automático; qualquer aproveitamento requer análise de arquitetura/segurança e atualização do requisito/decisão aprovada.
