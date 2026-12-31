@@ -32,6 +32,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 ## 5. Tarefas detalhadas
 
 1. Definir contratos screen capture, window listing e árvore UI.
+2. Implementar fallback OCR estritamente local e condicionado: somente região explícita de janela já validada, quando UIA estiver ausente ou semanticamente insuficiente; incluir bounding boxes/confiança, sem egress, sem retenção e com bloqueio para ambiguidade/baixa confiança/UAC/secure desktop/password fields.
 2. Implementar adapter Windows UI Automation de leitura.
 3. Resolver janela/processo e lidar com elemento stale/ambíguo.
 4. Minimizar captura e retenção; mascarar dados sensíveis quando possível.
@@ -42,6 +43,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 ## 6. Limites e não objetivos
 
 - Não implementar escopo pertencente a outra missão.
+- O fallback OCR local é parte do escopo M0013, conforme `03_ARCHITECTURE/COMPUTER_USE_ARCHITECTURE.md`; não remover, substituir por N/A ou adiar para fora da missão sem CR. Deve ser implementado depois de UIA/WGC e somente para regiões explicitamente solicitadas.
 - Não alterar baseline, arquitetura, permissões ou dependências críticas sem registrar decisão/CR.
 - Não presumir que API, versão ou serviço funciona sem verificar fonte oficial e testar.
 - Não descartar alteração preexistente do usuário.
@@ -129,7 +131,7 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Branch ativa: `mission/M0013-computer-use-observe`.
 - Dependências M0003, M0004 e M0009 confirmadas como DONE no índice/board/evidências; M0012 não é dependência funcional ou de trabalho desta missão.
 - Estado inicial de execução: IN_PROGRESS; seis ACs permanecem NOT_VERIFIED (0/6 PASS).
-- Nenhuma implementação foi alterada no ato de criação da branch. Próxima atividade: inspecionar arquitetura Windows/Computer Use e código existente antes de selecionar APIs/dependências.
+- Nenhuma implementação foi alterada no ato de criação da branch. Próxima atividade naquele momento: inspecionar arquitetura Windows/Computer Use e código existente antes de selecionar APIs/dependências.
 
 
 ## 15. Relatório de pesquisa técnica — 2026-12-30
@@ -141,6 +143,17 @@ Resultados:
 - WGC via `wgc 3.1.0`: candidato para frame único por HWND, cursor desativado e indicador de captura do Windows ativado. O iterador pode bloquear; timeout de chamador deve manter slot ocupado enquanto worker continuar ativo.
 - A raiz UIA será a primeira opção para descobrir janelas top-level; não adicionar outra crate de enumeração sem lacuna comprovada.
 - OCR fica fora do primeiro vertical slice; há divergência entre a menção condicional no documento de arquitetura e os ACs da missão. Não implementar OCR sem lacuna observada/decisão documentada.
-- Nenhuma dependência foi adicionada. O código permanece inalterado e todos os seis ACs continuam NOT_VERIFIED.
+- Ainda não há dependência nativa/OCR integrada. Os contratos Domain/Application read-only foram adicionados; CI Windows está em validação. Todos os seis ACs continuam NOT_VERIFIED.
 
 **Próximo passo técnico:** confirmar APIs e contratos públicos com uma compilação Windows mínima, adicionar somente DTOs/ports read-only, depois adicionar os dois adaptadores candidatos com limites, sanitização, stale target e worker budget. Executar CI Windows x64 e Windows 11 ARM64 antes de promover qualquer AC.
+
+
+## 16. Correção de escopo OCR — 2026-12-30
+
+A leitura integral de `03_ARCHITECTURE/COMPUTER_USE_ARCHITECTURE.md` confirmou que o fallback OCR local em região explicitamente delimitada já pertence à missão M0013. A seção 15 foi corrigida: OCR não está fora de escopo, não pode ser removido/N/A e é gate obrigatório para DONE. Ordem: primeiro UIA/WGC; depois OCR quando existir lacuna UIA reproduzível. Requisitos: local-only, target já identificado/revalidado, região explícita, texto/boxes/confiança como dado não confiável, falhar em ambiguity/low-confidence/protected surfaces, sem envio remoto e sem retenção.
+
+Pesquisa comparativa inicial:
+- `Windows.Media.Ocr`: fornece lines/words e posição, mas só é suportada em desktop apps com package identity MSIX; M0018 ainda não decidiu o formato.
+- `ocr 0.1.6`: código Apache-2.0 e puro Rust; o CRNN bundled é reconhecido pelo próprio upstream como necessitando de checkpoints mais treinados. Precisa benchmark de interface real e conferência da licença do modelo exato.
+- `ocrs`: o repo de modelos agora publica LICENSE.md; código MIT/Apache, pesos CC BY-SA 4.0. Essa obrigação de licença dos pesos exige avaliação de distribuição; não é uma licença ausente.
+Nenhum motor foi selecionado/adicionado. Os seis ACs seguem NOT_VERIFIED.
