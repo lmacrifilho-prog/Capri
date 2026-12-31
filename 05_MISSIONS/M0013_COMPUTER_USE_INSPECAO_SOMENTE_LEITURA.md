@@ -32,13 +32,14 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 ## 5. Tarefas detalhadas
 
 1. Definir contratos screen capture, window listing e árvore UI.
-2. Implementar fallback OCR estritamente local e condicionado: somente região explícita de janela já validada, quando UIA estiver ausente ou semanticamente insuficiente; incluir bounding boxes/confiança, sem egress, sem retenção e com bloqueio para ambiguidade/baixa confiança/UAC/secure desktop/password fields.
-2. Implementar adapter Windows UI Automation de leitura.
-3. Resolver janela/processo e lidar com elemento stale/ambíguo.
-4. Minimizar captura e retenção; mascarar dados sensíveis quando possível.
-5. Expor observações ao modelo como dados não confiáveis.
-6. Adicionar capability read-only sem ações de mutação.
-7. Criar testes que comprovem ausência de clique/tecla/side effect.
+2. Implementar adapter Windows UI Automation de leitura em worker COM MTA dedicado.
+3. Implementar captura WGC de uma frame por HWND já identificado e revalidado.
+4. Resolver janela/processo e lidar com elemento stale/ambíguo; impor budgets de nós, profundidade, pixels, bytes e timeout.
+5. Implementar fallback OCR estritamente local e condicionado: somente região explícita de janela já validada, quando UIA estiver ausente ou semanticamente insuficiente; incluir bounding boxes/confiança, sem egress, sem retenção e com bloqueio para ambiguidade/baixa confiança/UAC/secure desktop/password fields.
+6. Minimizar captura e retenção; mascarar dados sensíveis quando possível.
+7. Expor observações ao modelo como dados não confiáveis.
+8. Adicionar capability read-only sem ações de mutação.
+9. Criar testes que comprovem ausência de clique/tecla/side effect.
 
 ## 6. Limites e não objetivos
 
@@ -142,7 +143,7 @@ Resultados:
 - UIA via `uiautomation 0.26.0`: candidato, mas com feature/import issue e construtor `new()` que não demonstra pareamento de COM. A pesquisa identificou uma abordagem de MTA (`windows_core::init_mta` uma vez + `new_direct`) e a necessidade de esconder toda a dependência atrás de DTOs read-only.
 - WGC via `wgc 3.1.0`: candidato para frame único por HWND, cursor desativado e indicador de captura do Windows ativado. O iterador pode bloquear; timeout de chamador deve manter slot ocupado enquanto worker continuar ativo.
 - A raiz UIA será a primeira opção para descobrir janelas top-level; não adicionar outra crate de enumeração sem lacuna comprovada.
-- OCR fica fora do primeiro vertical slice; há divergência entre a menção condicional no documento de arquitetura e os ACs da missão. Não implementar OCR sem lacuna observada/decisão documentada.
+- OCR local é fallback obrigatório de M0013, não incluído no primeiro incremento. Será implementado depois de UIA/WGC quando existir lacuna UIA reproduzível; somente em região explícita de target já validado, com boxes/confiança, local-only e sem retenção. Motor ainda não selecionado; benchmark RustO PP-OCRv6 Tiny priorizado. Nenhum motor/dependência OCR foi integrado.
 - Ainda não há dependência nativa/OCR integrada. Os contratos Domain/Application read-only foram adicionados; CI Windows está em validação. Todos os seis ACs continuam NOT_VERIFIED.
 
 **Próximo passo técnico:** confirmar APIs e contratos públicos com uma compilação Windows mínima, adicionar somente DTOs/ports read-only, depois adicionar os dois adaptadores candidatos com limites, sanitização, stale target e worker budget. Executar CI Windows x64 e Windows 11 ARM64 antes de promover qualquer AC.
