@@ -92,7 +92,12 @@ impl ObservedBounds {
         if width == 0 || height == 0 || width > 32_768 || height > 32_768 {
             return Err(ComputerUseFailure::InvalidBounds);
         }
-        Ok(Self { x, y, width, height })
+        Ok(Self {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 }
 
@@ -144,14 +149,30 @@ impl WindowSnapshot {
         })
     }
 
-    pub fn target_id(&self) -> &WindowTargetId { &self.target_id }
-    pub const fn process_id(&self) -> u32 { self.process_id }
-    pub const fn process_started_at_ms(&self) -> Option<u64> { self.process_started_at_ms }
-    pub fn application_label(&self) -> &str { &self.application_label }
-    pub fn title(&self) -> Option<&str> { self.title.as_deref() }
-    pub const fn bounds(&self) -> Option<ObservedBounds> { self.bounds }
-    pub const fn is_visible(&self) -> bool { self.is_visible }
-    pub const fn is_minimized(&self) -> bool { self.is_minimized }
+    pub fn target_id(&self) -> &WindowTargetId {
+        &self.target_id
+    }
+    pub const fn process_id(&self) -> u32 {
+        self.process_id
+    }
+    pub const fn process_started_at_ms(&self) -> Option<u64> {
+        self.process_started_at_ms
+    }
+    pub fn application_label(&self) -> &str {
+        &self.application_label
+    }
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+    pub const fn bounds(&self) -> Option<ObservedBounds> {
+        self.bounds
+    }
+    pub const fn is_visible(&self) -> bool {
+        self.is_visible
+    }
+    pub const fn is_minimized(&self) -> bool {
+        self.is_minimized
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,15 +228,33 @@ impl AutomationElementSnapshot {
         })
     }
 
-    pub fn element_id(&self) -> &ElementId { &self.element_id }
-    pub fn parent_id(&self) -> Option<&ElementId> { self.parent_id.as_ref() }
-    pub const fn depth(&self) -> u8 { self.depth }
-    pub fn control_type(&self) -> &str { &self.control_type }
-    pub fn automation_id(&self) -> Option<&str> { self.automation_id.as_deref() }
-    pub fn accessible_name(&self) -> Option<&str> { self.accessible_name.as_deref() }
-    pub const fn bounds(&self) -> Option<ObservedBounds> { self.bounds }
-    pub const fn is_password(&self) -> bool { self.is_password }
-    pub const fn is_offscreen(&self) -> bool { self.is_offscreen }
+    pub fn element_id(&self) -> &ElementId {
+        &self.element_id
+    }
+    pub fn parent_id(&self) -> Option<&ElementId> {
+        self.parent_id.as_ref()
+    }
+    pub const fn depth(&self) -> u8 {
+        self.depth
+    }
+    pub fn control_type(&self) -> &str {
+        &self.control_type
+    }
+    pub fn automation_id(&self) -> Option<&str> {
+        self.automation_id.as_deref()
+    }
+    pub fn accessible_name(&self) -> Option<&str> {
+        self.accessible_name.as_deref()
+    }
+    pub const fn bounds(&self) -> Option<ObservedBounds> {
+        self.bounds
+    }
+    pub const fn is_password(&self) -> bool {
+        self.is_password
+    }
+    pub const fn is_offscreen(&self) -> bool {
+        self.is_offscreen
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,11 +268,19 @@ impl WindowInspection {
         Self { window, elements }
     }
 
-    pub fn window(&self) -> &WindowSnapshot { &self.window }
-    pub fn elements(&self) -> &[AutomationElementSnapshot] { &self.elements }
+    pub fn window(&self) -> &WindowSnapshot {
+        &self.window
+    }
+    pub fn elements(&self) -> &[AutomationElementSnapshot] {
+        &self.elements
+    }
 
     /// Validação estrutural do snapshot serializado; não prova que o alvo ainda existe.
-    pub fn validate_tree(&self, max_elements: usize, max_depth: u8) -> Result<(), ComputerUseFailure> {
+    pub fn validate_tree(
+        &self,
+        max_elements: usize,
+        max_depth: u8,
+    ) -> Result<(), ComputerUseFailure> {
         if self.elements.len() > max_elements {
             return Err(ComputerUseFailure::InvalidLimits);
         }
@@ -255,7 +302,11 @@ impl WindowInspection {
         }
         for element in &self.elements {
             if let Some(parent_id) = element.parent_id() {
-                let Some(parent) = self.elements.iter().find(|candidate| candidate.element_id() == parent_id) else {
+                let Some(parent) = self
+                    .elements
+                    .iter()
+                    .find(|candidate| candidate.element_id() == parent_id)
+                else {
                     return Err(ComputerUseFailure::InvalidMetadata);
                 };
                 if element.depth() != parent.depth().saturating_add(1) {
@@ -290,7 +341,9 @@ impl CapturedFrame {
         captured_at_ms: u64,
         pixels: Vec<u8>,
     ) -> Result<Self, ComputerUseFailure> {
-        let row_bytes = width.checked_mul(4).ok_or(ComputerUseFailure::InvalidFrame)?;
+        let row_bytes = width
+            .checked_mul(4)
+            .ok_or(ComputerUseFailure::InvalidFrame)?;
         let expected_bytes = (stride_bytes as usize)
             .checked_mul(height as usize)
             .ok_or(ComputerUseFailure::InvalidFrame)?;
@@ -315,13 +368,27 @@ impl CapturedFrame {
         })
     }
 
-    pub const fn width(&self) -> u32 { self.width }
-    pub const fn height(&self) -> u32 { self.height }
-    pub const fn stride_bytes(&self) -> u32 { self.stride_bytes }
-    pub const fn pixel_format(&self) -> PixelFormat { self.pixel_format }
-    pub const fn captured_at_ms(&self) -> u64 { self.captured_at_ms }
-    pub fn pixels(&self) -> &[u8] { &self.pixels }
-    pub fn byte_len(&self) -> usize { self.pixels.len() }
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+    pub const fn stride_bytes(&self) -> u32 {
+        self.stride_bytes
+    }
+    pub const fn pixel_format(&self) -> PixelFormat {
+        self.pixel_format
+    }
+    pub const fn captured_at_ms(&self) -> u64 {
+        self.captured_at_ms
+    }
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+    pub fn byte_len(&self) -> usize {
+        self.pixels.len()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,13 +417,26 @@ impl ObservationLimits {
         {
             return Err(ComputerUseFailure::InvalidLimits);
         }
-        Ok(Self { max_windows, max_elements, max_depth, max_frame_bytes })
+        Ok(Self {
+            max_windows,
+            max_elements,
+            max_depth,
+            max_frame_bytes,
+        })
     }
 
-    pub const fn max_windows(self) -> usize { self.max_windows }
-    pub const fn max_elements(self) -> usize { self.max_elements }
-    pub const fn max_depth(self) -> u8 { self.max_depth }
-    pub const fn max_frame_bytes(self) -> usize { self.max_frame_bytes }
+    pub const fn max_windows(self) -> usize {
+        self.max_windows
+    }
+    pub const fn max_elements(self) -> usize {
+        self.max_elements
+    }
+    pub const fn max_depth(self) -> u8 {
+        self.max_depth
+    }
+    pub const fn max_frame_bytes(self) -> usize {
+        self.max_frame_bytes
+    }
 }
 
 impl Default for ObservationLimits {
@@ -384,7 +464,8 @@ mod tests {
             Some(ObservedBounds::new(0, 0, 800, 600).unwrap()),
             true,
             false,
-        ).unwrap()
+        )
+        .unwrap()
     }
 
     #[test]
@@ -397,17 +478,20 @@ mod tests {
     #[test]
     fn password_elements_cannot_expose_accessible_name() {
         let element_id = ElementId::new("element-0123456789").unwrap();
-        assert!(AutomationElementSnapshot::new(
-            element_id,
-            None,
-            0,
-            "Edit",
-            None,
-            Some("secret text".to_owned()),
-            None,
-            true,
-            false,
-        ).is_err());
+        assert!(
+            AutomationElementSnapshot::new(
+                element_id,
+                None,
+                0,
+                "Edit",
+                None,
+                Some("secret text".to_owned()),
+                None,
+                true,
+                false,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -417,8 +501,30 @@ mod tests {
         let inspection = WindowInspection::new(
             window(),
             vec![
-                AutomationElementSnapshot::new(root.clone(), None, 0, "Window", None, None, None, false, false).unwrap(),
-                AutomationElementSnapshot::new(child, Some(root), 1, "Button", None, Some("OK".to_owned()), None, false, false).unwrap(),
+                AutomationElementSnapshot::new(
+                    root.clone(),
+                    None,
+                    0,
+                    "Window",
+                    None,
+                    None,
+                    None,
+                    false,
+                    false,
+                )
+                .unwrap(),
+                AutomationElementSnapshot::new(
+                    child,
+                    Some(root),
+                    1,
+                    "Button",
+                    None,
+                    Some("OK".to_owned()),
+                    None,
+                    false,
+                    false,
+                )
+                .unwrap(),
             ],
         );
         assert!(inspection.validate_tree(10, 8).is_ok());
@@ -430,17 +536,42 @@ mod tests {
         let missing = ElementId::new("element-missing-01").unwrap();
         let invalid = WindowInspection::new(
             window(),
-            vec![AutomationElementSnapshot::new(
-                root.clone(), Some(missing), 1, "Button", None, None, None, false, false
-            ).unwrap()],
+            vec![
+                AutomationElementSnapshot::new(
+                    root.clone(),
+                    Some(missing),
+                    1,
+                    "Button",
+                    None,
+                    None,
+                    None,
+                    false,
+                    false,
+                )
+                .unwrap(),
+            ],
         );
         assert!(invalid.validate_tree(10, 8).is_err());
 
         let duplicate = WindowInspection::new(
             window(),
             vec![
-                AutomationElementSnapshot::new(root.clone(), None, 0, "Window", None, None, None, false, false).unwrap(),
-                AutomationElementSnapshot::new(root, None, 0, "Window", None, None, None, false, false).unwrap(),
+                AutomationElementSnapshot::new(
+                    root.clone(),
+                    None,
+                    0,
+                    "Window",
+                    None,
+                    None,
+                    None,
+                    false,
+                    false,
+                )
+                .unwrap(),
+                AutomationElementSnapshot::new(
+                    root, None, 0, "Window", None, None, None, false, false,
+                )
+                .unwrap(),
             ],
         );
         assert!(duplicate.validate_tree(10, 8).is_err());
