@@ -986,3 +986,16 @@ Referências: CI #52870521707 (PR head 64885e35), feature graph #52870521647, Ca
 | M0012-R8 | **PARTIALLY MITIGATED — RESIDUAL** | Limite DNS process-wide evita fan-out, mas resolve nativo bloqueado pode reter a vaga; sem cancelamento forçado nem validação NRPT/VPN/split DNS. |
 
 Evidência: `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`; CI #52869045330; PR CI #52872680126 em execução; Stable #52870849641 em execução. Não promover nenhum destes riscos para PASS sem prova/decisão correspondentes.
+
+## Reatribuição aprovada de riscos M0012 — DEC-022 (2026-12-30)
+
+A transferência abaixo altera o dono/missão de resolução; **não** altera probabilidade/impacto, não marca PASS/MITIGATED/ACCEPTED e não representa waiver.
+
+| Risco anterior | Estado preservado | Responsável futuro | Regra |
+|---|---|---|---|
+| M0012-R6 / FR-014-BROWSER | OPEN / BLOCKED | M0017A | Browser segue desabilitado/fail-closed até os seis ACs M0017A PASS. |
+| M0012-R5 / NFR-010 | OPEN — decisão de licença das quatro crates internas Capri pendente | M0017 | Auditar licenças, notices, proveniência, advisory e SBOM; decisão do titular ou GO bloqueado. |
+| M0012-R2 | MITIGATED WITH RESIDUAL | M0017 | Resolver DNS nativo continua bloqueante/não cancelável à força; revisar alternativa/limite e documentar mitigação ou pedir aceite humano. |
+| M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | M0017 | Resolver retido pode bloquear o gate global; revisar impacto, shutdown e compatibilidade de rede; não presumir cancelamento. |
+
+M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0017 deve usar evidências existentes como histórico e atualizar o risco no próprio trabalho M0017; nenhuma edição posterior da ficha M0012 é necessária.
