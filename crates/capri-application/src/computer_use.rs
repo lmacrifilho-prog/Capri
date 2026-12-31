@@ -160,8 +160,21 @@ mod tests {
         let windows = service.list_windows(Duration::from_secs(3)).unwrap();
         let target = &windows[0].target_id;
 
-        assert_eq!(service.inspect_window(target, Duration::from_secs(3)).unwrap().visited_nodes, 1);
-        assert_eq!(service.capture_window(target, Duration::from_secs(3)).unwrap().rgba_premultiplied.len(), 4);
+        assert_eq!(
+            service
+                .inspect_window(target, Duration::from_secs(3))
+                .unwrap()
+                .visited_nodes,
+            1
+        );
+        assert_eq!(
+            service
+                .capture_window(target, Duration::from_secs(3))
+                .unwrap()
+                .rgba_premultiplied
+                .len(),
+            4
+        );
         assert_eq!(port.calls.load(Ordering::SeqCst), 3);
     }
 
