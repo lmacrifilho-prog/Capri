@@ -20,7 +20,9 @@
 | FR-011 | Must | M0010 | AC-M0010-01,02,03 | import/list sem execução, origem/hash/manifest inválido |
 | FR-012 | Must | M0010 | AC-M0010-03,04,06,07 | capability allowlist, policy tampering, revogação e teste de script/path traversal |
 | FR-013 | Must | M0011 | AC-M0011-01..07 | ciclos, limite, budget, delegação, cancelamento, falha parcial e retomada |
-| FR-014 | Must | M0012 | AC-M0012-01..07 | server scope, tools/resources, auth/TLS/redirect, injection, timeout e revoke |
+| FR-014-MCP | Must | M0012 | AC-M0012-01..07 | catálogo MCP, servidor limitado, transporte/auth, TLS/redirect/timeout, conteúdo não confiável, revogação; 7/7 PASS |
+| FR-014-BROWSER | Must | M0017A | AC-M0017A-01..06 | perfil isolado, egress proxy obrigatório, file chooser/FSA cancelados no browser process, permissões bloqueadas, lifecycle/cleanup, runtime Windows suportado |
+| FR-014 (agregado) | Must | M0012 + M0017A | FR-014-MCP + FR-014-BROWSER | só PASS quando ambos os sub-requisitos estiverem PASS |
 | FR-015 | Must | M0013/M0014 | AC-M0013-01..06; AC-M0014-01..07 | teste read-only não mutável, alvo, preview, approval, pós-condição e kill switch |
 | FR-016 | Must | M0015 | AC-M0015-01..06 | painel com estado real, operações, permissions, logs e policy |
 | FR-017 | Should | M0015 | AC-M0015-03 | export preview e ausência de secrets/conteúdo privado |
@@ -40,7 +42,7 @@
 | NFR-007 | Must | M0004/M0017/M0018 | AC-M0004-06; AC-M0017-05; AC-M0018-06 | Windows 10 22H2 x64 + Windows 11 x64, edition/build/hardware/lifecycle |
 | NFR-008 | Must | M0003/M0005/M0017 | AC-M0003-01,02,07; AC-M0005-06; AC-M0017-04 | dependency direction, domain tests, architecture review, source/license review |
 | NFR-009 | Must | M0018/M0019 | AC-M0018-01,02,03,04,06; AC-M0019-02,06 | package integrity, clean install/uninstall, upgrade, artifact provenance |
-| NFR-010 | Must | M0004/M0012/M0017/M0018 | AC-M0004-01,05; AC-M0012-03; AC-M0017-04; AC-M0018-02 | license/dependency inventory, binary notices, secret/supply-chain scan |
+| NFR-010 | Must | M0004/M0017/M0018 | AC-M0004-01,05; AC-M0017-04; AC-M0018-02 | license/dependency inventory, binary notices, secret/supply-chain scan e proveniência antes da distribuição |
 
 ## Verificação de órfãos
 
@@ -51,3 +53,7 @@
 - Os ACs citados são critérios futuros definidos nas missões; continuam `NOT_VERIFIED` até execução com evidência.
 
 Quando a baseline mudar, atualizar simultaneamente este documento, requisito, missão, teste, estado e Change Request.
+
+## Nota de rastreabilidade FR-014 após DEC-022
+
+M0012 satisfaz somente FR-014-MCP. FR-014-BROWSER continua Must e é rastreado em M0017A, sem dependência de reabertura/alteração da missão M0012. M0017 depende de M0017A para a auditoria final da Capri 1.0.
