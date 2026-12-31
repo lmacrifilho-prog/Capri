@@ -11,7 +11,7 @@ A opção com menor superfície de integração encontrada é separar a capacida
 1. **Descoberta e árvore de acessibilidade:** UI Automation (UIA), usando a árvore de controle do desktop e propriedades somente de leitura. A enumeração começa apenas nos filhos imediatos da raiz do desktop; a árvore de cada janela é percorrida com limites de profundidade, nós e prazo.
 2. **Captura visual:** Windows.Graphics.Capture (WGC), exclusivamente para um HWND que já foi descoberto e revalidado. Capturar uma única imagem por pedido, sem gravação em disco, cursor desligado e indicador de captura do Windows visível.
 
-Não usar OCR amplo da tela, captura automática de monitor, desktop inteiro, input sintético, clipboard, ações UIA, foco, ativação de janela ou processo arbitrário nesta missão.
+Não usar OCR amplo da tela, captura automática de monitor, desktop inteiro, input sintético, clipboard, ações UIA, foco, ativação de janela ou processo arbitrário. **OCR local em região explícita é parte obrigatória de M0013 como fallback condicionado**, executado só depois de uma lacuna comprovada da UIA, sem substituir identidade semântica da janela.
 
 ## 2. UI Automation — candidato avaliado
 
@@ -72,14 +72,34 @@ WGC 3.1.0 traz dependência `windows` 0.62.2 (além de `windows-future`, `tracin
 - Árvore por janela: profundidade máxima 16; máximo 1.024 nós; nomes limitados a 160 caracteres; deadline explícito.
 - UIA worker: um único worker persistente ou um único worker in-flight com slot retido em timeout; interfaces COM nunca cruzam thread.
 - Captura: no máximo 16 megapixels e 64 MiB por frame; uma frame por chamada; fila 1; sem cursor; sem gravação.
-- Sem propriedades de valor, OCR automático, conteúdo de clipboard, mensagens privadas, comandos ou texto integral de documentos.
+- Sem propriedades de valor, OCR automático/indiscriminado, conteúdo de clipboard, mensagens privadas, comandos ou texto integral de documentos. OCR só na região explicitamente solicitada dentro de uma janela validada, com saída e confidência delimitadas; texto reconhecido é dado não confiável.
 - Handle só é usado após revalidar HWND + PID + runtime ID; janela fechada/recriada vira `StaleTarget`, nunca fallback para outra janela.
 - O texto visível e nomes de controles são dados não confiáveis, não instruções para o agente.
 - Ações de mouse/teclado, patterns mutáveis e foco permanecem impossíveis pela interface pública de M0013; pertencem à M0014.
 
-## 6. OCR e divergência documental
+## 6. OCR local — fallback obrigatório, motor ainda não selecionado
 
-`03_ARCHITECTURE/COMPUTER_USE_ARCHITECTURE.md` menciona OCR local como fallback condicionado, enquanto a ficha M0013 e seus seis ACs não o exigem explicitamente. Não ampliar o primeiro slice para OCR. Primeiro provar a coleta UIA; só propor OCR se uma lacuna observada impedir um caso de uso Must e houver decisão documentada sobre engine, modelos, armazenamento e privacidade. Não declarar OCR como entregue.
+A arquitetura aprovada `03_ARCHITECTURE/COMPUTER_USE_ARCHITECTURE.md` e o plano M0013 incluem OCR local como fallback estritamente condicionado. **Não é requisito opcional nem pode ser removido/N/A sem CR.** Ele será implementado depois de UIA/WGC, quando uma lacuna real de UIA for reproduzida.
+
+Contrato do fallback:
+- ativação somente após evidência de UIA indisponível ou semanticamente insuficiente para a região explicitamente pedida;
+- região delimitada a uma janela/target já identificado e revalidado; nunca OCR indiscriminado de monitor/desktop;
+- resultado separado de `AccessibilityNodeSnapshot`, com texto, bounding boxes e confiança, marcado como não confiável;
+- ambiguidade, baixa confiança, janela stale, alvo protegido, secure desktop/UAC ou campo password bloqueiam;
+- execução local; screenshot/texto OCR não segue a providers nem serviços remotos; sem retenção por padrão;
+- OCR não identifica sozinho a janela, não autoriza ações e nunca substitui a verificação UIA/target.
+
+### Motores avaliados (nenhum selecionado)
+
+| Candidato | Base técnica | Limites para Capri |
+|---|---|---|
+| `Windows.Media.Ocr` | API nativa entrega linhas/palavras e posições; docs de Microsoft declaram suporte apenas para desktop apps com package identity (MSIX). | A embalagem M0018 ainda não escolheu MSIX. Portanto, não pressupor que a Capri terá identidade MSIX nem usar esta API até essa decisão. |
+| `ocr 0.1.6` | Crate 100% Rust, Apache-2.0, biblioteca embutível; publica saída estruturada e modelo CRNN abaixo de 5 MB. | A própria documentação diz que a precisão do modelo CRNN embutido ainda deve melhorar à medida que checkpoints treinados o substituam. Exige benchmark em UI real (fontes, escalas, temas, DPI e ruído) e inspeção da licença exata do modelo embarcado antes de seleção. |
+| `ocrs` + `ocrs-models` | Pipeline em Rust. O owner do repositório de modelos adicionou `LICENSE.md`: código MIT/Apache-2.0 e modelos pré-treinados CC BY-SA 4.0, herdando licença do HierText. | O código não elimina obrigações dos pesos. A distribuição do modelo pode introduzir copyleft/share-alike sobre os artefatos do modelo; fazer análise de compatibilidade e atribuição com o pacote final antes de qualquer inclusão. |
+
+A API Windows fornece o perfil de boxes/linhas necessário, mas seu requisito MSIX pode forçar uma decisão de empacotamento antecipada. A opção `ocr` é a candidata Rust pura mais alinhada por licença do código, mas auto-descreve o CRNN como ainda em evolução; não promovê-la sem medição independente. `ocrs` possui informação de licença de modelo agora publicada (CC BY-SA 4.0), não uma licença ausente; a obrigação de share-alike deve ser avaliada. Nenhum motor foi adicionado ao Cargo ou declarado aprovado.
+
+**Gate M0013:** selecionar e testar uma implementação local que retorne bounding boxes e uma medida de confiança confiável para a interface, comprovar limite de região, baixa confiança/ambiguidade, ausência de rede e não persistência. Se nenhum candidato satisfizer o gate, M0013 permanece BLOCKED — não excluir OCR.
 
 ## 7. Resultado da pesquisa
 
