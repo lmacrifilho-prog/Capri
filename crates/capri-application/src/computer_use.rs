@@ -2,7 +2,7 @@
 
 use capri_domain::computer_use::{
     AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure,
-    WindowInspectionSnapshot, WindowTargetId,
+    ScreenRect, WindowInspectionSnapshot, WindowTargetId,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -107,6 +107,7 @@ fn validate_windows(windows: &[DesktopWindowSnapshot]) -> Result<(), Observation
         }
         if window.title.chars().count() > MAX_LABEL_CHARS
             || window.class_name.chars().count() > MAX_LABEL_CHARS
+            || window.bounds.is_some_and(|bounds| !valid_rect(bounds))
         {
             return Err(ObservationFailure::ResourceLimit);
         }
@@ -151,6 +152,7 @@ fn validate_node(node: &AccessibilityNodeSnapshot) -> Result<(), ObservationFail
         || node.role.is_empty()
         || node.role.chars().count() > MAX_ROLE_CHARS
         || node.depth > MAX_TREE_DEPTH
+        || node.bounds.is_some_and(|bounds| !valid_rect(bounds))
         || node
             .name
             .as_ref()
@@ -163,6 +165,13 @@ fn validate_node(node: &AccessibilityNodeSnapshot) -> Result<(), ObservationFail
         return Err(ObservationFailure::ResourceLimit);
     }
     Ok(())
+}
+
+fn valid_rect(rect: ScreenRect) -> bool {
+    if rect.width == 0 || rect.height == 0 || rect.width > 32_768 || rect.height > 32_768 {
+        return false;
+    }
+    u64::from(rect.width) * u64::from(rect.height) <= MAX_FRAME_PIXELS
 }
 
 fn validate_frame(frame: &CapturedWindowFrame) -> Result<(), ObservationFailure> {
