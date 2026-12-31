@@ -5,7 +5,10 @@ use capri_domain::computer_use::{
     ScreenRect, WindowInspectionSnapshot, WindowTargetId,
 };
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 const MAX_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,6 +45,7 @@ pub trait DesktopObservationPort: Send + Sync {
 #[derive(Clone)]
 pub struct DesktopObservationService {
     port: Arc<dyn DesktopObservationPort>,
+    worker_in_flight: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for DesktopObservationService {
@@ -52,7 +56,59 @@ impl std::fmt::Debug for DesktopObservationService {
 
 impl DesktopObservationService {
     pub fn new(port: Arc<dyn DesktopObservationPort>) -> Self {
-        Self { port }
+        Self {
+            port,
+            worker_in_flight: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Runs one native observation worker at a time.
+    ///
+    /// A timed-out operation keeps the slot occupied until its worker really
+    /// exits. This prevents repeated timeouts from creating unbounded blocked
+    /// COM/capture threads. A worker panic also releases the slot.
+    fn execute_bounded<T, F>(
+        &self,
+        timeout: Duration,
+        operation: F,
+    ) -> Result<T, ObservationFailure>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<dyn DesktopObservationPort>) -> Result<T, ObservationFailure>
+            + Send
+            + 'static,
+    {
+        if self
+            .worker_in_flight
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(ObservationFailure::WorkerBusy);
+        }
+
+        let worker_slot = Arc::clone(&self.worker_in_flight);
+        let port = Arc::clone(&self.port);
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let spawn = thread::Builder::new()
+            .name("capri-desktop-observation".to_owned())
+            .spawn(move || {
+                let release = InFlightGuard(worker_slot);
+                let result = operation(port);
+                drop(release);
+                let _ = sender.send(result);
+            });
+
+        if spawn.is_err() {
+            self.worker_in_flight.store(false, Ordering::Release);
+            return Err(ObservationFailure::Unavailable);
+        }
+        drop(spawn);
+
+        match receiver.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err(ObservationFailure::Timeout),
+            Err(RecvTimeoutError::Disconnected) => Err(ObservationFailure::ProviderFailure),
+        }
     }
 
     pub fn list_windows(
@@ -60,7 +116,7 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<Vec<DesktopWindowSnapshot>, ObservationFailure> {
         validate_timeout(timeout)?;
-        let windows = self.port.list_windows(timeout)?;
+        let windows = self.execute_bounded(timeout, move |port| port.list_windows(timeout))?;
         validate_windows(&windows)?;
         Ok(windows)
     }
@@ -71,8 +127,11 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
         validate_timeout(timeout)?;
-        let snapshot = self.port.inspect_window(target, timeout)?;
-        validate_inspection(target, &snapshot)?;
+        let target = target.clone();
+        let snapshot = self.execute_bounded(timeout, move |port| {
+            port.inspect_window(&target, timeout)
+        })?;
+        validate_inspection(&target, &snapshot)?;
         Ok(snapshot)
     }
 
@@ -82,9 +141,20 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<CapturedWindowFrame, ObservationFailure> {
         validate_timeout(timeout)?;
-        let frame = self.port.capture_window(target, timeout)?;
+        let target = target.clone();
+        let frame = self.execute_bounded(timeout, move |port| {
+            port.capture_window(&target, timeout)
+        })?;
         validate_frame(&frame)?;
         Ok(frame)
+    }
+}
+
+struct InFlightGuard(Arc<AtomicBool>);
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
