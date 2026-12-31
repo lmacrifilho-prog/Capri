@@ -731,10 +731,7 @@ mod tests {
     fn dns_answer_collection_deduplicates_and_accepts_the_limit() {
         let mut answers = (1..=MAX_DNS_ANSWERS)
             .map(|last_octet| {
-                SocketAddr::new(
-                    IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)),
-                    443,
-                )
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)), 443)
             })
             .collect::<Vec<_>>();
         answers.push(answers[0]);
@@ -751,10 +748,7 @@ mod tests {
         let observed = AtomicUsize::new(0);
         let answers = (1..=100).map(|last_octet| {
             observed.fetch_add(1, Ordering::SeqCst);
-            SocketAddr::new(
-                IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)),
-                443,
-            )
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, last_octet as u8)), 443)
         });
 
         assert_eq!(
