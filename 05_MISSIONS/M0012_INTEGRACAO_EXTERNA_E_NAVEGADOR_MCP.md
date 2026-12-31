@@ -1,15 +1,16 @@
-# M0012 — Integração externa, navegador e MCP
+# M0012 — Integração externa e MCP (slice controlado)
 
 **Fase:** P03  
 **Ordem:** 11  
-**Estado inicial:** `BLOCKED`  
-**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — 7/7 AC PASS somente no slice MCP; PR #32 Draft/não mesclada. Browser FR-014/R6 segue Must e OPEN/BLOCKED; Canary/Preview 162 passou Windows 11 ARM64, mas Evergreen Stable 159 ainda está em diagnóstico app-owned de cancel=true + três FSA pickers. Supply chain zbus 6.11.1 auditado e validado em Windows x64/AVIF; Cargo.lock corrigido foi aplicado à PR e aguarda CI integrada completa. DNS Browser/MCP compartilha gate global, com residual do resolver do SO. R5/licenças e CR-0001 continuam pendentes.
-**Dependências:** M0009, M0011  
-**Peso inicial:** 1 unidade no roadmap documental.
+**Estado atual:** `DONE` — escopo MCP exclusivamente, conforme CR-0001 aprovada pela DEC-022.  
+**Critérios:** 7/7 PASS (`AC-M0012-01..07`) no slice MCP; não representam entrega Browser.  
+**Dependências:** M0009, M0011 — DONE por evidência.  
+**PR:** #32 permanece aberta/Draft, sujeita a revisão e autorização de merge independentes.  
+**Regra de encerramento:** M0012 não será reaberta. Qualquer trabalho de Browser pertence a M0017A; auditoria de licenças e riscos DNS pertence a M0017.
 
 ## 1. Objetivo
 
-Integrar serviços externos e browser/MCP dentro de boundaries de confiança e autorização.
+Concluir o primeiro slice MCP controlado dentro de boundaries de confiança e autorização. A entrega Browser foi formalmente desmembrada e não faz parte do aceite desta missão.
 
 ## 2. Resultado esperado
 
@@ -35,15 +36,16 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 2. Definir registro/identidade/versão/transporte/auth de cada servidor.
 3. Enumerar tools/resources expostos e revisar schema/permissões.
 4. Implementar cliente/adapter com timeout, TLS e tratamento de redirects.
-5. Definir browser profile, escopo de sessão, downloads e retenção.
+5. Browser, perfil WebView2 e navegação não são entregáveis desta missão; ficam atribuídos à M0017A, com comportamento inativo/fail-closed até lá.
 6. Prevenir exfiltração via prompt injection e output externo.
 7. Implementar enable/disable/revoke de integração.
 8. Testar servidor indisponível/malicioso e respostas inesperadas.
 
 ## 6. Limites e não objetivos
 
-- Não implementar escopo pertencente a outra missão.
+- Não implementar escopo pertencente a outra missão; especificamente, não ampliar M0012 para concluir Browser.
 - Não alterar baseline, arquitetura, permissões ou dependências críticas sem registrar decisão/CR.
+- A CR-0001/DEC-022 determina que M0012 nunca seja reaberta. Novas correções Browser, licenças ou DNS devem ocorrer nas missões M0017A/M0017, sem editar esta missão.
 - Não presumir que API, versão ou serviço funciona sem verificar fonte oficial e testar.
 - Não descartar alteração preexistente do usuário.
 - Não transformar protótipo, mock ou stub em alegação de funcionalidade pronta.
@@ -60,6 +62,8 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Atualização do estado, board, riscos, backlog e próximo prompt.
 
 ## 8. Critérios de aceitação
+
+Por CR-0001/DEC-022, todos os sete critérios abaixo se aplicam exclusivamente ao slice MCP. O resultado Browser não está incluído e é rastreado separadamente por FR-014-BROWSER/M0017A.
 
 - [x] **AC-M0012-01:** Servidor externo não ganha acesso amplo por conexão.
   - Evidência: `07_STATE/EVIDENCE/M0012/AC-M0012-01.md` ou referência equivalente.
@@ -112,7 +116,7 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Critérios não verificados: 0 dentro do escopo dos ACs atuais.
 - Riscos residuais: browser isolado, execução MCP remota e auditoria formal de supply chain; auth/OAuth permanece não implementada por DEC-020; resolução DNS bloqueante tem residual documentado.
 - Decisões/CRs: DEC-020 mantida, sem ampliação de escopo de credenciais.
-- Estado final proposto: `IN_PROGRESS`; `DONE` não é proposto enquanto os demais entregáveis e gates da missão permanecerem pendentes.
+- Estado final: `DONE` limitado a FR-014-MCP, por CR-0001/DEC-022. Browser permanece pendente em M0017A; riscos R5/R2/R8 permanecem abertos para auditoria M0017.
 
 ## 12. Encerramento
 
@@ -124,7 +128,7 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
-Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) estão `DONE` com evidências. Execute exclusivamente **M0012 — Integração externa, navegador e MCP**. Objetivo: Integrar serviços externos e browser/MCP dentro de boundaries de confiança e autorização. Resultado esperado: Adapters e registro controlado de servidores/serviços, com política, isolamento e testes. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+Confirme repo/branch/commit/working tree e que dependências (M0009, M0011) estão `DONE` com evidências. Execute exclusivamente **M0012 — Integração externa e MCP (slice controlado)**. Não implemente nem amplie Browser nesta missão. M0012 está encerrada e não deve ser reaberta; Browser pertence a M0017A, licenças/DNS à auditoria M0017. Objetivo: concluir o slice MCP dentro de boundaries de confiança e autorização. Resultado esperado: Adapters e registro controlado de servidores/serviços, com política, isolamento e testes. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
 
 
 ## Atualização operacional — início M0012 (2026-12-24)
@@ -363,3 +367,7 @@ O limite DNS MAX_DNS_ANSWERS=32 foi backportado à branch integrada no commit 1b
 - O harness dispara HTML `input[type=file]` e, individualmente, `showOpenFilePicker`, `showSaveFilePicker`, `showDirectoryPicker` com `userGesture=true`. Para cada FSA picker exige evento com `frameId + mode=selectSingle`, sem `backendNodeId`, `requestId` ou `type`; exige Promise `AbortError` e mensagem exata `Intercepted by Page.setInterceptFileChooserDialog().`.
 - No último estado observado, o job ainda estava em fmt/lint/test/build; o step funcional não começou. Não há resultado Stable funcional ainda.
 - Mesmo um PASS deste diagnóstico prova cancelamento legado no renderer e nas APIs testadas, não equivalência a `mode=cancel` browser-process. R6/FR-014 não recebe PASS automático; qualquer aproveitamento requer análise de arquitetura/segurança e atualização do requisito/decisão aprovada.
+
+## Encerramento imutável — DEC-022
+
+M0012 está encerrada como DONE no escopo FR-014-MCP, com os sete ACs existentes em PASS. A missão não inclui Browser. **Não reabrir M0012 por qualquer motivo relacionado a Browser, licenças ou DNS.** O Browser será entregue por M0017A; os riscos de supply chain/licenciamento e DNS nativo serão auditados por M0017. Transferência de riscos não significa aceite. A PR #32 continua sujeita à revisão e aprovação de merge separadas; não há autorização de merge nem release nesta decisão.
