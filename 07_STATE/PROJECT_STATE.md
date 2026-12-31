@@ -2,7 +2,7 @@
 
 - Repositório: `lmacrifilho-prog/Capri`. Branch da decisão: `integration/M0012-browser-supply-chain`. PR #32 aberta/Draft, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - **M0012: DONE** exclusivamente para FR-014-MCP, 7/7 AC PASS. CR-0001/DEC-022 aprovada. A missão não será reaberta.
-- **M0013: READY**; suas dependências M0003, M0004 e M0009 estão DONE e M0012 não integra sua DAG.
+- **M0013: IN_PROGRESS** na branch `mission/M0013-computer-use-observe`; contratos read-only iniciais adicionados em Domain/Application, seis ACs em NOT_VERIFIED (0/6 PASS), CI Windows em validação. Dependências M0003/M0004/M0009 DONE; M0012 não integra sua DAG.
 - **M0017A: BLOCKED**, nova missão de Browser isolado, seis ACs próprios e gate fail-closed. Recebe FR-014-BROWSER (Must).
 - **M0017: BLOCKED**, depende de M0012 (MCP), M0014, M0015, M0016 e M0017A. Recebe auditoria final de R5 (licenças internas), R2/R8 (DNS nativo) e NFR-010.
 - FR-014 continua Must e fica satisfeito apenas quando FR-014-MCP/M0012 e FR-014-BROWSER/M0017A estiverem PASS.
