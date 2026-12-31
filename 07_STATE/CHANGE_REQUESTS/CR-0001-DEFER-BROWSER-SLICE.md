@@ -61,11 +61,11 @@ O browser isolado não estará disponível até a conclusão da missão futura. 
 
 ## Decisão e data
 
-**PENDENTE — nenhuma aprovação presumida.** A atualização factual de 2026-12-28 não aprova esta CR, não altera FR-014/PD-M0002-05 e não autoriza fechamento da missão.
+**APROVADA — DEC-022, em 2026-12-30 (America/Sao_Paulo).** O responsável aprovou expressamente a CR-0001 nesta conversa. A aprovação autoriza o desdobramento MCP/Browser e o encerramento definitivo de M0012 no escopo MCP; não autoriza merge, release, publicação nem alteração direta em `main`.
 
 ## Arquivos/IDs atualizados após aprovação
 
-Apenas após decisão expressa: `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`, `04_ROADMAP/ROADMAP.md`, `04_ROADMAP/PHASE_GATES.md`, `07_STATE/MISSION_BOARD.md`, M0012 e a nova missão futura. Até lá, nenhuma baseline é alterada.
+A decisão está refletida em `02_PRODUCT/REQUIREMENTS.md`, `02_PRODUCT/ACCEPTANCE_TRACEABILITY.md`, `02_PRODUCT/OPEN_PRODUCT_DECISIONS.md`, `04_ROADMAP/ROADMAP.md`, `04_ROADMAP/PHASE_GATES.md`, `05_MISSIONS/INDEX.md`, `05_MISSIONS/M0012_INTEGRACAO_EXTERNA_E_NAVEGADOR_MCP.md`, `05_MISSIONS/M0017A_BROWSER_ISOLADO_E_FILE_CHOOSER.md`, `05_MISSIONS/M0017_AUDITORIA_GERAL_SEGURANCA_E_TESTES_DE_SISTEMA.md`, `07_STATE/MISSION_BOARD.md`, `07_STATE/RISK_REGISTER.md`, `07_STATE/BACKLOG.md` e `01_GOVERNANCE/DECISION_LOG.md`. `M0012` não será reaberta; o trabalho Browser, R5 e R2/R8 permanece nas missões designadas, sem waiver.
 
 ## DECISÃO APROVADA — 2026-12-30
 
