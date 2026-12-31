@@ -96,12 +96,22 @@ impl BrowserDnsPinnedProxy {
             self.address
         );
 
-        // The remote debugging endpoint exists only in the opt-in CI fixture
-        // and binds explicitly to loopback on an ephemeral port.
         #[cfg(feature = "ci-browser-session-smoke")]
-        if std::env::var_os("CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING").is_some() {
-            return with_ci_remote_debugging(arguments, true);
-        }
+        let arguments = if std::env::var_os("CAPRI_CI_BROWSER_ENABLE_REMOTE_DEBUGGING").is_some() {
+            with_ci_remote_debugging(arguments, true)
+        } else {
+            arguments
+        };
+
+        // This feature flag is used only by a separate Windows CI experiment.
+        // It tests whether disabling local File System Access at the Blink
+        // feature layer can safely complement legacy HTML chooser cancellation.
+        #[cfg(feature = "ci-browser-session-smoke")]
+        let arguments = if std::env::var_os("CAPRI_CI_BROWSER_DISABLE_LOCAL_FSA").is_some() {
+            with_ci_local_file_system_access_disabled(arguments, true)
+        } else {
+            arguments
+        };
 
         arguments
     }
@@ -113,6 +123,15 @@ fn with_ci_remote_debugging(arguments: String, enabled: bool) -> String {
         format!(
             "{arguments} --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 --remote-allow-origins=*"
         )
+    } else {
+        arguments
+    }
+}
+
+#[cfg(any(feature = "ci-browser-session-smoke", test))]
+fn with_ci_local_file_system_access_disabled(arguments: String, enabled: bool) -> String {
+    if enabled {
+        format!("{arguments} --disable-features=FileSystemAccessLocal")
     } else {
         arguments
     }
@@ -580,6 +599,25 @@ mod tests {
         assert!(arguments.contains("--remote-debugging-port=0"));
         assert!(arguments.contains("--remote-allow-origins=*"));
         assert!(!arguments.contains("--remote-debugging-address=0.0.0.0"));
+    }
+
+    #[test]
+    fn local_file_system_access_remains_enabled_without_explicit_ci_opt_in() {
+        let arguments = "--proxy-server=http://127.0.0.1:43210".to_owned();
+        assert_eq!(
+            with_ci_local_file_system_access_disabled(arguments.clone(), false),
+            arguments
+        );
+    }
+
+    #[test]
+    fn local_file_system_access_can_be_disabled_for_the_isolated_ci_experiment() {
+        let arguments = with_ci_local_file_system_access_disabled(
+            "--proxy-server=http://127.0.0.1:43210".to_owned(),
+            true,
+        );
+        assert!(arguments.contains("--disable-features=FileSystemAccessLocal"));
+        assert!(!arguments.contains("--disable-blink-features"));
     }
 
     #[test]
