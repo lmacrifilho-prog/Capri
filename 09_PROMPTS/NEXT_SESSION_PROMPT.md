@@ -24,6 +24,16 @@ Execute exclusivamente **M0013 — Computer Use — inspeção somente leitura**
 
 Leia integralmente `AGENTS.md`, `AI_RULES.md`, `README.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `DEFINITION_OF_DONE.md`, `SECURITY_RULES.md`, `HUMAN_APPROVALS.md`, `DECISION_LOG.md`, os documentos de produto, arquitetura Windows/Computer Use, `04_ROADMAP/ROADMAP.md`, `PHASE_GATES.md`, `05_MISSIONS/INDEX.md`, a ficha M0013, `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e o handoff `HANDOFF_M0012_CLOSEOUT_TO_M0013_2026-12-30.md`.
 
+## Pesquisa técnica já realizada
+
+Leia `07_STATE/EVIDENCE/M0013/TECH_RESEARCH_01_READONLY_APIS_2026-12-30.md` integralmente. Candidatos:
+- UIA: `uiautomation 0.26.0`, apenas por facade privada, sem expor tipos crus; COM via `windows_core::init_mta` (uma vez) + `UIAutomation::new_direct()`; não chamar `UIAutomation::new()`.
+- Captura: `wgc 3.1.0`, apenas uma frame por HWND validado, cursor OFF, border ON, sem persistência; worker/timeout com slot retido em falha bloqueante.
+- Descoberta: raiz UIA, filhos imediatos, budgets; sem crate adicional até demonstrar necessidade.
+- Não adicionar OCR no primeiro slice; a divergência de escopo já está registrada.
+
+Nenhuma dessas dependências foi incorporada ainda. Confirmar Cargo feature set, MSRV, licença e CI antes de adicionar. Preservar `#![forbid(unsafe_code)]` e lint Cargo do projeto.
+
 ## Limites inegociáveis
 
 1. **Read-only de verdade:** não incluir API de clique, tecla, scroll mutável, digitação, clipboard write, processo arbitrário ou interação automatizada.
