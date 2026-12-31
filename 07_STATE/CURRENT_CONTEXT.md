@@ -1,16 +1,17 @@
 # CONTEXTO ATUAL — CAPRI / M0012
-**Atualizado em 2026-12-30 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
+**Atualizado em 2026-12-31 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
 
-- Repositório oficial: lmacrifilho-prog/Capri; missão ativa M0012.
-- PR #32: [aberta / Draft](https://github.com/lmacrifilho-prog/Capri/pull/32), branch integration/M0012-browser-supply-chain, base mission/M0012-discovery-integration, não mesclada. HEAD executável 64885e35dceb7f81f04e47c5d415131ff70b99a9. Main segue 4940282a88f95b113654cf379df26d96cdd484f2.
-- M0012 permanece IN_PROGRESS / NOT_READY_FOR_DONE. 7/7 AC PASS são somente do slice MCP; Browser FR-014/R6 é Must e segue OPEN/BLOCKED.
-- DNS Browser + MCP usam singleton shared_dns_resolution_gate() com uma vaga global. O worker bloqueante retém o permit após timeout do waiter; testes adicionados cobrem retenção/recuperação, exclusão mútua e limite de respostas Browser (32, rejeita 33ª). Feature graph mais recente #52871603639 está IN_PROGRESS; CI documental #52871603605 está QUEUED. A execução anterior #52871517168 foi cancelada por supersessão documental, não por falha funcional.
-- DNS permanece com residual: resolvedor do SO não pode ser interrompido à força e o limite de 32 respostas não impede alocação interna prévia do resolver. R2/R8 não são PASS.
-- Canary/Preview 162 passou em Windows 11 ARM64 nativo #52853293665, com proxy, evento browser-process e os três FSA pickers cancelados. Isso não prova Stable/Evergreen. A tentativa Stable #52852566002 falhou antes do probe por Rustfmt; a revalidação isolada #52870849641 está em execução.
-- Chromium upstream distingue cancel=true renderer/legacy de mode="cancel" browser-process; não tratar como equivalentes. A navegação segue fail-closed se o runtime de produção não comprovar o evento moderno.
-- Supply chain: CI #52869045330 gerou zbus 6.11.1; audit RustSec e quatro SBOMs passaram, mas o Windows x64/AVIF ainda está em validação. Não integrar lockfile antes de validar a mesma cópia.
-- R5 OPEN: licenças dos quatro crates Capri aguardam decisão do titular. CR-0001 DRAFT/AWAITING HUMAN DECISION; FR-014 segue Must. B-008 GATED: sem tools/call, resources/read, OAuth/bearer, STDIO, browser pessoal ou grants Sensitive/Destructive.
-- Não alterar main, mesclar, fechar PR, publicar release, aceitar risco/advisory ou promover AC sem evidência e autorização aplicáveis.
+- Repositório: `lmacrifilho-prog/Capri`; PR #32 [Draft/open/não mesclada](https://github.com/lmacrifilho-prog/Capri/pull/32), branch `integration/M0012-browser-supply-chain`, HEAD `40f2f04d7f76ec2473d2255af3e14bed7ef73257`. `main` `4940282a88f95b113654cf379df26d96cdd484f2`, intacta.
+- M0012 segue `IN_PROGRESS / NOT_READY_FOR_DONE`; 7/7 AC PASS continuam só no slice MCP. FR-014/R6 Browser Must e OPEN/BLOCKED. R5 OPEN por decisão de licença; R2/R8 mantêm residual DNS.
+- `Cargo.lock` da PR tem blob SHA `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`, idêntico ao arquivo validado na branch de remediação. CI #52869045330 SUCCESS: audit RustSec sem advisory, 4 SBOM CycloneDX 1.6, Windows x64 workspace/test/build Release, 139 testes de infraestrutura, Ollama real, lifecycle de janela e compilação AVIF passaram. Relatório: `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.
+- Nova CI no HEAD corrigido: [#52872680126](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680126) com x64, GUI Windows 11 e RustSec/SBOM; feature graph [#52872680241](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680241). Revalidar os estados atuais antes de qualquer ação.
+- DNS Browser+MCP usam singleton `shared_dns_resolution_gate()`, um worker global; o permit pertence ao worker bloqueante além do timeout do waiter. Browser testa empty/dedup/32/33. R2/R8 seguem residuais: resolver do SO não é cancelável à força; limite 32 só atua sobre a iteração dos resultados retornados.
+- Canary/Preview 162 em Windows 11 ARM64 [CI #52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665) passou FSA; isso não valida Evergreen Stable.
+- Stable 159.0.4402.78 [CI #52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) segue em fmt/lint/test/build. O probe legado está pronto para rodar: Capri configura `cancel=true`; harness secundário apenas observa; HTML e três FSA pickers exigem evento + `AbortError` e mensagem exata. Sem resultado funcional até o último snapshot.
+- Não equiparar `cancel=true` (renderer legacy) a `mode="cancel"` (browser-process). Mesmo uma prova positiva no legado não fecha automaticamente FR-014/R6.
+- R5: `capri-desktop`, `capri-domain`, `capri-application`, `capri-infrastructure` seguem sem licença declarada; não inferir ou editar. CR-0001 aguarda decisão humana.
+- B-008 GATED; sem `tools/call`, `resources/read`, OAuth/bearer, STDIO, browser pessoal, grants Sensitive/Destructive.
+- Não alterar `main`, mesclar PR #32, marcar Ready, publicar release, aceitar riscos ou promover critérios sem evidência e autorização aplicáveis.
 
 ---
 
