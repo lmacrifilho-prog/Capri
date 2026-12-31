@@ -605,6 +605,9 @@ try {
         if ($expectLocalFsaDisabled -and $localFsaDisableFlagProcesses.Count -lt 1) {
             throw "The embedded WebView2 browser process did not receive --disable-features=FileSystemAccessLocal."
         }
+        if (-not $expectLocalFsaDisabled -and $localFsaDisableFlagProcesses.Count -gt 0) {
+            throw "FileSystemAccessLocal was unexpectedly disabled in a diagnostic that did not request the opt-in flag."
+        }
         if ($expectLocalFsaDisabled) {
             Write-Host "PASS: the running embedded WebView2 browser process received the FileSystemAccessLocal disable feature flag."
         }
@@ -983,21 +986,25 @@ try {
             "Transport=loopback CDP used only to trigger and await FSA promises",
             "ApplicationPolicy=Capri configured legacy enabled=true,cancel=true",
             "ObserverPolicy=read-only; no Page interception command; no file paths or accept commands",
-            "ObserverPageEnableEventSubscription=enableFileChooserOpenedEvent true; event delivery only"
+            "FsaFeatureDisableExperiment=$expectLocalFsaDisabled"
         )
         $fsaCommandId = 10
         try {
             $fsaSocket.ConnectAsync($devToolsUri, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
-            # Subscribe this read-only session to chooser events even though it does not own interception.
-            # enableFileChooserOpenedEvent changes event delivery only; it does not set/cancel a file picker.
-            Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{ enableFileChooserOpenedEvent = $true }
-            $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
-            $fsaCommandId++
-            $fsaPageEnableError = $fsaPageEnabled.PSObject.Properties["error"]
-            if ($fsaPageEnableError) {
-                throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
+            if (-not $expectLocalFsaDisabled) {
+                # Subscribe this read-only session to chooser events even though it does not own interception.
+                # enableFileChooserOpenedEvent changes event delivery only; it does not set/cancel a file picker.
+                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Page.enable" -Parameters @{ enableFileChooserOpenedEvent = $true }
+                $fsaPageEnabled = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
+                $fsaCommandId++
+                $fsaPageEnableError = $fsaPageEnabled.PSObject.Properties["error"]
+                if ($fsaPageEnableError) {
+                    throw ("FSA observer Page.enable failed: " + ($fsaPageEnableError.Value | ConvertTo-Json -Compress))
+                }
+                Write-Host "PASS: FSA CDP socket is observational only; it does not set or disable file chooser interception."
+            } else {
+                Write-Host "PASS: no FSA picker is triggered; the test only inspects API availability after verifying the process flag."
             }
-            Write-Host "PASS: FSA CDP socket is observational only; it does not set or disable file chooser interception."
 
             if ($expectLocalFsaDisabled) {
                 $disabledApiExpression = 'JSON.stringify({ isSecureContext: window.isSecureContext, showOpenFilePicker: typeof window.showOpenFilePicker, showSaveFilePicker: typeof window.showSaveFilePicker, showDirectoryPicker: typeof window.showDirectoryPicker })'
@@ -1032,108 +1039,108 @@ try {
                 Write-Host "PASS: FileSystemAccessLocal is disabled in the embedded runtime; all three local FSA picker APIs are absent from the secure page."
             } else {
                 foreach ($probe in $fsaPickerProbes) {
-                    $script:CapriEmbeddedChooserEvent = $null
-                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
-                    expression = $probe.Expression
-                    userGesture = $true
-                    returnByValue = $true
-                }
-                $triggerResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
-                $fsaCommandId++
-                $triggerError = $triggerResponse.PSObject.Properties["error"]
-                if ($triggerError) {
-                    throw ("{0} trigger failed: {1}" -f $probe.Api, ($triggerError.Value | ConvertTo-Json -Compress -Depth 8))
-                }
-                $triggerResultProperty = $triggerResponse.PSObject.Properties["result"]
-                $triggerRemoteObject = if ($triggerResultProperty) { $triggerResultProperty.Value } else { $null }
-                $triggerNestedResultProperty = if ($triggerRemoteObject) { $triggerRemoteObject.PSObject.Properties["result"] } else { $null }
-                $triggerValueProperty = if ($triggerNestedResultProperty -and $triggerNestedResultProperty.Value) {
-                    $triggerNestedResultProperty.Value.PSObject.Properties["value"]
-                } else {
-                    $null
-                }
-                if (-not $triggerValueProperty -or $triggerValueProperty.Value -cne "triggered") {
-                    $actualTrigger = if ($triggerValueProperty) { $triggerValueProperty.Value } else { "missing" }
-                    throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
-                }
-
-                # Legacy cancel=true is applied inside InspectorPageAgent. The FSA
-                # implementation calls the FileChooserOpened probe before creating a native
-                # picker; with Page.enable event delivery enabled, require that exact event
-                # as well as the AbortError promise result below.
-                $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
-                while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
-                    try {
-                        $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 2
-                        $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
-                        if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
-                            $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
-                            if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
-                        }
+                        $script:CapriEmbeddedChooserEvent = $null
+                    Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
+                        expression = $probe.Expression
+                        userGesture = $true
+                        returnByValue = $true
                     }
-                    catch [System.OperationCanceledException] { continue }
-                }
-                $fsaEvent = $script:CapriEmbeddedChooserEvent
-                $fsaEventObserved = $null -ne $fsaEvent
-                $fsaEventJson = if ($fsaEventObserved) {
-                    $fsaEvent | ConvertTo-Json -Compress -Depth 12
-                } else { "not-observed" }
-                if (-not $fsaEventObserved) {
-                    throw ("{0} did not emit Page.fileChooserOpened under the app-owned legacy cancel=true policy." -f $probe.Api)
-                }
-                $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
-                # Blink's legacy InspectorPageAgent emits frameId + mode for FSA
-                # pickers. With the default options used here, multiple=false maps to
-                # selectSingle. Unlike input[type=file], element=null means no
-                # backendNodeId; legacy mode has neither type nor requestId.
-                if (-not ($fsaEventProperties -contains "frameId") -or
-                    $fsaEvent.mode -cne "selectSingle" -or
-                    ($fsaEventProperties -contains "backendNodeId") -or
-                    ($fsaEventProperties -contains "requestId") -or
-                    ($fsaEventProperties -contains "type")) {
-                    throw ("{0} did not emit the expected legacy FSA event shape (frameId + mode=selectSingle; no DOM node, requestId or browser-process type): {1}" -f $probe.Api, $fsaEventJson)
-                }
+                    $triggerResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId
+                    $fsaCommandId++
+                    $triggerError = $triggerResponse.PSObject.Properties["error"]
+                    if ($triggerError) {
+                        throw ("{0} trigger failed: {1}" -f $probe.Api, ($triggerError.Value | ConvertTo-Json -Compress -Depth 8))
+                    }
+                    $triggerResultProperty = $triggerResponse.PSObject.Properties["result"]
+                    $triggerRemoteObject = if ($triggerResultProperty) { $triggerResultProperty.Value } else { $null }
+                    $triggerNestedResultProperty = if ($triggerRemoteObject) { $triggerRemoteObject.PSObject.Properties["result"] } else { $null }
+                    $triggerValueProperty = if ($triggerNestedResultProperty -and $triggerNestedResultProperty.Value) {
+                        $triggerNestedResultProperty.Value.PSObject.Properties["value"]
+                    } else {
+                        $null
+                    }
+                    if (-not $triggerValueProperty -or $triggerValueProperty.Value -cne "triggered") {
+                        $actualTrigger = if ($triggerValueProperty) { $triggerValueProperty.Value } else { "missing" }
+                        throw ("{0} did not start a supported picker probe: {1}" -f $probe.Api, $actualTrigger)
+                    }
 
-                $promiseExpression = "window.$($probe.ResultVariable)"
-                Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
-                    expression = $promiseExpression
-                    awaitPromise = $true
-                    returnByValue = $true
-                }
-                $promiseResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId -TimeoutSeconds 10
-                $fsaCommandId++
-                $promiseError = $promiseResponse.PSObject.Properties["error"]
-                if ($promiseError) {
-                    throw ("{0} cancellation promise failed: {1}" -f $probe.Api, ($promiseError.Value | ConvertTo-Json -Compress -Depth 8))
-                }
-                $promiseResultProperty = $promiseResponse.PSObject.Properties["result"]
-                $promiseRemoteObject = if ($promiseResultProperty) { $promiseResultProperty.Value } else { $null }
-                $promiseNestedResultProperty = if ($promiseRemoteObject) { $promiseRemoteObject.PSObject.Properties["result"] } else { $null }
-                $promiseValueProperty = if ($promiseNestedResultProperty -and $promiseNestedResultProperty.Value) {
-                    $promiseNestedResultProperty.Value.PSObject.Properties["value"]
-                } else {
-                    $null
-                }
-                $actualPromiseResult = if ($promiseValueProperty) {
-                    [string]$promiseValueProperty.Value
-                } else {
-                    ""
-                }
-                try {
-                    $promiseDiagnostic = $actualPromiseResult | ConvertFrom-Json -ErrorAction Stop
-                }
-                catch {
-                    throw ("{0} returned an invalid FSA promise diagnostic: {1}" -f $probe.Api, $actualPromiseResult)
-                }
-                if ($promiseDiagnostic.name -cne "AbortError") {
-                    throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
-                }
-                if ($promiseDiagnostic.message -cne "Intercepted by Page.setInterceptFileChooserDialog().") {
-                    throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
-                }
+                    # Legacy cancel=true is applied inside InspectorPageAgent. The FSA
+                    # implementation calls the FileChooserOpened probe before creating a native
+                    # picker; with Page.enable event delivery enabled, require that exact event
+                    # as well as the AbortError promise result below.
+                    $fsaEventDeadline = [DateTime]::UtcNow.AddSeconds(10)
+                    while ([DateTime]::UtcNow -lt $fsaEventDeadline -and -not $script:CapriEmbeddedChooserEvent) {
+                        try {
+                            $fsaMessage = Receive-CapriEmbeddedCdpMessage -Socket $fsaSocket -TimeoutSeconds 2
+                            $fsaMessageMethod = $fsaMessage.PSObject.Properties["method"]
+                            if ($fsaMessageMethod -and $fsaMessageMethod.Value -eq "Page.fileChooserOpened") {
+                                $fsaParamsProperty = $fsaMessage.PSObject.Properties["params"]
+                                if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
+                            }
+                        }
+                        catch [System.OperationCanceledException] { continue }
+                    }
+                    $fsaEvent = $script:CapriEmbeddedChooserEvent
+                    $fsaEventObserved = $null -ne $fsaEvent
+                    $fsaEventJson = if ($fsaEventObserved) {
+                        $fsaEvent | ConvertTo-Json -Compress -Depth 12
+                    } else { "not-observed" }
+                    if (-not $fsaEventObserved) {
+                        throw ("{0} did not emit Page.fileChooserOpened under the app-owned legacy cancel=true policy." -f $probe.Api)
+                    }
+                    $fsaEventProperties = @($fsaEvent.PSObject.Properties.Name)
+                    # Blink's legacy InspectorPageAgent emits frameId + mode for FSA
+                    # pickers. With the default options used here, multiple=false maps to
+                    # selectSingle. Unlike input[type=file], element=null means no
+                    # backendNodeId; legacy mode has neither type nor requestId.
+                    if (-not ($fsaEventProperties -contains "frameId") -or
+                        $fsaEvent.mode -cne "selectSingle" -or
+                        ($fsaEventProperties -contains "backendNodeId") -or
+                        ($fsaEventProperties -contains "requestId") -or
+                        ($fsaEventProperties -contains "type")) {
+                        throw ("{0} did not emit the expected legacy FSA event shape (frameId + mode=selectSingle; no DOM node, requestId or browser-process type): {1}" -f $probe.Api, $fsaEventJson)
+                    }
 
-                $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; FsaEventShape=frameId+mode-selectSingle; FrameIdPresent=true; ModePresent=true; Mode=selectSingle; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
-                Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's enabled=true,cancel=true policy." -f $probe.Api)
+                    $promiseExpression = "window.$($probe.ResultVariable)"
+                    Send-CapriEmbeddedCdpCommand -Socket $fsaSocket -Id $fsaCommandId -Method "Runtime.evaluate" -Parameters @{
+                        expression = $promiseExpression
+                        awaitPromise = $true
+                        returnByValue = $true
+                    }
+                    $promiseResponse = Wait-CapriEmbeddedCdpResponse -Socket $fsaSocket -Id $fsaCommandId -TimeoutSeconds 10
+                    $fsaCommandId++
+                    $promiseError = $promiseResponse.PSObject.Properties["error"]
+                    if ($promiseError) {
+                        throw ("{0} cancellation promise failed: {1}" -f $probe.Api, ($promiseError.Value | ConvertTo-Json -Compress -Depth 8))
+                    }
+                    $promiseResultProperty = $promiseResponse.PSObject.Properties["result"]
+                    $promiseRemoteObject = if ($promiseResultProperty) { $promiseResultProperty.Value } else { $null }
+                    $promiseNestedResultProperty = if ($promiseRemoteObject) { $promiseRemoteObject.PSObject.Properties["result"] } else { $null }
+                    $promiseValueProperty = if ($promiseNestedResultProperty -and $promiseNestedResultProperty.Value) {
+                        $promiseNestedResultProperty.Value.PSObject.Properties["value"]
+                    } else {
+                        $null
+                    }
+                    $actualPromiseResult = if ($promiseValueProperty) {
+                        [string]$promiseValueProperty.Value
+                    } else {
+                        ""
+                    }
+                    try {
+                        $promiseDiagnostic = $actualPromiseResult | ConvertFrom-Json -ErrorAction Stop
+                    }
+                    catch {
+                        throw ("{0} returned an invalid FSA promise diagnostic: {1}" -f $probe.Api, $actualPromiseResult)
+                    }
+                    if ($promiseDiagnostic.name -cne "AbortError") {
+                        throw ("{0} was not canceled with AbortError; result={1}" -f $probe.Api, $actualPromiseResult)
+                    }
+                    if ($promiseDiagnostic.message -cne "Intercepted by Page.setInterceptFileChooserDialog().") {
+                        throw ("{0} did not take Blink's legacy pre-picker cancellation path; expected the exact interception message, got: {1}" -f $probe.Api, $promiseDiagnostic.message)
+                    }
+
+                    $fsaEvidence += "API=$($probe.Api); Promise=AbortError; Message=Intercepted by Page.setInterceptFileChooserDialog().; PageFileChooserEventObserved=true; FsaEventShape=frameId+mode-selectSingle; FrameIdPresent=true; ModePresent=true; Mode=selectSingle; TypePresent=false; BackendNodeIdPresent=false; RequestIdPresent=false; Event=$fsaEventJson"
+                    Write-Host ("PASS: {0} emitted the expected legacy FSA chooser event and rejected with the exact pre-picker interception AbortError under Capri's enabled=true,cancel=true policy." -f $probe.Api)
                 }
             }
         }
