@@ -726,30 +726,60 @@ try {
             ).GetAwaiter().GetResult()
         }
 
+        $script:CapriEmbeddedCdpReceiveState = $null
         function Receive-CapriEmbeddedCdpMessage {
             param(
                 [System.Net.WebSockets.ClientWebSocket] $Socket,
                 [int] $TimeoutSeconds = 5
             )
-            $stream = [System.IO.MemoryStream]::new()
-            $buffer = [byte[]]::new(8192)
-            $cancellation = [System.Threading.CancellationTokenSource]::new()
-            $cancellation.CancelAfter([TimeSpan]::FromSeconds($TimeoutSeconds))
-            try {
-                do {
-                    $segment = [System.ArraySegment[byte]]::new($buffer)
-                    $result = $Socket.ReceiveAsync($segment, $cancellation.Token).GetAwaiter().GetResult()
-                    if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
-                        throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
-                    }
-                    $stream.Write($buffer, 0, $result.Count)
-                } while (-not $result.EndOfMessage)
+
+            # ClientWebSocket may abort the entire connection when a pending
+            # ReceiveAsync is cancelled. Keep the same receive task and buffer
+            # alive across observer timeouts instead of cancelling the token.
+            if (-not $script:CapriEmbeddedCdpReceiveState -or
+                -not [object]::ReferenceEquals($script:CapriEmbeddedCdpReceiveState.Socket, $Socket)) {
+                $script:CapriEmbeddedCdpReceiveState = [pscustomobject]@{
+                    Socket = $Socket
+                    Buffer = [byte[]]::new(8192)
+                    Stream = [System.IO.MemoryStream]::new()
+                    PendingReceive = $null
+                }
             }
-            finally {
-                $cancellation.Dispose()
+
+            $state = $script:CapriEmbeddedCdpReceiveState
+            $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+            while ($true) {
+                if (-not $state.PendingReceive) {
+                    $segment = [System.ArraySegment[byte]]::new($state.Buffer)
+                    $state.PendingReceive = $Socket.ReceiveAsync(
+                        $segment,
+                        [System.Threading.CancellationToken]::None
+                    )
+                }
+
+                $remaining = $deadline - [DateTime]::UtcNow
+                if ($remaining -le [TimeSpan]::Zero -or -not $state.PendingReceive.Wait($remaining)) {
+                    # The underlying receive remains pending and will be reused
+                    # by the next call; do not cancel it or abort the WebSocket.
+                    throw [System.TimeoutException]::new(
+                        "Timed out waiting for an embedded WebView2 CDP message."
+                    )
+                }
+
+                $result = $state.PendingReceive.GetAwaiter().GetResult()
+                $state.PendingReceive = $null
+                if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+                    throw "Embedded WebView2 CDP WebSocket closed unexpectedly."
+                }
+                $state.Stream.Write($state.Buffer, 0, $result.Count)
+
+                if ($result.EndOfMessage) {
+                    $json = [System.Text.Encoding]::UTF8.GetString($state.Stream.ToArray())
+                    $state.Stream.Dispose()
+                    $state.Stream = [System.IO.MemoryStream]::new()
+                    return ($json | ConvertFrom-Json -Depth 64)
+                }
             }
-            $json = [System.Text.Encoding]::UTF8.GetString($stream.ToArray())
-            return ($json | ConvertFrom-Json -Depth 64)
         }
 
         $script:CapriEmbeddedChooserEvent = $null
@@ -764,7 +794,7 @@ try {
                 try {
                     $message = Receive-CapriEmbeddedCdpMessage -Socket $Socket -TimeoutSeconds 5
                 }
-                catch [System.OperationCanceledException] {
+                catch [System.TimeoutException] {
                     continue
                 }
                 $messageMethod = $message.PSObject.Properties["method"]
@@ -1000,7 +1030,7 @@ try {
                             if ($fsaParamsProperty) { $script:CapriEmbeddedChooserEvent = $fsaParamsProperty.Value }
                         }
                     }
-                    catch [System.OperationCanceledException] { continue }
+                    catch [System.TimeoutException] { continue }
                 }
                 $fsaEvent = $script:CapriEmbeddedChooserEvent
                 $fsaEventObserved = $null -ne $fsaEvent
