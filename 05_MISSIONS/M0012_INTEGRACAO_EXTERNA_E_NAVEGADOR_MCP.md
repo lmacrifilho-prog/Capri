@@ -3,7 +3,7 @@
 **Fase:** P03  
 **Ordem:** 11  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — o slice MCP mantém 7/7 AC PASS dentro do escopo documentado; PR #32 permanece Draft e não mesclada. O Browser FR-014/R6 continua Must e bloqueado. A matriz 2026-12-30 confirma que Stable 159 e Beta 160 não anunciam mode; Dev 161 e Canary 162 anunciam, mas os resultados iniciais de FSA ainda requerem revalidação com a Capri como único configurador. As CI de cancel=true no Stable 159 e de mode moderno app-owned no Dev 161 estão em fila; nenhum PASS de produção foi concedido. O backport DNS limita respostas únicas a 32, sem resolver a natureza bloqueante de ToSocketAddrs. R5/licenças, resíduos R2/R8 e CR-0001 continuam pendentes.
+**Estado atual:** IN_PROGRESS / NOT_READY_FOR_DONE — 7/7 AC PASS somente no slice MCP; PR #32 permanece Draft e não mesclada. Browser FR-014/R6 continua Must e OPEN/BLOCKED. Canary/Preview 162 passou em Windows 11 ARM64 nativo com sessão app-owned, proxy DNS-pinado e os três FSA pickers cancelados; isso não comprova Evergreen/Stable. Stable 159 foi verificado e não anuncia mode; o experimento cancel=true anterior parou antes do probe por Rustfmt, e uma revalidação isolada está em execução. Browser e MCP agora usam um único gate DNS por processo; worker bloqueante retém o permit após timeout e testes de fronteira Browser cobrem 32/33 respostas. O resolver do SO continua não cancelável; R2/R8 permanecem com residual. RustSec/SBOM passaram para zbus 6.11.1, mas falta validar a mesma cópia do lockfile no Windows/AVIF. R5/licenças e CR-0001 continuam pendentes.
 **Dependências:** M0009, M0011  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -319,3 +319,28 @@ Foram iniciadas duas revalidações isoladas: CI #52841866580 para Stable cancel
 A CI integrada #52580734603, no HEAD 1bf1cec, passou Windows x64 e RustSec/SBOM, mas falhou no Browser smoke Windows 11 com Evergreen Stable 159 em enabled=false. A navegação permaneceu bloqueada. R6/FR-014-BROWSER continua OPEN / BLOCKED; PR #32 Draft, main inalterada.
 
 O limite DNS MAX_DNS_ANSWERS=32 foi backportado à branch integrada no commit 1bf1cec após CI isolada #52578593773 passar fmt, Clippy, testes e Release. A alteração limita respostas DNS únicas antes de construir o cliente; não cancela ToSocketAddrs à força. R2/R8 permanecem com residual.
+
+
+## 27. Atualização integrada — DNS compartilhado, Browser e supply chain / 2026-12-30
+
+### 27.1 DNS compartilhado e testes
+
+- HEAD de integração em validação: 64885e35dceb7f81f04e47c5d415131ff70b99a9; os commits DNS da branch trazem o mesmo shared_dns_resolution_gate() para MCP Streamable HTTP e Browser proxy. O singleton contém um permit por processo; o worker spawn_blocking mantém a permissão até a resolução nativa terminar, mesmo após timeout do waiter.
+- Teste global mcp_and_browser_share_one_process_wide_dns_slot verifica que os dois consumidores compartilham a mesma instância e não iniciam duas resoluções simultâneas. O Browser também cobre resposta vazia, deduplicação/ordenação, aceitação de 32 respostas únicas e rejeição na 33ª. Nenhuma dependência nova foi adicionada.
+- Feature graph #52870521647 SUCCESS. CI principal #52870521707 estava em execução na última consulta: Windows x64, Windows 11 GUI/Evergreen e RustSec/SBOM.
+- R2/R8 seguem mitigados com residual: ToSocketAddrs não pode ser cancelado à força; um resolver preso retém o único slot; a aplicação do limite 32 ocorre na iteração dos endereços retornados pelo SO e não controla eventual alocação interna do resolver. Não promover para PASS.
+
+### 27.2 Evidência WebView2 e investigação do modo legado
+
+- CI #52853293665 SUCCESS em Windows 11 ARM64 nativo com WebView2 Canary/Preview 162.0.4496.0: Browser isolado, HTTPS CONNECT via proxy DNS-pinado, evento browser-process moderno, showOpenFilePicker, showSaveFilePicker e showDirectoryPicker cancelados com AbortError, cleanup e ExitCode 0. Evidência: 07_STATE/EVIDENCE/M0012/CI-RUN-52853293665-CANARY162-WINDOWS11-ARM64-2026-12-30.md, artifact #18288215186.
+- Escopo limitado a Preview/Canary: não prova Evergreen/Stable. A tentativa #52852566002 instalou/verificou Stable 159.0.4402.78, mas parou em cargo fmt --check antes do probe funcional. O formato foi corrigido na branch isolada; revalidação #52870849641 em execução.
+- A análise do Chromium upstream distingue o parâmetro legado cancel=true no InspectorPageAgent (renderer) do mode="cancel" no PageHandler (browser process). O schema Stable 159 observado não anuncia mode. Referências: [InspectorPageAgent](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/core/inspector/inspector_page_agent.cc), [PageHandler](https://chromium.googlesource.com/chromium/src/+/main/content/browser/devtools/protocol/page_handler.cc) e [Page.pdl](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/public/devtools_protocol/domains/Page.pdl). Esta análise orienta os testes; não substitui a prova do runtime específico. Não tratar o cancelamento legado como equivalente ao browser-process nem liberar navegação por fallback.
+- R6/FR-014 Browser continuam OPEN/BLOCKED. Nenhum AC é promovido.
+
+### 27.3 Supply chain — zbus
+
+- A CI #52869045330 atualizou zbus e zbus_macros para 6.11.1; cargo audit --deny warnings passou e quatro SBOMs CycloneDX 1.6 foram validadas/publicadas no artifact #18290675358.
+- A validação Windows x64 com o exato lockfile auditado e a compilação do smoke AVIF ainda estavam em execução. Não copiar/integrar Cargo.lock antes de esses gates passarem.
+- R5 permanece OPEN: licenças dos quatro crates internos Capri não foram presumidas; decisão do titular continua necessária.
+
+**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; PR #32 Draft/open; CR-0001 aguarda decisão humana; B-008 GATED; main inalterada. Nenhum risco/AC foi fechado artificialmente.
