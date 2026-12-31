@@ -1,44 +1,41 @@
-# PROMPT DE CONTINUIDADE — CAPRI / REVISÃO FORMAL M0011
+# PROMPT DE CONTINUIDADE — CAPRI / M0013 COMPUTER USE READ-ONLY
 
-Reconcilie o estado real no GitHub antes de qualquer edição; outros agentes podem atuar simultaneamente. Preserve toda alteração concorrente e use SHA esperado ao atualizar refs.
+Retome exclusivamente a missão M0013. Reconcilie o estado real do GitHub antes de editar; preserve alterações concorrentes. Não reabra M0012.
 
-## Snapshot validado em 2026-12-24
+## Estado validado em 2026-12-30 (America/Sao_Paulo)
 
-- Repositório: https://github.com/lmacrifilho-prog/Capri
-- Branch: `mission/M0011-agent-orchestration`.
-- Commit de código validado: `5638c50e8d18983f0640762a092e268dd3ec243b`.
-- CI PR #13 / run #1220 / ID `51604853499`: **2/2 SUCCESS** (Windows x64 e Windows 11 Enterprise ARM64 host / x64 target), Rust/Cargo 1.100.1.
-- Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90, skill_catalog_import 1 — **286/286 testes por target**.
-- Rustfmt, Clippy `-D warnings`, workspace tests e Release build passaram nos dois ambientes.
-- Quatro testes novos passaram: três de hierarquia pai-filho e um de watchdog/deadline real do runner.
-- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming `/api/chat`: 1/1 PASS no x64.
-- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316); ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`.
-- Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar individuais e Retomar separados, nenhum acionado.
-- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-01..07 **7/7 PASS**, com AC-02 reancorado no CI #1220.
-- Main: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- PR #13: aberta, Draft, não mesclada, base `mission/M0009-controlled-tool-execution`.
-- M0011: **IN_REVIEW**, não DONE. B-008 continua GATED. M0012 não iniciada.
+- Repo: https://github.com/lmacrifilho-prog/Capri
+- Branch ativa: `mission/M0013-computer-use-read-only-independent-base`.
+- Base: `mission/M0009-controlled-tool-execution` em `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Último commit de código com formatação ajustada: `b494dfed9728b08386ef7d6dfe098daa7e249239`.
+- CI #1804 / run `52887096765` foi disparada nesse commit; consultar estado, jobs e logs antes de continuar. CI anterior #1797 / run `52886522157` falhou somente em `cargo fmt --all -- --check` nos arquivos novos; o smoke crate passou.
+- Main: `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). Não fazer merge ou release.
+- M0013: IN_PROGRESS, 0/6 AC PASS, seis NOT_VERIFIED. Dependências M0003/M0004/M0009 estão DONE por evidência; não depende de M0012.
 
-## Próximo gate obrigatório
+## Implementação já presente
 
-Fazer revisão formal independente do diff/PR #13 e reconciliar comentários/findings. A CI #1220 valida o código até `5638c50`; se houver qualquer commit de código posterior, executar nova CI 2/2 antes de preservar os PASS afetados. Documentação Markdown posterior não invalida a CI de código.
+- `crates/capri-domain/src/computer_use.rs`: tipos read-only, ids opacos, snapshots de janela e UIA, validação de árvore, proteção de password, limite de captura BGRA e hard caps; testes unitários.
+- `crates/capri-application/src/computer_use.rs`: `ReadOnlyDesktopPort` com apenas enumerar, inspecionar e capturar; serviço que valida identity/limits/tree/frame; testes com fake adapter.
+- Ambos os `lib.rs` expõem o módulo.
+- Nenhuma dependência nova; `Cargo.lock` não alterado.
+- Ainda não existe adapter Windows real, worker COM MTA, implementação UI Automation, Windows Graphics Capture ou integração GPUI. Não alegar funcionalidade nem promover AC.
 
-Antes de editar:
-1. Consultar PR #13, HEAD da branch, base, main, reviews, comentários e CI atual.
-2. Conferir se todos os commits posteriores ao código validado são exclusivamente Markdown.
-3. Se outro agente moveu a branch, reconciliar o diff antes de qualquer escrita.
+## Governança obrigatória
 
-## Limites técnicos e riscos residuais
+- DEC-022 / CR-0001 aprovada: M0012 DONE apenas para MCP (7/7 PASS), jamais reabrir.
+- Browser permanece Must em FR-014-BROWSER e pertence à M0017A; manter bloqueado/fail-closed.
+- R5/licenças internas e R2/R8/DNS transferidos à M0017, sem aceite.
+- PR #32 continua Draft/open/não mesclada; PR #34 é independente.
+- Não adicionar APIs de clique/tecla/Invoke/Select/SetValue no modo OBSERVE; não enfraquecer gates.
 
-- O runner usa paralelismo limitado para tarefas independentes de leitura; capacidades mutáveis/rede/desktop são exclusivas.
-- Scheduler mantém tarefas-filhas elegíveis após o sucesso do pai e bloqueia após falha; deadline é aplicado por watchdog durante execução.
-- Cancelamento é cooperativo. Worker ativo só é terminalizado quando o executor confirma encerramento; sem kill forçado.
-- Journal e checkpoint são stores SQLite separados; audit-before-checkpoint, replay idempotente e restore fail-closed mitigam, mas não removem completamente o risco de atomicidade entre arquivos.
-- B-008 permanece GATED; não criar grants Sensitive/Destructive nem ativar capacidades sensíveis.
+## Próximos passos
 
-## Governança
+1. Inspecionar CI #1804 / run 52887096765 e corrigir formatação, Clippy, compilação ou testes; atualizar evidência com SHA e logs. Não assumir que a formatação corrigida implica CI verde.
+2. Se Windows x64 passar, abrir uma PR Draft para base `mission/M0009-controlled-tool-execution` e branch atual para disparar o job Windows 11 GUI. Não mesclar.
+3. Revisar integralmente o diff contra a base; depois implementar o adapter Windows em `capri-infrastructure`. UI Automation deve rodar em thread MTA dedicada, sem objetos COM/handles crus atravessando fronteiras; revalidar HWND/PID/start-time em cada ação de observação.
+4. Captura precisa ser transitória, limitada e não persistida por padrão; preservar falhas explícitas e estados UNKNOWN em alvos stale/ambíguos.
+5. Completar testes de integração Windows que provem que OBSERVE não injeta input e não altera estado externo.
+6. Atualizar cada AC somente quando houver evidência direta; manter todos NOT_VERIFIED enquanto adapter real e testes faltarem.
+7. Atualizar `07_STATE/CURRENT_CONTEXT.md`, `MISSION_BOARD.md`, `PROJECT_STATE.md`, evidências e este prompt no final de cada ciclo.
 
-- Não converter a PR #13 de Draft para Ready.
-- Não fazer merge, não alterar main, base da PR ou visibilidade do repositório sem autorização humana explícita.
-- Não iniciar M0012 automaticamente. O próximo gate é revisão independente formal e decisão humana da PR #13.
-- Findings devem registrar gravidade, arquivo/linha, reprodução, impacto e correção mínima. Não enfraquecer controles para obter PASS.
+Não faça merge, não publique, não altere main, não conceda capacidade de mutação e não reabra M0012. Pare no limite seguro caso uma implementação exija weakening de segurança ou permissão não aprovada.
