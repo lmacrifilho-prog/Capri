@@ -452,3 +452,12 @@
 - R5, R2 e R8 continuam sem encerramento/aceite por transferência. R6/Browser continua OPEN/BLOCKED sob M0017A.
 - Repositório oficial: `lmacrifilho-prog/Capri`; branch candidata M0012: `integration/M0012-browser-supply-chain`; PR #32 permanece Draft/open/não mesclada. `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`.
 - **M0013 está IN_PROGRESS** na branch `mission/M0013-computer-use-observe`, criada sobre a base de governança DEC-022 `cdf242063e359c1d745dc6ba02bcae6c25c429ab`; a inspeção técnica está começando, 0/6 AC PASS. Dependências M0003/M0004/M0009 estão DONE. Nenhuma alteração, evidência ou dependência de M0013 deve exigir reabrir M0012.
+
+
+### Pesquisa técnica M0013 — 2026-12-30
+
+- Evidência: `07_STATE/EVIDENCE/M0013/TECH_RESEARCH_01_READONLY_APIS_2026-12-30.md`.
+- UIA candidate: `uiautomation 0.26.0`, com risco de features mutáveis upstream e inicialização COM; só integrar por fachada privada e snapshots read-only. MTA proposto por `windows_core::init_mta` + `UIAutomation::new_direct`.
+- Window capture candidate: `wgc 3.1.0`, uma frame por HWND, cursor off, capture border on; timeout requires retained worker slot since capture iteration can block.
+- Window enumeration: first attempt root UIA children; no extra enumeration crate until a proven gap.
+- OCR is not in the first slice; architecture/mission mismatch recorded in research evidence. No code/dependency changes yet. M0013 remains IN_PROGRESS, all six ACs NOT_VERIFIED.
