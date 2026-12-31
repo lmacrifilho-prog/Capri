@@ -1,13 +1,22 @@
 //! Application port and bounded service for read-only desktop observation.
 
 use capri_domain::computer_use::{
-    CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure, WindowInspectionSnapshot,
-    WindowTargetId,
+    AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure,
+    WindowInspectionSnapshot, WindowTargetId,
 };
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_WINDOWS: usize = 128;
+const MAX_TREE_NODES: usize = 1_024;
+const MAX_TREE_DEPTH: u8 = 16;
+const MAX_NODE_ID_CHARS: usize = 64;
+const MAX_ROLE_CHARS: usize = 64;
+const MAX_LABEL_CHARS: usize = 160;
+const MAX_FRAME_PIXELS: u64 = 16_000_000;
+const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
 
 /// Infrastructure contract intentionally exposes only read-only operations.
 /// It contains no mouse, keyboard, clipboard-write, UIA action or process-launch API.
@@ -51,7 +60,9 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<Vec<DesktopWindowSnapshot>, ObservationFailure> {
         validate_timeout(timeout)?;
-        self.port.list_windows(timeout)
+        let windows = self.port.list_windows(timeout)?;
+        validate_windows(&windows)?;
+        Ok(windows)
     }
 
     pub fn inspect_window(
@@ -60,7 +71,9 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
         validate_timeout(timeout)?;
-        self.port.inspect_window(target, timeout)
+        let snapshot = self.port.inspect_window(target, timeout)?;
+        validate_inspection(target, &snapshot)?;
+        Ok(snapshot)
     }
 
     pub fn capture_window(
@@ -69,7 +82,9 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<CapturedWindowFrame, ObservationFailure> {
         validate_timeout(timeout)?;
-        self.port.capture_window(target, timeout)
+        let frame = self.port.capture_window(target, timeout)?;
+        validate_frame(&frame)?;
+        Ok(frame)
     }
 }
 
@@ -80,30 +95,154 @@ fn validate_timeout(timeout: Duration) -> Result<(), ObservationFailure> {
     Ok(())
 }
 
+fn validate_windows(windows: &[DesktopWindowSnapshot]) -> Result<(), ObservationFailure> {
+    if windows.len() > MAX_WINDOWS {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let mut target_ids = HashSet::with_capacity(windows.len());
+    for window in windows {
+        if !target_ids.insert(window.target_id.as_str()) {
+            return Err(ObservationFailure::ProviderFailure);
+        }
+        if window.title.chars().count() > MAX_LABEL_CHARS
+            || window.class_name.chars().count() > MAX_LABEL_CHARS
+        {
+            return Err(ObservationFailure::ResourceLimit);
+        }
+    }
+    Ok(())
+}
+
+fn validate_inspection(
+    requested_target: &WindowTargetId,
+    snapshot: &WindowInspectionSnapshot,
+) -> Result<(), ObservationFailure> {
+    if &snapshot.window.target_id != requested_target {
+        return Err(ObservationFailure::StaleTarget);
+    }
+    if snapshot.nodes.len() > MAX_TREE_NODES || snapshot.visited_nodes > MAX_TREE_NODES {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+    if snapshot.visited_nodes < snapshot.nodes.len() {
+        return Err(ObservationFailure::ProviderFailure);
+    }
+
+    let mut node_ids = HashSet::with_capacity(snapshot.nodes.len());
+    for node in &snapshot.nodes {
+        validate_node(node)?;
+        if !node_ids.insert(node.id.as_str()) {
+            return Err(ObservationFailure::ProviderFailure);
+        }
+    }
+    for node in &snapshot.nodes {
+        if let Some(parent_id) = node.parent_id.as_deref() {
+            if !node_ids.contains(parent_id) {
+                return Err(ObservationFailure::ProviderFailure);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_node(node: &AccessibilityNodeSnapshot) -> Result<(), ObservationFailure> {
+    if node.id.is_empty()
+        || node.id.chars().count() > MAX_NODE_ID_CHARS
+        || node.role.is_empty()
+        || node.role.chars().count() > MAX_ROLE_CHARS
+        || node.depth > MAX_TREE_DEPTH
+        || node.name.as_ref().is_some_and(|name| name.chars().count() > MAX_LABEL_CHARS)
+        || node.parent_id.as_ref().is_some_and(|id| {
+            id.is_empty() || id.chars().count() > MAX_NODE_ID_CHARS
+        })
+    {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+    Ok(())
+}
+
+fn validate_frame(frame: &CapturedWindowFrame) -> Result<(), ObservationFailure> {
+    if frame.width == 0 || frame.height == 0 {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let pixels = u64::from(frame.width)
+        .checked_mul(u64::from(frame.height))
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    if pixels > MAX_FRAME_PIXELS {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let expected_bytes = usize::try_from(pixels)
+        .ok()
+        .and_then(|value| value.checked_mul(4))
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    if expected_bytes > MAX_FRAME_BYTES || frame.rgba_premultiplied.len() != expected_bytes {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use capri_domain::computer_use::{ScreenRect, WindowTargetId};
+    use capri_domain::computer_use::ScreenRect;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    #[derive(Default)]
-    struct RecordingObservationPort {
+    struct TestObservationPort {
+        windows: Vec<DesktopWindowSnapshot>,
+        inspection: WindowInspectionSnapshot,
+        frame: CapturedWindowFrame,
         calls: AtomicUsize,
     }
 
-    impl DesktopObservationPort for RecordingObservationPort {
+    impl TestObservationPort {
+        fn new() -> Self {
+            let target_id = WindowTargetId::new("window-1").unwrap();
+            Self {
+                windows: vec![DesktopWindowSnapshot {
+                    target_id: target_id.clone(),
+                    process_id: 42,
+                    title: "Example".to_owned(),
+                    class_name: "ExampleWindow".to_owned(),
+                    bounds: Some(ScreenRect::new(0, 0, 640, 480)),
+                }],
+                inspection: WindowInspectionSnapshot {
+                    window: DesktopWindowSnapshot {
+                        target_id,
+                        process_id: 42,
+                        title: "Example".to_owned(),
+                        class_name: "ExampleWindow".to_owned(),
+                        bounds: None,
+                    },
+                    nodes: vec![AccessibilityNodeSnapshot {
+                        id: "n1".to_owned(),
+                        parent_id: None,
+                        role: "window".to_owned(),
+                        name: Some("Example".to_owned()),
+                        depth: 0,
+                        bounds: None,
+                    }],
+                    visited_nodes: 1,
+                    truncated: false,
+                },
+                frame: CapturedWindowFrame {
+                    width: 1,
+                    height: 1,
+                    rgba_premultiplied: vec![0, 0, 0, 255],
+                },
+                calls: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl DesktopObservationPort for TestObservationPort {
         fn list_windows(
             &self,
             _timeout: Duration,
         ) -> Result<Vec<DesktopWindowSnapshot>, ObservationFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(vec![DesktopWindowSnapshot {
-                target_id: WindowTargetId::new("window-1").unwrap(),
-                process_id: 42,
-                title: "Example".to_owned(),
-                class_name: "ExampleWindow".to_owned(),
-                bounds: Some(ScreenRect::new(0, 0, 640, 480)),
-            }])
+            Ok(self.windows.clone())
         }
 
         fn inspect_window(
@@ -112,25 +251,7 @@ mod tests {
             _timeout: Duration,
         ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(WindowInspectionSnapshot {
-                window: DesktopWindowSnapshot {
-                    target_id: WindowTargetId::new("window-1").unwrap(),
-                    process_id: 42,
-                    title: "Example".to_owned(),
-                    class_name: "ExampleWindow".to_owned(),
-                    bounds: None,
-                },
-                nodes: vec![AccessibilityNodeSnapshot {
-                    id: "n1".to_owned(),
-                    parent_id: None,
-                    role: "window".to_owned(),
-                    name: Some("Example".to_owned()),
-                    depth: 0,
-                    bounds: None,
-                }],
-                visited_nodes: 1,
-                truncated: false,
-            })
+            Ok(self.inspection.clone())
         }
 
         fn capture_window(
@@ -139,11 +260,7 @@ mod tests {
             _timeout: Duration,
         ) -> Result<CapturedWindowFrame, ObservationFailure> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(CapturedWindowFrame {
-                width: 1,
-                height: 1,
-                rgba_premultiplied: vec![0, 0, 0, 255],
-            })
+            Ok(self.frame.clone())
         }
     }
 
@@ -155,7 +272,7 @@ mod tests {
 
     #[test]
     fn read_only_operations_are_delegated_to_the_port() {
-        let port = Arc::new(RecordingObservationPort::default());
+        let port = Arc::new(TestObservationPort::new());
         let service = DesktopObservationService::new(port.clone());
         let windows = service.list_windows(Duration::from_secs(3)).unwrap();
         let target = &windows[0].target_id;
@@ -180,7 +297,7 @@ mod tests {
 
     #[test]
     fn invalid_timeout_is_rejected_before_infrastructure_is_called() {
-        let port = Arc::new(RecordingObservationPort::default());
+        let port = Arc::new(TestObservationPort::new());
         let service = DesktopObservationService::new(port.clone());
 
         assert_eq!(
@@ -192,5 +309,59 @@ mod tests {
             Err(ObservationFailure::InvalidRequest)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn window_list_is_bounded_and_target_ids_must_be_unique() {
+        let mut port = TestObservationPort::new();
+        port.windows = (0..=MAX_WINDOWS)
+            .map(|index| DesktopWindowSnapshot {
+                target_id: WindowTargetId::new(format!("window-{index}")).unwrap(),
+                process_id: 42,
+                title: "Window".to_owned(),
+                class_name: "WindowClass".to_owned(),
+                bounds: None,
+            })
+            .collect();
+        let service = DesktopObservationService::new(Arc::new(port));
+        assert_eq!(
+            service.list_windows(Duration::from_secs(1)),
+            Err(ObservationFailure::ResourceLimit)
+        );
+    }
+
+    #[test]
+    fn inspection_rejects_a_stale_or_mismatched_target() {
+        let port = TestObservationPort::new();
+        let service = DesktopObservationService::new(Arc::new(port));
+        let wrong_target = WindowTargetId::new("window-2").unwrap();
+        assert_eq!(
+            service.inspect_window(&wrong_target, Duration::from_secs(1)),
+            Err(ObservationFailure::StaleTarget)
+        );
+    }
+
+    #[test]
+    fn inspection_rejects_excessive_tree_depth_and_oversized_names() {
+        let mut port = TestObservationPort::new();
+        port.inspection.nodes[0].depth = MAX_TREE_DEPTH + 1;
+        let service = DesktopObservationService::new(Arc::new(port));
+        let target = WindowTargetId::new("window-1").unwrap();
+        assert_eq!(
+            service.inspect_window(&target, Duration::from_secs(1)),
+            Err(ObservationFailure::ResourceLimit)
+        );
+    }
+
+    #[test]
+    fn captured_frame_requires_exact_bounded_rgba_storage() {
+        let mut port = TestObservationPort::new();
+        port.frame.rgba_premultiplied.pop();
+        let service = DesktopObservationService::new(Arc::new(port));
+        let target = WindowTargetId::new("window-1").unwrap();
+        assert_eq!(
+            service.capture_window(&target, Duration::from_secs(1)),
+            Err(ObservationFailure::ResourceLimit)
+        );
     }
 }
