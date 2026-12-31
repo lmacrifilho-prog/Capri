@@ -1,15 +1,15 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-30 (BRT).  
+**Atualizado:** 2026-12-31 (BRT).  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-**M0012 ativa:** branch `integration/M0012-browser-supply-chain`; HEAD de código em validação `64885e35dceb7f81f04e47c5d415131ff70b99a9`; confirme o HEAD documental diretamente na ref da branch antes de nova escrita.  
+**M0012 ativa:** `integration/M0012-browser-supply-chain`, HEAD `40f2f04d7f76ec2473d2255af3e14bed7ef73257`; lockfile corrigido e validado (blob `068c3f5d38cdfa1ea320cf9e70643ae2eb13d904`).  
 **PR #32:** Draft/open/não mesclada; base `mission/M0012-discovery-integration`.  
-**CI do HEAD documental:** [#52871603605](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871603605) — QUEUED no HEAD documental atual; feature graph [#52871603639](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871603639) IN_PROGRESS. A #52871517168 foi cancelada por supersessão documental.  
-**CI anterior de código:** #52870521707 foi supersedida; RustSec falhou por `zbus 6.9.0 / RUSTSEC-2026-0740`, x64/GUI cancelados. A remediação [#52869045330](https://github.com/lmacrifilho-prog/Capri/actions/runs/52869045330) passou audit e SBOM com `zbus 6.11.1`, mas Windows/AVIF ainda validava o mesmo lockfile.  
-**Browser:** Canary/Preview 162 passou em Windows 11 ARM64 [#52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665); Stable/Evergreen 159 segue sem `mode` no schema. Probe legado `cancel=true` [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) ainda estava em fmt/lint/test/build; sem resultado funcional.  
-**DNS:** MCP e Browser compartilham gate process-wide (um worker); testes de fronteira Browser adicionados. Resolver do SO continua não cancelável; R2/R8 mantêm residual.  
-**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 AC PASS somente no slice MCP; FR-014 Browser/R6 e licenças/R5 abertos; B-008 GATED. Sem merge/alteração de main.
+**Supply chain:** CI #52869045330 SUCCESS (audit, 4 SBOMs, Windows x64, AVIF); remediação `zbus 6.11.1` aplicada. Relatório `07_STATE/EVIDENCE/M0012/ZBUS-LOCKFILE-REMEDIATION-2026-12-31.md`.  
+**CI no HEAD corrigido:** [#52872680126](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680126); feature graph [#52872680241](https://github.com/lmacrifilho-prog/Capri/actions/runs/52872680241).  
+**Browser:** Canary/Preview 162 passou Windows 11 ARM64; Evergreen Stable 159 está sendo testado no run [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641), ainda sem resultado funcional. O harness cobre HTML e três FSA pickers sob policy `cancel=true`; não equiparar com `mode=cancel` browser-process.  
+**DNS:** gate global compartilhado Browser/MCP; R2/R8 seguem com residual do resolver do SO não cancelável.  
+**Estado:** M0012 IN_PROGRESS / NOT_READY_FOR_DONE; 7/7 PASS somente no slice MCP; FR-014/R6 e licenças R5 abertos; B-008 GATED.
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
