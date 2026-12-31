@@ -151,10 +151,14 @@ fn validate_node(node: &AccessibilityNodeSnapshot) -> Result<(), ObservationFail
         || node.role.is_empty()
         || node.role.chars().count() > MAX_ROLE_CHARS
         || node.depth > MAX_TREE_DEPTH
-        || node.name.as_ref().is_some_and(|name| name.chars().count() > MAX_LABEL_CHARS)
-        || node.parent_id.as_ref().is_some_and(|id| {
-            id.is_empty() || id.chars().count() > MAX_NODE_ID_CHARS
-        })
+        || node
+            .name
+            .as_ref()
+            .is_some_and(|name| name.chars().count() > MAX_LABEL_CHARS)
+        || node
+            .parent_id
+            .as_ref()
+            .is_some_and(|id| id.is_empty() || id.chars().count() > MAX_NODE_ID_CHARS)
     {
         return Err(ObservationFailure::ResourceLimit);
     }
@@ -312,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn window_list_is_bounded_and_target_ids_must_be_unique() {
+    fn window_list_is_bounded() {
         let mut port = TestObservationPort::new();
         port.windows = (0..=MAX_WINDOWS)
             .map(|index| DesktopWindowSnapshot {
@@ -327,6 +331,18 @@ mod tests {
         assert_eq!(
             service.list_windows(Duration::from_secs(1)),
             Err(ObservationFailure::ResourceLimit)
+        );
+    }
+
+    #[test]
+    fn window_list_rejects_duplicate_target_ids() {
+        let mut port = TestObservationPort::new();
+        let duplicate = port.windows[0].clone();
+        port.windows.push(duplicate);
+        let service = DesktopObservationService::new(Arc::new(port));
+        assert_eq!(
+            service.list_windows(Duration::from_secs(1)),
+            Err(ObservationFailure::ProviderFailure)
         );
     }
 
