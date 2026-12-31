@@ -460,4 +460,5 @@
 - UIA candidate: `uiautomation 0.26.0`, com risco de features mutáveis upstream e inicialização COM; só integrar por fachada privada e snapshots read-only. MTA proposto por `windows_core::init_mta` + `UIAutomation::new_direct`.
 - Window capture candidate: `wgc 3.1.0`, uma frame por HWND, cursor off, capture border on; timeout requires retained worker slot since capture iteration can block.
 - Window enumeration: first attempt root UIA children; no extra enumeration crate until a proven gap.
-- OCR is not in the first slice; architecture/mission mismatch recorded in research evidence. No code/dependency changes yet. M0013 remains IN_PROGRESS, all six ACs NOT_VERIFIED.
+- OCR local é fallback obrigatório de M0013, em fase posterior à UIA/WGC e somente em região explícita após lacuna UIA comprovada. Motor ainda não selecionado: Windows.Media.Ocr exige package identity MSIX; `ocr 0.1.6` é Rust puro/Apache-2.0, porém o CRNN está em evolução; `ocrs` possui pesos CC BY-SA 4.0. Nenhuma dependência OCR foi adicionada.
+- Contratos Domain/Application read-only criados (`crates/capri-domain/src/computer_use.rs`, `crates/capri-application/src/computer_use.rs`); runtime expõe apenas três operações de observação e nenhum input. CI Windows x64 em revalidação após correção de fmt; sem AC promovido. M0013 IN_PROGRESS, 0/6 PASS.
