@@ -347,6 +347,57 @@ mod tests {
         }
     }
 
+    struct BlockingObservationPort {
+        delegate: TestObservationPort,
+        first_call: AtomicBool,
+        started: mpsc::Sender<()>,
+        release: std::sync::Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl BlockingObservationPort {
+        fn block_first_call(&self) -> Result<(), ObservationFailure> {
+            if self.first_call.swap(false, Ordering::SeqCst) {
+                self.started
+                    .send(())
+                    .map_err(|_| ObservationFailure::ProviderFailure)?;
+                self.release
+                    .lock()
+                    .map_err(|_| ObservationFailure::ProviderFailure)?
+                    .recv()
+                    .map_err(|_| ObservationFailure::ProviderFailure)?;
+            }
+            Ok(())
+        }
+    }
+
+    impl DesktopObservationPort for BlockingObservationPort {
+        fn list_windows(
+            &self,
+            timeout: Duration,
+        ) -> Result<Vec<DesktopWindowSnapshot>, ObservationFailure> {
+            self.block_first_call()?;
+            self.delegate.list_windows(timeout)
+        }
+
+        fn inspect_window(
+            &self,
+            target: &WindowTargetId,
+            timeout: Duration,
+        ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
+            self.block_first_call()?;
+            self.delegate.inspect_window(target, timeout)
+        }
+
+        fn capture_window(
+            &self,
+            target: &WindowTargetId,
+            timeout: Duration,
+        ) -> Result<CapturedWindowFrame, ObservationFailure> {
+            self.block_first_call()?;
+            self.delegate.capture_window(target, timeout)
+        }
+    }
+
     #[test]
     fn desktop_observation_is_unavailable_until_an_adapter_is_composed() {
         let runtime = crate::ApplicationRuntime::start();
@@ -459,4 +510,52 @@ mod tests {
             Err(ObservationFailure::ResourceLimit)
         );
     }
+    #[test]
+    fn timed_out_observation_keeps_worker_slot_until_blocking_call_finishes() {
+        use std::sync::mpsc;
+        use std::time::Instant;
+
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let port = Arc::new(BlockingObservationPort {
+            delegate: TestObservationPort::new(),
+            first_call: AtomicBool::new(true),
+            started: started_tx,
+            release: std::sync::Mutex::new(release_rx),
+        });
+        let service = DesktopObservationService::new(port);
+
+        assert_eq!(
+            service.list_windows(Duration::from_millis(25)),
+            Err(ObservationFailure::Timeout)
+        );
+        started_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("the native worker should have started");
+
+        assert_eq!(
+            service.list_windows(Duration::from_secs(1)),
+            Err(ObservationFailure::WorkerBusy),
+            "a timeout must not free the slot while the native call is still blocked"
+        );
+
+        release_tx
+            .send(())
+            .expect("the blocked worker should still be waiting");
+
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match service.list_windows(Duration::from_secs(1)) {
+                Ok(windows) => {
+                    assert_eq!(windows.len(), 1);
+                    break;
+                }
+                Err(ObservationFailure::WorkerBusy) if Instant::now() < deadline => {
+                    thread::yield_now();
+                }
+                other => panic!("unexpected result after releasing the worker: {other:?}"),
+            }
+        }
+    }
+
 }
