@@ -200,6 +200,7 @@ impl ReadOnlyDesktopService {
                 return Err(ReadOnlyDesktopFailure::DuplicateWindow);
             }
         }
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
         Ok(windows)
     }
 
@@ -219,6 +220,7 @@ impl ReadOnlyDesktopService {
         inspection
             .validate_tree(limits.max_elements(), limits.max_depth())
             .map_err(ReadOnlyDesktopFailure::InvalidTree)?;
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
         Ok(inspection)
     }
 
@@ -235,6 +237,7 @@ impl ReadOnlyDesktopService {
         if frame.byte_len() > limits.max_frame_bytes() {
             return Err(ReadOnlyDesktopFailure::FrameTooLarge);
         }
+        context.check().map_err(ReadOnlyDesktopFailure::Adapter)?;
         Ok(frame)
     }
 }
@@ -459,6 +462,47 @@ mod tests {
             ))
         );
         assert_eq!(fake.call_count(), 0);
+    }
+
+    #[test]
+    fn service_discards_success_returned_after_cancellation() {
+        struct CancelAfterEnumerate(ObservationOnlyFake);
+
+        impl ReadOnlyDesktopPort for CancelAfterEnumerate {
+            fn enumerate_windows(
+                &self,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
+                context.cancel();
+                self.0.enumerate_windows(limits, context)
+            }
+
+            fn inspect_window(
+                &self,
+                target: &WindowTargetId,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<WindowInspection, DesktopAdapterFailure> {
+                self.0.inspect_window(target, limits, context)
+            }
+
+            fn capture_window(
+                &self,
+                target: &WindowTargetId,
+                limits: ObservationLimits,
+                context: &ObservationContext,
+            ) -> Result<CapturedFrame, DesktopAdapterFailure> {
+                self.0.capture_window(target, limits, context)
+            }
+        }
+
+        let service = ReadOnlyDesktopService::new(CancelAfterEnumerate(ObservationOnlyFake::new()));
+        let context = context();
+        assert_eq!(
+            service.enumerate_windows(ObservationLimits::default(), &context),
+            Err(ReadOnlyDesktopFailure::Adapter(DesktopAdapterFailure::Cancelled))
+        );
     }
 
     #[test]
