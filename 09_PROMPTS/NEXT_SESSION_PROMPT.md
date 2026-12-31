@@ -4,6 +4,11 @@
 Continue diretamente a M0012 no repositório oficial `lmacrifilho-prog/Capri`, usando a conta GitHub Primary. O branch documental de pesquisa é `research/M0012-app-owned-browser-cancel-proof`, HEAD `ad4318bfc894183a0bcf1119666e46cbf6ae3979`. A PR #32 continua na branch `integration/M0012-browser-supply-chain`, head `be55c661c60d0ded69924678f06a30c4f02e7be7`; não confundir as branches. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 
 ## Snapshot prioritário — 2026-12-30
+- FSA matrix: Canary Preview 162.0.4496.0 passed all three picker APIs on x64 and ARM64 with typed app-owned browser-process events and AbortError; Dev 161 omitted the event `type`; Evergreen Stable 159.0.4402.78 returned enabled=false/fail-closed. Do not claim Stable pass. Report: https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/BROWSER-FSA-RUNTIME-COMPATIBILITY-MATRIX-2026-12-30.md.
+- Microsoft release schedule: Stable 160 planned 07/01/2027 and Stable 162 planned 04/02/2027; Canary preview is not production Stable.
+- RustSec: integration lock has zbus 6.9.0, RUSTSEC-2026-0740. Experiment zbus 6.11.1 and related crate updates passed cargo audit, but have not been applied to integration lock. No advisory suppression.
+- rav1e PATENTS stays corrupt (14 U+FFFD/7 lines); 4 internal crates have no license decision. B-013 and B-016 remain open.
+- DNS shared gate branch d8329ead19152a76e7b006d247be41c7b9856742 is running CI; don't push until run completes. Cross-subsystem gate test must be reviewed and Windows validation complete.
 - R5 adicional: restaurar `vendor/rav1e/PATENTS` byte a byte a partir de `xiph/rav1e@v0.8.1`; 14 U+FFFD foram confirmados em sete linhas. Ver https://github.com/lmacrifilho-prog/Capri/blob/research/M0012-app-owned-browser-cancel-proof/07_STATE/EVIDENCE/M0012/R5-RAV1E-PATENT-NOTICE-INTEGRITY-2026-12-30.md.
 
 - Estado M0012: **IN_PROGRESS / NOT_READY_FOR_DONE**. 7/7 AC PASS somente no slice MCP; FR-014 Browser é Must e segue bloqueante.
