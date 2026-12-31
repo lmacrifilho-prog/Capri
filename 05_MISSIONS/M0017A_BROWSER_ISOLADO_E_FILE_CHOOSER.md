@@ -91,3 +91,12 @@ M0017A deve terminar em `DONE`, `BLOCKED` ou `IN_REVIEW`, com resultado sustenta
 ## 10. Prompt de execução
 
 Leia integralmente a governança e a arquitetura antes de atuar. Confirme o repositório oficial, branch-base, commit, working tree e dependências. Execute exclusivamente M0017A, usando o adapter existente somente como ponto de partida. Não edite M0012 e não crie uma nova investigação sem limite. Trabalhe em uma única branch M0017A, preserve a política fail-closed e valide os quatro seletores individualmente em runtime de produção suportado. Se o runtime não fornecer a garantia necessária, registre BLOCKED e apresente a decisão exata de produto necessária; não relaxe a segurança. Ao concluir, atualize evidências, board, riscos, rastreabilidade, backlog e handoff. Não faça merge/release sem aprovação humana.
+
+## Evidência preexistente — WebView2 Dev 161 / CI #52879891220
+
+- Runner: Windows 11 ARM64; Edge Dev/WebView2 Preview `161.0.4465.0`, Microsoft-signed; build Capri ARM64, Rustfmt, Clippy, testes do workspace e Release passaram.
+- A Capri configurou `Page.setInterceptFileChooserDialog(mode=cancel)` antes da primeira navegação; evento HTML inicial teve `type=openFile`, sem `backendNodeId` ou `requestId`. HTTPS `example.com` e CONNECT pelo proxy DNS-pinned passaram.
+- `showOpenFilePicker`, `showSaveFilePicker` e `showDirectoryPicker` foram acionados com user gesture em origem HTTPS e cada Promise rejeitou com `AbortError`. Entretanto, cada operação emitiu somente um evento legado `frameId + mode=selectSingle`, sem `type`; o observador registrou `browser-process event with expected type ... observed=False` para openFile, saveFile e directory.
+- Perfil isolado removido e processo fechou com ExitCode 0. A observação CDP foi passiva; nenhuma sessão externa configurou ou desativou a interceptação.
+- Artifact #18295810527, SHA-256 `f9cdc16760f8d27ce1f62aeedac7092059323fc40f1cc118e6fc70fc80604cf2`; workflow [#52879891220](https://github.com/lmacrifilho-prog/Capri/actions/runs/52879891220).
+- **Conclusão:** evidência funcional de AbortError e da política Browser ativa; não comprova interceptação browser-process individual para FSA. AC-M0017A-03 permanece `NOT_VERIFIED`; não habilitar Browser. Esta execução encerra a rodada histórica M0012, sem criar dependência ou reabertura.
