@@ -5,7 +5,7 @@
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
 **M0012 ativa:** branch `integration/M0012-browser-supply-chain`; HEAD de código em validação `64885e35dceb7f81f04e47c5d415131ff70b99a9`; confirme o HEAD documental diretamente na ref da branch antes de nova escrita.  
 **PR #32:** Draft/open/não mesclada; base `mission/M0012-discovery-integration`.  
-**CI do HEAD documental:** [#52871517168](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871517168) — x64 e GUI em execução; RustSec/SBOM em execução na última consulta.  
+**CI do HEAD documental:** [#52871603605](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871603605) — QUEUED no HEAD documental atual; feature graph [#52871603639](https://github.com/lmacrifilho-prog/Capri/actions/runs/52871603639) IN_PROGRESS. A #52871517168 foi cancelada por supersessão documental.  
 **CI anterior de código:** #52870521707 foi supersedida; RustSec falhou por `zbus 6.9.0 / RUSTSEC-2026-0740`, x64/GUI cancelados. A remediação [#52869045330](https://github.com/lmacrifilho-prog/Capri/actions/runs/52869045330) passou audit e SBOM com `zbus 6.11.1`, mas Windows/AVIF ainda validava o mesmo lockfile.  
 **Browser:** Canary/Preview 162 passou em Windows 11 ARM64 [#52853293665](https://github.com/lmacrifilho-prog/Capri/actions/runs/52853293665); Stable/Evergreen 159 segue sem `mode` no schema. Probe legado `cancel=true` [#52870849641](https://github.com/lmacrifilho-prog/Capri/actions/runs/52870849641) ainda estava em fmt/lint/test/build; sem resultado funcional.  
 **DNS:** MCP e Browser compartilham gate process-wide (um worker); testes de fronteira Browser adicionados. Resolver do SO continua não cancelável; R2/R8 mantêm residual.  
