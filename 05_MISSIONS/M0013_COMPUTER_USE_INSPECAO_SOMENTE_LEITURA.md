@@ -3,7 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado inicial:** `BLOCKED`  
-**Estado atual após DEC-022:** `READY` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
+**Estado atual:** `IN_PROGRESS` — branch `mission/M0013-computer-use-observe` criada a partir de `integration/M0012-browser-supply-chain`; 0/6 AC PASS até início da inspeção. M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -121,3 +121,12 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M0009) estão `DONE` com evidências. Execute exclusivamente **M0013 — Computer Use — inspeção somente leitura**. Objetivo: Construir captura e inspeção do desktop em modo estritamente read-only. Resultado esperado: Adapters de screen/window/accessibility com capability read-only e relatório sanitizado. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## 14. Início operacional — 2026-12-30
+
+- Base de trabalho: branch `integration/M0012-browser-supply-chain`, HEAD-base `cdf242063e359c1d745dc6ba02bcae6c25c429ab`, contendo a governança DEC-022.
+- Branch ativa: `mission/M0013-computer-use-observe`.
+- Dependências M0003, M0004 e M0009 confirmadas como DONE no índice/board/evidências; M0012 não é dependência funcional ou de trabalho desta missão.
+- Estado inicial de execução: IN_PROGRESS; seis ACs permanecem NOT_VERIFIED (0/6 PASS).
+- Nenhuma implementação foi alterada no ato de criação da branch. Próxima atividade: inspecionar arquitetura Windows/Computer Use e código existente antes de selecionar APIs/dependências.
