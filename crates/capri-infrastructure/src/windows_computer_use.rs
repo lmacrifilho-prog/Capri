@@ -25,6 +25,7 @@ use winsafe::{self as w, co, prelude::*, HPROCESS, HWND};
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
 const WORKER_START_TIMEOUT: Duration = Duration::from_secs(5);
+const WORKER_REPLY_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const WINDOWS_FILETIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
 const WINDOWS_FILETIME_TICKS_PER_MILLISECOND: u64 = 10_000;
 
@@ -144,16 +145,24 @@ impl WindowsReadOnlyDesktopAdapter {
             }
         }
 
-        let remaining = context.remaining()?;
-        match reply_receiver.recv_timeout(remaining) {
-            Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                self.unavailable.store(true, Ordering::Release);
-                Err(DesktopAdapterFailure::TimedOut)
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                self.unavailable.store(true, Ordering::Release);
-                Err(DesktopAdapterFailure::WorkerUnavailable)
+        loop {
+            let remaining = match context.remaining() {
+                Ok(remaining) => remaining,
+                Err(error) => {
+                    // The request is already queued. Do not allow another request
+                    // while a native call may still be executing.
+                    self.unavailable.store(true, Ordering::Release);
+                    return Err(error);
+                }
+            };
+
+            match reply_receiver.recv_timeout(remaining.min(WORKER_REPLY_POLL_INTERVAL)) {
+                Ok(result) => return result,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    self.unavailable.store(true, Ordering::Release);
+                    return Err(DesktopAdapterFailure::WorkerUnavailable);
+                }
             }
         }
     }
