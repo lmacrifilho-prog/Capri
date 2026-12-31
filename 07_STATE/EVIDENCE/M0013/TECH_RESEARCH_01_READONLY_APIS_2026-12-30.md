@@ -111,7 +111,7 @@ A API Windows fornece o perfil de boxes/linhas necessário, mas seu requisito MS
 - **UIA:** candidato tecnicamente viável, sujeito à encapsulação estrita e à validação do comportamento COM/feature no Windows CI.
 - **WGC:** candidato preferido para captura pontual por HWND, sujeito a prova real em Windows 11 e controle de timeout/worker.
 - **Enumeração:** começar pela raiz UIA, sem dependência separada.
-- **OCR:** não incluído no primeiro slice; divergência registrada.
+- **OCR:** fallback local obrigatório no escopo M0013, sequenciado após UIA/WGC; RustO PP-OCRv6 Tiny é candidato prioritário para benchmark, sem seleção ou dependência aprovada.
 - **Dependências:** nenhuma ainda foi adicionada ao Cargo; nenhuma licença foi aceita para distribuição. Reavaliar SBOM, RustSec, tamanho e MSRV antes de incorporar.
 - **ACs:** todos continuam `NOT_VERIFIED`. A pesquisa documental não é evidência de execução.
 
