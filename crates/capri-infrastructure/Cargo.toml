@@ -33,6 +33,11 @@ windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 seaworthy-fsguard = "=1.0.0"
 win-desktop-utils = { version = "=0.5.7", default-features = false, features = ["paths"] }
 windows-webview = "=0.101.0"
+windows-core = "=0.101.0"
+# Upstream 0.26.0 currently has an unconditional MouseButton import in core.rs.
+# "input" is the minimum compiling feature; Capri does not re-export this crate
+# or expose any of its input APIs through the read-only adapter.
+uiautomation = { version = "=0.26.0", default-features = false, features = ["input"] }
 zeroize = "=1.9.2"
 
 [lints.rust]
