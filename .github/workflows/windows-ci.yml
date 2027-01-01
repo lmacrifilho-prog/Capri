@@ -244,10 +244,11 @@ jobs:
               echo "Target: x86_64-pc-windows-msvc"
               echo "Root: capri-desktop"
               echo "Edges: normal,build (dev-only edges excluded)"
-              if ! grep -Fqx "name = \"$package\"" Cargo.lock; then
-                echo "PASS: $package is absent from Cargo.lock; no dependency path exists."
-              else
+              dependency_tree="$(cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --format '{p}')"
+              if grep -Fq "$package v" <<< "$dependency_tree"; then
                 cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "$package"
+              else
+                echo "PASS: $package is absent from the active Windows x64 normal/build dependency tree."
               fi
               echo
             } 2>&1 | tee -a "$report"
