@@ -296,3 +296,10 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R1 permanece OPEN: UIA/captura reais não implementadas.
 - M0013-R2 permanece OPEN: evidência end-to-end de ausência de input/side effects ainda não produzida; 0/6 AC PASS.
 - M0013-R3 permanece MITIGATED FOR CLEAN INTEGRATION PATH: PR #38 isolada sobre M0009; PR #37 legada continua Draft e quarantined.
+
+
+## Reconsulta CI #1964/#1967 — 2027-01-01
+
+- M0013-R4 continua com mitigação de código implementada na PR #39; validação completa da correção depende do run #1967, ainda em andamento nos dois jobs.
+- Run #1964 da PR #38: Windows 11 GUI job concluiu SUCCESS com captura/upload; Windows x64 permanece em andamento. CI completa pendente.
+- #1965 e #1966 foram canceladas; não são evidência de sucesso.
