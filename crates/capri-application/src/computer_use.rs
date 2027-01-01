@@ -243,18 +243,22 @@ impl DesktopOcrObservationService {
         }
         validate_password_exclusion(&final_inspection, region, frame_width, frame_height)?;
 
-        let total_characters: usize = lines.iter().map(|line| line.characters.len()).sum();
-        let mean_match_score = (total_characters > 0).then(|| {
-            lines
-                .iter()
-                .flat_map(|line| {
-                    line.characters
-                        .iter()
-                        .map(|character| character.match_score)
-                })
-                .sum::<f32>()
-                / total_characters as f32
-        });
+        let mut score_sum = 0.0f32;
+        let mut score_count = 0usize;
+        for line in &lines {
+            if line.characters.is_empty() {
+                // Some OCR engines report only line-level boxes and scores.
+                score_sum += line.match_score;
+                score_count += 1;
+            } else {
+                for character in &line.characters {
+                    score_sum += character.match_score;
+                    score_count += 1;
+                }
+            }
+        }
+        let mean_match_score =
+            (score_count > 0).then(|| score_sum / score_count as f32);
 
         Ok(WindowOcrObservation {
             target_id: target.clone(),
@@ -467,21 +471,35 @@ fn validate_ocr_lines(
         return Err(ObservationFailure::ResourceLimit);
     }
 
-    let mut total_characters = 0usize;
+    let mut total_text_characters = 0usize;
+    let mut total_character_boxes = 0usize;
     for line in lines {
-        if line.text.chars().count() > MAX_OCR_LINE_LENGTH
-            || line.characters.is_empty() && !line.text.is_empty()
+        let line_length = line.text.chars().count();
+        if line_length > MAX_OCR_LINE_LENGTH
             || !valid_match_score(line.match_score)
             || !region_contains(region, line.bounds)
         {
             return Err(ObservationFailure::ProviderFailure);
         }
 
-        total_characters = total_characters
+        total_text_characters = total_text_characters
+            .checked_add(line_length)
+            .ok_or(ObservationFailure::ResourceLimit)?;
+        if total_text_characters > MAX_OCR_CHARACTERS {
+            return Err(ObservationFailure::ResourceLimit);
+        }
+
+        total_character_boxes = total_character_boxes
             .checked_add(line.characters.len())
             .ok_or(ObservationFailure::ResourceLimit)?;
-        if total_characters > MAX_OCR_CHARACTERS {
+        if total_character_boxes > MAX_OCR_CHARACTERS {
             return Err(ObservationFailure::ResourceLimit);
+        }
+
+        if line.characters.is_empty() && line.match_score < 0.50 {
+            // For line-only providers, the line score is the only available
+            // confidence signal. It is not promoted to character confidence.
+            return Err(ObservationFailure::LowConfidence);
         }
 
         for character in &line.characters {
@@ -491,8 +509,7 @@ fn validate_ocr_lines(
             {
                 return Err(ObservationFailure::ProviderFailure);
             }
-            // The selected template engine emits its low-confidence sentinel
-            // below 0.50. Never return such text as an accepted observation.
+            // Character-aware providers must meet the existing per-character gate.
             if character.match_score < 0.50 {
                 return Err(ObservationFailure::LowConfidence);
             }
@@ -1052,6 +1069,15 @@ mod ocr_observation_tests {
         }
     }
 
+    fn line_only(region: FrameRegion, score: f32) -> OcrLineSnapshot {
+        OcrLineSnapshot {
+            text: "RustO".to_owned(),
+            bounds: region,
+            match_score: score,
+            characters: Vec::new(),
+        }
+    }
+
     fn service(
         inspections: Vec<WindowInspectionSnapshot>,
         lines: Vec<OcrLineSnapshot>,
@@ -1112,6 +1138,34 @@ mod ocr_observation_tests {
         assert_eq!(result.requested_region, region);
         assert_eq!(result.lines[0].text, "A");
         assert_eq!(result.mean_match_score, Some(0.95));
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_accepts_line_level_boxes_without_synthetic_character_boxes() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port) = service(stable_inspections(), vec![line_only(region, 0.91)]);
+
+        let result = service
+            .recognize_window_region(&target(), region, Duration::from_secs(2))
+            .unwrap();
+
+        assert_eq!(result.lines[0].text, "RustO");
+        assert!(result.lines[0].characters.is_empty());
+        assert_eq!(result.lines[0].bounds, region);
+        assert_eq!(result.mean_match_score, Some(0.91));
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_rejects_low_confidence_line_only_results() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port) = service(stable_inspections(), vec![line_only(region, 0.49)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::LowConfidence)
+        );
         assert_eq!(port.calls.load(Ordering::SeqCst), 1);
     }
 
