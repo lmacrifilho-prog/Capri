@@ -80,3 +80,15 @@ Revalidar o target após a inspeção para detectar janela substituída/destruí
 - A listagem de artefatos da run não retornou artefatos enquanto os jobs estão ativos. A obtenção dos logs de ambos os jobs retornou HTTP 404 `BlobNotFound`; não há resultado intermediário que possa ser interpretado.
 - Referências históricas a runs #1967/#1968 não representam o gate atual: essas tentativas foram canceladas. A tentativa ativa para a correção Busy/WorkerUnavailable é #1965, tentativa 3.
 - Não adicionar dependência UIA nem código novo antes de a tentativa #1965 terminar e seus dois jobs serem inspecionados. Não iniciar capture/OCR nesta fatia.
+
+
+## Atualização de implementação — UIA read-only (2027-01-01)
+
+- Gate anterior encerrado: CI #1965 / run 53213119464, commit 09925182d8a9c901e5a7d517618c2f7bbfbbeba3, 2/2 SUCCESS. Windows x64: 307 testes sem falha, fmt, Clippy -D warnings, verificações arquiteturais/forbid unsafe, Release, Ollama real 1/1 e lifecycle nativo; Windows 11 GUI também SUCCESS.
+- Branch isolada criada: mission/M0013-uia-read-only-inspection, base 858113c5adae7a53dbfdca0fe46e4270b92bd8e8 (HEAD documental PR #39; 16 commits entre o SHA validado e esse HEAD são só Markdown).
+- Dependência pinada em Infrastructure: uiautomation = 0.25.1, default-features=false; nenhum tipo UIA é reexportado.
+- Código iniciado: UIAutomation/TreeWalker dentro do worker COM MTA; leitura limitada de propriedades; is_password antes de get_name; IDs efêmeros; bounds sanitizados; traversal por first-child/next-sibling; limites de profundidade/elementos; revalidação da janela após a leitura.
+- capture_window continua Unsupported; sem OCR. Nenhuma API mutável/input chamada. Captura fica fora desta fatia.
+- Cargo.lock ainda não atualizado; não foi editado manualmente. Passo temporário do workflow executa cargo check --workspace --all-targets em Windows e emite payload do lockfile gerado pelo Cargo para commit; o passo será removido após incorporar o lock.
+- Push CI #1984 / run 53217528273, commit 10162d4d683fef232e5c1d190d251ec00316c0ea: pending/aguardando runner, sem jobs até a última consulta. Nenhuma validação de código UIA concluída.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Testes Cargo locais NÃO EXECUTADOS.
