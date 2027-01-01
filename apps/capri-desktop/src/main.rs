@@ -95,7 +95,11 @@ fn create_application_runtime_without_browser() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
             Ok(repository) => repository,
-            Err(_) => return attach_desktop_observation(ApplicationRuntime::with_provider_profile_storage_unavailable()),
+            Err(_) => {
+                return attach_desktop_observation(
+                    ApplicationRuntime::with_provider_profile_storage_unavailable(),
+                );
+            }
         };
     let adapter = std::sync::Arc::new(
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
