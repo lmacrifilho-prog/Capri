@@ -33,6 +33,12 @@ NORMALIZATIONS = {
     ("version_check", "0.9.5", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
     ("wait-timeout", "0.2.1", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
     ("walkdir", "2.5.1", "Unlicense/MIT"): "Unlicense OR MIT",
+    ("bitflags", "1.3.2", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
+    ("custom_derive", "0.1.7", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
+    ("itertools", "0.10.5", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
+    ("matrixmultiply", "0.3.11", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
+    ("rawpointer", "0.2.1", "MIT/Apache-2.0"): "MIT OR Apache-2.0",
+    ("rusttype", "0.9.3", "MIT / Apache-2.0"): "MIT OR Apache-2.0",
 }
 SBOMS = (
     Path("apps/capri-desktop/capri-desktop.cdx.json"),
@@ -97,8 +103,8 @@ def main() -> int:
     if missing:
         fail(f"expected reviewed crate metadata missing from SBOMs: {missing}")
     actual = sum(counts.values())
-    if actual != 25:
-        fail(f"expected 25 exact normalizations; observed {actual}")
+    if actual != 37:
+        fail(f"expected 37 exact normalizations; observed {actual}")
 
     print(f"PASS: normalized {actual} exact third-party license occurrences across four CycloneDX 1.6 SBOMs.")
     for key, count in sorted(counts.items()):
