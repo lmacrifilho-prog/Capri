@@ -303,3 +303,10 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R4 continua com mitigação de código implementada na PR #39; validação completa da correção depende do run #1967, ainda em andamento nos dois jobs.
 - Run #1964 da PR #38: Windows 11 GUI job concluiu SUCCESS com captura/upload; Windows x64 permanece em andamento. CI completa pendente.
 - #1965 e #1966 foram canceladas; não são evidência de sucesso.
+
+## M0013 — atualização de evidência CI (2027-01-01)
+
+- M0013-R3 / integração limpa: mitigação confirmada. PR #38 sobre M0009 concluiu CI #1964 2/2 SUCCESS; o run #1960 validou x64 no snapshot de código idêntico. A branch antiga/PR #37 permanece fora da origem de integração.
+- M0013-R4 / fila bounded: a correção de código na PR #39 continua pendente de validação própria. Run #1967 segue in_progress no job x64; job Windows 11 foi cancelado. Não fechar o risco com base em #1964, cujo SHA não contém a correção #39.
+- M0013-R1 permanece OPEN: UIA e captura reais no adapter não foram implementadas; inspect_window e capture_window continuam Unsupported.
+- M0013-R2 permanece OPEN: os seis ACs continuam NOT_VERIFIED; smoke de janela da app não prova ausência de side effects do Computer Use.
