@@ -30,9 +30,10 @@ Este snapshot substitui somente as instruções históricas que ainda descrevem 
 
 ### Próximos passos obrigatórios
 
-1. Fechar #53158968564. Corrigir qualquer erro de fmt/compile/Clippy/test/build/RustSec sem suprimir gates.
-2. Executar ensaio nativo Windows 11 com janela descartável: list_windows, inspect_window, stale target após destruir/recriar janela, capture one frame, dimensões/bytes, cursor OFF/border ON, janela secundária exclude e captura no close/timeout. O push CI não substitui esse ensaio; planejar PR somente quando branch/base estiver correta e sem integrar M0012.
-3. Rever residual da feature input do upstream e provar arquitetura de que mutation APIs não estão alcançáveis via port read-only.
+1. Fechar #1896. Corrigir qualquer erro de fmt/compile/Clippy/test/build/RustSec/SBOM sem suprimir gates. Conferir especialmente se as 37 normalizações de licença exatas foram aceitas e se `cargo audit --deny warnings` executou.
+2. Preparar um ensaio nativo Windows 11 com janela descartável: list_windows, inspect_window, target stale após destruir/recriar janela, uma frame WGC, dimensões/bytes, cursor OFF/border ON, janela secundária excluída e comportamento em close/timeout.
+3. No mesmo ensaio controlado, renderizar um texto de fixture não sensível na janela descartável e chamar OCR apenas em região explícita; comparar texto/boxes com expectativa, guardar somente logs sanitizados/resultado do teste e eliminar a janela fixture. Não persistir frame ou texto de usuário. Registrar fontes, DPI, score observado e falsos positivos/negativos; low-confidence/ambiguidade deve falhar fechado.
+4. Rever residual da feature upstream `input` e provar arquitetura de que APIs de mutação não estão alcançáveis via port read-only. O job GUI é skipped em push; usar evento PR quando branch/base estiver correta. Não mesclar M0012 nem alterar `main`.
 4. Melhorar teste do lifecycle WGC: captura de uma frame, timeout/close, stop/join e comportamento quando callback falha. Não afirmar hard timeout se stop/join bloquear.
 5. Implementar OCR local em região explicitamente definida, assets locais version/hash pinned, egress zero, sem retenção. OCR é gate obrigatório M0013.
 6. Atualizar ACs apenas com evidência específica. 0/6 AC PASS; M0013 permanece IN_PROGRESS.
