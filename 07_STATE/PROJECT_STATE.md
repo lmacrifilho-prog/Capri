@@ -318,3 +318,15 @@
 - Compare do commit de código até o HEAD da PR #39 (858113c5adae7a53dbfdca0fe46e4270b92bd8e8): 16 commits e 9 arquivos, todos Markdown. Nenhum dos dois arquivos de código mudou. Logo, a tentativa #1965 valida o mesmo código da PR #39, se concluir.
 - Runs #1967 tentativa 2 e #1968 tentativa 2 foram canceladas; #1965 tentativa 3 substitui essas tentativas para validar o código.
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não iniciar a dependência UIA até esta gate concluir.
+
+
+### Reconsulta operacional — 2027-01-01 (após nova consulta aos jobs e logs)
+
+- Repositório confirmado via GitHub: `lmacrifilho-prog/Capri`; default branch `main`. O commit resolvido de `main) permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PR #38: aberta/Draft; CI #1964 confirmada em 2/2 SUCCESS (x64 e Windows 11 GUI).
+- PR #39: aberta/Draft; head documental `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`; o código validado pela tentativa corrente é `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
+- CI #1965 tentativa 3 / run `53213119464): jobs x64 `164791500836` e Windows 11 `164791500395` continuam `in_progress`. Steps ativos: validação workspace x64 e build/test Windows 11; captura/upload GUI ainda pendentes.
+- Logs dos dois jobs retornaram `BlobNotFound`; artefatos ainda não listados. Nenhum PASS/FAIL pode ser inferido desta indisponibilidade.
+- Revisão estática do diff #39: alteração de fila limitada; `Full → Busy` sem marcar worker indisponível e `Disconnected → WorkerUnavailable` com marcação. Os dois testes unitários estão presentes; não foram adicionadas operações de input.
+- `inspect_window` e `capture_window` seguem explicitamente `Unsupported`. Dependência UIA não adicionada; nenhum novo teste de integração executado localmente.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, 0/6 PASS e 6/6 NOT_VERIFIED. Não alterar `main), não mesclar e não mover PRs de Draft.
