@@ -176,3 +176,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Implementação continua parcial: enumeração de janelas no worker MTA; inspeção UIA e captura continuam `Unsupported`. Sem OCR, integração GPUI ou prova real de ausência de input/side effects.
 - M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**.
 - Próximo gate: consultar run #1957; se x64 concluir SUCCESS, abrir PR Draft contra `mission/M0009-controlled-tool-execution` para disparar Windows 11 GUI. Não mesclar. Se falhar, corrigir somente o erro observado.
+
+## Relatório de execução — atualização após CI #1957 (2027-01-01)
+
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; HEAD corretivo: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; `main`: `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #1957 / `53209743030`, commit `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace em `windows_computer_use.rs:227`; lint `unnecessary_lazy_evaluations`. O script parou antes dos testes/build do workspace. GUI skipped por push.
+- Correção no commit `b6ef5c0fac175338e9929bf4e6441afaa3875714`: duas expressões `and_then(|()| Err(DesktopAdapterFailure::Unsupported))` foram substituídas por `.and(Err(DesktopAdapterFailure::Unsupported))`. Nenhuma operação foi promovida de Unsupported.
+- CI #1958 / `53210056603` está em execução no SHA corretivo; Windows x64 job `164776587889` em curso; GUI skipped por evento push.
+- Nenhum teste Cargo local foi executado; evidência é remota do GitHub Actions.
+- Critérios: 0/6 PASS; 6/6 NOT_VERIFIED. Estado permanece `IN_PROGRESS`.
+- Próximo gate: aguardar CI #1958. Se x64 passar, abrir Draft PR para M0009 para executar GUI. Não mesclar.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1957-2027-01-01.md`.
