@@ -1007,3 +1007,10 @@ M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0
 - M0013-R2 permanece OPEN: evidência insuficiente; 0/6 AC PASS, 6/6 NOT_VERIFIED.
 - CI #1834 falhou no Rustfmt do adapter Windows; evidência em `07_STATE/EVIDENCE/M0013/CI-RUN-1834-2026-12-31.md`.
 - Correção de formatação no HEAD `088af664af0162c779b98f5b041696924f798e24`; CI #1956 (`53209345943`) em andamento na última consulta. Nenhum risco foi aceito nem mitigado por transferência.
+
+
+## Atualização de riscos M0013 — 2027-01-01
+
+- **M0013-R1 — dependência/adapter Windows ainda sem validação integrada:** a implementação parcial agora usa `winsafe 0.0.29` pinado; metadata upstream consultada indica MIT e os manifests/lockfile foram revisados. A CI Windows x64 do HEAD de código `088af664af0162c779b98f5b041696924f798e24` ainda estava em andamento; manter OPEN até conclusão e inspeção dos logs.
+- **M0013-R2 — evidência incompleta:** permanece OPEN. UIA, captura, prova de ausência de input e integração real ainda não foram verificadas; manter 6/6 AC como NOT_VERIFIED.
+- Nenhuma transferência/aceitação de risco foi criada nesta atualização. R5/R2/R8 de Browser/DNS continuam em M0017 conforme DEC-022.
