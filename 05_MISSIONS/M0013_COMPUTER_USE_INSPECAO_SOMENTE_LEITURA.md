@@ -223,3 +223,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Critérios permanecem 0/6 PASS; 0/6 FAIL; 6/6 NOT_VERIFIED. `inspect_window` e `capture_window` continuam `Unsupported`; UIA, captura nativa, OCR, integração GPUI e prova end-to-end de ausência de input/side effects ainda não demonstradas.
 - PR #37/branch antiga acumulada permanece Draft e fora da linha de integração limpa. Não usar como base. M0012 não é dependência e não foi reaberta.
 - Próximo gate: concluir e inspecionar #1964/#1965; revisar diffs e artefatos; corrigir apenas falhas observadas. Não mesclar nem alterar `main`.
+
+## Relatório de execução — CI da integração limpa #1960/#1964 (2027-01-01)
+
+- PR #38 / branch mission/M0013-computer-use-read-only-isolated, SHA 246057218530243df0738c1962e5cb8cd51e60cf, base M0009: CI #1964 terminou 2/2 SUCCESS, job x64 e job Windows 11 Enterprise GUI.
+- Logs x64: Rust/Cargo 1.100.1; fmt, Clippy locked com -D warnings, testes workspace (305/305, zero falhas), Release build, smoke toolchain, verificações arquiteturais/forbid unsafe, integração real Ollama 1/1 e lifecycle da janela nativa concluídos.
+- Windows 11: build Release, smoke da janela, captura e upload de artefato concluídos. Artifact 18429994806; screenshot Agents Recovery 1044×788/DPI 96 inspecionado. Foreground activation não estava disponível; captura via PrintWindow no HWND identificado. Aprovar/Negar/Retomar aparecem separados; nenhum controle de decisão foi acionado.
+- Run #1960 / SHA anterior 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09 terminou SUCCESS x64; GUI skipped por evento push. Compare com o SHA da PR #38: 1 commit/8 arquivos, todos Markdown; nenhum código, manifesto ou lockfile mudou.
+- PR #39 / run #1967: ainda in_progress no job x64; job GUI cancelado; logs retornam BlobNotFound. A correção da fila ainda não tem validação própria concluída.
+- Nenhum comando Cargo local foi executado neste ciclo; workspace local não disponível.
+- Critérios M0013 permanecem 0/6 PASS; 6/6 NOT_VERIFIED. CI genérica/GUI da app não prova UIA/captura read-only nem ausência de input/side effects. inspect_window e capture_window continuam Unsupported.
