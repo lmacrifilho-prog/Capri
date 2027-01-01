@@ -612,7 +612,7 @@ mod tests {
         let width = 56usize;
         let height = 36usize;
         let mut pixels = vec![255u8; width * height];
-        for (glyph, left) in [(first, 0usize), (second, 28usize)] {
+        for (glyph, left) in [(first, 0usize), (second, 10usize)] {
             for y in 0..glyph.height {
                 for x in 0..glyph.width {
                     pixels[(y + 4) * width + left + x] =
