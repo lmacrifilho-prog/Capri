@@ -244,7 +244,7 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 ## Snapshot operacional vigente — M0013 após CI #1957 (2027-01-01)
 
 - Repositório oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
-- HEAD após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`.
+- HEAD de código após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; commits posteriores nesta branch atualizam apenas documentação/evidência.
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; sem merge ou alteração.
 - CI #1957 / `53209743030`, commit `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace. Diagnóstico: `clippy::unnecessary_lazy_evaluations` em `windows_computer_use.rs:227`, no encadeamento `and_then` que retorna `Unsupported`. A execução parou antes dos testes/build do workspace; Windows 11 GUI foi skipped por evento push.
 - Correção mínima no commit `b6ef5c0fac175338e9929bf4e6441afaa3875714`: as duas expressões equivalentes (Inspect e Capture) usam agora `.and(Err(DesktopAdapterFailure::Unsupported))`. Ambas continuam explicitamente `Unsupported`; não houve adição de ação mutável.
