@@ -69,3 +69,12 @@ Ao final: atualizar evidências M0013 por AC, board, project state, risk registe
 Antes de implementar, ler 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md. Não adicionar dependência nem alterar Cargo.lock antes da validação própria da correção PR #39/CI #1968.
 
 Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não devem ser usadas diretamente sob forbid(unsafe_code). A candidata de wrapper é uiautomation 0.25.1 com default-features=false, mas os tipos UIAutomation/UIElement/UITreeWalker são !Send/!Sync e a API base ainda expõe click, send_keys, set_focus e try_focus. A crate deve ficar estritamente privada no worker MTA de Infrastructure; nunca exportar tipos UIA e nunca chamar métodos mutáveis. Usar new_direct dentro do COM guard existente e percorrer com TreeWalker de forma limitada, não materializar Vec de todos os filhos. Consultar o plano para requisitos de password redaction, revalidação, lockfile e testes Windows.
+
+## Última fotografia de CI — #1965 tentativa 3 (2027-01-01)
+
+- PR #39 / run 53213119464 / tentativa 3 / SHA de código 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: os jobs Windows x64 e Windows 11 estão IN_PROGRESS na última consulta.
+- X64 job 164791500836: setup/checkout/toolchain SUCCESS; workspace validation em execução.
+- GUI job 164791500395: setup/checkout/toolchain/linker SUCCESS; build/test em execução; captura ainda pendente.
+- SHA do código comparado ao head documental atual 858113c5adae7a53dbfdca0fe46e4270b92bd8e8: 16 commits documentais/9 arquivos Markdown somente; nenhum código alterado.
+- #1967 tentativa 2 e #1968 tentativa 2 canceladas. Não declarar PASS.
+- #1964 PR #38 está 2/2 SUCCESS. M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED.
