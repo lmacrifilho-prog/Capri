@@ -588,6 +588,9 @@ fn validate_inspection(
 }
 
 fn validate_node(node: &AccessibilityNodeSnapshot) -> Result<(), ObservationFailure> {
+    if node.is_password && node.name.is_some() {
+        return Err(ObservationFailure::AccessDenied);
+    }
     if node.id.is_empty()
         || node.id.chars().count() > MAX_NODE_ID_CHARS
         || node.role.is_empty()
@@ -1075,6 +1078,21 @@ mod ocr_observation_tests {
         (0..3)
             .map(|_| inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], false))
             .collect()
+    }
+
+    #[test]
+    fn application_rejects_password_snapshot_that_contains_a_name() {
+        let mut snapshot = inspection(
+            ScreenRect::new(0, 0, 10, 10),
+            vec![normal_node(), password_node(Some(ScreenRect::new(2, 2, 1, 1)))],
+            false,
+        );
+        snapshot.nodes[1].name = Some("must never be present".to_owned());
+
+        assert_eq!(
+            validate_inspection(&target(), &snapshot),
+            Err(ObservationFailure::AccessDenied)
+        );
     }
 
     #[test]
