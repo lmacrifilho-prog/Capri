@@ -362,7 +362,7 @@ fn binarize(gray: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
     let total_sum = histogram
         .iter()
         .enumerate()
-        .map(|(level, count)| level as u64 * count)
+        .map(|(level, count)| level as u64 * *count)
         .sum::<u64>();
 
     let mut background_weight = 0u64;
@@ -370,7 +370,7 @@ fn binarize(gray: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
     let mut best_variance = -1.0f64;
     let mut threshold = 127u8;
     for (level, count) in histogram.iter().enumerate() {
-        background_weight += count;
+        background_weight += *count;
         if background_weight == 0 {
             continue;
         }
@@ -378,7 +378,7 @@ fn binarize(gray: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
         if foreground_weight == 0 {
             break;
         }
-        background_sum += level as u64 * count;
+        background_sum += level as u64 * *count;
         let background_mean = background_sum as f64 / background_weight as f64;
         let foreground_mean =
             (total_sum - background_sum) as f64 / foreground_weight as f64;
