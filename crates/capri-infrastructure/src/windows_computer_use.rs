@@ -227,7 +227,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
                 let result = context
                     .check()
                     .and_then(|()| validate_target(&target, &targets))
-                    .and_then(|()| Err(DesktopAdapterFailure::Unsupported));
+                    .and(Err(DesktopAdapterFailure::Unsupported));
                 let _ = reply.send(result);
             }
             WorkerCommand::Capture {
@@ -239,7 +239,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
                 let result = context
                     .check()
                     .and_then(|()| validate_target(&target, &targets))
-                    .and_then(|()| Err(DesktopAdapterFailure::Unsupported));
+                    .and(Err(DesktopAdapterFailure::Unsupported));
                 let _ = reply.send(result);
             }
         }
