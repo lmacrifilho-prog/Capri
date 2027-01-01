@@ -1014,3 +1014,10 @@ M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0
 - **M0013-R1 — dependência/adapter Windows ainda sem validação integrada:** a implementação parcial agora usa `winsafe 0.0.29` pinado; metadata upstream consultada indica MIT e os manifests/lockfile foram revisados. A CI Windows x64 do HEAD de código `088af664af0162c779b98f5b041696924f798e24` ainda estava em andamento; manter OPEN até conclusão e inspeção dos logs.
 - **M0013-R2 — evidência incompleta:** permanece OPEN. UIA, captura, prova de ausência de input e integração real ainda não foram verificadas; manter 6/6 AC como NOT_VERIFIED.
 - Nenhuma transferência/aceitação de risco foi criada nesta atualização. R5/R2/R8 de Browser/DNS continuam em M0017 conforme DEC-022.
+
+
+## M0013 — atualização de risco após CI #1956 (2027-01-01)
+
+- M0013-R1 permanece OPEN: Clippy de workspace encontrou incompatibilidade de propriedade de HWND e import não utilizado. A correção está no commit `33587d9be2e67738804149611760db48cbd183a3`; aguarda CI #1957.
+- M0013-R2 permanece OPEN: UIA, captura e comprovação de read-only em desktop real ainda não implementadas/validadas.
+- CI #1956 falhou; evidência `07_STATE/EVIDENCE/M0013/CI-RUN-1956-2027-01-01.md`. CI #1957 em andamento na última consulta. Nenhum AC promovido.
