@@ -179,7 +179,7 @@ Limite atual: a alteração protege a concorrência e o timeout na camada de apl
 
 Foi implementado o primeiro adapter nativo read-only em `crates/capri-infrastructure/src/windows_uia_observation.rs`, exportado somente no target Windows e composto no runtime desktop por `with_desktop_observation_port`. A composição é inerte: não enumera nem lê a tela na inicialização.
 
-**Operações:** `list_windows` enumera filhos imediatos da raiz UIA e filtra `ControlType::Window`; `inspect_window` revalida a identidade atual; `capture_window` retorna `CaptureUnavailable` até o estágio WGC. Nenhuma captura aproximada foi introduzida.
+**Operações:** `list_windows` enumera filhos imediatos da raiz UIA e filtra `ControlType::Window`; `inspect_window` revalida a identidade atual. Naquele commit, `capture_window` ainda retornava `CaptureUnavailable`; a implementação WGC foi adicionada posteriormente na seção 19.
 
 **COM/threading:** `windows_core::init_mta()` via `OnceLock` + `UIAutomation::new_direct()`. Interfaces COM permanecem locais à chamada no worker de observação; apenas DTOs e fingerprints escalares saem da Infrastructure. A travessia usa `get_first_child`/`get_next_sibling`, testa interface nula para fim normal e propaga erros. Não usa o helper `get_children()` que suprime falhas de provider.
 
@@ -196,3 +196,26 @@ Evidência detalhada: `07_STATE/EVIDENCE/M0013/UIA-ADAPTER-IMPLEMENTATION-2027-0
 **CI:** run [#53154811675](https://github.com/lmacrifilho-prog/Capri/actions/runs/53154811675), source commit `5817b86f9708c60992fd9cca0097b8639ccbdec7`. O run anterior #53154647865 falhou somente em Rustfmt e não chegou a compilar este adapter; as correções de formatação foram aplicadas. A nova execução ainda estava pendente/em fila no momento deste registro. O job Windows 11 desktop é skipped em evento push. Não inferir compile/test/GUI PASS.
 
 **Estado:** os seis ACs M0013 permanecem `NOT_VERIFIED` (0/6 PASS). WGC ainda não está implementado; OCR local permanece gate obrigatório depois de UIA/WGC. A missão continua `IN_PROGRESS`.
+
+## 19. Captura Windows Graphics Capture — 2027-01-01
+
+Foi adicionada captura de uma única frame por HWND em crates/capri-infrastructure/src/windows_uia_observation.rs, usando windows-capture 2.1.0:
+
+- Antes da sessão, o adapter resolve novamente o fingerprint UIA (HWND, PID, Runtime ID e classe) e verifica a elegibilidade do HWND com Window::is_valid().
+- WGC é configurado para cursor OFF (WithoutCursor), borda ON (WithBorder), janelas secundárias excluídas e ColorFormat::Rgba8.
+- OneFrameCapture copia apenas a primeira frame, envia um único resultado por sync_channel(1) e solicita parada na callback. O caller consome CaptureControl::stop(), que faz join do worker.
+- Depois da captura, a identidade UIA é revalidada. Mudança, fechamento ou reutilização do HWND descarta a frame.
+- Limites antes da cópia GPU→CPU: dimensão não nula, no máximo 32.768 px por eixo, 16 MP, 4 bytes por pixel e 64 MiB. O contrato CapturedWindowFrame contém rgba8 sem afirmar alpha straight ou premultiplicado.
+- Não há captura do desktop inteiro, GDI fallback, gravação em arquivo nem retenção. Falhas WGC retornam erro explícito.
+
+**Limite de timeout:** a espera por frame usa o timeout restante, mas CaptureControl::stop() é síncrono e faz join. Isso não interrompe à força uma chamada D3D/driver bloqueada e pode exceder o prazo solicitado. O worker bounded da camada Application impede fan-out de chamadas bloqueadas; não garante cancelamento nativo hard. Esse residual está aberto até ser ensaiado em desktop real.
+
+**Testes adicionados:** cálculo de bytes para 1920×1080 e rejeição de dimensões/áreas acima dos limites. São testes puros; não comprovam captura real, exclusão do cursor, borda visível, close/stale ou encerramento do worker com o sistema gráfico.
+
+Evidência detalhada: 07_STATE/EVIDENCE/M0013/WGC-ADAPTER-IMPLEMENTATION-2027-01-01.md.
+
+**Dependências:** windows-capture 2.1.0 (MIT), windows 0.101.0 com Win32_UI_WindowsAndMessaging e uiautomation 0.26.0 com feature upstream input por import incondicional. Capri não expõe o módulo de input nem APIs de mutação. O lockfile foi regenerado por Cargo 1.100.1, incluindo correções RustSec zbus 6.12.0 e zgvariant 2.1.0.
+
+**Validação CI:** run [#53158968564](https://github.com/lmacrifilho-prog/Capri/actions/runs/53158968564), commit dc9c4f3. A execução está em andamento na última consulta; nenhum PASS de compilação/testes Windows foi declarado. O job de desktop Windows 11 é pulado em eventos push.
+
+**Estado:** os seis ACs M0013 continuam NOT_VERIFIED (0/6 PASS). WGC foi implementado no código, mas depende da CI e de prova nativa em janela real. OCR local condicionado permanece obrigatório e ainda não integrado. M0013 continua IN_PROGRESS.
