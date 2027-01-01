@@ -1,15 +1,28 @@
-## Atualização vigente — M0013 / 2026-12-30
+## Atualização vigente — M0013 / 2027-01-01 (America/Sao_Paulo)
 
-- Branch: `mission/M0013-computer-use-read-only-independent-base`. HEAD atual após evidência documental: `8ed39a23a244e2cb4a0f2ed689949b2eae46f4fc`.
-- Último commit de código testado: `f91727b715da24c3bfc7dcb7df19c906e95e621e`.
-- CI #1809 / run `52887567191` no commit de código acima: Windows x64 ainda `in_progress` na validação de workspace; o job Windows 11 GUI foi `skipped` porque o evento é push. Não há PASS final nesta execução.
-- Runs anteriores: #1797 (run `52886522157`) falhou em `cargo fmt` em ambos os módulos; #1804 (run `52887096765`) e #1808 (run `52887305254`) detectaram diferenças de formatação remanescentes na aplicação. Essas diferenças foram corrigidas no commit de código #1809.
-- Código permanece apenas na camada de contratos: `capri-domain/src/computer_use.rs` e `capri-application/src/computer_use.rs`, além dos dois `lib.rs`. Nenhum adapter Windows real foi adicionado.
-- Revisão técnica de dependências está em `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`. Nenhuma nova dependência; Cargo.lock inalterado.
-- M0013: `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED. M0003/M0004/M0009 são DONE por evidência; M0012 não é dependência.
-- DEC-022/CR-0001 permanece vinculante: M0012 concluída só para MCP, nunca reabrir; Browser Must transferido à M0017A, fail-closed; R5/R2/R8 transferidos à M0017 sem aceite.
-- Main permanece sem alterações; não houve merge, release ou publicação.
+- Repositório oficial: https://github.com/lmacrifilho-prog/Capri. Não utilizar qualquer outro owner/repo.
+- Missão ativa: **M0013 — Computer Use — inspeção somente leitura**, estado `IN_PROGRESS`; dependências M0003, M0004 e M0009 estão DONE por evidência. M0012 não integra a DAG e não será reaberta.
+- Branch ativa: `mission/M0013-computer-use-read-only-independent-base`; base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- HEAD de código inspecionado: `088af664af0162c779b98f5b041696924f798e24`. Commits documentais de continuidade foram adicionados na mesma branch; o HEAD remoto mais recente deve ser consultado antes de qualquer nova edição.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2` (merge M0007, 2026-12-18); sem alteração nesta retomada.
+- Implementado até o HEAD de código: contratos Domain/Application read-only, deadlines/cancelamento, zeroização do frame transient, adapter Windows em worker COM MTA, enumeração limitada de janelas visíveis e revalidação HWND/PID/TID/process start. HWNDs e estruturas nativas ficam no worker.
+- Limitações atuais: UI Automation/árvore de acessibilidade ainda não implementada; captura Windows Graphics Capture ainda não implementada; `inspect_window` e `capture_window` retornam `Unsupported`; sem OCR e sem integração completa do adapter à composition root GPUI. Não declarar Computer Use funcional.
+- Dependência adicionada e fixada: `winsafe = "=0.0.29"`, feature `ole`, entrada presente no Cargo.lock. Metadata upstream indica MIT; revisão registrada em `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`.
+- Evidência criada: `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`. Handoff novo: `07_STATE/HANDOFFS/HANDOFF_M0013_PROGRESS_2027-01-01.md`.
+- CI atual: run #1956 / `53209345943` no HEAD de código `088af664af0162c779b98f5b041696924f798e24`; Windows x64 MSVC/Rust 1.100.1 estava `in_progress` na última consulta. Windows 11 GUI foi `skipped` porque o evento era push. Não há resultado PASS confirmado.
+- Run anterior #1809 / `52887567191` foi cancelado. Os runs #1797/#1804/#1808 registraram falhas de Rustfmt; não contam como validação positiva.
+- Critérios M0013: **0/6 PASS; 6/6 NOT_VERIFIED**. Evidência estática parcial não promove critérios.
+- PRs observadas: #32 (M0012, Draft/open/unmerged), #34 (CR-0002, open/unmerged), #35 (CR-0003, open/unmerged). Nenhuma PR M0013 foi encontrada nesta consulta. Sem merge/Ready/release.
+- Working tree local não é observável pela integração GitHub: `NOT_VERIFIED`.
 
+## Próxima ação operacional
+
+1. Consultar o run #1956 e conferir o job Windows x64 no SHA exato. Baixar logs somente após conclusão.
+2. Se x64 terminar SUCCESS, abrir uma Draft PR de `mission/M0013-computer-use-read-only-independent-base` para `mission/M0009-controlled-tool-execution`, sem merge, para disparar a validação Windows 11 GUI. Se falhar, corrigir somente a falha observada.
+3. Inspecionar o diff e o artefato Windows 11 antes de qualquer promoção de AC.
+4. Continuar M0013 com UIA/captura real, sem APIs mutáveis e sem sair do escopo.
+
+**Governança:** DEC-022 mantém M0012 concluída somente para MCP (7/7 PASS), sem reabertura. FR-014-BROWSER permanece Must em M0017A/fail-closed; R5 e R2/R8 permanecem em M0017, sem aceite.
 ---
 ## Snapshot autoritativo — M0013 em execução (2026-12-30, America/Sao_Paulo)
 
