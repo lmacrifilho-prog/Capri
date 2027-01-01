@@ -486,3 +486,17 @@
 - O motor constrói templates com fontes instaladas no Windows, sem fontes assets versionadas/hash-pinned. Registrar variabilidade/reprodutibilidade e medir falsos positivos/negativos por fonte, escala e DPI; score 0–1 é similaridade, não probabilidade calibrada.
 - Código validado pela CI #1896: `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`; execução ainda IN_PROGRESS na última consulta. O HEAD documental da branch era `9c77344dd1a047ee0f6da6f6493bf0f607ce2a66`. Não declarar PASS nem inferir GUI a partir do evento push.
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS. Não reabrir M0001–M0012; M0012 segue DONE apenas para MCP por DEC-022.
+
+
+## Addendum operacional — CI M0013 / 2027-01-01 17:10 BRT
+
+- Branch observada: `mission/M0013-computer-use-observe`; HEAD de código observado `4f4c44b8ff2e40b2b24ac733b75fb203ed1043f6`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2` e não foi alterada.
+- M0012 segue DONE apenas para MCP por DEC-022. Não reabrir M0001–M0012. M0013 é a única missão ativa e permanece 0/6 AC PASS, todos NOT_VERIFIED.
+- CI #1896 no SHA `c9cc2d3a` terminou FAILURE: Clippy por import não usado; testes/build do workspace não foram alcançados. SBOMs CycloneDX 1.6 (quatro pacotes/componentes) e 37 normalizações SPDX passaram; `cargo audit --deny warnings` falhou em seis advisories introduzidos pelo OCR.
+- CI #1897 no SHA `17285d0` terminou CANCELLED; o job Windows falhou em Rustfmt antes de validar o workspace. CI #1898 no SHA `5dcc9b9` terminou CANCELLED durante checkout, sem validar o fix do script CRLF.
+- CI #1899 no SHA `4f4c44b` estava IN_PROGRESS na última consulta: Windows x64 em validação do workspace; RustSec/SBOM instalando ferramentas; GUI Windows 11 SKIPPED por evento `push`. Não assumir conclusão.
+- O script de CI que verificava `paste`/`ttf-parser` por `grep -x` sobre Cargo.lock CRLF foi corrigido no commit `5dcc9b9` para usar `cargo tree`; #1898 foi cancelada antes dessa etapa.
+- Os seis advisories associados ao `ocr 0.1.6` são chrono 0.4.46, custom_derive 0.1.7, paste 1.0.15, rusttype 0.9.3, ttf-parser 0.15.2 e rand 0.7.3. O grafo do Cargo.lock foi reconstruído estaticamente; aguardar confirmação do `cargo tree` na #1899.
+- Alternativas preliminares: `fontdue` não elimina a preocupação ttf-parser; `swash`/`skrifa` permitiria rasterização de glyphs e matcher próprio, mas exigiria implementação/benchmark; `rusto-rs` permite config com pesos PP-OCRv6 locais, porém o caminho default baixa pesos. Nenhuma alternativa foi integrada, compilada ou auditada.
+- O fallback OCR ainda não exige nem registra razão tipada para UIA ausente/semanticamente insuficiente; fontes do sistema não são assets hash-pinned e score é similaridade, não probabilidade calibrada.
+- Não houve testes locais Cargo nem ensaio GUI local. Nenhuma dependência foi adicionada/removida. Sem merge, release, alteração de main ou promoção de AC.
