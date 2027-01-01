@@ -207,3 +207,13 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - O smoke navega a UI Capri por Tab/Enter. Isso não prova ausência de input no adapter Computer Use e não promove nenhum AC M0013.
 - Job Windows x64 `164791500836` continua `in_progress`; logs retornam `BlobNotFound`; workflow #1965 ainda sem conclusão.
 - M0013 continua `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED. Cargo local não executado.
+
+
+### Resultado final da CI #1965 — correção da fila validada
+
+- Run #1965 / `53213119464`: **2/2 SUCCESS** (Windows x64 e Windows 11 GUI).
+- x64: fmt, Clippy `-D warnings`, checks arquiteturais/`forbid(unsafe_code)`, 307 testes workspace (0 falhas), Release build, smoke real Ollama 1/1 e lifecycle da janela concluídos.
+- Windows 11: build/test, captura e upload do artifact `18432106762` concluídos. ZIP SHA-256 `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`.
+- SHA validado `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; 16 commits posteriores no HEAD documental #39 mudam somente Markdown.
+- Correção da fila Busy/WorkerUnavailable CI-VALIDATED. M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED; UIA e captura real ainda não implementadas.
+- Testes Cargo locais: NÃO EXECUTADOS.
