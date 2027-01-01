@@ -77,6 +77,58 @@ try {
     }
     Write-Host "PASS: a view não importa Domain/Infrastructure nem executa I/O/rede/processos diretamente."
 
+    $computerUseSources = @(
+        "crates\capri-domain\src\computer_use.rs",
+        "crates\capri-application\src\computer_use.rs",
+        "crates\capri-infrastructure\src\windows_uia_observation.rs",
+        "apps\capri-desktop\src\main.rs"
+    )
+    $forbiddenComputerUsePatterns = @(
+        '\buiautomation::inputs\b',
+        '\bwindows::Win32::UI::Input\b',
+        '\b(?:Invoke|Value|Toggle|SelectionItem|ExpandCollapse|RangeValue|Transform|Scroll|Window)Pattern\b',
+        '\.(?:click|double_click|right_click|send_keys|set_value|set_focus|invoke|toggle|select|expand|collapse)\s*\(',
+        '\b(?:SendInput|mouse_event|keybd_event|SetCursorPos|SendMessage(?:Timeout)?|PostMessage|SetWindowPos|ShowWindow|SetForegroundWindow)\s*\(',
+        '\b(?:OpenClipboard|GetClipboardData|SetClipboardData|EmptyClipboard|CloseClipboard)\s*\('
+    )
+    foreach ($relativePath in $computerUseSources) {
+        $sourcePath = Join-Path $RepoRoot $relativePath
+        if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+            throw ("Computer Use source ausente: {0}." -f $relativePath)
+        }
+        $source = Get-Content -LiteralPath $sourcePath -Raw
+        $source = [regex]::Replace($source, '(?s)/\*.*?\*/', '')
+        $source = [regex]::Replace($source, '(?m)^\s*//.*
+        "crates\capri-domain\src\lib.rs",
+        "crates\capri-application\src\lib.rs",
+        "crates\capri-infrastructure\src\lib.rs",
+        "apps\capri-desktop\src\lib.rs",
+        "apps\capri-desktop\src\main.rs"
+    )
+    foreach ($relativePath in $unsafeRoots) {
+        $sourcePath = Join-Path $RepoRoot $relativePath
+        if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+            throw ("Raiz de crate ausente: {0}." -f $relativePath)
+        }
+        $source = Get-Content -LiteralPath $sourcePath -Raw
+        if ($source -notmatch '(?m)^#!\[forbid\(unsafe_code\)\]') {
+            throw ("A raiz {0} não proíbe unsafe_code." -f $relativePath)
+        }
+    }
+    Write-Host "PASS: todos os crates Capri proíbem unsafe_code."
+}
+finally {
+    Pop-Location
+}
+, '')
+        foreach ($pattern in $forbiddenComputerUsePatterns) {
+            if ($source -match $pattern) {
+                throw ("Violação read-only em {0}: padrão mutável encontrado: {1}" -f $relativePath, $pattern)
+            }
+        }
+    }
+    Write-Host "PASS: Domain/Application/UIA/desktop composition não expõem APIs de input, mutação UIA ou clipboard."
+    
     $unsafeRoots = @(
         "crates\capri-domain\src\lib.rs",
         "crates\capri-application\src\lib.rs",

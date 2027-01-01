@@ -238,17 +238,19 @@ jobs:
           set -euo pipefail
           report="windows-x64-production-dependency-tree.txt"
           : > "$report"
-          for package in paste ttf-parser; do
+          dependency_tree="$(cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --format '{p}')"
+          for advisory in "chrono 0.4.46" "custom_derive 0.1.7" "paste 1.0.15" "rusttype 0.9.3" "ttf-parser 0.15.2" "rand 0.7.3"; do
+            read -r package version <<< "$advisory"
             {
-              echo "## $package"
+              echo "## $package v$version"
               echo "Target: x86_64-pc-windows-msvc"
               echo "Root: capri-desktop"
               echo "Edges: normal,build (dev-only edges excluded)"
-              dependency_tree="$(cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --format '{p}')"
-              if grep -Fq "$package v" <<< "$dependency_tree"; then
+              if grep -Fq "$package v$version" <<< "$dependency_tree"; then
+                echo "FOUND: $package v$version is present in the active Windows x64 production dependency tree."
                 cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "$package"
               else
-                echo "PASS: $package is absent from the active Windows x64 normal/build dependency tree."
+                echo "ABSENT: $package v$version is not present in the active Windows x64 production dependency tree."
               fi
               echo
             } 2>&1 | tee -a "$report"
