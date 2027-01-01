@@ -338,18 +338,11 @@ fn sanitize_label(value: &str) -> String {
 fn screen_rect(rect: Rect) -> Result<Option<ScreenRect>, ObservationFailure> {
     let left = rect.get_left();
     let top = rect.get_top();
-    let Some(width) = rect
-        .get_right()
-        .checked_sub(left)
-        .and_then(|value| value.checked_add(1))
-    else {
+    // Win32 RECT uses exclusive right/bottom edges: width = right - left.
+    let Some(width) = rect.get_right().checked_sub(left) else {
         return Ok(None);
     };
-    let Some(height) = rect
-        .get_bottom()
-        .checked_sub(top)
-        .and_then(|value| value.checked_add(1))
-    else {
+    let Some(height) = rect.get_bottom().checked_sub(top) else {
         return Ok(None);
     };
 
@@ -449,11 +442,11 @@ mod tests {
     }
 
     #[test]
-    fn screen_rect_uses_checked_inclusive_dimensions() {
+    fn screen_rect_uses_checked_exclusive_right_and_bottom_edges() {
         let rect = Rect::new(-20, -10, 979, 739);
         assert_eq!(
             screen_rect(rect).unwrap(),
-            Some(ScreenRect::new(-20, -10, 1_000, 750))
+            Some(ScreenRect::new(-20, -10, 999, 749))
         );
     }
 
