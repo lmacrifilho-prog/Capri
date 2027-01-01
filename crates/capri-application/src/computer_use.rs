@@ -534,6 +534,7 @@ mod tests {
                         name: Some("Example".to_owned()),
                         depth: 0,
                         bounds: None,
+                        is_password: false,
                     }],
                     visited_nodes: 1,
                     truncated: false,
