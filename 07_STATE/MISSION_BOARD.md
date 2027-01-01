@@ -337,3 +337,13 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Artefato `18432106762`; digest/ZIP SHA-256 `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`. As telas e metrics foram inspecionadas; é GUI smoke geral, não prova da operação read-only do M0013.
 - Logs x64 retornaram `BlobNotFound`; não é possível inferir sucesso/falha dessa etapa.
 - Não promover a correção da fila nem ACs M0013. `inspect_window` e `capture_window` seguem Unsupported; UIA não foi adicionada.
+
+
+### Resultado final CI #1965 — 2/2 SUCCESS
+
+- PR #39 / workflow #1965 / run `53213119464`: **completed / success**.
+- Windows x64 job `164791500836` e Windows 11 GUI job `164791500395`: ambos SUCCESS.
+- SHA de código validado: `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; PR #39 HEAD documental: `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`, com 16 commits/9 arquivos somente Markdown depois do SHA testado.
+- x64: 307 testes workspace sem falhas; fmt, Clippy `-D warnings`, arquitetura/forbid unsafe, Release, Ollama real 1/1 e lifecycle nativo passaram. GUI: build/test, captura/upload passaram; artifact `18432106762`.
+- A correção de fila Busy/WorkerUnavailable está validada pela CI. M0013 continua IN_PROGRESS, 0/6 PASS, 6/6 NOT_VERIFIED; UIA e captura continuam pendentes.
+- Nenhum merge ou alteração de main. Cargo local NÃO EXECUTADO.
