@@ -45,3 +45,11 @@ Ao final: atualizar evidências M0013 por AC, board, project state, risk registe
 - Correção #39: `Full` → `Busy` sem inutilizar worker; `Disconnected` → `WorkerUnavailable` e indisponibilidade; dois testes unitários. Validar logs finais antes de aceitar.
 - Nenhum teste Cargo local foi executado neste ciclo; workspace não montado. Nenhum AC foi promovido.
 - Próximo passo: atualizar o estado real dos runs; inspecionar jobs/logs/artefatos; revisar diffs; continuar a mesma M0013. Não reabrir M0012, não usar PR #37 como origem limpa, não mesclar nem tocar em `main`.
+
+
+## Última fotografia de CI — 2027-01-01
+
+- PR #38 / #1964: job Windows 11 GUI SUCCESS, incluindo captura e upload; job Windows x64 ainda in_progress.
+- PR #39 / #1967: ambos os jobs Windows x64 e Windows 11 ainda in_progress; #1965 e #1966 canceladas.
+- Não houve teste Cargo local nesta sessão. M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED.
+- Próximo passo: atualizar os resultados finais das duas CI e inspecionar artefatos/logs antes de promover qualquer AC.
