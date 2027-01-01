@@ -1,0 +1,23 @@
+[package]
+name = "uiautomation"
+version = "0.25.2"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Restricted read-only UI Automation subset for Capri, derived from uiautomation-rs 0.25.2"
+repository = "https://github.com/leexgone/uiautomation-rs"
+
+[features]
+default = []
+
+[dependencies]
+uiautomation_derive = { version = "=0.7.10", default-features = false, features = ["enum_derive"] }
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Variant",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_UI_Accessibility",
+    "UI_UIAutomation",
+] }
+windows-core = "=0.62.2"
