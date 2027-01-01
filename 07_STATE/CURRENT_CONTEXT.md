@@ -267,3 +267,12 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Alternativas preliminares: `fontdue` não elimina a preocupação ttf-parser; `swash`/`skrifa` permitiria rasterização de glyphs e matcher próprio, mas exigiria implementação/benchmark; `rusto-rs` permite config com pesos PP-OCRv6 locais, porém o caminho default baixa pesos. Nenhuma alternativa foi integrada, compilada ou auditada.
 - O fallback OCR ainda não exige nem registra razão tipada para UIA ausente/semanticamente insuficiente; fontes do sistema não são assets hash-pinned e score é similaridade, não probabilidade calibrada.
 - Não houve testes locais Cargo nem ensaio GUI local. Nenhuma dependência foi adicionada/removida. Sem merge, release, alteração de main ou promoção de AC.
+
+## Atualização de CI #1899 — 2027-01-01 17:13 BRT
+
+- Run #1899 (`53192862003`) valida o código SHA `4f4c44b8ff2e40b2b24ac733b75fb203ed1043f6`; a execução global permanece `IN_PROGRESS` porque o job RustSec/SBOM (`164722079707`) ainda estava instalando as ferramentas na última consulta.
+- O job Windows x64 (`164722080106`) terminou `FAILURE`. `cargo fmt --all -- --check` passou após o commit `4f4c44b`; durante compilação dos testes do crate `capri-application`, falhou com `E0422` em `crates/capri-application/src/computer_use.rs:1046`: `OcrCharacterSnapshot` não está em escopo no helper `line()` de `ocr_observation_tests`.
+- O diagnóstico confirma que o tipo não deve voltar ao import geral (isso reintroduziria Clippy `unused_imports` no build normal); a correção proposta é um `use capri_domain::computer_use::OcrCharacterSnapshot;` dentro do módulo `#[cfg(test)] mod ocr_observation_tests`.
+- O job RustSec/SBOM segue `IN_PROGRESS`; não há resultado de `cargo audit` para #1899 até esta consulta. O job GUI Windows 11 foi `SKIPPED` por evento `push`.
+- Não houve teste local. M0013 continua `IN_PROGRESS`, 0/6 AC PASS; todos os critérios permanecem `NOT_VERIFIED`. O fix de import de teste ainda não foi enviado porque a trilha supply-chain #1899 estava ativa.
+- Próximo passo: aguardar a conclusão do job supply-chain #1899, corrigir apenas o import test-only, disparar nova CI e manter o gate RustSec sem ignorar advisories.
