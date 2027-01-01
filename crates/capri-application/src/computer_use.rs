@@ -2,7 +2,7 @@
 
 use capri_domain::computer_use::{
     AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, FrameRegion,
-    ObservationFailure, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
+    ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
     WindowOcrObservation, WindowTargetId,
 };
 use std::collections::HashSet;
