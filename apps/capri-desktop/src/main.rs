@@ -78,9 +78,14 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
 
 #[cfg(windows)]
 fn attach_desktop_observation(runtime: ApplicationRuntime) -> ApplicationRuntime {
-    runtime.with_desktop_observation_port(Arc::new(
+    let runtime = runtime.with_desktop_observation_port(Arc::new(
         capri_infrastructure::windows_uia_observation::WindowsUiaObservationAdapter::new(),
-    ))
+    ));
+
+    match capri_infrastructure::local_template_ocr::LocalTemplateOcrAdapter::new(2) {
+        Ok(adapter) => runtime.with_local_ocr_port(Arc::new(adapter)),
+        Err(_) => runtime,
+    }
 }
 
 #[cfg(windows)]
