@@ -299,3 +299,13 @@
 - PR #39: CI #1965 e #1966 foram canceladas após sincronizações de branch. O run atual #1967 (`53213502510`), head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`, permanece `in_progress` nos jobs Windows x64 e Windows 11; ambos passaram checkout e toolchain, x64 executava validação e Windows 11 executava build/test.
 - Logs detalhados consultados via endpoint de logs retornaram `BlobNotFound`; esta atualização usa somente os estados publicados dos jobs/steps. Não registrar conclusão de CI para nenhum run enquanto o job x64 e o run completo não terminarem.
 - Testes Cargo locais nesta sessão: NÃO EXECUTADOS (workspace local não montado). M0013 continua `IN_PROGRESS`, 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
+
+## M0013 — CI limpa concluída para integração #38 (2027-01-01)
+
+- Run #1960 / 53211896579, commit 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09: SUCCESS no Windows x64; GUI skipped por evento push.
+- Run #1964 / 53212481787, PR #38, commit 246057218530243df0738c1962e5cb8cd51e60cf: 2/2 SUCCESS, Windows x64 e Windows 11 Enterprise GUI.
+- Logs x64 confirmam Rust/Cargo 1.100.1, fmt, Clippy -D warnings, 305 testes workspace (Domain 134, Desktop/GPUI 29, Startup 2, Application 47, Infrastructure 92, importador 1), Release build, smoke Ollama real 1/1 e janela nativa.
+- O job Windows 11 executou build/smoke/capturas e upload do artefato 18429994806; screenshot Agents Recovery inspecionado. Evidência: 07_STATE/EVIDENCE/M0013/CI-RUN-1960-1964-SUCCESS-2027-01-01.md.
+- Compare 2ece88a...2460572: um commit e oito arquivos, apenas Markdown. Nenhum código, manifesto ou lockfile mudou.
+- PR #39 / run #1967 permanece em andamento no job x64; o job Windows 11 foi cancelado nessa tentativa. Não declarar a correção da fila validada até nova execução completa.
+- M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. CI geral/smoke GPUI não substituem evidência UIA/captura nem prova de ausência de input/side effects.
