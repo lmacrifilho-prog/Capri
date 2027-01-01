@@ -559,6 +559,7 @@ fn inspect_accessibility_tree(
             name,
             depth,
             bounds,
+            is_password: protected,
         });
 
         let remaining = if depth >= MAX_TREE_DEPTH {
