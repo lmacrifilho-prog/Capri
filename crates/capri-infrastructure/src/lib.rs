@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod local_template_ocr;
+
 pub mod builtin_tool_executor;
 pub mod ollama_chat_generation_adapter;
 pub mod ollama_local_provider_adapter;
