@@ -1,69 +1,49 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0013 COMPUTER USE READ-ONLY
 
-Retome exclusivamente a missão M0013 no repositório oficial `lmacrifilho-prog/Capri`. Não use `macrifilho13-netizen/Capri` como repositório de trabalho.
+Trabalhe exclusivamente no repositório oficial `https://github.com/lmacrifilho-prog/Capri`. Não use `macrifilho13-netizen/Capri`.
 
-## Estado remoto observado em 2027-01-01 (America/Sao_Paulo)
+## Estado remoto verificado em 2027-01-01
 
-- URL oficial: https://github.com/lmacrifilho-prog/Capri
-- Branch ativa: `mission/M0013-computer-use-read-only-independent-base`.
-- Último HEAD de código inspecionado: `088af664af0162c779b98f5b041696924f798e24`.
-- Base da branch: `mission/M0009-controlled-tool-execution`, commit `5284c50a5e525fe2db7d963769384f17390ed964`.
-- Documentos de continuidade/evidência já foram adicionados à branch; consulte o HEAD remoto e os blobs atuais antes de editar.
-- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
-- PRs encontradas: #32 M0012 Draft/open/unmerged; #34 CR-0002 open/unmerged; #35 CR-0003 open/unmerged. Não foi encontrada PR de M0013 até a consulta de 2027-01-01.
-- Working tree local não observável pela integração GitHub: NOT_VERIFIED.
+- Branch de trabalho: `mission/M0013-computer-use-read-only-independent-base`.
+- HEAD documental no momento da atualização: a confirmar via GitHub antes de editar (último commit conhecido: `effbe9093c63bda233ef0f772bf28b70c5329044`).
+- HEAD de código submetido à CI: `33587d9be2e67738804149611760db48cbd183a3`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, sem alterações.
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`, 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
+- M0003, M0004 e M0009 estão concluídas por evidência. M0012 não é dependência e não deve ser reaberta; DEC-022 mantém seu encerramento no slice MCP.
 
-## Missão e dependências
+## CI e correção de código
 
-- Ativa: M0013 — Computer Use — inspeção somente leitura; estado IN_PROGRESS.
-- Dependências M0003, M0004 e M0009: DONE por evidência.
-- M0012 não é dependência. DEC-022/CR-0001: M0012 DONE apenas FR-014-MCP (7/7 PASS) e nunca deve ser reaberta.
-- FR-014-BROWSER segue Must em M0017A e fail-closed. R5/licenças e R2/R8/DNS continuam em M0017 sem aceite.
+- CI #1956 / run `53209345943`, HEAD `088af664af0162c779b98f5b041696924f798e24`: **FAILURE** no Clippy de workspace. Rustfmt passou. O smoke crate passou teste 1/1 e Release smoke. O Clippy identificou import `winsafe::prelude::*` não utilizado, `WindowRecord` derivando `Copy` com campo `HWND` que não implementa Copy e derive `Clone` inválido para HWND. Workspace tests/build não foram executados. Windows 11 GUI skipped no evento push.
+- Commit corretivo `33587d9be2e67738804149611760db48cbd183a3`: remove `prelude::*` e remove `#[derive(Clone, Copy)]` de `WindowRecord`. O registro é movido para mapa privado do worker e consultado por referência. Não adicionar clonagem de HWND nem transferir handles para fora do worker.
+- CI #1957 / run `53209743030`, HEAD `33587d9be2e67738804149611760db48cbd183a3`: na última consulta estava `in_progress` no job Windows x64; Windows 11 GUI `skipped` porque o evento foi push. Consultar o resultado e logs antes de editar ou declarar validação.
+- Evidência da falha: `07_STATE/EVIDENCE/M0013/CI-RUN-1956-2027-01-01.md`.
+- Não houve execução Cargo local nesta sessão.
 
-## Implementação já presente no código
+## Implementação disponível
 
-- Domain: `crates/capri-domain/src/computer_use.rs` — IDs opacos, snapshots, bounds, árvore UIA, password redaction, limites e frame BGRA transitório com zeroização.
-- Application: `crates/capri-application/src/computer_use.rs` — `ReadOnlyDesktopPort` com somente enumerate/inspect/capture; deadline e cancelamento cooperativo; validação de limites/identidade/árvore/frame; fake adapter tests.
-- Infrastructure: `crates/capri-infrastructure/src/windows_computer_use.rs` — worker Windows COM MTA, fila limitada, enumeração de janelas visíveis e revalidação HWND/PID/TID/process-start. HWND/objetos nativos ficam privados ao worker.
-- Dependência: `winsafe = "=0.0.29"`, feature `ole`, pinada e presente no Cargo.lock; metadata upstream indica MIT. Revisão em `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`.
-- O módulo e a crate proíbem unsafe code.
-- Limitações reais: `inspect_window` e `capture_window` retornam `Unsupported`; ainda não há UIA/árvore acessível real, Windows Graphics Capture, OCR ou integração plena à composition root GPUI. Não afirmar que Computer Use está funcional.
+- Domain: IDs opacos, snapshots, bounds, limites rígidos, password field não expõe accessible name, frame BGRA limitado e zeroizado.
+- Application: `ReadOnlyDesktopPort` oferece apenas `enumerate_windows`, `inspect_window` e `capture_window`, com validação e testes fakes.
+- Infrastructure Windows: worker MTA, fila bounded, COM inicializado no worker, enumeração Win32 de janelas visíveis, HWND privado ao worker, revalidação PID/TID/process-start-time e falhas explícitas.
+- `inspect_window` e `capture_window` ainda retornam `Unsupported`.
+- Não existem ainda UIA real, Windows Graphics Capture, OCR local, integração visual GPUI ou prova de ausência de input/side effects.
 
-## Critérios
+## Próximas ações
 
-M0013 mantém **0/6 AC PASS e 6/6 NOT_VERIFIED**. Não promover qualquer AC apenas por revisão estática ou fake tests.
+1. Consultar o run #1957: status do workflow, jobs e logs Windows x64.
+2. Se x64 passar integralmente (Rustfmt, Clippy, workspace tests, Release build e smoke nativo), abrir uma PR **Draft** contra `mission/M0009-controlled-tool-execution` para disparar o job Windows 11 GUI. Não mesclar.
+3. Se x64 falhar, corrigir somente a causa concreta exibida nos logs. Não desabilitar lint, não relaxar `-D warnings`, não adicionar allow injustificado e não remover testes.
+4. Após PR Draft, aguardar e inspecionar o job Windows 11 GUI e os artefatos; o job push não cobre desktop gráfico.
+5. Implementar UIA read-only somente após os gates anteriores: COM MTA dedicado, sem objetos COM/HWND atravessando camadas, sem patterns de mutação, com IDs efêmeros e controle de limite/timeout.
+6. Implementar captura limitada e transitória separadamente. Não persistir frames por padrão. OCR só pode ser local, restrito a janela/região explicitamente selecionada, sem egress, sem retenção e sem funcionar como autorização.
+7. Criar testes reais Windows para stale target, denial, timeout, cancelamento, queue-full e ausência de input/side effects.
+8. Só promover ACs a PASS com comandos, exit codes, logs e artefatos diretos. Se recurso estiver incompleto, manter NOT_VERIFIED.
 
-## CI — primeiro passo obrigatório
+## Governança e segurança não negociáveis
 
-- Run #1956 / ID `53209345943`: https://github.com/lmacrifilho-prog/Capri/actions/runs/53209345943
-- O HEAD testado é `088af664af0162c779b98f5b041696924f798e24`.
-- Na última consulta de 2027-01-01 (~19:29 BRT), o job Windows x64 MSVC / Rust 1.100.1 estava IN_PROGRESS; o step de validação do workspace também estava IN_PROGRESS. Windows 11 GUI estava SKIPPED porque o evento foi push.
-- Run #1809 / `52887567191` no commit anterior `f91727b...` terminou CANCELLED. Runs anteriores #1797/#1804/#1808 falharam em Rustfmt. Não contar nenhuma como sucesso.
-- **Ação imediata:** consultar run #1956, job x64, steps e logs. Não assumir sucesso pelo estado anterior.
-- Se x64 SUCCESS no SHA exato, criar uma Draft PR da branch M0013 para base `mission/M0009-controlled-tool-execution`; isso é o caminho documentado para executar a CI Windows 11 GUI. Não transformar Draft em Ready e não mergear.
-- Se x64 falhar, analisar logs e corrigir apenas a falha demonstrada; manter os gates.
-
-## Restrições técnicas/governança
-
-- Preservar Rust + GPUI e arquitetura de quatro crates (Domain, Application, Infrastructure, Desktop).
-- Não adicionar APIs de clique, teclado, Invoke, Select, SetValue ou outros caminhos mutáveis ao modo OBSERVE.
-- Nenhuma permissão sensível ou mutável; fail-closed em timeout, worker indisponível, target stale ou capability Unsupported.
-- Não executar ações de sistema/privilegiadas. Não afrouxar testes ou remover asserções.
-- Não reabrir M0012, não investigar Browser nesta missão.
-- Não fazer merge, release, publicação, force-push, nem alterar `main`.
-- Antes de qualquer escrita, verificar branch HEAD e blob SHA atuais. Fazer commits pequenos e manter histórico.
-- Atualizar estado/evidências apenas com resultados efetivamente observados. Esta sessão não executou cargo local; a CI #1956 ainda estava em andamento no último check.
-
-## Arquivos de estado atualizados
-
-- `07_STATE/CURRENT_CONTEXT.md`
-- `07_STATE/MISSION_BOARD.md`
-- `07_STATE/PROJECT_STATE.md`
-- `07_STATE/RISK_REGISTER.md`
-- `05_MISSIONS/M0013_COMPUTER_USE_INSPECAO_SOMENTE_LEITURA.md`
-- `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`
-- `07_STATE/HANDOFFS/HANDOFF_M0013_PROGRESS_2027-01-01.md`
-
-## Primeiro passo de execução
-
-Confirme o estado atual do run #1956 e da branch. Se a CI x64 tiver concluído SUCCESS, abra a Draft PR para habilitar a CI Windows 11 GUI e inspecione seu artefato. Caso contrário, trabalhe sobre a falha concreta. Em qualquer caso, continue M0013 e mantenha todos os ACs NOT_VERIFIED até evidência direta.
+- Preservar Rust + GPUI e separação Domain / Application / Infrastructure / Desktop.
+- Preservar `#![forbid(unsafe_code)]`, Policy Engine, deny-by-default e fail-closed.
+- Não adicionar clique, teclado, Invoke, Select, SetValue, foco ou qualquer API de mutação ao modo OBSERVE.
+- Não introduzir execução de scripts.
+- Não adicionar dependências sem revisar API, manutenção, licença e feature graph.
+- Não alterar `main`; não fazer merge, release ou publicação; não reabrir missões concluídas.
+- Antes de qualquer escrita, confirmar branch HEAD e blob SHA atuais para não sobrescrever trabalho concorrente.
