@@ -1126,7 +1126,7 @@ mod ocr_observation_tests {
         AccessibilityNodeSnapshot {
             id: "root".to_owned(),
             parent_id: None,
-            role: "window".to_owned(),
+            role: "Window".to_owned(),
             name: Some("Test window".to_owned()),
             depth: 0,
             bounds: Some(ScreenRect::new(0, 0, 10, 10)),
@@ -1243,7 +1243,7 @@ mod ocr_observation_tests {
         let (service, port) = service(stable_inspections(), vec![line_only(region, 0.91)]);
 
         let result = service
-            .recognize_window_region(&target(), region, Duration::from_secs(2))
+            .recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2))
             .unwrap();
 
         assert_eq!(result.lines[0].text, "RustO");
@@ -1374,7 +1374,7 @@ mod ocr_observation_tests {
         let (service, port) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::AccessDenied)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
@@ -1391,7 +1391,7 @@ mod ocr_observation_tests {
         let (service, port) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::AccessDenied)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
@@ -1408,7 +1408,7 @@ mod ocr_observation_tests {
         let (service, port) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::AccessDenied)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
@@ -1420,7 +1420,7 @@ mod ocr_observation_tests {
         let (service, port) = service(stable_inspections(), vec![line(region, 0.49)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::LowConfidence)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 1);
@@ -1433,7 +1433,7 @@ mod ocr_observation_tests {
         let (service, _, _audit) = service(stable_inspections(), vec![line(outside, 0.95)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::ProviderFailure)
         );
     }
@@ -1448,7 +1448,7 @@ mod ocr_observation_tests {
         let (service, port) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::StaleTarget)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
