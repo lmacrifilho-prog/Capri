@@ -13,11 +13,22 @@ use capri_domain::computer_use::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
+use std::convert::Infallible;
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use uiautomation::core::{UIAutomation, UIElement, UITreeWalker};
 use uiautomation::types::{ControlType, Rect};
+use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
+use windows_capture::frame::Frame;
+use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::settings::{
+    ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
+    MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings,
+};
+use windows_capture::window::Window;
 use windows_core::Interface;
 
 const MAX_TOP_LEVEL_ELEMENTS: usize = 128;
@@ -26,6 +37,7 @@ const MAX_TREE_DEPTH: u8 = 16;
 const MAX_LABEL_CHARS: usize = 160;
 const MAX_WINDOW_DIMENSION: u32 = 32_768;
 const MAX_OBSERVATION_PIXELS: u64 = 16_000_000;
+const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
 const E_ACCESSDENIED: i32 = 0x8007_0005u32 as i32;
 
 static PROCESS_MTA: OnceLock<Result<(), ObservationFailure>> = OnceLock::new();
@@ -144,31 +156,8 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
     ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
         let expected = self.resolve_target(target)?;
         let deadline = Instant::now() + timeout;
-        let automation = create_automation()?;
-        let root = automation.get_root_element().map_err(map_uia_error)?;
-        let walker = automation
-            .get_control_view_walker()
-            .map_err(map_uia_error)?;
-        let (elements, truncated) =
-            bounded_children(&walker, &root, MAX_TOP_LEVEL_ELEMENTS, deadline)?;
-        if truncated {
-            return Err(ObservationFailure::ResourceLimit);
-        }
-
-        let mut matching_window = None;
-        for element in elements {
-            ensure_before_deadline(deadline)?;
-            if element.get_control_type().map_err(map_uia_error)? != ControlType::Window {
-                continue;
-            }
-            let current = window_fingerprint(&element)?;
-            if current == expected {
-                matching_window = Some(element);
-                break;
-            }
-        }
-
-        let window_element = matching_window.ok_or(ObservationFailure::StaleTarget)?;
+        let (_automation, walker, window_element) =
+            self.resolve_window_context(&expected, deadline)?;
         let window = window_snapshot(target.clone(), &window_element, &expected)?;
         let (nodes, visited_nodes, truncated) =
             inspect_accessibility_tree(&walker, &window_element, deadline)?;
@@ -183,13 +172,187 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
 
     fn capture_window(
         &self,
-        _target: &WindowTargetId,
-        _timeout: Duration,
+        target: &WindowTargetId,
+        timeout: Duration,
     ) -> Result<CapturedWindowFrame, ObservationFailure> {
-        // WGC is a separate implementation increment. Never substitute a
-        // desktop-wide capture or an approximate screenshot here.
-        Err(ObservationFailure::CaptureUnavailable)
+        let expected = self.resolve_target(target)?;
+        let deadline = Instant::now() + timeout;
+
+        // Bind capture to the same current UIA fingerprint used for target
+        // inspection. Window::is_valid is an additional WGC suitability gate.
+        let (_automation, _walker, _window_element) =
+            self.resolve_window_context(&expected, deadline)?;
+        let capture_timeout = remaining_until(deadline)?;
+        let frame = capture_one_frame(expected.hwnd, capture_timeout)?;
+
+        // Discard the pixels if the HWND was destroyed/reused or its UIA
+        // identity changed while the capture session was starting.
+        ensure_before_deadline(deadline)?;
+        let (_automation, _walker, _window_element) =
+            self.resolve_window_context(&expected, deadline)?;
+        ensure_before_deadline(deadline)?;
+        Ok(frame)
     }
+
+    fn resolve_window_context(
+        &self,
+        expected: &WindowFingerprint,
+        deadline: Instant,
+    ) -> Result<(UIAutomation, UITreeWalker, UIElement), ObservationFailure> {
+        ensure_before_deadline(deadline)?;
+        let automation = create_automation()?;
+        let root = automation.get_root_element().map_err(map_uia_error)?;
+        let walker = automation
+            .get_control_view_walker()
+            .map_err(map_uia_error)?;
+        let (elements, truncated) =
+            bounded_children(&walker, &root, MAX_TOP_LEVEL_ELEMENTS, deadline)?;
+        if truncated {
+            return Err(ObservationFailure::ResourceLimit);
+        }
+
+        for element in elements {
+            ensure_before_deadline(deadline)?;
+            if element.get_control_type().map_err(map_uia_error)? != ControlType::Window {
+                continue;
+            }
+            if window_fingerprint(&element)? == *expected {
+                return Ok((automation, walker, element));
+            }
+        }
+
+        Err(ObservationFailure::StaleTarget)
+    }
+}
+
+type CaptureSender = SyncSender<Result<CapturedWindowFrame, ObservationFailure>>;
+
+struct OneFrameCapture {
+    sender: Option<CaptureSender>,
+}
+
+impl GraphicsCaptureApiHandler for OneFrameCapture {
+    type Flags = CaptureSender;
+    type Error = Infallible;
+
+    fn new(context: Context<Self::Flags>) -> Result<Self, Self::Error> {
+        Ok(Self {
+            sender: Some(context.flags),
+        })
+    }
+
+    fn on_frame_arrived(
+        &mut self,
+        frame: &mut Frame,
+        capture_control: InternalCaptureControl,
+    ) -> Result<(), Self::Error> {
+        let result = copy_wgc_frame(frame);
+        if let Some(sender) = self.sender.take() {
+            let _ = sender.send(result);
+        }
+        capture_control.stop();
+        Ok(())
+    }
+
+    fn on_closed(&mut self) -> Result<(), Self::Error> {
+        if let Some(sender) = self.sender.take() {
+            let _ = sender.send(Err(ObservationFailure::StaleTarget));
+        }
+        Ok(())
+    }
+}
+
+fn capture_one_frame(
+    hwnd: isize,
+    timeout: Duration,
+) -> Result<CapturedWindowFrame, ObservationFailure> {
+    let window = Window::from_raw_hwnd(hwnd as *mut c_void);
+    if !window.is_valid() {
+        return Err(ObservationFailure::InvalidTarget);
+    }
+
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let settings = Settings::new(
+        window,
+        CursorCaptureSettings::WithoutCursor,
+        DrawBorderSettings::WithBorder,
+        SecondaryWindowSettings::Exclude,
+        MinimumUpdateIntervalSettings::Default,
+        DirtyRegionSettings::Default,
+        ColorFormat::Rgba8,
+        sender,
+    );
+    let control = OneFrameCapture::start_free_threaded(settings)
+        .map_err(|_| ObservationFailure::CaptureUnavailable)?;
+
+    // Always request stop and join, including timeout and closed-window paths.
+    // The Application worker slot remains held until this native operation exits.
+    let received = receiver.recv_timeout(timeout);
+    control
+        .stop()
+        .map_err(|_| ObservationFailure::ProviderFailure)?;
+
+    match received {
+        Ok(result) => result,
+        Err(RecvTimeoutError::Timeout) => Err(ObservationFailure::Timeout),
+        Err(RecvTimeoutError::Disconnected) => Err(ObservationFailure::CaptureUnavailable),
+    }
+}
+
+fn copy_wgc_frame(frame: &mut Frame) -> Result<CapturedWindowFrame, ObservationFailure> {
+    let width = frame.width();
+    let height = frame.height();
+    let expected_bytes = frame_byte_length(width, height)?;
+
+    let mut scratch = Vec::new();
+    let pixel_bytes = {
+        let buffer = frame
+            .buffer()
+            .map_err(|_| ObservationFailure::ProviderFailure)?;
+        buffer.as_nopadding_buffer(&mut scratch).to_vec()
+    };
+    if pixel_bytes.len() != expected_bytes {
+        return Err(ObservationFailure::ProviderFailure);
+    }
+
+    Ok(CapturedWindowFrame {
+        width,
+        height,
+        rgba8: pixel_bytes,
+    })
+}
+
+fn frame_byte_length(width: u32, height: u32) -> Result<usize, ObservationFailure> {
+    if width == 0
+        || height == 0
+        || width > MAX_WINDOW_DIMENSION
+        || height > MAX_WINDOW_DIMENSION
+    {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let pixels = u64::from(width)
+        .checked_mul(u64::from(height))
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    if pixels > MAX_OBSERVATION_PIXELS {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let bytes = usize::try_from(pixels)
+        .ok()
+        .and_then(|count| count.checked_mul(4))
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    if bytes > MAX_FRAME_BYTES {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+    Ok(bytes)
+}
+
+fn remaining_until(deadline: Instant) -> Result<Duration, ObservationFailure> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|remaining| !remaining.is_zero())
+        .ok_or(ObservationFailure::Timeout)
 }
 
 fn create_automation() -> Result<UIAutomation, ObservationFailure> {
