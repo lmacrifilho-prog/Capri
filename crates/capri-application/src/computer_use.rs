@@ -924,3 +924,262 @@ mod tests {
         }
     }
 }
+
+
+#[cfg(test)]
+mod ocr_observation_tests {
+    use super::*;
+    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    struct OcrTestDesktopPort {
+        inspections: Mutex<VecDeque<WindowInspectionSnapshot>>,
+        frame: CapturedWindowFrame,
+    }
+
+    impl DesktopObservationPort for OcrTestDesktopPort {
+        fn list_windows(
+            &self,
+            _timeout: Duration,
+        ) -> Result<Vec<DesktopWindowSnapshot>, ObservationFailure> {
+            Ok(Vec::new())
+        }
+
+        fn inspect_window(
+            &self,
+            _target: &WindowTargetId,
+            _timeout: Duration,
+        ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
+            self.inspections
+                .lock()
+                .map_err(|_| ObservationFailure::ProviderFailure)?
+                .pop_front()
+                .ok_or(ObservationFailure::ProviderFailure)
+        }
+
+        fn capture_window(
+            &self,
+            _target: &WindowTargetId,
+            _timeout: Duration,
+        ) -> Result<CapturedWindowFrame, ObservationFailure> {
+            Ok(self.frame.clone())
+        }
+    }
+
+    struct FakeLocalOcrPort {
+        lines: Vec<OcrLineSnapshot>,
+        calls: AtomicUsize,
+    }
+
+    impl LocalOcrPort for FakeLocalOcrPort {
+        fn recognize_region(
+            &self,
+            _frame: &CapturedWindowFrame,
+            _region: FrameRegion,
+        ) -> Result<Vec<OcrLineSnapshot>, ObservationFailure> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(self.lines.clone())
+        }
+    }
+
+    fn target() -> WindowTargetId {
+        WindowTargetId::new("ocr-window").unwrap()
+    }
+
+    fn inspection(
+        bounds: ScreenRect,
+        nodes: Vec<AccessibilityNodeSnapshot>,
+        truncated: bool,
+    ) -> WindowInspectionSnapshot {
+        WindowInspectionSnapshot {
+            window: DesktopWindowSnapshot {
+                target_id: target(),
+                process_id: 75,
+                title: "Test window".to_owned(),
+                class_name: "TestWindow".to_owned(),
+                bounds: Some(bounds),
+            },
+            visited_nodes: nodes.len(),
+            nodes,
+            truncated,
+        }
+    }
+
+    fn normal_node() -> AccessibilityNodeSnapshot {
+        AccessibilityNodeSnapshot {
+            id: "root".to_owned(),
+            parent_id: None,
+            role: "window".to_owned(),
+            name: Some("Test window".to_owned()),
+            depth: 0,
+            bounds: Some(ScreenRect::new(0, 0, 10, 10)),
+            is_password: false,
+        }
+    }
+
+    fn password_node(bounds: Option<ScreenRect>) -> AccessibilityNodeSnapshot {
+        AccessibilityNodeSnapshot {
+            id: "password".to_owned(),
+            parent_id: Some("root".to_owned()),
+            role: "edit".to_owned(),
+            name: None,
+            depth: 1,
+            bounds,
+            is_password: true,
+        }
+    }
+
+    fn line(region: FrameRegion, score: f32) -> OcrLineSnapshot {
+        OcrLineSnapshot {
+            text: "A".to_owned(),
+            bounds: region,
+            match_score: score,
+            characters: vec![OcrCharacterSnapshot {
+                character: 'A',
+                bounds: region,
+                match_score: score,
+            }],
+        }
+    }
+
+    fn service(
+        inspections: Vec<WindowInspectionSnapshot>,
+        lines: Vec<OcrLineSnapshot>,
+    ) -> (DesktopOcrObservationService, Arc<FakeLocalOcrPort>) {
+        let desktop_port = Arc::new(OcrTestDesktopPort {
+            inspections: Mutex::new(inspections.into()),
+            frame: CapturedWindowFrame {
+                width: 10,
+                height: 10,
+                rgba8: vec![255; 10 * 10 * 4],
+            },
+        });
+        let desktop = DesktopObservationService::new(desktop_port);
+        let ocr_port = Arc::new(FakeLocalOcrPort {
+            lines,
+            calls: AtomicUsize::new(0),
+        });
+        (
+            DesktopOcrObservationService::new(desktop, ocr_port.clone()),
+            ocr_port,
+        )
+    }
+
+    fn stable_inspections() -> Vec<WindowInspectionSnapshot> {
+        (0..3)
+            .map(|_| inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], false))
+            .collect()
+    }
+
+    #[test]
+    fn local_ocr_returns_region_bound_results_only_after_three_stable_uia_checks() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port) = service(stable_inspections(), vec![line(region, 0.95)]);
+
+        let result = service
+            .recognize_window_region(&target(), region, Duration::from_secs(2))
+            .unwrap();
+
+        assert_eq!(result.target_id, target());
+        assert_eq!(result.requested_region, region);
+        assert_eq!(result.lines[0].text, "A");
+        assert_eq!(result.mean_match_score, Some(0.95));
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_is_blocked_when_password_control_intersects_crop() {
+        let region = FrameRegion::new(1, 1, 3, 3);
+        let mut nodes = vec![normal_node(), password_node(Some(ScreenRect::new(2, 2, 1, 1)))];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+        ];
+        let (service, port) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+
+        // Keep the mutable binding intentional: the test documents that the
+        // protected flag, not the control's label/value, drives the denial.
+        nodes[1].name = Some("sensitive-looking label must not matter".to_owned());
+        let _ = nodes;
+    }
+
+    #[test]
+    fn local_ocr_fails_closed_when_a_password_control_has_no_bounds() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let nodes = vec![normal_node(), password_node(None)];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_fails_closed_when_ui_tree_is_truncated() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], true),
+        ];
+        let (service, port) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_rejects_low_similarity_without_returning_text() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port) = service(stable_inspections(), vec![line(region, 0.49)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::LowConfidence)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_rejects_results_outside_the_authorized_region() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let outside = FrameRegion::new(0, 0, 2, 2);
+        let (service, _) = service(stable_inspections(), vec![line(outside, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::ProviderFailure)
+        );
+    }
+
+    #[test]
+    fn local_ocr_discards_results_when_window_geometry_changes() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], false),
+            inspection(ScreenRect::new(0, 0, 11, 10), vec![normal_node()], false),
+        ];
+        let (service, port) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            Err(ObservationFailure::StaleTarget)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+}
+
