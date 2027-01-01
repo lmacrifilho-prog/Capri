@@ -240,3 +240,19 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Implementação continua parcial: enumeração de janelas no worker MTA; inspeção UIA e captura continuam `Unsupported`. Sem OCR, integração GPUI ou prova real de ausência de input/side effects.
 - M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**.
 - Próximo gate: consultar run #1957; se x64 concluir SUCCESS, abrir PR Draft contra `mission/M0009-controlled-tool-execution` para disparar Windows 11 GUI. Não mesclar. Se falhar, corrigir somente o erro observado.
+
+## Snapshot operacional vigente — M0013 após CI #1957 (2027-01-01)
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- HEAD após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; sem merge ou alteração.
+- CI #1957 / `53209743030`, commit `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace. Diagnóstico: `clippy::unnecessary_lazy_evaluations` em `windows_computer_use.rs:227`, no encadeamento `and_then` que retorna `Unsupported`. A execução parou antes dos testes/build do workspace; Windows 11 GUI foi skipped por evento push.
+- Correção mínima no commit `b6ef5c0fac175338e9929bf4e6441afaa3875714`: as duas expressões equivalentes (Inspect e Capture) usam agora `.and(Err(DesktopAdapterFailure::Unsupported))`. Ambas continuam explicitamente `Unsupported`; não houve adição de ação mutável.
+- CI #1958 / run `53210056603`, no SHA corretivo: Windows x64 job `164776587889` em execução; GUI skipped por evento push. Aguardar o resultado antes de PR.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1957-2027-01-01.md`.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`. UIA real, captura real, OCR e prova integrada da ausência de input/side effects continuam pendentes.
+
+## Próxima ação
+1. Consultar CI #1958, passos e logs no SHA exato.
+2. Se Windows x64 terminar SUCCESS em todas as etapas, revisar diff e abrir Draft PR para `mission/M0009-controlled-tool-execution` apenas para acionar Windows 11 GUI; não mesclar.
+3. Se falhar, corrigir exclusivamente o diagnóstico concreto.
