@@ -176,3 +176,14 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Wrapper candidato uiautomation 0.25.1: new_direct deve ser chamado no worker COM MTA existente; UIAutomation/UIElement/UITreeWalker são !Send/!Sync; a API ainda inclui click, send_keys, set_focus e try_focus, então tudo deve ficar privado a Infrastructure e somente getters/read tree podem ser chamados.
 - Usar default-features=false, não habilitar input/control/pattern/clipboard/dialog/process/screenshot/event. A dependência adiciona chrono e uiautomation_derive ao lock; Cargo deve gerar Cargo.lock no ambiente Windows. Não editar lock manualmente.
 - A fatia UIA só deve iniciar após validação completa da PR #39 / run #1968. M0013 permanece 0/6 PASS e 6/6 NOT_VERIFIED.
+
+## Snapshot operacional — CI #1965 tentativa 3 (2027-01-01)
+
+- Repositório oficial lmacrifilho-prog/Capri. main = 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.
+- M0013 segue ativa, IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. M0003/M0004/M0009 concluídas; M0012 não é dependência.
+- PR #38 Draft: CI #1964 concluiu 2/2 SUCCESS (Windows x64 e Windows 11). Evidência 305 testes, fmt, Clippy, Release, Ollama 1/1, janela nativa e captura no artefato 18429994806.
+- PR #39 Draft: código de queue fix 09925182d8a9c901e5a7d517618c2f7bbfbbeba3; HEAD documental 858113c5adae7a53dbfdca0fe46e4270b92bd8e8.
+- CI #1965 tentativa 3 / run 53213119464: x64 job 164791500836 e Windows 11 job 164791500395 em execução. Setup/toolchain concluídos; x64 workspace validation e Windows 11 build/test ativos. Não existe resultado final.
+- Compare 09925182→858113c confirma 16 commits/9 arquivos Markdown somente; code paths Application/Infrastructure não mudaram.
+- PR #40 Draft contém evidência CI e plano de implementação UIA. Não alterar main/PR #39 enquanto a CI está em andamento.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace local não montado. Working tree local NOT_VERIFIED.
