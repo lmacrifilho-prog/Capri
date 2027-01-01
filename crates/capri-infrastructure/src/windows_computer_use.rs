@@ -16,12 +16,12 @@ use capri_domain::computer_use::{
     WindowTargetId,
 };
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use winsafe::{self as w, co, prelude::*, HPROCESS, HWND};
+use winsafe::{self as w, HPROCESS, HWND, co, prelude::*};
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
 const WORKER_START_TIMEOUT: Duration = Duration::from_secs(5);
@@ -71,10 +71,7 @@ pub struct WindowsReadOnlyDesktopAdapter {
 impl std::fmt::Debug for WindowsReadOnlyDesktopAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WindowsReadOnlyDesktopAdapter")
-            .field(
-                "unavailable",
-                &self.unavailable.load(Ordering::Acquire),
-            )
+            .field("unavailable", &self.unavailable.load(Ordering::Acquire))
             .finish_non_exhaustive()
     }
 }
@@ -88,9 +85,8 @@ impl WindowsReadOnlyDesktopAdapter {
         thread::Builder::new()
             .name("capri-observe-mta".to_owned())
             .spawn(move || {
-                let com_guard = w::CoInitializeEx(
-                    co::COINIT::MULTITHREADED | co::COINIT::DISABLE_OLE1DDE,
-                );
+                let com_guard =
+                    w::CoInitializeEx(co::COINIT::MULTITHREADED | co::COINIT::DISABLE_OLE1DDE);
                 match com_guard {
                     Ok(_com_guard) => {
                         if ready_sender.send(Ok(())).is_ok() {
@@ -278,11 +274,9 @@ fn enumerate_windows(
             return true;
         }
 
-        let Ok(process) = HPROCESS::OpenProcess(
-            co::PROCESS::QUERY_LIMITED_INFORMATION,
-            false,
-            process_id,
-        ) else {
+        let Ok(process) =
+            HPROCESS::OpenProcess(co::PROCESS::QUERY_LIMITED_INFORMATION, false, process_id)
+        else {
             // Não exponha alvo cujo processo não possa ser identificado com segurança.
             return true;
         };
@@ -291,8 +285,7 @@ fn enumerate_windows(
             return true;
         };
         let process_created_at_100ns = u64::from(created_at);
-        let Some(process_started_at_ms) =
-            filetime_to_unix_milliseconds(process_created_at_100ns)
+        let Some(process_started_at_ms) = filetime_to_unix_milliseconds(process_created_at_100ns)
         else {
             return true;
         };
@@ -387,12 +380,8 @@ fn validate_target(
         return Err(DesktopAdapterFailure::TargetChanged);
     }
 
-    let process = HPROCESS::OpenProcess(
-        co::PROCESS::QUERY_LIMITED_INFORMATION,
-        false,
-        process_id,
-    )
-    .map_err(|_| DesktopAdapterFailure::TargetChanged)?;
+    let process = HPROCESS::OpenProcess(co::PROCESS::QUERY_LIMITED_INFORMATION, false, process_id)
+        .map_err(|_| DesktopAdapterFailure::TargetChanged)?;
     let (created_at, _, _, _) = process
         .GetProcessTimes()
         .map_err(|_| DesktopAdapterFailure::TargetChanged)?;
@@ -426,7 +415,9 @@ mod tests {
     fn filetime_conversion_is_millisecond_precision() {
         assert_eq!(
             filetime_to_unix_milliseconds(
-                WINDOWS_FILETIME_UNIX_EPOCH + 12_345 * WINDOWS_FILETIME_TICKS_PER_MILLISECOND + 9_999
+                WINDOWS_FILETIME_UNIX_EPOCH
+                    + 12_345 * WINDOWS_FILETIME_TICKS_PER_MILLISECOND
+                    + 9_999
             ),
             Some(12_345)
         );
