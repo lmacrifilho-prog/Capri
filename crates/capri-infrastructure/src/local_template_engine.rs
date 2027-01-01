@@ -41,7 +41,7 @@ pub struct GrayImage {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CharacterResult {
-    pub character: char,
+    pub char: char,
     pub x0: usize,
     pub y0: usize,
     pub x1: usize,
@@ -208,7 +208,7 @@ impl TemplateOcr {
                 let (character, score) = self.match_glyph(&crop, glyph_width, glyph_height);
                 text.push(character);
                 characters.push(CharacterResult {
-                    character,
+                    char: character,
                     x0,
                     y0,
                     x1,
