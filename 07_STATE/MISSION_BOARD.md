@@ -276,3 +276,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Implementado: contratos Domain/Application, limites rígidos, IDs opacos, worker Windows COM MTA, enumeração e revalidação de janelas.
 - Não implementado: UIA real, captura de janela, OCR e integração da composition root GPUI. inspect_window e capture_window continuam Unsupported.
 - Não usar a branch antiga com 110 commits acumulados como origem de PR. Validar a branch isolada em CI e revisar somente o diff M0013.
+
+
+## Atualização operacional M0013 — 2027-01-01
+
+- Branch de integração limpa: `mission/M0013-computer-use-read-only-isolated`, commit `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`, diretamente sobre M0009; compare 1 ahead / 0 behind / 22 arquivos específicos da M0013.
+- A antiga branch M0013 tem 110 commits e 39 arquivos alterados; PR #37 permanece Draft nessa branch antiga e não é a origem correta para integração.
+- CI #1958 concluiu SUCCESS no Windows x64 para o mesmo conteúdo dos nove blobs de código/manifests/lockfile; GUI foi skipped por push.
+- CI #1960 da branch isolada está `in_progress`; job Windows x64 em validação. Não abrir PR da branch isolada antes de SUCCESS x64.
+- Estado: M0013 `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Inspect/Capture ainda `Unsupported`.

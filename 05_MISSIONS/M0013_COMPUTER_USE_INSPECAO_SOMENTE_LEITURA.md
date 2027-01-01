@@ -3,7 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado:** `IN_PROGRESS` (iniciado em 2026-12-30).
-**Branch ativa:** `mission/M0013-computer-use-read-only-independent-base`.
+**Branch ativa:** `mission/M0013-computer-use-read-only-isolated`.
 **Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
 **Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
 **Estado atual após DEC-022:** `IN_PROGRESS` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
@@ -197,3 +197,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - A nova branch isolada deverá ser validada por seu próprio CI antes de qualquer PR. Não usar o resultado da run #1958 como PASS da nova branch.
 - Critérios continuam 0/6 PASS; 6/6 NOT_VERIFIED. UIA e captura continuam Unsupported; sem prova end-to-end de ausência de efeitos externos.
 - Nenhuma alteração em main, nenhum merge e nenhuma PR criada nesta etapa.
+
+
+## Relatório de execução — integração isolada e CI (2027-01-01)
+
+- A branch anterior tinha 110 commits à frente e 39 arquivos alterados contra M0009, incluindo conteúdo de outras missões. Para não misturar escopos, foi criada a branch `mission/M0013-computer-use-read-only-isolated` diretamente sobre `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Commit isolado: `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`. Compare com M0009: 1 commit à frente, 0 atrás, 22 arquivos M0013.
+- Os nove blobs de código/manifests/lockfile foram comparados individualmente com a origem do snapshot validado #1958; todos os SHAs são idênticos.
+- CI #1958 terminou SUCCESS no Windows x64 para o código `b6ef5c0`: fmt, Clippy `-D warnings`, testes workspace, Release, Ollama real e smoke de janela nativa passaram. Windows 11 GUI foi skipped no evento push.
+- A CI independente da branch limpa é #1960 / run `53211896579`, no commit `2ece88a`; permaneceu `in_progress` na última consulta, com job x64 no step de validação e GUI skipped por evento push.
+- PR #37 é a PR Draft da branch antiga e não deve ser usada para integrar o snapshot limpo.
+- Nenhum teste Cargo local foi executado; não há prova end-to-end UIA/captura nesta etapa.
+- Critérios: **0/6 PASS, 6/6 NOT_VERIFIED**. Estado M0013: `IN_PROGRESS`.

@@ -44,3 +44,14 @@ O incremento M0013 foi reconstruído sobre o SHA exato da base em um único comm
 - Não usar macrifilho13-netizen/Capri.
 - Não usar a branch antiga como origem da PR.
 - Não alterar main, não mesclar, não reabrir M0012.
+
+
+## Atualização do gate — CI #1958 final e CI #1960 isolada (2027-01-01)
+
+- CI #1958 terminou **SUCCESS** no Windows x64 no código `b6ef5c0fac175338e9929bf4e6441afaa3875714`. Logs finais confirmam Rustfmt, Clippy `-D warnings`, testes do workspace, Release build, Ollama real e janela nativa encerrada corretamente. A etapa Windows 11 GUI foi `skipped` por evento push.
+- Os nove blobs dos arquivos de código/manifests/lockfile na branch isolada têm SHA idêntico aos do snapshot #1958. Portanto o conteúdo de código é idêntico; ainda assim, a branch isolada deve concluir sua própria CI.
+- CI #1960 / run `53211896579`, SHA `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`: `in_progress` na última consulta. Job x64 `164782436345` está no step de validação; job GUI `164782437965` foi `skipped` por evento push. Log enquanto ativo respondeu `BlobNotFound`.
+- PR #37 é da branch antiga `mission/M0013-computer-use-read-only-independent-base`, HEAD `afbfb8e7a642e868e3baf6583fe7a563fa04a9e2`, 39 arquivos/110 commits sobre a base. Não é a PR de integração limpa; permanecer Draft e não mesclar.
+- Branch de integração limpa: `mission/M0013-computer-use-read-only-isolated`, HEAD `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`, 1 commit à frente, 0 atrás, 22 arquivos específicos de M0013.
+- Próximo gate: esperar resultado final do Windows x64 de #1960. Se SUCCESS, conferir se existe PR da branch isolada; se não houver, abrir Draft PR para `mission/M0009-controlled-tool-execution` para disparar a job Windows 11 GUI. Não mesclar.
+- M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED; Inspect/Capture continuam Unsupported.

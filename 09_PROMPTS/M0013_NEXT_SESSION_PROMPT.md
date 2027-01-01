@@ -27,3 +27,11 @@ Pendências reais:
 Não adicionar dependências sem revisão de API/features/licença/manutenção e teste. Preservar Rust + GPUI, forbid(unsafe_code), deny-by-default, fail-closed e sem execução de scripts. Não adicionar foco, click, teclado, Invoke, Select ou SetValue ao modo OBSERVE. Não promover AC por documentação, mocks ou build isolado.
 
 Ao final: atualizar evidências M0013 por AC, board, project state, risk register e este prompt. Não alterar main nem fazer merge.
+
+
+## Atualização de continuidade — 2027-01-01
+
+- CI #1958 / run 53210056603 concluiu SUCCESS no Windows x64 para o snapshot b6ef5c0. Os nove blobs de código/manifests/lockfile na branch isolada têm SHA idêntico. #1958 é evidência adicional do mesmo conteúdo, mas não substitui a CI #1960 da branch isolada.
+- CI #1960 / run 53211896579, commit 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09, continua in_progress; job x64 164782436345 em validação, GUI 164782437965 skipped por push.
+- PR #37 está na branch antiga contaminada; não usar essa PR como integração limpa. Não abrir PR da branch isolada antes do x64 SUCCESS de #1960.
+- M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED; Inspect/Capture continuam Unsupported.

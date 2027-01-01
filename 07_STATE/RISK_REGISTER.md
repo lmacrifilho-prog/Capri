@@ -276,3 +276,11 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0013-R3 | Branch original acumulou conteúdo de missões não relacionadas | Média | Alto | Nova branch isolada sobre base M0009; diff de integração deve conter somente M0013. | MITIGATION IN PROGRESS |
 
 Regra de encerramento M0013: não promover AC sem evidência direta. inspect_window e capture_window em estado Unsupported impedem declaração de funcionalidade completa.
+
+
+## M0013 — atualização de evidências e branch (2027-01-01)
+
+- M0013-R1 permanece OPEN: UIA e captura reais continuam ausentes; sucesso CI não prova essas funções.
+- M0013-R2 permanece OPEN: 0/6 AC PASS; 6/6 NOT_VERIFIED até testes Windows end-to-end e evidências por critério.
+- M0013-R3: a nova branch `mission/M0013-computer-use-read-only-isolated` elimina o diff acumulado da origem antiga (1 commit/22 arquivos M0013 contra M0009). A PR #37 ainda aponta para a branch antiga e permanece Draft; manter o gate de não merge. Estado: **MITIGATED FOR CLEAN INTEGRATION PATH — LEGACY PR QUARANTINED**.
+- CI #1958 é SUCCESS no conteúdo de código idêntico; CI #1960 ainda aguarda sua conclusão independente no branch limpo.
