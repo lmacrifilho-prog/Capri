@@ -1,3 +1,26 @@
+# CONTINUIDADE — ESTADO MAIS RECENTE
+
+**Atualizado:** 2027-01-01 17:15 BRT  
+**Repositório:** `lmacrifilho-prog/Capri`  
+**Branch:** `mission/M0013-computer-use-observe`  
+**Head de código:** `3f0ccfae7d4c044570ce0af82001e3efba10ac9b`  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (não alterar).
+
+- M0001–M0012 permanecem encerradas; M0012 está DONE somente no slice MCP por DEC-022. M0013 é a única missão ativa, 0/6 AC PASS.
+- M0013 inclui UIA, WGC e OCR local template, mas ainda não há prova end-to-end em janela real. O fallback OCR não exige nem audita razão tipada de UIA ausente/semanticamente insuficiente.
+- #1896 falhou em Clippy (import geral não usado) e RustSec (6 advisories em `ocr 0.1.6`); #1897 falhou em Rustfmt; #1898 foi cancelada antes de validar o workflow; #1899 foi cancelada após descobrir import de fixture faltante. O import está corrigido test-only no SHA acima.
+- CI #1900 (`53193458237`) está IN_PROGRESS nesse SHA: Windows x64 e RustSec/SBOM ativos; GUI skipped pelo evento push. Consulte resultado final e logs antes de qualquer promoção.
+- Não há teste local nesta sessão. Não declarar Cargo local PASS. Não mesclar PR #32, não alterar main, não reabrir missões concluídas.
+
+### Próximos passos
+1. Consultar e inspecionar o resultado final de #1900.
+2. Corrigir eventuais falhas de Clippy/testes/build sem enfraquecer `#![forbid(unsafe_code)`, read-only, deny-by-default ou os limites de timeout.
+3. Tratar os seis advisories RustSec da dependência `ocr 0.1.6`; não ignorá-los. Avaliar uma engine sem essa cadeia ou uma rasterização/matcher local, sempre com grafo de dependências, licenças e hashes auditados. Não baixar pesos implicitamente.
+4. Corrigir o contrato OCR para exigir motivo tipado de fallback UIA e gravar metadado de auditoria mínimo, sem persistir texto/frame.
+5. Planejar evento PR Windows 11 em janela descartável para UIA/WGC/OCR, target stale/close, timeout e worker lifecycle. Manter ACs NOT_VERIFIED até evidência reproduzível.
+
+---
+
 ## Snapshot autoritativo — 2027-01-01 17:10 BRT
 
 - Repo: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; head observado `4f4c44b8ff2e40b2b24ac733b75fb203ed1043f6`.
