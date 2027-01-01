@@ -34,11 +34,12 @@ seaworthy-fsguard = "=1.0.0"
 win-desktop-utils = { version = "=0.5.7", default-features = false, features = ["paths"] }
 windows-webview = "=0.101.0"
 windows-core = "=0.101.0"
-# Upstream 0.26.0 currently has an unconditional MouseButton import in core.rs.
-# UIA dependency graph pinned; keep the standard Cargo.lock gate strict.
-# "input" is the minimum compiling feature; Capri does not re-export this crate
-# or expose any of its input APIs through the read-only adapter.
+# UIA 0.26.0 imports MouseButton unconditionally and requires both feature groups
+# below to compile. Capri does not re-export UIA inputs or expose mutation APIs.
+windows = { version = "=0.101.0", default-features = false, features = ["Win32_UI_WindowsAndMessaging"] }
 uiautomation = { version = "=0.26.0", default-features = false, features = ["input"] }
+# WGC captures a validated HWND on a dedicated worker and joins it on completion.
+windows-capture = "=2.1.0"
 zeroize = "=1.9.2"
 
 [lints.rust]
