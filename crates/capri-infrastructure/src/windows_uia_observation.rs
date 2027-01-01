@@ -223,7 +223,6 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
         ensure_before_deadline(deadline)?;
         Ok(frame)
     }
-
 }
 
 type CaptureSender = SyncSender<Result<CapturedWindowFrame, ObservationFailure>>;
