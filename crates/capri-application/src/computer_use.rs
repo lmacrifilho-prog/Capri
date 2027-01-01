@@ -259,7 +259,7 @@ fn validate_frame(frame: &CapturedWindowFrame) -> Result<(), ObservationFailure>
         .ok()
         .and_then(|value| value.checked_mul(4))
         .ok_or(ObservationFailure::ResourceLimit)?;
-    if expected_bytes > MAX_FRAME_BYTES || frame.rgba_premultiplied.len() != expected_bytes {
+    if expected_bytes > MAX_FRAME_BYTES || frame.rgba8.len() != expected_bytes {
         return Err(ObservationFailure::ResourceLimit);
     }
     Ok(())
@@ -311,7 +311,7 @@ mod tests {
                 frame: CapturedWindowFrame {
                     width: 1,
                     height: 1,
-                    rgba_premultiplied: vec![0, 0, 0, 255],
+                    rgba8: vec![0, 0, 0, 255],
                 },
                 calls: AtomicUsize::new(0),
             }
@@ -421,7 +421,7 @@ mod tests {
             service
                 .capture_window(target, Duration::from_secs(3))
                 .unwrap()
-                .rgba_premultiplied
+                .rgba8
                 .len(),
             4
         );
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn captured_frame_requires_exact_bounded_rgba_storage() {
         let mut port = TestObservationPort::new();
-        port.frame.rgba_premultiplied.pop();
+        port.frame.rgba8.pop();
         let service = DesktopObservationService::new(Arc::new(port));
         let target = WindowTargetId::new("window-1").unwrap();
         assert_eq!(
