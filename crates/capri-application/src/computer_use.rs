@@ -423,7 +423,7 @@ fn validate_ocr_fallback_reason(
         frame_region_to_screen(region, frame_width, frame_height, window_bounds)?;
 
     match reason {
-        OcrFallbackReason::NoAccessibleNameInRegion => {
+        OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion => {
             for node in &inspection.nodes {
                 let is_root_window = node.depth == 0 && node.role.eq_ignore_ascii_case("window");
                 let has_accessible_name = !is_root_window
@@ -1215,7 +1215,7 @@ mod ocr_observation_tests {
             .recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             )
             .unwrap();
@@ -1228,7 +1228,7 @@ mod ocr_observation_tests {
         assert_eq!(audit.attempts.load(Ordering::SeqCst), 1);
         assert_eq!(
             *audit.reasons.lock().unwrap(),
-            vec![OcrFallbackReason::NoAccessibleNameInRegion]
+            vec![OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion]
         );
     }
 
@@ -1253,7 +1253,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1272,7 +1272,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AuditUnavailable)
@@ -1280,6 +1280,32 @@ mod ocr_observation_tests {
         assert_eq!(audit.attempts.load(Ordering::SeqCst), 1);
         assert!(audit.reasons.lock().unwrap().is_empty());
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_is_blocked_when_root_window_exposes_semantic_pattern_in_requested_region() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut root = normal_node();
+        root.text_semantics_available = true;
+        let nodes = vec![root];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.attempts.load(Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -1305,7 +1331,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1337,7 +1363,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1369,7 +1395,7 @@ mod ocr_observation_tests {
             .recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             )
             .unwrap();
@@ -1400,7 +1426,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1426,7 +1452,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1448,7 +1474,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1470,7 +1496,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1487,7 +1513,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::LowConfidence)
@@ -1505,7 +1531,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::ProviderFailure)
@@ -1525,7 +1551,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleNameInRegion,
+                OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::StaleTarget)

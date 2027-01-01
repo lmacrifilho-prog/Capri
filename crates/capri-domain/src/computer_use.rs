@@ -128,11 +128,11 @@ impl FrameRegion {
     }
 }
 
-/// Motivo semântico, verificável na árvore UIA, para autorizar o fallback OCR.
+/// Motivo verificável na árvore UIA para autorizar o fallback OCR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OcrFallbackReason {
-    /// Nenhum nó UIA nomeado cobre a região explicitamente solicitada.
-    NoAccessibleNameInRegion,
+    /// Nenhum Name UIA, padrão Text* ou padrão Value cobre a região solicitada.
+    NoAccessibleNameTextOrValuePatternInRegion,
 }
 
 /// Um caractere reconhecido e sua caixa, em coordenadas do frame original.
