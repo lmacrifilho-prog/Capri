@@ -430,3 +430,26 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - M0017A: nova missão Browser; seis ACs NOT_VERIFIED; gate fail-closed.
 - M0017: recebe auditoria R5/R2/R8 e depende de M0017A DONE.
 - Transferências não aceitam riscos. PR #32 continua Draft e não foi mesclada.
+
+
+## Snapshot de continuidade — M0013 — 2027-01-01
+
+- Repositório oficial: `lmacrifilho-prog/Capri`. Nenhum outro repositório foi usado.
+- `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`; não foi alterada.
+- Branch ativa: `mission/M0013-computer-use-read-only-independent-base`.
+- HEAD atual: `088af664af0162c779b98f5b041696924f798e24`.
+- Missão ativa: **M0013 — Computer Use — inspeção somente leitura**, `IN_PROGRESS`; **0/6 AC PASS e 6/6 NOT_VERIFIED**.
+- Dependências M0003, M0004 e M0009 constam como DONE por evidências nesta linha de trabalho. M0012 não é dependência; DEC-022 mantém M0012 encerrada somente para o slice MCP e proíbe reabertura.
+- Implementação existente:
+  - Domain: snapshots de janela/elementos, IDs opacos, limites rígidos, rejeição de accessible name em password fields, frame BGRA efêmero com zeroização.
+  - Application: `ReadOnlyDesktopPort` com somente `enumerate_windows`, `inspect_window` e `capture_window`, validação e testes de contrato.
+  - Infrastructure Windows: worker MTA com fila de capacidade 1, COM inicializado no worker, HWNDs retidos dentro do worker, enumeração de janelas visíveis, identidade baseada em PID/thread/process-start-time e falhas explícitas.
+  - **Inspeção UIA e captura ainda retornam `Unsupported`**. Não há implementação UIA, Windows Graphics Capture, OCR, integração visual GPUI nem prova real de ausência de efeitos externos. Não declarar Computer Use completo.
+- O CI #1834 / run `52892273707`, no HEAD `75bd11f18ceae003224d15fb4c78e1ef645889c5`, falhou em Rustfmt no novo `windows_computer_use.rs`. O log identifica somente diferenças de formatação (imports e quebras de linha); o smoke crate passou 1/1. O job Windows 11 GUI foi skipped por evento push. Nenhum AC foi promovido.
+- Correção de formatação enviada em `088af664af0162c779b98f5b041696924f798e24`, sem mudança intencional de comportamento, no commit `fix(M0013): apply Rustfmt 1.100.1 to Windows observer adapter`.
+- CI #1956 / run `53209345943`: `in_progress/sem conclusão`, HEAD `088af664af0162c779b98f5b041696924f798e24`, evento `push`. Jobs na última leitura:
+- Windows x64 MSVC / Rust 1.100.1: in_progress/sem conclusão.
+- Windows 11 Enterprise desktop / native GUI smoke: completed/skipped.
+- Não foram executados testes locais neste ambiente. A validação atual é exclusivamente a CI remota em curso; não há PASS a declarar.
+- PRs de M0013: nenhuma PR aberta para esta branch. PR #32 de integração M0012 continua Draft/open/não mesclada; PRs #34 e #35 de CRs continuam abertas e não alteram `main`.
+- Próximo passo: consultar o resultado final do CI #1956. Se o job Windows x64 passar, abrir uma Draft PR para `mission/M0009-controlled-tool-execution` conforme o handoff, para disparar o job Windows 11 GUI. Se falhar, corrigir apenas a causa observada e revalidar. Não fazer merge.
