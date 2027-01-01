@@ -999,3 +999,15 @@ A transferência abaixo altera o dono/missão de resolução; **não** altera pr
 | M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | M0017 | Resolver retido pode bloquear o gate global; revisar impacto, shutdown e compatibilidade de rede; não presumir cancelamento. |
 
 M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0017 deve usar evidências existentes como histórico e atualizar o risco no próprio trabalho M0017; nenhuma edição posterior da ficha M0012 é necessária.
+
+
+## M0013 — riscos residuais de Computer Use / OCR (2027-01-01)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência necessária | Estado |
+|---|---|---|---|---|---|
+| M0013-R3 | O fallback OCR pode ser invocado sem justificar que UIA está ausente ou semanticamente insuficiente; a API atual não exige nem registra o motivo em audit metadata. | Média | Alto | Adicionar motivo tipado à solicitação, validar a condição no limite Application/Policy e gravar apenas metadado mínimo de fallback, sem texto/frame. Testar ausência e insuficiência de UIA. | OPEN — gap de conformidade |
+| M0013-R4 | Templates OCR dependem das fontes instaladas no Windows; resultados/score podem variar por máquina, fonte, escala e DPI. | Média | Médio/Alto | Definir estratégia reprodutível/licenciada ou registrar fingerprint/versão das fontes; benchmark com janela fixture e medir falso positivo/negativo. Score é similaridade, não probabilidade calibrada. | OPEN — validação de qualidade |
+| M0013-R5 | `CaptureControl::stop()` faz join síncrono; timeout de espera não interrompe à força chamadas D3D/driver bloqueadas. | Média | Alto | Ensaiar close/timeout/driver stall em janela descartável; manter worker bounded e documentar que deadline não é hard-cancel. | OPEN — residual nativo |
+| M0013-R6 | `uiautomation` upstream exige feature `input` por import incondicional de `MouseButton`, ampliando a superfície compilada apesar de port Capri read-only. | Média | Alto | Manter APIs mutáveis encapsuladas, não reexportar; adicionar verificação arquitetural/dependência e demonstrar que nenhum input/control é alcançável pelo runtime M0013. | OPEN — revisão de fronteira |
+
+Os riscos acima não alteram o escopo aprovado e não promovem qualquer AC. M0013 permanece 0/6 PASS até validações específicas; os riscos M0001–M0012 preservam seus estados históricos.

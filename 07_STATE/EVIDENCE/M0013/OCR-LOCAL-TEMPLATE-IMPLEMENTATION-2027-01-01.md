@@ -75,3 +75,14 @@ Em `crates/capri-infrastructure/src/local_template_ocr.rs`:
 ## 6. Conclusão
 
 OCR local delimitado está implementado e composto no runtime Windows. **Não está validado funcionalmente em desktop real nesta evidência.** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS; todos os AC continuam `NOT_VERIFIED` até execução e inspeção das evidências aplicáveis.
+
+
+## 7. Gap de conformidade do fallback — revisão estática
+
+A arquitetura `03_ARCHITECTURE/COMPUTER_USE_ARCHITECTURE.md` diz que OCR só deve ser usado quando UIA estiver ausente ou não expuser informação suficiente para o alvo explicitamente pedido, e que a razão do fallback deve ser registrada em metadados de auditoria.
+
+Na API Application observada (`recognize_window_region(target, region, timeout)`), não há parâmetro tipado para a razão de fallback nem port/callback de auditoria que registre esse motivo. A função revalida target, bounds, árvore truncada e password region; isso protege o crop, mas não prova que a condição de fallback UIA foi cumprida ou auditada. Tratar como gap aberto, não como vulnerabilidade explorada. Antes de promover AC-03/04, impor a justificativa na fronteira Application/Policy e gravar apenas metadados mínimos, sem conteúdo OCR ou imagem.
+
+A geração de templates usa fontes instaladas no Windows, não assets de fonte versionados/hash-pinned. Isso pode variar entre ambientes; medir precisão/falsos positivos por fonte, escala e DPI. `match_score` representa similaridade, não probabilidade calibrada.
+
+**Resultado:** implementação e testes de ports estão registrados; prova end-to-end de UIA + WGC + OCR em janela real e conformidade do gate de fallback ainda não estão demonstradas. ACs permanecem NOT_VERIFIED.

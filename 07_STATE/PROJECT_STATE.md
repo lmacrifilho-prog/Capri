@@ -477,3 +477,12 @@
 - Window enumeration: first attempt root UIA children; no extra enumeration crate until a proven gap.
 - OCR local é fallback obrigatório de M0013, em fase posterior à UIA/WGC e somente em região explícita após lacuna UIA comprovada. Candidato prioritário para benchmark: `rusto-rs 0.4.1` / RustO PP-OCRv6 Tiny, runtime `rusto-nn` puro Rust, saída texto/score/boxes e pesos PP-OCRv6 Tiny documentados como Apache-2.0; usar apenas assets locais explícitos, sem auto-download/egress, após fixar hashes e validar licença. `Windows.Media.Ocr` exige package identity MSIX; `ocr 0.1.6` tem CRNN que precisa ser avaliado; `ocrs` tem pesos CC BY-SA 4.0. Nenhum engine selecionado nem dependência OCR adicionada.
 - Contratos Domain/Application read-only criados (`crates/capri-domain/src/computer_use.rs`, `crates/capri-application/src/computer_use.rs`); runtime expõe apenas três operações de observação e nenhum input. CI Windows x64 em revalidação após correção de fmt; sem AC promovido. M0013 IN_PROGRESS, 0/6 PASS.
+
+
+## Addendum de segurança M0013 — revisão OCR — 2027-01-01
+
+- OCR local template está implementado e composto no runtime Windows, conforme `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`; não equivale a validação funcional desktop.
+- A API observada `recognize_window_region(target, region, timeout)` não exige nem registra a razão de fallback UIA (UIA ausente/semanticamente insuficiente). A arquitetura determina que a razão seja registrada em metadados de auditoria. Tratar como gap de conformidade e manter ACs NOT_VERIFIED até request/policy/audit port impor a condição.
+- O motor constrói templates com fontes instaladas no Windows, sem fontes assets versionadas/hash-pinned. Registrar variabilidade/reprodutibilidade e medir falsos positivos/negativos por fonte, escala e DPI; score 0–1 é similaridade, não probabilidade calibrada.
+- Código validado pela CI #1896: `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`; execução ainda IN_PROGRESS na última consulta. O HEAD documental da branch era `9c77344dd1a047ee0f6da6f6493bf0f607ce2a66`. Não declarar PASS nem inferir GUI a partir do evento push.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS. Não reabrir M0001–M0012; M0012 segue DONE apenas para MCP por DEC-022.

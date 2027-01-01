@@ -32,13 +32,13 @@ Este snapshot substitui somente as instruções históricas que ainda descrevem 
 
 ### Próximos passos obrigatórios
 
-1. Fechar #1896. Corrigir qualquer erro de fmt/compile/Clippy/test/build/RustSec/SBOM sem suprimir gates. Conferir especialmente se as 37 normalizações de licença exatas foram aceitas e se `cargo audit --deny warnings` executou.
-2. Preparar um ensaio nativo Windows 11 com janela descartável: list_windows, inspect_window, target stale após destruir/recriar janela, uma frame WGC, dimensões/bytes, cursor OFF/border ON, janela secundária excluída e comportamento em close/timeout.
-3. No mesmo ensaio controlado, renderizar um texto de fixture não sensível na janela descartável e chamar OCR apenas em região explícita; comparar texto/boxes com expectativa, guardar somente logs sanitizados/resultado do teste e eliminar a janela fixture. Não persistir frame ou texto de usuário. Registrar fontes, DPI, score observado e falsos positivos/negativos; low-confidence/ambiguidade deve falhar fechado.
-4. Rever residual da feature upstream `input` e provar arquitetura de que APIs de mutação não estão alcançáveis via port read-only. O job GUI é skipped em push; usar evento PR quando branch/base estiver correta. Não mesclar M0012 nem alterar `main`.
-4. Melhorar teste do lifecycle WGC: captura de uma frame, timeout/close, stop/join e comportamento quando callback falha. Não afirmar hard timeout se stop/join bloquear.
-5. Implementar OCR local em região explicitamente definida, assets locais version/hash pinned, egress zero, sem retenção. OCR é gate obrigatório M0013.
-6. Atualizar ACs apenas com evidência específica. 0/6 AC PASS; M0013 permanece IN_PROGRESS.
+1. Consultar o resultado final da CI #1896, que valida o código `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`. Verificar fmt, Clippy, testes workspace, build, RustSec e SBOM; a execução #1896 estava IN_PROGRESS na última consulta. Não contar `cancelled` como PASS ou FAIL.
+2. Não alterar o branch enquanto a CI estiver ativa. Os commits documentais posteriores não alteram o código submetido à execução.
+3. Após CI verde, obter prova nativa Windows 11 em janela descartável: list_windows, inspect_window, target stale após destruir/recriar janela, uma frame WGC, close/timeout e lifecycle do worker. O evento push não executa o job de GUI; planejar um evento PR válido sem mesclar M0012 nem alterar main.
+4. Ensaiar OCR no mesmo fixture, renderizando texto não sensível e chamando o serviço somente em crop explícito. Registrar fonte, DPI, escala, score e falsos positivos/negativos; eliminar a janela e não persistir frame/texto.
+5. Antes de promover conformidade do fallback, adicionar razão tipada para UIA ausente/semanticamente insuficiente e metadado de auditoria mínimo. O contrato atual não codifica nem registra esse motivo. Avaliar a variabilidade do uso de fontes do sistema.
+6. Revisar o residual da feature upstream `input` e demonstrar por teste de arquitetura que APIs de mutação não são alcançáveis por Domain/Application/runtime Capri.
+7. Manter 0/6 AC PASS e todos NOT_VERIFIED até evidência por critério. Não reabrir M0001–M0012, não implementar M0014 e não mesclar PR #32.
 
 
 Continue o projeto no repositório oficial `lmacrifilho-prog/Capri`. A decisão DEC-022 está aprovada e é vinculante: **M0012 está DONE apenas para MCP (7/7 PASS) e não pode ser reaberta**. Não retome pesquisas, correções, gates ou alterações da missão M0012.

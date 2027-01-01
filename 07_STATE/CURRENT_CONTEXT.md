@@ -1,7 +1,7 @@
 # CONTEXTO ATUAL — CAPRI / M0013
 **Atualizado em 2027-01-01 (BRT).** Esta seção prevalece sobre os snapshots históricos abaixo.
 
-- Repositório oficial: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`; consultar o HEAD real antes de cada escrita. Código de UIA/WGC submetido à CI: `dc9c4f30cd5e7d1fb73a8c1d541bb343306143ff`; a evidência WGC está em `07_STATE/EVIDENCE/M0013/WGC-ADAPTER-IMPLEMENTATION-2027-01-01.md`.
+- Repositório oficial: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`; HEAD documental observado `9c77344dd1a047ee0f6da6f6493bf0f607ce2a66`. O código submetido à CI #1896 permanece no SHA `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`; os commits seguintes desta ponta são documentais. Confirmar novamente HEAD/CI antes de qualquer escrita.
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. PR #32 continua Draft/open/não mesclada na linha M0012; não alterar nem mesclar.
 - M0012 está `DONE` exclusivamente para MCP (7/7 AC PASS), por DEC-022; não reabrir. FR-014-BROWSER foi transferido para M0017A, ainda BLOCKED/fail-closed. R5 e R2/R8 continuam sem aceite e destinados à auditoria M0017.
 - M0013 está `IN_PROGRESS`. Contratos Domain/Application e worker bounded/in-flight implementados. Adapter Windows UIA lista janelas top-level e inspeciona árvore limitada/sanitizada com target fingerprint revalidado. Adapter WGC captura uma única frame de HWND revalidado, cursor OFF, border ON, sem janelas secundárias, limita a 16 MP/64 MiB e descarta frame se target mudar. Nenhuma captura é persistida.
@@ -15,6 +15,9 @@
 - Próximo trabalho: fechar #1896 sem suprimir gates; se o workspace e SBOM passarem, preparar ensaio Windows 11 nativo por evento PR para janela descartável, target stale/close, uma frame WGC e OCR de uma região explícita com texto de fixture; registrar limites de timeout e qualidade. Sem egress, persistência de frames/texto ou APIs de mutação.
 - Preservar `#![forbid(unsafe_code)]`, read-only real, dados de tela não confiáveis e falhas fail-closed. Sem input, clipboard write, automação mutável, processo arbitrário, credencial ou persistência da captura.
 - Não alterar `main`, mesclar PR #32, publicar release, aceitar riscos ou promover AC sem evidência e autorização governante.
+- **Gap de política OCR identificado por revisão estática:** `DesktopOcrObservationService::recognize_window_region` recebe apenas target, região e timeout. A chamada não codifica o motivo verificável pelo qual UIA está ausente/semanticamente insuficiente nem emite metadado de auditoria com esse motivo. A arquitetura exige essa justificativa. Até haver request/policy/audit metadata que imponha a condição, não considerar comprovado que OCR só é acionado como fallback autorizado.
+- **Reprodutibilidade OCR:** `ocr::webocr::TemplateOcr` cria templates a partir das fontes instaladas no sistema; não há conjunto de fontes versionado/hash-pinned. Os scores são similaridade de template, não probabilidades calibradas. Variabilidade entre fontes/DPI permanece sem benchmark.
+
 ---
 
 ## Histórico de contexto anterior

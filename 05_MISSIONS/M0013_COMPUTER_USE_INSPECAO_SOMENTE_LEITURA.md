@@ -236,3 +236,16 @@ A reconciliação do código da branch `mission/M0013-computer-use-observe` iden
 - **Estado AC:** 0/6 PASS; todos os seis AC permanecem `NOT_VERIFIED`. OCR implementado não equivale a OCR validado. M0013 continua `IN_PROGRESS`.
 
 Próximo gate: concluir CI #1896 e, depois, executar uma prova nativa Windows 11 com janela descartável e texto de fixture não sensível, usando região explícita, verificando texto/boxes/scores, falhas fail-closed e ausência de persistência. Registrar fontes e DPI; medir falsos positivos/negativos. Nenhuma frame/texto de usuário deve ser retida.
+
+
+## 21. Revisão de conformidade do OCR local — 2027-01-01
+
+A implementação OCR agora existe; a seção 15/19 histórica que a descrevia como ausente foi superada pelos commits da branch e pela evidência `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`. Não apagar o histórico; este addendum é o estado vigente.
+
+**Gap de política encontrado na revisão estática:** `DesktopOcrObservationService::recognize_window_region` recebe `target`, `region` e `timeout`, sem um motivo tipado que demonstre por que UIA não existe ou é semanticamente insuficiente. Também não foi encontrado um port/callback que registre essa razão em metadados de auditoria. A arquitetura `COMPUTER_USE_ARCHITECTURE.md` exige esse gate e o registro mínimo do motivo. Antes de considerar o fallback conforme, impor a condição na fronteira Application/Policy e registrar apenas metadados, nunca texto reconhecido ou imagem.
+
+**Reprodutibilidade:** `ocr::webocr::TemplateOcr` gera templates a partir das fontes presentes no SO, e não de assets de fonte fixados por hash. O score é similaridade de template, não probabilidade calibrada. A avaliação de qualidade deve incluir fontes, tamanhos, escala, DPI e falsos positivos/negativos em uma janela descartável.
+
+**CI/validação observada:** run #1896 valida código `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`; permanecia `IN_PROGRESS` na última consulta. O evento `push` pula o job de GUI Windows 11. Nenhum teste local foi executado nesta sessão; os testes citados na evidência estão presentes no código, mas sua execução no HEAD atual depende da CI.
+
+**Estado:** M0013 `IN_PROGRESS`, 0/6 AC PASS, todos `NOT_VERIFIED`. UIA/WGC/OCR implementados não equivalem a prova end-to-end. M0001–M0012 permanecem encerradas conforme seu estado; não reabrir M0012.
