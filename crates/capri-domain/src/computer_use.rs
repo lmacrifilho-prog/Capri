@@ -89,13 +89,16 @@ pub struct WindowInspectionSnapshot {
     pub truncated: bool,
 }
 
-/// Um único frame efêmero em RGBA8 premultiplicado. Não contém caminho de
-/// arquivo e a camada de observação não persiste o buffer.
+/// Um único frame efêmero em bytes RGBA8 na ordem de canais entregue pelo WGC.
+///
+/// O alpha é preservado como informado pela API de captura; o contrato não
+/// afirma que esteja em formato straight ou premultiplicado. Não contém caminho
+/// de arquivo e a camada de observação não persiste o buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapturedWindowFrame {
     pub width: u32,
     pub height: u32,
-    pub rgba_premultiplied: Vec<u8>,
+    pub rgba8: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
