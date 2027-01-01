@@ -322,11 +322,19 @@
 
 ### Reconsulta operacional — 2027-01-01 (após nova consulta aos jobs e logs)
 
-- Repositório confirmado via GitHub: `lmacrifilho-prog/Capri`; default branch `main`. O commit resolvido de `main) permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Repositório confirmado via GitHub: `lmacrifilho-prog/Capri`; default branch `main`. O commit resolvido de `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - PR #38: aberta/Draft; CI #1964 confirmada em 2/2 SUCCESS (x64 e Windows 11 GUI).
 - PR #39: aberta/Draft; head documental `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`; o código validado pela tentativa corrente é `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
-- CI #1965 tentativa 3 / run `53213119464): jobs x64 `164791500836` e Windows 11 `164791500395` continuam `in_progress`. Steps ativos: validação workspace x64 e build/test Windows 11; captura/upload GUI ainda pendentes.
+- CI #1965 tentativa 3 / run `53213119464`: jobs x64 `164791500836` e Windows 11 `164791500395` continuam `in_progress`. Steps ativos: validação workspace x64 e build/test Windows 11; captura/upload GUI ainda pendentes.
 - Logs dos dois jobs retornaram `BlobNotFound`; artefatos ainda não listados. Nenhum PASS/FAIL pode ser inferido desta indisponibilidade.
 - Revisão estática do diff #39: alteração de fila limitada; `Full → Busy` sem marcar worker indisponível e `Disconnected → WorkerUnavailable` com marcação. Os dois testes unitários estão presentes; não foram adicionadas operações de input.
 - `inspect_window` e `capture_window` seguem explicitamente `Unsupported`. Dependência UIA não adicionada; nenhum novo teste de integração executado localmente.
-- Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, 0/6 PASS e 6/6 NOT_VERIFIED. Não alterar `main), não mesclar e não mover PRs de Draft.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, 0/6 PASS e 6/6 NOT_VERIFIED. Não alterar `main`, não mesclar e não mover PRs de Draft.
+
+### Atualização remota — CI #1965 / resultado parcial do job Windows 11 (2027-01-01)
+
+- PR #39 permanece aberta/Draft; head documental `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`; SHA de código testado `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
+- CI #1965 / run `53213119464`: job Windows 11 GUI `164791500395` **SUCCESS**; job x64 `164791500836` permanece `in_progress`. Workflow global permanece `in_progress`.
+- Artefato GUI `18432106762`, ZIP SHA-256 `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`; 21 arquivos. Capturas e métricas inspecionadas; o conteúdo é somente GUI smoke da aplicação, não evidência dos ACs M0013.
+- X64: checkout e toolchain passaram; validação de toolchain/workspace/lifecycle segue ativa. Download de logs retornou `BlobNotFound`; sem resultado final ou artefato x64 disponível.
+- A correção Busy/WorkerUnavailable permanece NOT_VERIFIED até o job x64 e o workflow total concluírem. Testes Cargo locais não executados. M0013 permanece IN_PROGRESS, 0/6 PASS e 6/6 NOT_VERIFIED.
