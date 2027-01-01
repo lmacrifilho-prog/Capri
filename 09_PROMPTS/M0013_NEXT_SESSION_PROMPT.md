@@ -78,3 +78,14 @@ Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não d
 - SHA do código comparado ao head documental atual 858113c5adae7a53dbfdca0fe46e4270b92bd8e8: 16 commits documentais/9 arquivos Markdown somente; nenhum código alterado.
 - #1967 tentativa 2 e #1968 tentativa 2 canceladas. Não declarar PASS.
 - #1964 PR #38 está 2/2 SUCCESS. M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED.
+
+
+## Estado vigente de continuidade — 2027-01-01
+
+- Missão que deve continuar: M0013 (0/6 PASS, 6/6 NOT_VERIFIED), não iniciar missão nova.
+- Repo oficial lmacrifilho-prog/Capri; main 4940282a88f95b113654cf379df26d96cdd484f2, não tocar.
+- CI #1965/PR #39 terminou 2/2 SUCCESS. Corrigiu Busy/WorkerUnavailable.
+- Branch atual de implementação: mission/M0013-uia-read-only-inspection; ver CURRENT_CONTEXT e HANDOFF_M0013_UIA_READONLY_2027-01-01.md.
+- UIA 0.25.1 pinada com defaults desligados; código inicial em Infrastructure/worker MTA para inspeção read-only; sem captura nem OCR.
+- Cargo.lock ainda pré-dependência. CI push #1984 run 53217528273 está pending sem jobs. Primeiro obter Cargo.lock gerado pelo runner a partir do bloco base64 dos logs e commitar o texto exato; então remover bootstrap temporário e passar CI padrão x64 + Windows 11.
+- Testes Cargo locais não executados. Não promover AC; não mergear PR ou tocar em main.
