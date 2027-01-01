@@ -424,7 +424,7 @@ impl OcrFallbackAuditPort for SqliteToolAuditSink {
         let reason_code = match reason {
             OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion => {
                 "no_accessible_name_text_or_value_pattern_in_region"
-            },
+            }
         };
 
         let connection = self
