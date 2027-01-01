@@ -133,3 +133,18 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado no run #1220.
 - Riscos: cancelamento cooperativo; audit/checkpoint em stores SQLite separados com replay idempotente e restore fail-closed. B-008 GATED; nenhum grant Sensitive/Destructive.
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`. Revisão formal independente e decisão humana da PR #13 ainda pendentes. Não iniciar M0012 automaticamente.
+
+
+## CONTEXTO VIGENTE — M0013 (2027-01-01 (snapshot remoto desta sessão; America/Sao_Paulo, UTC−03:00))
+
+- Tipo de handoff: `MISSION_INCOMPLETE`. Missão ativa e única: M0013 — Computer Use — inspeção somente leitura; estado `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`.
+- Produto Capri 1.0: Rust + GPUI, camadas Domain/Application/Infrastructure/Desktop; preservar `#![forbid(unsafe_code)]`, Policy Engine deny-by-default, fail-closed e princípio read-only nesta missão. Windows 10 22H2 é alvo de compatibilidade; Windows 11 é alvo secundário.
+- Repositório exclusivo: https://github.com/lmacrifilho-prog/Capri. `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- Integração: PR #38 Draft, `mission/M0013-computer-use-read-only-isolated` → base M0009, head `246057218530243df0738c1962e5cb8cd51e60cf`; run #1964 / `53212481787` em andamento nos jobs Windows x64 e Windows 11.
+- Correção empilhada: PR #39 Draft, `fix/M0013-worker-queue-contention` → base branch da PR #38, head `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; run #1965 / `53213119464` em andamento nos jobs Windows x64 e Windows 11.
+- PR #37 continua Draft na branch legada acumulada; não é a origem correta de M0013. PRs #34/#35 e #32 permanecem abertas para outros escopos; não as alterar. M0012 não é dependência de M0013 e não deve ser reaberta.
+- Alteração nova: PR #39 separa fila cheia (`Busy`, worker saudável) de canal desconectado (`WorkerUnavailable`, worker marcado indisponível), com dois testes unitários. Sem APIs de input/mutação adicionadas.
+- Limitações: UIA real e captura real ainda não implementadas; `inspect_window` e `capture_window` seguem `Unsupported`; OCR, composition root GPUI e prova real de ausência de input/side effects pendentes.
+- Testes locais Cargo nesta sessão: NÃO EXECUTADOS; workspace local não montado. CI remota em execução, sem conclusão observada. Working tree local: `NOT_VERIFIED`.
+- Arquivos de estado atualizados nesta sessão: `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md`, `07_STATE/RISK_REGISTER.md`, esta cápsula, missão M0013, prompts de continuidade, evidência e handoff.
+- Próximo passo: reconciliar heads/PRs; consultar logs finais #1964 e #1965; somente registrar resultados comprovados. Depois revisar diffs/artefatos e continuar M0013 sem ampliar escopo nem tocar em main.
