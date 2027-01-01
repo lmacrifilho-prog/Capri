@@ -77,6 +77,13 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
 }
 
 #[cfg(windows)]
+fn attach_desktop_observation(runtime: ApplicationRuntime) -> ApplicationRuntime {
+    runtime.with_desktop_observation_port(Arc::new(
+        capri_infrastructure::windows_uia_observation::WindowsUiaObservationAdapter::new(),
+    ))
+}
+
+#[cfg(windows)]
 fn create_application_runtime() -> ApplicationRuntime {
     create_application_runtime_without_browser().with_browser_launch_port(Arc::new(
         capri_infrastructure::browser_webview::WebView2BrowserAdapter,
@@ -88,7 +95,7 @@ fn create_application_runtime_without_browser() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
             Ok(repository) => repository,
-            Err(_) => return ApplicationRuntime::with_provider_profile_storage_unavailable(),
+            Err(_) => return attach_desktop_observation(ApplicationRuntime::with_provider_profile_storage_unavailable()),
         };
     let adapter = std::sync::Arc::new(
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
@@ -118,6 +125,7 @@ fn create_application_runtime_without_browser() -> ApplicationRuntime {
                 )
             }
         };
+    let runtime = attach_desktop_observation(runtime);
     let runtime = attach_tool_runtime(runtime);
     let audit_sink =
         match capri_infrastructure::windows_provider_profile_storage::open_default_task_audit_sink()
