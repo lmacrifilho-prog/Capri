@@ -123,6 +123,13 @@ impl FrameRegion {
     }
 }
 
+/// Motivo semântico, verificável na árvore UIA, para autorizar o fallback OCR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrFallbackReason {
+    /// Nenhum nó UIA nomeado cobre a região explicitamente solicitada.
+    NoAccessibleTextInRegion,
+}
+
 /// Um caractere reconhecido e sua caixa, em coordenadas do frame original.
 ///
 /// `match_score` é a similaridade do template (0–1), não uma probabilidade
@@ -166,6 +173,7 @@ pub enum ObservationFailure {
     Unsupported,
     CaptureUnavailable,
     LowConfidence,
+    AuditUnavailable,
     ResourceLimit,
     ProviderFailure,
 }
