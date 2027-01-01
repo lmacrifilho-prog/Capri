@@ -140,3 +140,11 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Sem UIA real, captura real, OCR, integração visual GPUI ou teste de desktop comprovando ausência de input/side effects.
 - Critérios: **0/6 PASS; 6/6 NOT_VERIFIED**. Estado permanece `IN_PROGRESS`.
 - Evidência de CI #1834: `07_STATE/EVIDENCE/M0013/CI-RUN-1834-2026-12-31.md`.
+
+
+## Precisão de HEAD — atualização 2027-01-01
+
+- HEAD atual da branch após os commits documentais desta atualização: `4104516e99e71aa3c0d4b1efe09c63a6867c8499`.
+- HEAD de código submetido ao CI #1956 / run `53209345943`: `088af664af0162c779b98f5b041696924f798e24`.
+- Os commits entre o HEAD de código e o HEAD documental atual alteraram somente arquivos Markdown de estado/continuidade; o workflow exclui Markdown do gatilho e nenhum arquivo executável foi alterado depois do commit testado.
+- Portanto, #1956 valida o snapshot de código `088af664af0162c779b98f5b041696924f798e24`, não o commit documental `4104516e99e71aa3c0d4b1efe09c63a6867c8499`. O job Windows x64 ainda estava em execução na última consulta; Windows 11 GUI foi skipped pelo evento push.
