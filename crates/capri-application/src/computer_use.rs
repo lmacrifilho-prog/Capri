@@ -25,6 +25,7 @@ pub enum DesktopAdapterFailure {
     Cancelled,
     WorkerUnavailable,
     Busy,
+    LimitExceeded,
     InvalidRequest,
     TargetChanged,
     Internal,
@@ -135,6 +136,9 @@ impl fmt::Display for ReadOnlyDesktopFailure {
             }
             Self::Adapter(DesktopAdapterFailure::Busy) => {
                 f.write_str("worker nativo ocupado; solicitação concorrente rejeitada")
+            }
+            Self::Adapter(DesktopAdapterFailure::LimitExceeded) => {
+                f.write_str("limite de inspeção UIA excedido")
             }
             Self::Adapter(DesktopAdapterFailure::InvalidRequest) => {
                 f.write_str("prazo ou contexto de observação inválido")
