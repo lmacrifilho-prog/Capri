@@ -338,3 +338,14 @@
 - Artefato GUI `18432106762`, ZIP SHA-256 `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`; 21 arquivos. Capturas e métricas inspecionadas; o conteúdo é somente GUI smoke da aplicação, não evidência dos ACs M0013.
 - X64: checkout e toolchain passaram; validação de toolchain/workspace/lifecycle segue ativa. Download de logs retornou `BlobNotFound`; sem resultado final ou artefato x64 disponível.
 - A correção Busy/WorkerUnavailable permanece NOT_VERIFIED até o job x64 e o workflow total concluírem. Testes Cargo locais não executados. M0013 permanece IN_PROGRESS, 0/6 PASS e 6/6 NOT_VERIFIED.
+
+
+### Resultado final da CI #1965 — correção da fila validada (2027-01-01)
+
+- Run #1965 / `53213119464`, SHA de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`: **completed / success, 2/2**.
+- Windows x64 job `164791500836`: SUCCESS; Rustfmt, Clippy `-D warnings`, arquitetura/forbid unsafe, 307 testes workspace (Domain 134, GPUI 29, Startup 2, Application 47, Infrastructure 94, catálogo/importador 1), Release build, Ollama real 1/1 e janela nativa.
+- Windows 11 GUI job `164791500395`: SUCCESS; build/test, captura e upload do artefato `18432106762`.
+- Compare SHA de código → HEAD documental PR #39: 16 commits/9 arquivos somente Markdown; nenhum código mudou.
+- PR #39 permanece aberta/Draft; não mesclar. A correção da fila agora está CI-VALIDATED.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA, captura M0013 e prova end-to-end de ausência de input permanecem pendentes.
+- Testes locais Cargo não executados; workspace não disponível nesta sessão.
