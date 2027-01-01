@@ -127,7 +127,7 @@ impl FrameRegion {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OcrFallbackReason {
     /// Nenhum nó UIA nomeado cobre a região explicitamente solicitada.
-    NoAccessibleTextInRegion,
+    NoAccessibleNameInRegion,
 }
 
 /// Um caractere reconhecido e sua caixa, em coordenadas do frame original.

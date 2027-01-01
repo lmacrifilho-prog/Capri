@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const SCHEMA_V1_CHECKSUM: &str = "ab56125e76876c82b8da4c97b0db9834361dab38eb026d25fe0e26b25d874079";
 const SCHEMA_V2_CHECKSUM: &str = "58cd5da3650241ae2f2247c409dfaf6d5acaedefc6f8a44320088bdb1361dbed";
-const SCHEMA_V3_CHECKSUM: &str = "f3d1bebeb338a475153fadb960e1b8a53eb6023af5cd56889862fb43398e25eb";
+const SCHEMA_V3_CHECKSUM: &str = "78ba68a8a4f18c44968fffd36dc85c32eace5de1187174d1f4b74c045a418590";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
@@ -65,7 +65,7 @@ CREATE INDEX tool_audit_events_by_tool
 const MIGRATION_V3_SQL: &str = r#"CREATE TABLE ocr_fallback_audit_events (
     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp_unix_ms INTEGER NOT NULL CHECK (timestamp_unix_ms > 0),
-    reason_code TEXT NOT NULL CHECK (reason_code IN ('no_accessible_text_in_region'))
+    reason_code TEXT NOT NULL CHECK (reason_code IN ('no_accessible_name_in_region'))
 );
 CREATE INDEX ocr_fallback_audit_events_by_time
     ON ocr_fallback_audit_events(timestamp_unix_ms, event_id);"#;
@@ -353,7 +353,7 @@ impl OcrFallbackAuditPort for SqliteToolAuditSink {
         let timestamp_unix_ms =
             i64::try_from(timestamp_unix_ms).map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
         let reason_code = match reason {
-            OcrFallbackReason::NoAccessibleTextInRegion => "no_accessible_text_in_region",
+            OcrFallbackReason::NoAccessibleNameInRegion => "no_accessible_name_in_region",
         };
 
         let connection = self
@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn ocr_fallback_audit_persists_only_timestamp_and_fixed_reason_code() {
         let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
-        sink.record_attempt(OcrFallbackReason::NoAccessibleTextInRegion)
+        sink.record_attempt(OcrFallbackReason::NoAccessibleNameInRegion)
             .unwrap();
 
         let connection = sink.connection.lock().unwrap();
@@ -582,7 +582,7 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(row.0, "no_accessible_text_in_region");
+        assert_eq!(row.0, "no_accessible_name_in_region");
         assert!(row.1 > 0);
 
         let mut columns: Vec<String> = {

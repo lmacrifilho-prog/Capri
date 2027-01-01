@@ -423,7 +423,7 @@ fn validate_ocr_fallback_reason(
         frame_region_to_screen(region, frame_width, frame_height, window_bounds)?;
 
     match reason {
-        OcrFallbackReason::NoAccessibleTextInRegion => {
+        OcrFallbackReason::NoAccessibleNameInRegion => {
             for node in &inspection.nodes {
                 if node.depth == 0 && node.role.eq_ignore_ascii_case("window") {
                     continue;
@@ -1202,7 +1202,7 @@ mod ocr_observation_tests {
             .recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             )
             .unwrap();
@@ -1215,7 +1215,7 @@ mod ocr_observation_tests {
         assert_eq!(audit.attempts.load(Ordering::SeqCst), 1);
         assert_eq!(
             *audit.reasons.lock().unwrap(),
-            vec![OcrFallbackReason::NoAccessibleTextInRegion]
+            vec![OcrFallbackReason::NoAccessibleNameInRegion]
         );
     }
 
@@ -1240,7 +1240,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1259,7 +1259,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AuditUnavailable)
@@ -1286,7 +1286,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1308,7 +1308,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1330,7 +1330,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::AccessDenied)
@@ -1347,7 +1347,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::LowConfidence)
@@ -1365,7 +1365,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::ProviderFailure)
@@ -1385,7 +1385,7 @@ mod ocr_observation_tests {
             service.recognize_window_region(
                 &target(),
                 region,
-                OcrFallbackReason::NoAccessibleTextInRegion,
+                OcrFallbackReason::NoAccessibleNameInRegion,
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::StaleTarget)
