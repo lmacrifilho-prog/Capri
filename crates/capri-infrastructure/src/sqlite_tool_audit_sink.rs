@@ -718,6 +718,67 @@ mod tests {
     }
 
     #[test]
+    fn v2_audit_database_migrates_to_ocr_fallback_metadata_without_losing_tool_events() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(MIGRATIONS_SQL).unwrap();
+        connection.execute_batch(MIGRATION_V1_SQL).unwrap();
+        connection
+            .execute(
+                "INSERT INTO capri_tool_audit_migrations(version, checksum) VALUES (1, ?1)",
+                [SCHEMA_V1_CHECKSUM],
+            )
+            .unwrap();
+        let original = event();
+        connection
+            .execute(
+                "INSERT INTO tool_audit_events (
+                    timestamp_unix_ms, tool_id,
+                    tool_version_major, tool_version_minor, tool_version_patch,
+                    principal, risk, outcome, input_bytes, output_bytes, elapsed_ms
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                rusqlite::params![
+                    original.timestamp_unix_ms,
+                    original.tool_id,
+                    i64::from(original.version.major()),
+                    i64::from(original.version.minor()),
+                    i64::from(original.version.patch()),
+                    "model",
+                    "read_only",
+                    "succeeded",
+                    128_i64,
+                    64_i64,
+                    9_i64
+                ],
+            )
+            .unwrap();
+        {
+            let transaction = connection.transaction().unwrap();
+            apply_v2_migration(&transaction).unwrap();
+            transaction.commit().unwrap();
+        }
+
+        let sink = SqliteToolAuditSink::new(connection).unwrap();
+        let connection = sink.connection.lock().unwrap();
+        let tool_events: i64 = connection
+            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| row.get(0))
+            .unwrap();
+        let ocr_events: i64 = connection
+            .query_row("SELECT COUNT(*) FROM ocr_fallback_audit_events", [], |row| row.get(0))
+            .unwrap();
+        let migration_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM capri_tool_audit_migrations WHERE version IN (1, 2, 3)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(tool_events, 1);
+        assert_eq!(ocr_events, 0);
+        assert_eq!(migration_count, 3);
+    }
+
+    #[test]
     fn audit_sink_rejects_noncanonical_tool_ids() {
         let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
         let mut invalid = event();
