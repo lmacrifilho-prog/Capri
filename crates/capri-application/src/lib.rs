@@ -929,11 +929,15 @@ impl ApplicationRuntime {
     }
 
     /// Attaches local OCR only when read-only desktop capture has already been composed.
-    pub fn with_local_ocr_port(mut self, port: Arc<dyn computer_use::LocalOcrPort>) -> Self {
+    pub fn with_local_ocr_port(
+        mut self,
+        port: Arc<dyn computer_use::LocalOcrPort>,
+        audit: Arc<dyn computer_use::OcrFallbackAuditPort>,
+    ) -> Self {
         self.desktop_ocr_observation_service = self
             .desktop_observation_service
             .clone()
-            .map(|desktop| computer_use::DesktopOcrObservationService::new(desktop, port));
+            .map(|desktop| computer_use::DesktopOcrObservationService::new(desktop, port, audit));
         self
     }
 
