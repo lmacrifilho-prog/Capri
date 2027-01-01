@@ -68,3 +68,11 @@ Atualizar missão, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, e
 - #1965 e #1966 foram cancelados devido a atualizações posteriores da branch; não os classificar como PASS.
 - Nenhum teste Cargo local foi executado nesta sessão; workspace local não estava disponível. Os logs da run #1964 retornaram BlobNotFound no endpoint consultado.
 - M0013 segue IN_PROGRESS: 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA/captura real em Computer Use continuam incompletas. Primeiro passo do próximo ciclo: obter estados finais e logs/artefatos de #1964/#1967.
+
+## Estado atualizado após CI #1960/#1964 — 2027-01-01
+
+- PR #38 / run #1964 / SHA 246057218530243df0738c1962e5cb8cd51e60cf: 2/2 SUCCESS, Windows x64 e Windows 11 Enterprise GUI. Logs x64 confirmam fmt, Clippy -D warnings, 305 testes workspace sem falhas, Release build, Ollama real 1/1 e janela nativa; GUI captura e artefato 18429994806.
+- Run #1960 / SHA 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09: SUCCESS x64. Compare #1960→#1964 = 1 commit/8 arquivos Markdown; nenhum código/manifesto/lockfile mudou. Evidência em 07_STATE/EVIDENCE/M0013/CI-RUN-1960-1964-SUCCESS-2027-01-01.md.
+- PR #39 / run #1967, código no SHA 3b86cb149b0d8db00c7e86b5ba794659ff6691f3: x64 in_progress; GUI foi cancelado; logs x64 ainda BlobNotFound. O head documental atual é 858113c5adae7a53dbfdca0fe46e4270b92bd8e8; sete commits posteriores são Markdown somente.
+- M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED; UIA/captura M0013 não implementadas. Testes Cargo locais não executados; workspace não montado.
+- Próximo passo: obter resultado final/artefatos do run #1967; garantir nova GUI válida para o código #39; então retomar implementação de UIA read-only, sem unsafe e com UIA restrita ao worker MTA privado. Não tocar em main nem mesclar PR.
