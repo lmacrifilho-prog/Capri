@@ -58,7 +58,7 @@ Revalidar o target após a inspeção para detectar janela substituída/destruí
 ## 5. Bloqueios e decisões
 
 - Run #1964 já validou a integração limpa anterior em 2/2 jobs, mas não contém UIA real.
-- Run #1968 (PR #39) ainda é validação do incremento Busy/WorkerUnavailable; não iniciar a próxima alteração de código antes de concluir essa gate.
+- Run #1965, tentativa 3 (PR #39), é a validação corrente do incremento Busy/WorkerUnavailable; não iniciar a próxima alteração de código antes de concluir essa gate.
 - Nenhuma dependência foi adicionada, nenhum Cargo.lock foi modificado e nenhum teste local foi executado nesta revisão.
 - M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED.
 - Não alterar main, não mesclar PRs, não enfraquecer Policy Engine/fail-closed, não usar unsafe e não implementar capture/OCR nesta fatia.
@@ -71,3 +71,12 @@ Revalidar o target após a inspeção para detectar janela substituída/destruí
 - uiautomation 0.25.1 — UITreeWalker: https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UITreeWalker.html
 - uiautomation 0.25.1 — feature flags: https://docs.rs/crate/uiautomation/0.25.1/features
 - windows 0.62.2 — IUIAutomationElement: https://microsoft.github.io/windows-docs-rs/doc/windows/Win32/UI/Accessibility/struct.IUIAutomationElement.html
+
+
+## Reconsulta — PR #39 / CI #1965 tentativa 3 (2027-01-01)
+
+- Run: https://github.com/lmacrifilho-prog/Capri/actions/runs/53213119464; head de código submetido: `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
+- Jobs ativos na última consulta: Windows x64 `164791500836` e Windows 11 GUI `164791500395`; checkout/toolchain concluídos, validação workspace x64 e build/test Windows 11 ainda em execução.
+- A listagem de artefatos da run não retornou artefatos enquanto os jobs estão ativos. A obtenção dos logs de ambos os jobs retornou HTTP 404 `BlobNotFound`; não há resultado intermediário que possa ser interpretado.
+- Referências históricas a runs #1967/#1968 não representam o gate atual: essas tentativas foram canceladas. A tentativa ativa para a correção Busy/WorkerUnavailable é #1965, tentativa 3.
+- Não adicionar dependência UIA nem código novo antes de a tentativa #1965 terminar e seus dois jobs serem inspecionados. Não iniciar capture/OCR nesta fatia.
