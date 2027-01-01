@@ -299,3 +299,30 @@ jobs:
             windows-x64-production-dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
+  m0013_uia_lock_probe:
+    if: github.ref == 'refs/heads/mission/M0013-computer-use-observe'
+    name: M0013 UIA Cargo.lock resolution diagnostic
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the exact pushed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Resolve pinned UIA package without changing the official gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo +1.100.1 update -p uiautomation --precise 0.26.0
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo could not resolve the pinned UIA package graph.' }
+          Write-Output 'LOCK_DIFF_BEGIN'
+          git --no-pager diff -- Cargo.lock
+          Write-Output 'LOCK_DIFF_END'
+          cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none
+          if ($LASTEXITCODE -ne 0) { throw 'Resolved Cargo.lock still fails the locked workspace tree.' }
