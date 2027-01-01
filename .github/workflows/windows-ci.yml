@@ -52,8 +52,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $target = "x86_64-pc-windows-msvc"
-          cargo +1.100.1 check --workspace --all-targets --target $target
-          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao resolver o lockfile e validar a compilação." }
+          cargo +1.100.1 generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "cargo generate-lockfile falhou." }
           $lockPath = Join-Path $PWD "Cargo.lock"
           if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Cargo.lock não foi gerado pelo Cargo." }
           $digest = (Get-FileHash -LiteralPath $lockPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -62,6 +62,8 @@ jobs:
           Write-Host "CAPRI_LOCK_PAYLOAD_BEGIN"
           Write-Host $payload
           Write-Host "CAPRI_LOCK_PAYLOAD_END"
+          cargo +1.100.1 check --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao validar a compilação." }
 
       - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
         shell: pwsh
