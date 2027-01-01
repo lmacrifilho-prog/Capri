@@ -606,7 +606,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod uia_error_tests {
     use super::*;
