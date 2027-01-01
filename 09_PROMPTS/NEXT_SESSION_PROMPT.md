@@ -58,3 +58,13 @@ Todos seguem `NOT_VERIFIED`. Não promover AC com base em mocks, inspeção est�
 ## Encerramento deste ciclo
 
 Atualizar missão, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, evidências por AC quando existentes, `CURRENT_CONTEXT.md`, handoff novo e este `NEXT_SESSION_PROMPT.md`. Manter backlog/decision log inalterados quando não houver mudança real. Registrar separadamente FEITO, TENTADO, FALHOU, BLOQUEADO e NÃO EXECUTADO. Não tocar em `main` nem mesclar PRs; preservar aprovação humana.
+
+
+## Estado mais recente — após CI #1964/#1967 (2027-01-01)
+
+- PR #38 / CI #1964: Windows 11 GUI job terminou SUCCESS, com captura de janela e upload; Windows x64 job permanece in_progress, portanto a run inteira não concluiu.
+- PR #39 / CI #1967: head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`; Windows x64 e Windows 11 continuam in_progress após setup/checkout/toolchain, com validação/build em execução.
+- PR #39 permanece Draft; PR #38 permanece Draft. Não mesclar e não alterar main.
+- #1965 e #1966 foram cancelados devido a atualizações posteriores da branch; não os classificar como PASS.
+- Nenhum teste Cargo local foi executado nesta sessão; workspace local não estava disponível. Os logs da run #1964 retornaram BlobNotFound no endpoint consultado.
+- M0013 segue IN_PROGRESS: 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA/captura real em Computer Use continuam incompletas. Primeiro passo do próximo ciclo: obter estados finais e logs/artefatos de #1964/#1967.
