@@ -316,3 +316,12 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R4 continua MITIGATION IMPLEMENTED — VALIDATION PENDING. A PR #39 corrige Full → Busy e Disconnected → WorkerUnavailable; CI #1965 tentativa 3 está em execução nos dois ambientes.
 - O código submetido à #1965 é o commit 09925182; a comparação ao HEAD documental da PR #39 mostrou apenas nove arquivos Markdown posteriores. Nenhum arquivo executável mudou.
 - Não fechar R4 nem promover AC antes dos dois jobs passarem e dos logs/artefatos serem inspecionados.
+
+
+## Risco M0013 atualizado — dependência e implementação UIA
+
+- M0013-R1/R2 permanecem OPEN; a dependência uiautomation 0.25.1 é pinada e privada, mas compatibilidade/compilação ainda NOT_VERIFIED.
+- R4 (fila bounded Busy/WorkerUnavailable) passa a CI-VALIDATED no código da PR #39, CI #1965 2/2 SUCCESS.
+- Novo gate: primeira CI #1984 deve gerar Cargo.lock com Cargo no runner Windows, compilar e testar a branch UIA; etapa temporária de bootstrap precisa ser removida depois.
+- Não editar Cargo.lock manualmente. Não habilitar default-features/input/control/pattern. Nunca chamar click/send_keys/focus ou padrões mutáveis.
+- M0013 ainda 0/6 PASS e 6/6 NOT_VERIFIED; capture/OCR pendentes.
