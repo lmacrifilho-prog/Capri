@@ -1,5 +1,42 @@
 # PROMPT DE CONTINUIDADE — CAPRI / M0013
 
+## Snapshot prioritário — 2027-01-01
+
+Este snapshot substitui somente as instruções históricas que ainda descrevem os adapters como ausentes. DEC-022 segue vinculante: M0012 está DONE para MCP e não deve ser reaberta.
+
+### Estado de código e branch
+
+- Repo: lmacrifilho-prog/Capri. Branch: mission/M0013-computer-use-observe. Consultar HEAD atual antes de qualquer escrita.
+- UIA está implementado: enumeração top-level, árvore limitada, labels sanitizadas, password Name não consultado, target opaco com SHA-256 e revalidação de HWND/PID/Runtime ID/classe.
+- WGC está implementado no adapter: uma frame por HWND validado, cursor OFF, border ON, janelas secundárias excluídas, RGBA8 raw, máximo 16 MP/64 MiB e revalidação do fingerprint antes/depois. Não persiste pixels; não há fallback GDI.
+- O contrato de frame é RGBA8 sem declarar alpha straight/premultiplied.
+- Limite de timeout WGC: CaptureControl::stop() faz join síncrono. O timeout na espera pela frame não força interrupção de D3D/driver bloqueado. O worker bounded Application impede fan-out, não hard-cancel; preservar esse residual nas decisões e provas.
+- OCR local continua obrigatório nesta missão e ainda não foi integrado. Deve operar somente em região explicitamente solicitada de target UIA validado, com boxes/confiança, egress zero, sem retenção e tratamento fail-closed de baixa confiança/ambiguidade/superfícies protegidas.
+
+### Dependências e segurança
+
+- uiautomation 0.26.0 exige feature upstream input por import incondicional de MouseButton; Capri não reexporta nem usa o módulo inputs. windows 0.101.0 também tem Win32_UI_WindowsAndMessaging para compilar essa dependência.
+- windows-capture 2.1.0 (MIT) adicionado. Cargo.lock regenerado com Cargo 1.100.1.
+- zbus 6.11.1 foi atualizado para 6.12.0 e zgvariant 2.0.0 para 2.1.0 para resolver advisories RustSec. Run #53158212761 teve RustSec/SBOM SUCCESS, embora Windows falhasse em erros de fonte que foram corrigidos depois.
+- Evidência WGC: 07_STATE/EVIDENCE/M0013/WGC-ADAPTER-IMPLEMENTATION-2027-01-01.md.
+- Evidência UIA anterior: 07_STATE/EVIDENCE/M0013/UIA-ADAPTER-IMPLEMENTATION-2027-01-01.md (atualizar se necessário; não tratar o estado antigo WGC pending como atual).
+
+### CI vigente na data deste snapshot
+
+- Código submitido: dc9c4f30cd5e7d1fb73a8c1d541bb343306143ff.
+- Run oficial #53158968564: https://github.com/lmacrifilho-prog/Capri/actions/runs/53158968564. Ainda IN_PROGRESS na última consulta; Windows x64 estava em validação do workspace, RustSec/SBOM ainda instalando ferramentas, Windows 11 GUI skipped por evento push.
+- Não considerar fmt/Clippy/test/build PASS até run concluir. Manter 0/6 AC M0013 como NOT_VERIFIED.
+
+### Próximos passos obrigatórios
+
+1. Fechar #53158968564. Corrigir qualquer erro de fmt/compile/Clippy/test/build/RustSec sem suprimir gates.
+2. Executar ensaio nativo Windows 11 com janela descartável: list_windows, inspect_window, stale target após destruir/recriar janela, capture one frame, dimensões/bytes, cursor OFF/border ON, janela secundária exclude e captura no close/timeout. O push CI não substitui esse ensaio; planejar PR somente quando branch/base estiver correta e sem integrar M0012.
+3. Rever residual da feature input do upstream e provar arquitetura de que mutation APIs não estão alcançáveis via port read-only.
+4. Melhorar teste do lifecycle WGC: captura de uma frame, timeout/close, stop/join e comportamento quando callback falha. Não afirmar hard timeout se stop/join bloquear.
+5. Implementar OCR local em região explicitamente definida, assets locais version/hash pinned, egress zero, sem retenção. OCR é gate obrigatório M0013.
+6. Atualizar ACs apenas com evidência específica. 0/6 AC PASS; M0013 permanece IN_PROGRESS.
+
+
 Continue o projeto no repositório oficial `lmacrifilho-prog/Capri`. A decisão DEC-022 está aprovada e é vinculante: **M0012 está DONE apenas para MCP (7/7 PASS) e não pode ser reaberta**. Não retome pesquisas, correções, gates ou alterações da missão M0012.
 
 ## Missão ativa
