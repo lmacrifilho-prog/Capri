@@ -278,3 +278,16 @@
 - CI #1960 / run `53211896579` é a validação própria da branch isolada e continuava `in_progress` na última consulta.
 - PR #37 pertence à branch antiga contaminada e permanece Draft; não representa a integração limpa.
 - M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. UIA e captura permanecem pendentes.
+
+
+## M0013 — fotografia após PR #38/#39 (2027-01-01 — fotografia remota atualizada)
+
+- Repositório de trabalho: `lmacrifilho-prog/Capri`; branch padrão `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`. Nenhuma escrita foi feita em `main`.
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura. Dependências M0003, M0004 e M0009 permanecem concluídas por evidência; M0012 não é dependência e não foi reaberta.
+- Integração limpa: PR #38, Draft, branch `mission/M0013-computer-use-read-only-isolated`, base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`), head `246057218530243df0738c1962e5cb8cd51e60cf`; 23 arquivos alterados. A antiga PR #37 permanece Draft sobre a branch acumulada e não é origem de integração.
+- Correção empilhada: PR #39, Draft, branch `fix/M0013-worker-queue-contention`, base na branch da PR #38, head `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; 2 arquivos alterados. Fila cheia retorna `Busy` sem marcar o worker indisponível; canal desconectado retorna `WorkerUnavailable` e marca indisponibilidade. Dois testes unitários cobrem a classificação.
+- CI PR #38: run #1964 / `53212481787`, head `246057218530243df0738c1962e5cb8cd51e60cf`; jobs Windows x64 e Windows 11 em `in_progress` na consulta. CI PR #39: run #1965 / `53213119464`, head `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; jobs Windows x64 e Windows 11 em `in_progress`. Nenhum resultado final foi observado.
+- Revisão do diff #39 confirma alteração restrita aos dois módulos de aplicação/infraestrutura descritos; não adiciona APIs de input nem métodos UIA mutáveis.
+- Testes locais Cargo nesta sessão: NÃO EXECUTADOS (workspace local não disponível). Validação remota: EM EXECUÇÃO; não declarar PASS/FAIL enquanto os runs não concluírem e os logs/artefatos não forem inspecionados.
+- Limitações funcionais permanecem: `inspect_window` e `capture_window` estão `Unsupported`; UIA real, captura nativa, OCR, integração da composition root GPUI e teste end-to-end de ausência de input/side effects não foram demonstrados.
+- M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Working tree local: `NOT_VERIFIED` (nenhum workspace local foi aberto nesta sessão). Não mesclar nem promover PR a Ready; aguardar revisão e aprovação humanas.
