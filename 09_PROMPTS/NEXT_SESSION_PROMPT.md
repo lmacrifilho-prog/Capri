@@ -76,3 +76,11 @@ Atualizar missão, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, e
 - PR #39 / run #1967, código no SHA 3b86cb149b0d8db00c7e86b5ba794659ff6691f3: x64 in_progress; GUI foi cancelado; logs x64 ainda BlobNotFound. O head documental atual é 858113c5adae7a53dbfdca0fe46e4270b92bd8e8; sete commits posteriores são Markdown somente.
 - M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED; UIA/captura M0013 não implementadas. Testes Cargo locais não executados; workspace não montado.
 - Próximo passo: obter resultado final/artefatos do run #1967; garantir nova GUI válida para o código #39; então retomar implementação de UIA read-only, sem unsafe e com UIA restrita ao worker MTA privado. Não tocar em main nem mesclar PR.
+
+
+
+## Próxima fatia técnica — UI Automation read-only (proposta, 2027-01-01)
+
+Antes de implementar, ler 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md. Não adicionar dependência nem alterar Cargo.lock antes da validação própria da correção PR #39/CI #1968.
+
+Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não devem ser usadas diretamente sob forbid(unsafe_code). A candidata de wrapper é uiautomation 0.25.1 com default-features=false, mas os tipos UIAutomation/UIElement/UITreeWalker são !Send/!Sync e a API base ainda expõe click, send_keys, set_focus e try_focus. A crate deve ficar estritamente privada no worker MTA de Infrastructure; nunca exportar tipos UIA e nunca chamar métodos mutáveis. Usar new_direct dentro do COM guard existente e percorrer com TreeWalker de forma limitada, não materializar Vec de todos os filhos. Consultar o plano para requisitos de password redaction, revalidação, lockfile e testes Windows.
