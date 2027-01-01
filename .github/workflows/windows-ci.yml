@@ -299,3 +299,40 @@ jobs:
             windows-x64-production-dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
+
+  m0013_dep_lock_probe:
+    if: github.ref == 'refs/heads/mission/M0013-computer-use-observe'
+    name: M0013 pinned dependency lock resolution
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+      - name: Resolve approved patched dependencies and canonical lockfile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo +1.100.1 update -p zbus --precise 6.12.0
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to resolve patched zbus 6.12.0.' }
+          cargo +1.100.1 update -p zgvariant --precise 2.1.0
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to resolve patched zgvariant 2.1.0.' }
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none --quiet > $null
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo could not resolve the full workspace dependency graph.' }
+          Write-Output 'LOCKFILE_BEGIN'
+          Get-Content -LiteralPath Cargo.lock -Raw
+          Write-Output 'LOCKFILE_END'
+          cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none --quiet > $null
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo tree failed with the generated locked workspace graph.' }
+          $lock = Get-Content -LiteralPath Cargo.lock -Raw
+          foreach ($package in @('name = "windows-capture"', 'version = "2.1.0"', 'name = "zbus"', 'version = "6.12.0"', 'name = "zgvariant"', 'version = "2.1.0"')) {
+            if (-not $lock.Contains($package)) { throw ("Cargo.lock missing expected entry: " + $package) }
+          }
