@@ -1,8 +1,8 @@
 # Contexto atual da Capri
 
-Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
+Atualizado em 2027-01-01 (America/Sao_Paulo). Repositório: https://github.com/lmacrifilho-prog/Capri
 
-## Snapshot operacional vigente
+## Snapshot operacional histórico — 2026-12-24 (supersedido)
 - Missão ativa: **M0011 — Orquestração de agentes e tarefas** (`IN_PROGRESS`).
 - M0010: **DONE — 100%, 7/7 AC PASS**; PR #9 merged no destino `mission/M0009-controlled-tool-execution` em 2026-12-23; merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`.
 - M0011 branch: `mission/M0011-agent-orchestration`; PR #13 Draft, base `mission/M0009-controlled-tool-execution`.
@@ -156,3 +156,15 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - PR #39: #1965 e #1966 canceladas; run #1967 está em andamento nos jobs Windows x64 e Windows 11, head atual da branch `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`.
 - Nenhum teste Cargo local executado; workspace não montado. Working tree local `NOT_VERIFIED`.
 - Missão ativa permanece M0013, `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Não reabrir M0012 e não mesclar PRs.
+
+
+## Snapshot operacional vigente — M0013 / PR #42 (2027-01-01)
+
+- Repo oficial: `https://github.com/lmacrifilho-prog/Capri`; `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- Missão ativa única: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. M0003/M0004/M0009 concluídas; M0012 não é dependência.
+- Branch `mission/M0013-uia-read-only-inspection`; código HEAD `a2ad3e611dc80e57732e24240ef2fd39512d88f2`. PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`. Commit documental posterior: `bf7244db80292ae43623307396090ec5a6556db0`.
+- A PR #42 integra UIA limitada no worker COM MTA com `uiautomation 0.25.1`; a feature `input` foi ligada para resolver defeito de import condicional. O adapter verificado não chama input APIs nem as reexporta; a dependência, porém, compila suporte de teclado/mouse e isso permanece risco aberto. Captura segue Unsupported.
+- CI #1986 falhou 2/2 no SHA anterior `695ffeb`, por `E0432 unresolved import crate::inputs`; testes workspace não chegaram a executar. CI #1988 (push) e #1989 (PR) estão em andamento em `a2ad3e6`; aguardar os dois jobs e os logs finais.
+- Testes Cargo locais: NÃO EXECUTADOS (workspace local não montado); working tree local NOT_VERIFIED. Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`.
+- Revisões pendentes: supressão de AutomationId em controles password; corrigir comentário obsoleto do adapter; avaliar remoção da feature `input` com patch controlado; verificar provider real/stale HWND/timeout/cancelamento/limites e prova end-to-end de ausência de side effects.
+- Não mesclar PRs, não alterar `main`, não mudar Draft para Ready, não habilitar execução de scripts e não reabrir missões concluídas.
