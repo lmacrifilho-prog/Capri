@@ -74,18 +74,25 @@ A adição só pode ser considerada após as duas árvores e o auditor confirmar
 
 ## 5. Riscos que ainda impedem a seleção
 
-### 5.1 Código unsafe dentro de dependências
+### 5.1 Código unsafe dentro de dependências — incompatibilidade com a restrição atual
 
-Embora o código de integração Capri possa continuar com `#![forbid(unsafe_code)]`, os fontes do backend externo contêm operações unsafe:
+A inspeção estática do commit upstream `59b21bb1863bc1ec9205c6efbae6ae71c0dfd809` encontrou uma superfície `unsafe` ampla em `rusto-nn`, não apenas no carregamento:
 
-- `rusto-nn/src/model.rs` usa `Mmap::map` em bloco unsafe ao carregar o arquivo local;
-- `rusto-core/src/engine.rs` converte um ponteiro atômico de loader opcional por `unsafe transmute` quando um loader global está registrado.
+- `rusto-nn/src/model.rs`: `Mmap::map` sobre arquivo local;
+- `rusto-nn/src/par/pool.rs`: `transmute` de lifetime para agendar closure concorrente;
+- `rusto-nn/src/par/iter.rs`: acesso indexado por ponteiro cru;
+- `rusto-nn/src/kernels/gemm/avx2.rs` e `avx512.rs`: wrappers `Send`/`Sync` para ponteiro mutável e kernels SIMD;
+- `rusto-nn/src/kernels/gemm/mod.rs`, `activation.rs`, `binary.rs`, `depthwise.rs`, `pool.rs`, `reduction.rs` e `unary.rs`: blocos/funções SIMD unsafe selecionados por detecção de recursos;
+- `rusto-nn/src/schema/reader.rs` e `schema/mnn.rs`: conversões de slice bruto e transmute de discriminants;
+- `rusto-core/src/engine.rs`: `transmute` de ponteiro atômico para `SessionLoader` opcional.
 
-No protótipo direto, não registrar qualquer `SessionLoader` e nunca ativar o backend C++/OpenCV. Ainda assim, isso é código unsafe de terceiro: exige revisão de versão, superfície alcançável, proveniência, testes de formato/modelo e decisão explícita de arquitetura antes da integração. `#![forbid(unsafe_code)]` em Capri não audita o interior das dependências.
+A revisão também encontrou módulos FFI/C++ separados no workspace (não usados pelo plano MNN direto), mas isso não elimina o unsafe do caminho `rusto-nn` puro Rust. O manifest `rusto-core` ativa `parallel`, `onnx` e `rten` em sua dependência `rusto-nn`; não é possível afirmar que o POC compile sem a implementação ampla do backend.
+
+**Decisão de triagem:** dado o requisito Capri de não introduzir código `unsafe`, RustO é **REJEITADO como backend elegível no estado atual**. O fato de o código de integração Capri respeitar `#![forbid(unsafe_code)]` não restringe nem audita os blocos unsafe das dependências. Só poderia voltar à avaliação mediante revisão e autorização explícita da regra, ou um fork/engine alternativo que elimine a superfície unsafe inteira relevante e volte a passar auditoria, CI e testes. Não basta deixar callbacks opcionais sem registro.
 
 ### 5.2 Hash e proveniência dos pesos
 
-O cartão HF afirma que há um arquivo `SHA256SUMS`, mas seus conteúdos e os digests exatos para os três assets ainda não foram recuperados nesta pesquisa. **Não incorporar pesos sem:**
+O manifesto `SHA256SUMS` foi aberto e contém digests publicados para os três assets PP-OCRv6 Tiny MNN (ver seção 8). **Os bytes dos assets não foram baixados nem re-hashados localmente.** Para qualquer alternativa futura compatível com as restrições:
 
 - fixar a revisão imutável do repositório de modelos;
 - obter e validar o SHA-256 real de `det.mnn`, `rec.mnn` e `dict.txt`;
@@ -118,15 +125,9 @@ Manter limites rígidos de frame/crop, pool privado de no máximo duas threads e
 
 ## 7. Critério de decisão
 
-**Status atual: CANDIDATO PARA POC, NÃO APROVADO.**
+**Status atual: REJEITADO sob a restrição Capri de não introduzir código `unsafe`.**
 
-A escolha só pode ser proposta para M0013 após:
-1. POC em branch isolada, dependência direta `rusto-core` com commit imutável;
-2. confirmação de grafo Windows x64 e `cargo audit --deny warnings` sem avisos;
-3. teste de carregamento apenas local com digest validado e ausência de qualquer caminho de rede;
-4. build/test Windows x64 e prova em fixture end-to-end UIA + WGC + OCR;
-5. revisão de unsafe de terceiro e decisão de arquitetura;
-6. atualização da política de fallback OCR: a solicitação Application deve exigir motivo tipado para UIA ausente/materialmente incompleta e registrar somente metadados mínimos de auditoria. O contrato atual `recognize_window_region(target, region, timeout)` não codifica nem audita essa razão.
+RustO não pode ser proposto para integração enquanto mantiver unsafe de terceiro no backend alcançável. Uma eventual reavaliação exigiria fork/engine comprovadamente sem unsafe no caminho de execução, pin completo de fonte/modelos, confirmação de grafo Windows x64 e `cargo audit --deny warnings`, assets locais re-hashados, build/test Windows e prova end-to-end. Independentemente do motor, M0013 ainda exige que a solicitação Application contenha motivo tipado para UIA ausente/materialmente incompleta e registre somente metadados mínimos de auditoria.
 
 M0013 permanece IN_PROGRESS, 0/6 AC PASS. Esta pesquisa não promove AC, não muda a branch ativa, não altera `main`, e não substitui o resultado pendente do CI #1900.
 
@@ -168,4 +169,4 @@ Fonte: https://docs.rs/crate/ocr-rs/2.4.1
 
 ## 11. Reavaliação de status
 
-**RustO permanece CANDIDATO PARA POC, NÃO APROVADO.** Os hashes estão documentados como digests do manifesto upstream, não re-hash local dos artefatos. Permanecem os gates: revisão de unsafe em dependências, cargo tree/audit no target Windows, contrato line-only, teste real de precisão e justificativa de fallback UIA tipada/auditável. Nenhum código RustO/modelo foi adicionado à branch ativa ou ao binário Capri.
+**RustO está REJEITADO sob a restrição de não introduzir código `unsafe`.** A análise encontrou diversos pontos unsafe no `rusto-nn` alcançável, incluindo mmap, raw pointers, transmute de lifetime e kernels SIMD. Os hashes dos pesos são os valores publicados no manifesto, não re-hash local; o commit completo do snapshot ainda não está fixado. A POC line-only pode servir para outro backend que respeite a política. Nenhum código RustO/modelo foi adicionado à branch ativa ou ao binário Capri.
