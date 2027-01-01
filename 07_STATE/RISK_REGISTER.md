@@ -310,3 +310,9 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R4 / fila bounded: a correção de código na PR #39 continua pendente de validação própria. Run #1967 segue in_progress no job x64; job Windows 11 foi cancelado. Não fechar o risco com base em #1964, cujo SHA não contém a correção #39.
 - M0013-R1 permanece OPEN: UIA e captura reais no adapter não foram implementadas; inspect_window e capture_window continuam Unsupported.
 - M0013-R2 permanece OPEN: os seis ACs continuam NOT_VERIFIED; smoke de janela da app não prova ausência de side effects do Computer Use.
+
+## M0013 — risco da fila bounded, CI tentativa 3 (2027-01-01)
+
+- M0013-R4 continua MITIGATION IMPLEMENTED — VALIDATION PENDING. A PR #39 corrige Full → Busy e Disconnected → WorkerUnavailable; CI #1965 tentativa 3 está em execução nos dois ambientes.
+- O código submetido à #1965 é o commit 09925182; a comparação ao HEAD documental da PR #39 mostrou apenas nove arquivos Markdown posteriores. Nenhum arquivo executável mudou.
+- Não fechar R4 nem promover AC antes dos dois jobs passarem e dos logs/artefatos serem inspecionados.
