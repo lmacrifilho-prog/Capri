@@ -337,6 +337,8 @@ jobs:
           cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none
           $beforeTreeExit = $LASTEXITCODE
           Write-Output ("TREE_BEFORE_UPDATE_EXIT=" + $beforeTreeExit)
+          # Preserve the failure as evidence but permit the resolver step to run.
+          $global:LASTEXITCODE = 0
       - name: Resolve pinned UIA package without changing the official gate
         shell: pwsh
         run: |
