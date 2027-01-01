@@ -422,7 +422,9 @@ impl OcrFallbackAuditPort for SqliteToolAuditSink {
         let timestamp_unix_ms =
             i64::try_from(timestamp_unix_ms).map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
         let reason_code = match reason {
-            OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion => "no_accessible_name_text_or_value_pattern_in_region",
+            OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion => {
+                "no_accessible_name_text_or_value_pattern_in_region"
+            },
         };
 
         let connection = self
@@ -663,7 +665,8 @@ mod tests {
             .unwrap();
 
         let sink = SqliteToolAuditSink::new(connection).unwrap();
-        sink.record_attempt(OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion).unwrap();
+        sink.record_attempt(OcrFallbackReason::NoAccessibleNameTextOrValuePatternInRegion)
+            .unwrap();
 
         let connection = sink.connection.lock().unwrap();
         let rows: Vec<(i64, String)> = {
@@ -682,7 +685,10 @@ mod tests {
             rows,
             vec![
                 (7, "no_accessible_name_in_region".to_owned()),
-                (8, "no_accessible_name_text_or_value_pattern_in_region".to_owned()),
+                (
+                    8,
+                    "no_accessible_name_text_or_value_pattern_in_region".to_owned()
+                ),
             ]
         );
         let migrations: i64 = connection
