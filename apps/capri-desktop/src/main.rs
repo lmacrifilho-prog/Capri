@@ -43,19 +43,25 @@ where
 
 #[cfg(windows)]
 fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
+    let audit_sink = match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink() {
+        Ok(sink) => Arc::new(sink),
+        Err(_) => return runtime,
+    };
+
+    // OCR fallback is available only when its metadata audit sink is durable.
+    // If adapter or audit storage is unavailable, the OCR observation service remains absent.
+    let runtime = match capri_infrastructure::local_template_ocr::LocalTemplateOcrAdapter::new(2) {
+        Ok(adapter) => runtime.with_local_ocr_port(Arc::new(adapter), audit_sink.clone()),
+        Err(_) => runtime,
+    };
+
     let skill_store =
         match capri_infrastructure::windows_provider_profile_storage::open_default_skill_catalog_store()
         {
             Ok(store) => Arc::new(store),
             Err(_) => return runtime,
         };
-    let audit_sink =
-        match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
-        {
-            Ok(sink) => sink,
-            Err(_) => return runtime,
-        };
-    let audit_port: Arc<dyn ToolAuditSink> = Arc::new(audit_sink);
+    let audit_port: Arc<dyn ToolAuditSink> = audit_sink;
 
     // No grants are created here: the dispatcher is composed, but policy remains deny-by-default.
     // The persistent catalog restores packages as inactive and fails closed on corrupt storage.
@@ -78,14 +84,9 @@ fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
 
 #[cfg(windows)]
 fn attach_desktop_observation(runtime: ApplicationRuntime) -> ApplicationRuntime {
-    let runtime = runtime.with_desktop_observation_port(Arc::new(
+    runtime.with_desktop_observation_port(Arc::new(
         capri_infrastructure::windows_uia_observation::WindowsUiaObservationAdapter::new(),
-    ));
-
-    match capri_infrastructure::local_template_ocr::LocalTemplateOcrAdapter::new(2) {
-        Ok(adapter) => runtime.with_local_ocr_port(Arc::new(adapter)),
-        Err(_) => runtime,
-    }
+    ))
 }
 
 #[cfg(windows)]
