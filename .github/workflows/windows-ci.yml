@@ -299,3 +299,38 @@ jobs:
             windows-x64-production-dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
+
+  m0013_dep_lock_probe:
+    if: github.ref == 'refs/heads/mission/M0013-computer-use-observe'
+    name: M0013 local OCR dependency lock resolution
+    runs-on: windows-2022
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact branch head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+      - name: Check formatting and resolve the complete locked workspace graph
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Rustfmt check failed before dependency resolution.' }
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none --quiet > $null
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo could not resolve the workspace graph with the local OCR crate.' }
+          Write-Output 'LOCKFILE_BEGIN'
+          Get-Content -LiteralPath Cargo.lock -Raw
+          Write-Output 'LOCKFILE_END'
+          cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none --quiet > $null
+          if ($LASTEXITCODE -ne 0) { throw 'Generated Cargo.lock did not pass cargo tree --locked.' }
+          $lock = Get-Content -LiteralPath Cargo.lock -Raw
+          foreach ($package in @('name = "ocr"', 'version = "0.1.6"', 'name = "rayon"', 'version = "1.12.0"')) {
+            if (-not $lock.Contains($package)) { throw ("Cargo.lock missing expected entry: " + $package) }
+          }
