@@ -58,12 +58,17 @@ jobs:
           if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Cargo.lock não foi gerado pelo Cargo." }
           $digest = (Get-FileHash -LiteralPath $lockPath -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host ("CAPRI_LOCK_SHA256=" + $digest)
-          $payload = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($lockPath))
-          Write-Host "CAPRI_LOCK_PAYLOAD_BEGIN"
-          Write-Host $payload
-          Write-Host "CAPRI_LOCK_PAYLOAD_END"
           cargo +1.100.1 check --workspace --all-targets --locked --target $target
           if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao validar a compilação." }
+
+      - name: Upload generated Cargo.lock for review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-generated-cargo-lock-${{ github.run_id }}
+          path: Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
         shell: pwsh
