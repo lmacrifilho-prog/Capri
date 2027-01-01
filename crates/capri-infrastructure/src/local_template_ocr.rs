@@ -4,11 +4,11 @@
 //! CUDA, OpenCL, ONNX import, web server, or network client. System fonts are
 //! read from fixed OS font locations; frame pixels are never written to disk.
 
+use crate::local_template_engine::{GrayImage, TemplateOcr};
 use capri_application::computer_use::LocalOcrPort;
 use capri_domain::computer_use::{
     CapturedWindowFrame, FrameRegion, ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot,
 };
-use crate::local_template_engine::{GrayImage, TemplateOcr};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
 
