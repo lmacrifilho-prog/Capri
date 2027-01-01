@@ -82,18 +82,18 @@ fn attach_desktop_observation(runtime: ApplicationRuntime) -> ApplicationRuntime
         capri_infrastructure::windows_uia_observation::WindowsUiaObservationAdapter::new(),
     ));
 
-    match capri_infrastructure::local_template_ocr::LocalTemplateOcrAdapter::new(2) {
-        Ok(adapter) => {
-            match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink() {
-                Ok(audit) => runtime.with_local_ocr_port_and_audit(
-                    Arc::new(adapter),
-                    Arc::new(audit),
-                ),
-                Err(_) => runtime,
-            }
-        }
-        Err(_) => runtime,
-    }
+    let adapter = match capri_infrastructure::local_template_ocr::LocalTemplateOcrAdapter::new(2) {
+        Ok(adapter) => adapter,
+        Err(_) => return runtime,
+    };
+    let audit =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
+        {
+            Ok(audit) => audit,
+            Err(_) => return runtime,
+        };
+
+    runtime.with_local_ocr_port_and_audit(Arc::new(adapter), Arc::new(audit))
 }
 
 #[cfg(windows)]

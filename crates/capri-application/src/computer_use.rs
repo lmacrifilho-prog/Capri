@@ -255,11 +255,11 @@ impl DesktopOcrObservationService {
             frame_height,
             reason,
         )?;
-        self.audit
-            .record_attempt(reason)
-            .map_err(|_| ObservationFailure::AuditUnavailable)?;
-
+        let audit = Arc::clone(&self.audit);
         let lines = self.execute_bounded(remaining_timeout(timeout, started)?, move |port| {
+            audit
+                .record_attempt(reason)
+                .map_err(|_| ObservationFailure::AuditUnavailable)?;
             port.recognize_region(&frame, region)
         })?;
 
@@ -434,7 +434,7 @@ fn validate_ocr_fallback_reason(
     match reason {
         OcrFallbackReason::NoAccessibleTextInRegion => {
             for node in &inspection.nodes {
-                if node.role.eq_ignore_ascii_case("window") {
+                if node.depth == 0 && node.role.eq_ignore_ascii_case("window") {
                     continue;
                 }
                 let Some(name) = node.name.as_deref() else {
@@ -1292,7 +1292,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
         ];
-        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(
@@ -1314,7 +1314,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
             inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
         ];
-        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(
@@ -1336,7 +1336,7 @@ mod ocr_observation_tests {
             vec![normal_node()],
             true,
         )];
-        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(
@@ -1353,7 +1353,7 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_rejects_low_similarity_without_returning_text() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let (service, port, audit) = service(stable_inspections(), vec![line(region, 0.49)]);
+        let (service, port, _audit) = service(stable_inspections(), vec![line(region, 0.49)]);
 
         assert_eq!(
             service.recognize_window_region(
@@ -1391,7 +1391,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], false),
             inspection(ScreenRect::new(0, 0, 11, 10), vec![normal_node()], false),
         ];
-        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(
