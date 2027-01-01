@@ -9,7 +9,7 @@
 **M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
 **M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
 **PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
-**Branch ativa M0013:** `mission/M0013-computer-use-observe`; consultar o HEAD real antes de cada escrita. Contratos Domain/Application, worker bounded, adapter UIA e captura WGC de uma frame por HWND estão adicionados. CI Windows x64 #53158968564 ainda em execução; auditoria RustSec/SBOM sem conclusão para esse HEAD. OCR local obrigatório ainda não implementado; 0/6 AC PASS e todos permanecem NOT_VERIFIED.  
+**Branch ativa M0013:** `mission/M0013-computer-use-observe`; HEAD observado `f674c5715ecc25a54736684ded4951a06c27ef7d` (último commit apenas documental). Contratos Domain/Application, worker bounded, adapter UIA, WGC de uma frame por HWND e OCR local template estão implementados/compostos. CI #1896 valida o código do commit `c9cc2d3a` e ainda está IN_PROGRESS; o job GUI Windows 11 foi skipped por evento push. Reconhecimento OCR real em janela Windows continua sem prova; 0/6 AC PASS e todos permanecem NOT_VERIFIED.  
 **Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
 **DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
 **Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
