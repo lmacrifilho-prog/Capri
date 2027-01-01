@@ -500,3 +500,12 @@
 - Alternativas preliminares: `fontdue` não elimina a preocupação ttf-parser; `swash`/`skrifa` permitiria rasterização de glyphs e matcher próprio, mas exigiria implementação/benchmark; `rusto-rs` permite config com pesos PP-OCRv6 locais, porém o caminho default baixa pesos. Nenhuma alternativa foi integrada, compilada ou auditada.
 - O fallback OCR ainda não exige nem registra razão tipada para UIA ausente/semanticamente insuficiente; fontes do sistema não são assets hash-pinned e score é similaridade, não probabilidade calibrada.
 - Não houve testes locais Cargo nem ensaio GUI local. Nenhuma dependência foi adicionada/removida. Sem merge, release, alteração de main ou promoção de AC.
+
+
+## Atualização posterior — CI #1899 e #1900 — 2027-01-01 17:15 BRT
+
+- CI #1899 (`53192862003`) terminou `CANCELLED` após o commit de correção entrar na branch. Antes do cancelamento, o job Windows x64 falhou na compilação de testes porque `OcrCharacterSnapshot` faltava no escopo de `ocr_observation_tests`; o job GUI foi `SKIPPED` por evento `push`; o job RustSec/SBOM foi cancelado durante a inspeção de grafo, antes de `cargo audit`.
+- A correção test-only já foi aplicada no commit `3f0ccfae7d4c044570ce0af82001e3efba10ac9b`: `use capri_domain::computer_use::OcrCharacterSnapshot;` está dentro de `#[cfg(test)] mod ocr_observation_tests`, sem voltar ao import de produção que havia causado Clippy `unused_imports`.
+- CI #1900 (`53193458237`) está `IN_PROGRESS` exatamente no SHA `3f0ccfae7d4c044570ce0af82001e3efba10ac9b`. Windows x64 e RustSec/SBOM estão ativos; GUI Windows 11 foi `SKIPPED` por evento `push`. Nenhum resultado final da #1900 está confirmado.
+- O bloqueio RustSec permanece sem remediação: `ocr 0.1.6` continua trazendo seis advisories ao grafo normal/build. Não suprimir advisories. A avaliação de alternativas ainda é pesquisa preliminar; não houve troca de engine, alteração de Cargo.toml/Cargo.lock ou download de pesos.
+- M0013 segue `IN_PROGRESS`, 0/6 AC PASS, todos `NOT_VERIFIED`. Nenhum teste local ou GUI foi executado nesta sessão. `main` permaneceu inalterada; M0001–M0012 não foram reabertas; PR #32 não foi mesclada.
