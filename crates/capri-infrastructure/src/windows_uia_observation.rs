@@ -561,12 +561,11 @@ fn inspect_accessibility_tree(
             (!name.is_empty()).then_some(name)
         };
         // Read only UIA capability flags. Never fetch TextRange, Value, or control content.
-        let text_semantics_available = is_pattern_available(
-            &element,
-            UIProperty::IsTextPatternAvailable,
-        )? || is_pattern_available(&element, UIProperty::IsTextPattern2Available)?
-            || is_pattern_available(&element, UIProperty::IsTextEditPatternAvailable)?
-            || is_pattern_available(&element, UIProperty::IsTextChildPatternAvailable)?;
+        let text_semantics_available =
+            is_pattern_available(&element, UIProperty::IsTextPatternAvailable)?
+                || is_pattern_available(&element, UIProperty::IsTextPattern2Available)?
+                || is_pattern_available(&element, UIProperty::IsTextEditPatternAvailable)?
+                || is_pattern_available(&element, UIProperty::IsTextChildPatternAvailable)?;
         let value_semantics_available =
             is_pattern_available(&element, UIProperty::IsValuePatternAvailable)?;
         let bounds = screen_rect(element.get_bounding_rectangle().map_err(map_uia_error)?)?;
