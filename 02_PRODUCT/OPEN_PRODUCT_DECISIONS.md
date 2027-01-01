@@ -8,7 +8,7 @@ Baseline `CAPRI-1.0-RB-0.1` aprovada em DEC-012. Decisões de escopo abaixo perm
 | PD-M0002-02 | Histórico/storage | DEC-017: retenção até exclusão explícita; sem backup/sync gerenciados; sem criptografia adicional própria; exclusão confirmada; sem anexos | RESOLVED — M0008 AC-07 PASS | Risco de ACL/ausência de crypto documentado |
 | PD-M0002-03 | Tools nativas | Registry/schemas/classes de risco/policy; sem shell irrestrito por padrão | OPEN | Missão futura; obter aprovação de catálogo |
 | PD-M0002-04 | Scripts em Skills | Importar/listar/inspecionar não executa scripts arbitrários por padrão | APPROVED BY BASELINE | Exceções exigem CR e sandbox |
-| PD-M0002-05 | Browser/MCP | Integrações desligadas por padrão, configuradas individualmente, com escopos revisados/revogação | OPEN | Validar subset e segurança em missão futura |
+| PD-M0002-05 | Browser/MCP | FR-014 dividido: MCP controlado em M0012; Browser isolado em M0017A. Ambos desligados por padrão, configurados individualmente, revisados e revogáveis | SPLIT / PARTIALLY RESOLVED — DEC-022 | MCP 7/7 PASS em M0012; concluir M0017A antes de M0017/release. M0012 não será reaberta |
 | PD-M0002-06 | Computer Use | OBSERVE read-only; ASSISTED_ACTION de uma ação por vez com preview/aprovação/pós-condição; AUTOMATION_SESSION fora por padrão | OPEN | Validar contratos e APIs Windows em missão futura |
 | PD-M0002-07 | Voz/avatar | Decidir INCLUDE ou DEFER antes do release | OPEN | Análise e decisão expressa |
 | PD-M0002-08 | Instalação/pacote | Deve haver instalação, desinstalação e artefatos verificáveis | OPEN | Comparar formatos e assinatura |
@@ -31,3 +31,10 @@ DEC-013 aprova Ollama local, descoberta dinâmica e verificação individual do 
 ## PD-M0002-07 — Voz/avatar
 
 A baseline exige INCLUDE ou DEFER formal antes do release; nenhuma entrega ou inclusão é inferida.
+
+## PD-M0002-05 — Browser/MCP (SPLIT / PARTIALLY RESOLVED)
+
+DEC-022 aprovou a CR-0001 em 2026-12-30. O requisito agregado FR-014 continua Must:
+- FR-014-MCP: M0012 DONE, 7/7 AC PASS no escopo MCP; integração continua desligada por padrão, com revisão local, policy e revogação.
+- FR-014-BROWSER: M0017A pendente; Browser permanece indisponível/fail-closed até aprovação dos ACs da missão.
+A decisão não autoriza navegador pessoal, cookies/SSO/credenciais existentes, uploads/downloads automáticos, OAuth ou relaxamento do proxy. PD-M0002-05 só poderá ser resolvida quando ambos os sub-requisitos estiverem PASS.

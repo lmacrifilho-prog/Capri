@@ -37,3 +37,13 @@ DEC-012 ratifica a baseline e seus limites. Os detalhes em aberto permanecem con
 
 
 PD-M0002-01 foi aprovada pela DEC-013. Os demais itens de PD-M0002 permanecem no estado indicado individualmente em OPEN_PRODUCT_DECISIONS.md.
+
+
+## CR-0001 — APROVADA por DEC-022 (2026-12-30)
+
+- Documento: `07_STATE/CHANGE_REQUESTS/CR-0001-DEFER-BROWSER-SLICE.md`.
+- FR-014 continua Must e foi dividido em FR-014-MCP (M0012, 7/7 PASS) e FR-014-BROWSER (M0017A, pendente).
+- M0012 encerrada para MCP e não será reaberta.
+- R6/Browser transferido para M0017A; R5/licenças e R2/R8/DNS transferidos para M0017.
+- Transferência não aceita riscos nem reduz escopo Must. M0017A DONE é dependência obrigatória de M0017.
+- PR #32 permanece Draft/open; sem autorização de merge ou release.
