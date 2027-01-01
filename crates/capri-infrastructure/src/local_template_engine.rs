@@ -71,7 +71,6 @@ pub mod templates {
         pub height: usize,
         /// Grayscale glyph: black ink (0), white background (255).
         pub data: Vec<u8>,
-        pub baseline: f32,
     }
 
     pub trait TemplateRenderer: Send + Sync {
@@ -327,7 +326,6 @@ impl templates::TemplateRenderer for SystemFontRenderer {
             width,
             height,
             data,
-            baseline: image.placement.top as f32,
         })
     }
 }
@@ -397,9 +395,7 @@ fn line_bands(mask: &[u8], width: usize, height: usize) -> Vec<(usize, usize)> {
     let mut bands = Vec::new();
     let mut current: Option<(usize, usize)> = None;
     for y in 0..height {
-        let active = mask[y * width..(y + 1) * width]
-            .iter()
-            .any(|&pixel| pixel == 0);
+        let active = mask[y * width..(y + 1) * width].contains(&0);
         if active {
             match current {
                 Some((start, end)) if y.saturating_sub(end) <= MAX_LINE_GAP + 1 => {
@@ -450,10 +446,7 @@ fn glyph_vertical_bounds(
     let mut top = y1;
     let mut bottom = y0;
     for y in y0..y1 {
-        if mask[y * width + x0..y * width + x1]
-            .iter()
-            .any(|&pixel| pixel == 0)
-        {
+        if mask[y * width + x0..y * width + x1].contains(&0) {
             top = top.min(y);
             bottom = y + 1;
         }
@@ -583,7 +576,6 @@ mod tests {
                 width,
                 height,
                 data,
-                baseline: (padding + 7 * cell) as f32,
             })
         }
     }
