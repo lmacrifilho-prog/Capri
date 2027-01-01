@@ -58,3 +58,7 @@ Trabalhe exclusivamente no repositório oficial `https://github.com/lmacrifilho-
 - Próxima ação: consultar status, steps e logs de #1958. Se x64 SUCCESS completo, revisar diff e criar Draft PR contra `mission/M0009-controlled-tool-execution` para disparar GUI; não mesclar. Se falhar, corrigir somente a causa concreta.
 - M0013: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Sem UIA real, captura real, OCR ou prova end-to-end da ausência de input.
 - Não alterar `main`, não reabrir M0012, não adicionar APIs mutáveis ao modo OBSERVE e manter `#![forbid(unsafe_code)]`.
+
+## Handoff mais recente — CI #1958
+
+Consulte `07_STATE/HANDOFFS/HANDOFF_M0013_CI1958_2027-01-01.md` e `07_STATE/EVIDENCE/M0013/CI-RUN-1958-STATUS-2027-01-01.md`. A CI #1958 está em execução no SHA de código `b6ef5c0fac175338e9929bf4e6441afaa3875714`; o resultado ainda não está disponível. Próximo passo: verificar o run #1958; só abrir Draft PR para `mission/M0009-controlled-tool-execution` depois de Windows x64 SUCCESS integral. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; missão M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED.
