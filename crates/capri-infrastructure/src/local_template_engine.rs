@@ -7,9 +7,9 @@
 //! The OCR segmentation, rasterization, and matching code is maintained in Capri.
 
 use skrifa::{
+    FontRef, MetadataProvider,
     instance::{LocationRef, Size},
     outline::{DrawSettings, OutlinePen},
-    FontRef, MetadataProvider,
 };
 
 const MAX_IMAGE_PIXELS: usize = 2_000_000;
@@ -498,14 +498,7 @@ impl GlyphOutlinePen {
                         span_start = Some(x);
                     } else if previous_winding != 0 && winding == 0 {
                         if let Some(start) = span_start.take() {
-                            fill_span(
-                                &mut coverage,
-                                width,
-                                y,
-                                start,
-                                x,
-                                VERTICAL_SAMPLES as f32,
-                            );
+                            fill_span(&mut coverage, width, y, start, x, VERTICAL_SAMPLES as f32);
                         }
                     }
                 }
@@ -516,7 +509,11 @@ impl GlyphOutlinePen {
             .into_iter()
             .map(|value| (255.0 - value.clamp(0.0, 1.0) * 255.0).round() as u8)
             .collect();
-        Some(templates::RenderedGlyph { width, height, data })
+        Some(templates::RenderedGlyph {
+            width,
+            height,
+            data,
+        })
     }
 }
 
