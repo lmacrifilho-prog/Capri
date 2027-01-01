@@ -86,7 +86,8 @@ try {
     $forbiddenComputerUsePatterns = @(
         '\buiautomation::inputs\b',
         '\bwindows::Win32::UI::Input\b',
-        '\b(?:Invoke|Value|Toggle|SelectionItem|ExpandCollapse|RangeValue|Transform|Scroll|Window)Pattern\b',
+        '\buiautomation::patterns\b',
+        '\b(?:UI)?(?:Invoke|Value|Toggle|SelectionItem|ExpandCollapse|RangeValue|Transform|Scroll|Window)Pattern\b',
         '\.(?:click|double_click|right_click|send_keys|set_value|set_focus|invoke|toggle|select|expand|collapse)\s*\(',
         '\b(?:SendInput|mouse_event|keybd_event|SetCursorPos|SendMessage(?:Timeout)?|PostMessage|SetWindowPos|ShowWindow|SetForegroundWindow)\s*\(',
         '\b(?:OpenClipboard|GetClipboardData|SetClipboardData|EmptyClipboard|CloseClipboard)\s*\('
