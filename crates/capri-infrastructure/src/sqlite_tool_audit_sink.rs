@@ -18,7 +18,7 @@ use std::time::Duration;
 
 const SCHEMA_V1_CHECKSUM: &str = "ab56125e76876c82b8da4c97b0db9834361dab38eb026d25fe0e26b25d874079";
 const SCHEMA_V2_CHECKSUM: &str = "58cd5da3650241ae2f2247c409dfaf6d5acaedefc6f8a44320088bdb1361dbed";
-const SCHEMA_V3_CHECKSUM: &str = "REPLACE_ME";
+const SCHEMA_V3_CHECKSUM: &str = "539a4caf30281560d75960fe5084b90887f779099f876c400a68f84c44f0b236";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
