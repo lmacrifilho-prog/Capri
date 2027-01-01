@@ -156,3 +156,13 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - PR #39: #1965 e #1966 canceladas; run #1967 está em andamento nos jobs Windows x64 e Windows 11, head atual da branch `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`.
 - Nenhum teste Cargo local executado; workspace não montado. Working tree local `NOT_VERIFIED`.
 - Missão ativa permanece M0013, `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Não reabrir M0012 e não mesclar PRs.
+
+## Snapshot operacional atualizado — CI #1960/#1964 (2027-01-01)
+
+- Repositório exclusivo: lmacrifilho-prog/Capri; main = 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.
+- M0013 segue missão ativa: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED; M0003/M0004/M0009 concluídas; M0012 não é dependência e não foi reaberta.
+- PR #38 Draft: branch mission/M0013-computer-use-read-only-isolated, head 246057218530243df0738c1962e5cb8cd51e60cf, base M0009. CI #1964 terminou 2/2 SUCCESS (Windows x64 + Windows 11 GUI). O run #1960 também foi SUCCESS x64 no SHA anterior 2ece88a; compare identificou somente 8 arquivos Markdown diferentes.
+- CI #1964: 305 testes workspace sem falhas, fmt, Clippy -D warnings, Release build, Ollama real 1/1, janela nativa e captura GUI. Artefato Windows 11 ID 18429994806; Agents Recovery screenshot inspecionado. Evidência em 07_STATE/EVIDENCE/M0013/CI-RUN-1960-1964-SUCCESS-2027-01-01.md.
+- PR #39 Draft: head documental 858113c5adae7a53dbfdca0fe46e4270b92bd8e8, código testado pelo run #1967 no SHA 3b86cb1; Windows x64 in_progress, Windows 11 job cancelado. Logs x64 retornam BlobNotFound; aguardar conclusão/novo GUI.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. Working tree local: NOT_VERIFIED.
+- Próximo passo: completar CI específica da PR #39, depois continuar a fatia UIA read-only na mesma M0013. Não mesclar, não tocar em main e não mover Draft para Ready.
