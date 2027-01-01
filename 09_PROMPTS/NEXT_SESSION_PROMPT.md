@@ -93,3 +93,6 @@ Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não d
 - PR #38 / #1964 é 2/2 SUCCESS; #1960 também SUCCESS no x64 e difere de #1964 apenas por Markdown.
 - M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED. Depois de terminar #1965, iniciar a fatia UIA pelo plano 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md.
 - Não adicionar dependência, não editar Cargo.lock manualmente, não tocar em main, não mesclar.
+
+
+undefined
