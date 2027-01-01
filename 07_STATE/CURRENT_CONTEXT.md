@@ -217,3 +217,16 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - SHA validado `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; 16 commits posteriores no HEAD documental #39 mudam somente Markdown.
 - Correção da fila Busy/WorkerUnavailable CI-VALIDATED. M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED; UIA e captura real ainda não implementadas.
 - Testes Cargo locais: NÃO EXECUTADOS.
+
+
+## Handoff atual — implementação UIA M0013
+
+- M0013 continua a missão ativa; M0003/M0004/M0009 DONE por evidência; M0012 não é dependência.
+- PR #39 / CI #1965 foi concluída 2/2 SUCCESS (x64 e Windows 11); 307 testes x64 sem falhas, fmt, Clippy -D warnings, arquitetura/forbid unsafe, Release, Ollama real 1/1 e GUI smoke. PR #39 permanece Draft, sem merge.
+- Branch de implementação: mission/M0013-uia-read-only-inspection, criada sobre PR39 HEAD 858113c5adae7a53dbfdca0fe46e4270b92bd8e8.
+- Commits na nova branch: manifest/UIA dep 1622a76513b4d662f8ac6412ed6f0d32229fda15; Application LimitExceeded 87a4f8e0394a79a708c8a7caf2dcbcdd7a4258e6; adapter initial wiring 3538c26bc857b8a7070f6370b1bf2423aaccc8ae; traversal helpers 24cdbe358c55152605014c38ee3a07e3ac37c9d1; temporary workflow bootstrap 10162d4d683fef232e5c1d190d251ec00316c0ea.
+- O código lê propriedades UIA no worker MTA, is_password antes do nome, com bounded traversal, ID opaco, sanitização, geometria e revalidação de alvo; sem input/Invoke/Select/SetValue/focus.
+- CI push #1984 / run 53217528273: pending sem jobs; lockfile ainda não foi incorporado. Logs/resultado indisponíveis.
+- Primeiro passo: consultar #1984. Se iniciar, inspecionar CAPRI_LOCK_PAYLOAD_BEGIN/END; gravar o conteúdo exato gerado pelo Cargo em Cargo.lock; depois remover o bootstrap do workflow e disparar a CI normal. Nunca editar Cargo.lock manualmente.
+- Se falhar compile, corrigir apenas os erros observados, sem enfraquecer forbid unsafe nem adicionar APIs de input. Após lock committado, abrir PR Draft sobre base mission/M0013-computer-use-read-only-isolated para ter CI x64+Windows 11. Não merge.
+- M0013 0/6 PASS; 6/6 NOT_VERIFIED. capture_window Unsupported; OCR não iniciado. Testes Cargo locais NÃO EXECUTADOS.
