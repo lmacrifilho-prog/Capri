@@ -687,7 +687,7 @@ dependencies = [
  "seaworthy-fsguard",
  "serde_json",
  "sha2",
- "swash",
+ "skrifa 0.50.0",
  "tokio",
  "uiautomation",
  "url",
