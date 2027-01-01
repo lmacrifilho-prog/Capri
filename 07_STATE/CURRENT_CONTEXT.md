@@ -166,3 +166,13 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - PR #39 Draft: head documental 858113c5adae7a53dbfdca0fe46e4270b92bd8e8, código testado pelo run #1967 no SHA 3b86cb1; Windows x64 in_progress, Windows 11 job cancelado. Logs x64 retornam BlobNotFound; aguardar conclusão/novo GUI.
 - Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. Working tree local: NOT_VERIFIED.
 - Próximo passo: completar CI específica da PR #39, depois continuar a fatia UIA read-only na mesma M0013. Não mesclar, não tocar em main e não mover Draft para Ready.
+
+
+
+## Pesquisa técnica da próxima fatia UIA — 2027-01-01
+
+- Plano técnico persistido em 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md. Nenhuma dependência ou código UIA foi adicionado nesta sessão.
+- A API windows 0.62.2 chama vários métodos IUIAutomation como unsafe; não usar diretamente sob forbid(unsafe_code).
+- Wrapper candidato uiautomation 0.25.1: new_direct deve ser chamado no worker COM MTA existente; UIAutomation/UIElement/UITreeWalker são !Send/!Sync; a API ainda inclui click, send_keys, set_focus e try_focus, então tudo deve ficar privado a Infrastructure e somente getters/read tree podem ser chamados.
+- Usar default-features=false, não habilitar input/control/pattern/clipboard/dialog/process/screenshot/event. A dependência adiciona chrono e uiautomation_derive ao lock; Cargo deve gerar Cargo.lock no ambiente Windows. Não editar lock manualmente.
+- A fatia UIA só deve iniciar após validação completa da PR #39 / run #1968. M0013 permanece 0/6 PASS e 6/6 NOT_VERIFIED.
