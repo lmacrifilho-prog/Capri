@@ -1,3 +1,16 @@
+## Snapshot operacional vigente — bloqueio UIA upstream / baseline recuperado (2027-01-01)
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- Código restaurado ao snapshot funcional de CI #1963: `6475fe5021972446b05c72ed499b34151320e284`; HEAD anterior experimental `53696749f0df8795c10cbcc8a985156a74d6631c` foi retirado do estado funcional.
+- CI #1976 / #1977 falharam no upstream `uiautomation 0.26.0`: E0432 por import `crate::inputs` sem feature `input`. Não habilitar input para resolver.
+- Lockfile foi aceito e Cargo tree / arquitetura passaram; Clippy falhou compilando o wrapper upstream. Testes workspace/build/screenshot não foram executados nestas tentativas.
+- Evidência: `07_STATE/EVIDENCE/M0013/UIA-UPSTREAM-COMPATIBILITY-BLOCKER-2027-01-01.md`; handoff `07_STATE/HANDOFFS/HANDOFF_M0013_UIA_BLOCKER_2027-01-01.md`.
+- Adapter funcional restaurado: enumeração/revalidação HWND/PID/TID/process start em worker MTA; inspect/capture Unsupported. Sem UIA/WGC/OCR reais.
+- M0013 segue `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED. PR #37 Draft/open/unmerged. Main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada.
+- Não ativar `input` nem expor foco/ações/context menu. Próximo passo: validar outra fonte UIA ou wrapper privado/read-only; WGC separado.
+
+---
+
 ## Snapshot operacional vigente — pós CI #1963 (2027-01-01, America/Sao_Paulo)
 
 - Repositório: `lmacrifilho-prog/Capri`; branch ativa `mission/M0013-computer-use-read-only-independent-base`.

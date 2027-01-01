@@ -1,3 +1,19 @@
+# ATUALIZAÇÃO PRIORITÁRIA — UIA UPSTREAM BLOQUEADA (2027-01-01)
+
+Estado mais recente da branch `mission/M0013-computer-use-read-only-independent-base`:
+- O incremento de integração `uiautomation 0.26.0` foi retirado após CI #1976 push e #1977 PR falharem no Clippy por E0432 em `uiautomation-0.26.0/src/core.rs:37`: import incondicional `crate::inputs::MouseButton` quando a feature `input` está desligada.
+- Não ativar a feature `input` para contornar. Isso ampliaria a superfície para teclado/mouse proibida no modo OBSERVE. `UIElement` também expõe `set_focus()` e `show_context_menu()`, exigindo revisão adicional de qualquer wrapper.
+- Cargo.lock foi aceito depois da correção TOML; Cargo dependency tree e checks arquiteturais passaram; Clippy falhou no crate upstream antes dos testes/build do workspace.
+- `Cargo.lock`, `crates/capri-infrastructure/Cargo.toml` e `crates/capri-infrastructure/src/windows_computer_use.rs` voltaram ao snapshot funcional de CI #1963 `6475fe5021972446b05c72ed499b34151320e284`.
+- Evidência completa: `07_STATE/EVIDENCE/M0013/UIA-UPSTREAM-COMPATIBILITY-BLOCKER-2027-01-01.md`.
+- Handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_UIA_BLOCKER_2027-01-01.md`.
+
+Próxima etapa obrigatória: escolher outro wrapper UIA ou projeto local mínimo que compile com API exclusivamente de leitura, sem habilitar recursos input, sem expor foco/context menu/action patterns, com COM confinado ao worker MTA e limites antes da materialização dos elementos. Preservar `#![forbid(unsafe_code)]` nos crates Capri. A captura WGC permanece separada e não deve avançar até a UIA read-only ser compilável.
+
+**Não alterar main; não mesclar nem converter PR #37 para Ready; manter M0013 IN_PROGRESS, 0/6 PASS, 6/6 NOT_VERIFIED.**
+
+---
+
 # PROMPT DE CONTINUIDADE — CAPRI / M0013 COMPUTER USE READ-ONLY
 
 Trabalhe exclusivamente em `https://github.com/lmacrifilho-prog/Capri`. Não use `macrifilho13-netizen/Capri`.

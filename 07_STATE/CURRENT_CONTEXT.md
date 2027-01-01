@@ -1,3 +1,18 @@
+## Snapshot vigente — UIA upstream incompatível; baseline restaurado (2027-01-01, America/Sao_Paulo)
+
+- Repositório oficial: https://github.com/lmacrifilho-prog/Capri.
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; snapshot funcional restaurado de #1963: `6475fe5021972446b05c72ed499b34151320e284`.
+- HEAD antes da restauração: `53696749f0df8795c10cbcc8a985156a74d6631c`; CI #1976 push e #1977 PR terminaram FAILURE por E0432 dentro de `uiautomation 0.26.0`.
+- Causa: `core.rs` importa `crate::inputs::MouseButton` incondicionalmente; o módulo `inputs` só existe com feature `input`. Não habilitar `input`, pois ampliaria capacidades de teclado/mouse proibidas em OBSERVE.
+- `cargo tree --workspace --locked` e checks de arquitetura passaram antes do Clippy; a compilação do workspace foi interrompida no crate upstream. Sem testes workspace ou capture GUI para estes runs.
+- Código, manifesto de Infrastructure e Cargo.lock foram restaurados ao snapshot funcional de #1963; sem dependência UIA/WGC nova.
+- Evidência: `07_STATE/EVIDENCE/M0013/UIA-UPSTREAM-COMPATIBILITY-BLOCKER-2027-01-01.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_UIA_BLOCKER_2027-01-01.md`.
+- Implementação real atual: enumeração/revalidação de janelas no worker COM MTA. `inspect_window` e `capture_window` continuam `Unsupported`.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. PR #37 Draft/open/unmerged. `main` inalterada: `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Próximo passo: pesquisar wrapper UIA read-only compilável ou desenhar wrapper mínimo, mantendo todos os métodos de ação ausentes, COM confinado ao worker e limites de árvore; WGC é fase separada. Não ativar input ou enfraquecer `forbid(unsafe_code)` nos crates Capri.
+
+---
+
 ## Snapshot vigente — após CI PR #37 / run #1963 (2027-01-01, America/Sao_Paulo)
 
 - Repositório oficial e exclusivo: https://github.com/lmacrifilho-prog/Capri.

@@ -235,3 +235,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - CI x64 e smoke de lifecycle não provam AC-M0013-01 (ausência end-to-end de side effect), AC-M0013-02 (alvo atual exercitado sob janela stale/reutilizada), AC-M0013-03 (falhas reais UIA/captura), AC-M0013-04 (minimização/persistência em captura real), AC-M0013-05 (fronteira completa sem API mutável) nem AC-M0013-06 (teste integrado de inacessibilidade mutável).
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhum merge/release foi realizado.
 - Próximo passo: consultar #53211738482 até conclusão; coletar logs e artefatos; inspecionar screenshots; revisar os 39 arquivos da PR e só então decidir se a branch pode seguir para revisão formal. Não marcar AC como PASS com base apenas no build/smoke.
+
+## Relatório de execução — bloqueio upstream UIA e restauração do baseline (2027-01-01)
+
+- Foram avaliadas as versões upstream `uiautomation 0.26.0`, `0.25.2` e `0.25.3`. As versões examinadas mantêm `use crate::inputs::MouseButton` em `core.rs`, enquanto `inputs` é condicionado por `feature = "input"`.
+- CI #1976 push / run `53216494012` e CI #1977 PR / run `53216497956`, ambos no snapshot experimental `53696749f0df8795c10cbcc8a985156a74d6631c`, falharam em Clippy ao compilar o pacote upstream com `error[E0432]: unresolved import crate::inputs`. O lockfile foi parseado; `cargo tree --workspace --locked` e as verificações de fronteira arquitetural passaram. A compilação não avançou para testes/build do workspace.
+- Não foi ativada a feature `input`, pois isso ampliaria a capacidade de teclado/mouse no modo OBSERVE. Métodos mutáveis de foco/context menu também são expostos por `UIElement` independentemente dessa feature.
+- O incremento UIA foi retirado. `Cargo.lock`, `crates/capri-infrastructure/Cargo.toml` e `crates/capri-infrastructure/src/windows_computer_use.rs` foram restaurados ao snapshot de código validado na CI #1963 (`7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`), preservando a documentação/estado subsequente.
+- Evidência: `07_STATE/EVIDENCE/M0013/UIA-UPSTREAM-COMPATIBILITY-BLOCKER-2027-01-01.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_UIA_BLOCKER_2027-01-01.md`.
+- Estado funcional restaurado: enumeração/revalidação de janelas no worker MTA; `inspect_window` e `capture_window` continuam `Unsupported`.
+- **Critérios: 0/6 PASS; 6/6 NOT_VERIFIED.** Nenhum AC foi promovido.
+- PR #37 permanece Draft/open/unmerged; `main` inalterada em `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Próximo gate: escolher uma fonte UIA com API read-only compilável sem features de input, ou projetar wrapper mínimo privado; não ativar input e não relaxar `forbid(unsafe_code)` dos crates Capri.

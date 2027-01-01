@@ -12,18 +12,15 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ElementId, MAX_LABEL_BYTES, ObservationLimits,
-    ObservedBounds, WindowInspection, WindowSnapshot, WindowTargetId,
+    CapturedFrame, ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot,
+    WindowTargetId,
 };
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::thread;
 use std::time::Duration;
-use uiautomation::core::{UIAutomation, UIElement};
-use uiautomation::errors::Error as UiaError;
-use uiautomation::types::{Handle, TreeScope};
 use winsafe::{self as w, HPROCESS, HWND, co};
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
@@ -37,7 +34,6 @@ struct WindowRecord {
     process_id: u32,
     thread_id: u32,
     process_created_at_100ns: u64,
-    snapshot: WindowSnapshot,
 }
 
 enum WorkerCommand {
@@ -211,9 +207,6 @@ impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
 
 fn worker_loop(receiver: Receiver<WorkerCommand>) {
     let mut targets = HashMap::<WindowTargetId, WindowRecord>::new();
-    // UIA objects are !Send/!Sync and remain confined to this COM MTA worker.
-    let mut automation = None::<UIAutomation>;
-    let mut automation_failure = None::<DesktopAdapterFailure>;
 
     while let Ok(command) = receiver.recv() {
         match command {
@@ -227,27 +220,14 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             }
             WorkerCommand::Inspect {
                 target,
-                limits,
+                limits: _limits,
                 context,
                 reply,
             } => {
-                let result = context.check().and_then(|()| {
-                    if automation.is_none() && automation_failure.is_none() {
-                        match UIAutomation::new_direct() {
-                            Ok(instance) => automation = Some(instance),
-                            Err(error) => automation_failure = Some(map_uia_error(error)),
-                        }
-                    }
-
-                    match automation.as_ref() {
-                        Some(instance) => {
-                            inspect_window_uia(instance, &target, limits, &context, &targets)
-                        }
-                        None => {
-                            Err(automation_failure.unwrap_or(DesktopAdapterFailure::Unavailable))
-                        }
-                    }
-                });
+                let result = context
+                    .check()
+                    .and_then(|()| validate_target(&target, &targets))
+                    .and(Err(DesktopAdapterFailure::Unsupported));
                 let _ = reply.send(result);
             }
             WorkerCommand::Capture {
@@ -258,7 +238,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             } => {
                 let result = context
                     .check()
-                    .and_then(|()| validate_target(&target, &targets).map(|_| ()))
+                    .and_then(|()| validate_target(&target, &targets))
                     .and(Err(DesktopAdapterFailure::Unsupported));
                 let _ = reply.send(result);
             }
@@ -350,7 +330,6 @@ fn enumerate_windows(
                 process_id,
                 thread_id,
                 process_created_at_100ns,
-                snapshot: snapshot.clone(),
             },
         );
         snapshots.push(snapshot);
@@ -383,10 +362,10 @@ fn filetime_to_unix_milliseconds(filetime_100ns: u64) -> Option<u64> {
         .filter(|timestamp| *timestamp > 0)
 }
 
-fn validate_target<'a>(
+fn validate_target(
     target: &WindowTargetId,
-    targets: &'a HashMap<WindowTargetId, WindowRecord>,
-) -> Result<&'a WindowRecord, DesktopAdapterFailure> {
+    targets: &HashMap<WindowTargetId, WindowRecord>,
+) -> Result<(), DesktopAdapterFailure> {
     let record = targets
         .get(target)
         .ok_or(DesktopAdapterFailure::TargetChanged)?;
@@ -409,169 +388,7 @@ fn validate_target<'a>(
         return Err(DesktopAdapterFailure::TargetChanged);
     }
 
-    Ok(record)
-}
-
-struct PendingUiaElement {
-    element: UIElement,
-    element_id: ElementId,
-    parent_id: Option<ElementId>,
-    depth: u8,
-}
-
-fn inspect_window_uia(
-    automation: &UIAutomation,
-    target: &WindowTargetId,
-    limits: ObservationLimits,
-    context: &ObservationContext,
-    targets: &HashMap<WindowTargetId, WindowRecord>,
-) -> Result<WindowInspection, DesktopAdapterFailure> {
-    context.check()?;
-    let record = validate_target(target, targets)?;
-    let expected_hwnd = record.hwnd.ptr() as isize;
-    let root = automation
-        .element_from_handle(Handle::from(expected_hwnd))
-        .map_err(map_uia_error)?;
-
-    // Bind the UIA root to the same process and HWND identity we enumerated.
-    let root_process_id = root.get_process_id().map_err(map_uia_error)?;
-    let root_hwnd: isize = root
-        .get_native_window_handle()
-        .map_err(map_uia_error)?
-        .into();
-    if root_process_id != record.process_id || root_hwnd != expected_hwnd {
-        return Err(DesktopAdapterFailure::TargetChanged);
-    }
-
-    let all_children = automation.create_true_condition().map_err(map_uia_error)?;
-    let root_id = new_element_id()?;
-    let mut pending = VecDeque::from([PendingUiaElement {
-        element: root,
-        element_id: root_id,
-        parent_id: None,
-        depth: 0,
-    }]);
-    let mut elements = Vec::new();
-
-    while let Some(current) = pending.pop_front() {
-        context.check()?;
-
-        let control_type = current
-            .element
-            .get_localized_control_type()
-            .map_err(map_uia_error)?;
-        let is_password = current.element.is_password().map_err(map_uia_error)?;
-        let is_offscreen = current.element.is_offscreen().map_err(map_uia_error)?;
-        let accessible_name = read_accessible_name(&current.element, is_password)?;
-
-        let snapshot = AutomationElementSnapshot::new(
-            current.element_id.clone(),
-            current.parent_id,
-            current.depth,
-            control_type,
-            None,
-            accessible_name,
-            None,
-            is_password,
-            is_offscreen,
-        )
-        .map_err(|_| DesktopAdapterFailure::Internal)?;
-        elements.push(snapshot);
-
-        // FindAll(Children) returns a complete sibling collection or an error.
-        // Do not use UITreeWalker::get_children: that helper can silently return
-        // a partial list when advancing between siblings fails.
-        let children = current
-            .element
-            .find_all(TreeScope::Children, &all_children)
-            .map_err(map_uia_error)?;
-        context.check()?;
-
-        if children.is_empty() {
-            continue;
-        }
-        if current.depth >= limits.max_depth() {
-            return Err(DesktopAdapterFailure::InvalidRequest);
-        }
-
-        let projected_count = elements
-            .len()
-            .checked_add(pending.len())
-            .and_then(|count| count.checked_add(children.len()))
-            .ok_or(DesktopAdapterFailure::InvalidRequest)?;
-        if projected_count > limits.max_elements() {
-            return Err(DesktopAdapterFailure::InvalidRequest);
-        }
-
-        let child_depth = current
-            .depth
-            .checked_add(1)
-            .ok_or(DesktopAdapterFailure::InvalidRequest)?;
-        for child in children {
-            context.check()?;
-            pending.push_back(PendingUiaElement {
-                element: child,
-                element_id: new_element_id()?,
-                parent_id: Some(current.element_id.clone()),
-                depth: child_depth,
-            });
-        }
-    }
-
-    context.check()?;
-    let window = validate_target(target, targets)?.snapshot.clone();
-    context.check()?;
-    Ok(WindowInspection::new(window, elements))
-}
-
-fn read_accessible_name(
-    element: &UIElement,
-    is_password: bool,
-) -> Result<Option<String>, DesktopAdapterFailure> {
-    if is_password {
-        // Do not even request the name for a password element.
-        return Ok(None);
-    }
-
-    match element.get_name() {
-        Ok(name)
-            if !name.trim().is_empty()
-                && name.len() <= MAX_LABEL_BYTES
-                && !name.chars().any(char::is_control) =>
-        {
-            Ok(Some(name))
-        }
-        Ok(_) => Ok(None),
-        Err(error) if uia_error_code(&error) == UIA_E_NOTSUPPORTED => Ok(None),
-        Err(error) => Err(map_uia_error(error)),
-    }
-}
-
-fn new_element_id() -> Result<ElementId, DesktopAdapterFailure> {
-    let guid = w::CoCreateGuid().map_err(|_| DesktopAdapterFailure::Internal)?;
-    ElementId::new(format!("element-{guid}")).map_err(|_| DesktopAdapterFailure::Internal)
-}
-
-const UIA_E_ACCESSDENIED: i32 = 0x8007_0005u32 as i32;
-const UIA_E_ELEMENTNOTAVAILABLE: i32 = 0x8004_0201u32 as i32;
-const UIA_E_NOTSUPPORTED: i32 = 0x8004_0204u32 as i32;
-const UIA_E_TIMEOUT: i32 = 0x8013_1505u32 as i32;
-
-fn uia_error_code(error: &UiaError) -> i32 {
-    error
-        .result()
-        .map(|result| result.0)
-        .unwrap_or_else(|| error.code())
-}
-
-fn map_uia_error(error: UiaError) -> DesktopAdapterFailure {
-    match uia_error_code(&error) {
-        UIA_E_ACCESSDENIED => DesktopAdapterFailure::AccessDenied,
-        UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
-        UIA_E_NOTSUPPORTED => DesktopAdapterFailure::Unsupported,
-        UIA_E_TIMEOUT => DesktopAdapterFailure::TimedOut,
-        _ => DesktopAdapterFailure::Unavailable,
-    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -602,34 +419,6 @@ mod tests {
                     + 9_999
             ),
             Some(12_345)
-        );
-    }
-}
-
-#[cfg(test)]
-mod uia_error_tests {
-    use super::*;
-
-    #[test]
-    fn uia_hresult_failures_map_to_explicit_fail_closed_states() {
-        assert_eq!(
-            map_uia_error(UiaError::new(UIA_E_ACCESSDENIED, "access denied")),
-            DesktopAdapterFailure::AccessDenied
-        );
-        assert_eq!(
-            map_uia_error(UiaError::new(
-                UIA_E_ELEMENTNOTAVAILABLE,
-                "element unavailable"
-            )),
-            DesktopAdapterFailure::TargetChanged
-        );
-        assert_eq!(
-            map_uia_error(UiaError::new(UIA_E_NOTSUPPORTED, "unsupported")),
-            DesktopAdapterFailure::Unsupported
-        );
-        assert_eq!(
-            map_uia_error(UiaError::new(UIA_E_TIMEOUT, "timeout")),
-            DesktopAdapterFailure::TimedOut
         );
     }
 }
