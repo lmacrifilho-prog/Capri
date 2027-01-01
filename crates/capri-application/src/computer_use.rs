@@ -127,10 +127,11 @@ impl DesktopObservationService {
         timeout: Duration,
     ) -> Result<WindowInspectionSnapshot, ObservationFailure> {
         validate_timeout(timeout)?;
-        let target = target.clone();
-        let snapshot =
-            self.execute_bounded(timeout, move |port| port.inspect_window(&target, timeout))?;
-        validate_inspection(&target, &snapshot)?;
+        let worker_target = target.clone();
+        let snapshot = self.execute_bounded(timeout, move |port| {
+            port.inspect_window(&worker_target, timeout)
+        })?;
+        validate_inspection(target, &snapshot)?;
         Ok(snapshot)
     }
 
