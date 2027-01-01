@@ -568,6 +568,7 @@ pub struct ApplicationRuntime {
     mcp_discovery: Option<mcp_discovery::McpDiscoveryService>,
     browser_launch_service: Option<browser::BrowserLaunchService>,
     desktop_observation_service: Option<computer_use::DesktopObservationService>,
+    desktop_ocr_observation_service: Option<computer_use::DesktopOcrObservationService>,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -626,6 +627,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 &self.desktop_observation_service.is_some(),
             )
             .field(
+                "desktop_local_ocr_configured",
+                &self.desktop_ocr_observation_service.is_some(),
+            )
+            .field(
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
             )
@@ -659,6 +664,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -689,6 +695,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -717,6 +724,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -756,6 +764,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -800,6 +809,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -839,6 +849,7 @@ impl ApplicationRuntime {
             mcp_discovery: None,
             browser_launch_service: None,
             desktop_observation_service: None,
+            desktop_ocr_observation_service: None,
         }
     }
 
@@ -915,6 +926,21 @@ impl ApplicationRuntime {
 
     pub fn desktop_observation_service(&self) -> Option<&computer_use::DesktopObservationService> {
         self.desktop_observation_service.as_ref()
+    }
+
+    /// Attaches local OCR only when read-only desktop capture has already been composed.
+    pub fn with_local_ocr_port(mut self, port: Arc<dyn computer_use::LocalOcrPort>) -> Self {
+        self.desktop_ocr_observation_service = self
+            .desktop_observation_service
+            .clone()
+            .map(|desktop| computer_use::DesktopOcrObservationService::new(desktop, port));
+        self
+    }
+
+    pub fn desktop_ocr_observation_service(
+        &self,
+    ) -> Option<&computer_use::DesktopOcrObservationService> {
+        self.desktop_ocr_observation_service.as_ref()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
