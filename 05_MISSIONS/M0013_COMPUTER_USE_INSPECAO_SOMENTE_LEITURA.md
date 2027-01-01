@@ -233,3 +233,4 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - PR #39 / run #1967: ainda in_progress no job x64; job GUI cancelado; logs retornam BlobNotFound. A correção da fila ainda não tem validação própria concluída.
 - Nenhum comando Cargo local foi executado neste ciclo; workspace local não disponível.
 - Critérios M0013 permanecem 0/6 PASS; 6/6 NOT_VERIFIED. CI genérica/GUI da app não prova UIA/captura read-only nem ausência de input/side effects. inspect_window e capture_window continuam Unsupported.
+undefined
