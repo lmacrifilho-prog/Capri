@@ -248,7 +248,7 @@ jobs:
               echo "Edges: normal,build (dev-only edges excluded)"
               if grep -Fq "$package v$version" <<< "$dependency_tree"; then
                 echo "FOUND: $package v$version is present in the active Windows x64 production dependency tree."
-                cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "$package"
+                cargo +1.100.1 tree --locked --package capri-desktop --target x86_64-pc-windows-msvc --edges normal,build --invert "${package}@${version}"
               else
                 echo "ABSENT: $package v$version is not present in the active Windows x64 production dependency tree."
               fi
