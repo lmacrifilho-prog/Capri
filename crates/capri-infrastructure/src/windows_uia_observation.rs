@@ -20,7 +20,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use uiautomation::core::{UIAutomation, UIElement, UITreeWalker};
-use uiautomation::types::{ControlType, Rect};
+use uiautomation::types::{ControlType, Rect, UIProperty};
 use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
 use windows_capture::frame::Frame;
 use windows_capture::graphics_capture_api::InternalCaptureControl;
@@ -523,6 +523,16 @@ fn screen_rect(rect: Rect) -> Result<Option<ScreenRect>, ObservationFailure> {
     Ok(Some(ScreenRect::new(left, top, width, height)))
 }
 
+fn is_pattern_available(
+    element: &UIElement,
+    property: UIProperty,
+) -> Result<bool, ObservationFailure> {
+    let value = element
+        .get_property_value(property)
+        .map_err(map_uia_error)?;
+    bool::try_from(value).map_err(map_uia_error)
+}
+
 fn inspect_accessibility_tree(
     walker: &UITreeWalker,
     window: &UIElement,
@@ -549,6 +559,15 @@ fn inspect_accessibility_tree(
             let name = sanitize_label(&element.get_name().map_err(map_uia_error)?);
             (!name.is_empty()).then_some(name)
         };
+        // Read only UIA capability flags. Never fetch TextRange, Value, or control content.
+        let text_semantics_available = is_pattern_available(
+            &element,
+            UIProperty::IsTextPatternAvailable,
+        )? || is_pattern_available(&element, UIProperty::IsTextPattern2Available)?
+            || is_pattern_available(&element, UIProperty::IsTextEditPatternAvailable)?
+            || is_pattern_available(&element, UIProperty::IsTextChildPatternAvailable)?;
+        let value_semantics_available =
+            is_pattern_available(&element, UIProperty::IsValuePatternAvailable)?;
         let bounds = screen_rect(element.get_bounding_rectangle().map_err(map_uia_error)?)?;
         let node_id = format!("n{}", nodes.len());
 
@@ -559,6 +578,8 @@ fn inspect_accessibility_tree(
             name,
             depth,
             bounds,
+            text_semantics_available,
+            value_semantics_available,
             is_password: protected,
         });
 

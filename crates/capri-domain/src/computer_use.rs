@@ -79,6 +79,11 @@ pub struct AccessibilityNodeSnapshot {
     pub name: Option<String>,
     pub depth: u8,
     pub bounds: Option<ScreenRect>,
+    /// True when UIA reports Text, Text2, TextEdit, or TextChild pattern availability.
+    /// This is metadata only; no text range or control value is retrieved.
+    pub text_semantics_available: bool,
+    /// True when UIA reports Value pattern availability; the value is never retrieved.
+    pub value_semantics_available: bool,
     /// True when UIA reports a password/protected input control.
     pub is_password: bool,
 }

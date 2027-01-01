@@ -425,15 +425,19 @@ fn validate_ocr_fallback_reason(
     match reason {
         OcrFallbackReason::NoAccessibleNameInRegion => {
             for node in &inspection.nodes {
-                if node.depth == 0 && node.role.eq_ignore_ascii_case("window") {
+                let is_root_window =
+                    node.depth == 0 && node.role.eq_ignore_ascii_case("window");
+                let has_accessible_name = !is_root_window
+                    && node
+                        .name
+                        .as_deref()
+                        .is_some_and(|name| !name.trim().is_empty());
+                let exposes_semantic_pattern =
+                    node.text_semantics_available || node.value_semantics_available;
+                if !has_accessible_name && !exposes_semantic_pattern {
                     continue;
                 }
-                let Some(name) = node.name.as_deref() else {
-                    continue;
-                };
-                if name.trim().is_empty() {
-                    continue;
-                }
+
                 let bounds = node.bounds.ok_or(ObservationFailure::AccessDenied)?;
                 if bounds.width == 0
                     || bounds.height == 0
@@ -750,6 +754,8 @@ mod tests {
                         name: Some("Example".to_owned()),
                         depth: 0,
                         bounds: None,
+                        text_semantics_available: false,
+                        value_semantics_available: false,
                         is_password: false,
                     }],
                     visited_nodes: 1,
@@ -1115,6 +1121,8 @@ mod ocr_observation_tests {
             name: Some("Test window".to_owned()),
             depth: 0,
             bounds: Some(ScreenRect::new(0, 0, 10, 10)),
+            text_semantics_available: false,
+            value_semantics_available: false,
             is_password: false,
         }
     }
@@ -1127,6 +1135,8 @@ mod ocr_observation_tests {
             name: None,
             depth: 1,
             bounds,
+            text_semantics_available: false,
+            value_semantics_available: false,
             is_password: true,
         }
     }
@@ -1271,6 +1281,133 @@ mod ocr_observation_tests {
         assert_eq!(audit.attempts.load(Ordering::SeqCst), 1);
         assert!(audit.reasons.lock().unwrap().is_empty());
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_is_blocked_when_text_pattern_is_available_in_requested_region() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut text_node = normal_node();
+        text_node.id = "text-pattern-node".to_owned();
+        text_node.parent_id = Some("root".to_owned());
+        text_node.role = "document".to_owned();
+        text_node.name = None;
+        text_node.depth = 1;
+        text_node.bounds = Some(ScreenRect::new(5, 5, 2, 2));
+        text_node.text_semantics_available = true;
+        let nodes = vec![normal_node(), text_node];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::NoAccessibleNameInRegion,
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.attempts.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_is_blocked_when_value_pattern_is_available_in_requested_region() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut value_node = normal_node();
+        value_node.id = "value-pattern-node".to_owned();
+        value_node.parent_id = Some("root".to_owned());
+        value_node.role = "edit".to_owned();
+        value_node.name = None;
+        value_node.depth = 1;
+        value_node.bounds = Some(ScreenRect::new(5, 5, 2, 2));
+        value_node.value_semantics_available = true;
+        let nodes = vec![normal_node(), value_node];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::NoAccessibleNameInRegion,
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.attempts.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_allows_semantic_uia_patterns_outside_the_requested_region() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut outside_node = normal_node();
+        outside_node.id = "outside-text-pattern-node".to_owned();
+        outside_node.parent_id = Some("root".to_owned());
+        outside_node.role = "document".to_owned();
+        outside_node.name = None;
+        outside_node.depth = 1;
+        outside_node.bounds = Some(ScreenRect::new(0, 0, 2, 2));
+        outside_node.text_semantics_available = true;
+        let nodes = vec![normal_node(), outside_node];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+
+        let result = service
+            .recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::NoAccessibleNameInRegion,
+                Duration::from_secs(2),
+            )
+            .unwrap();
+        assert_eq!(result.requested_region, region);
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(audit.attempts.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_fails_closed_when_semantic_uia_pattern_has_no_bounds() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut text_node = normal_node();
+        text_node.id = "unbounded-text-pattern-node".to_owned();
+        text_node.parent_id = Some("root".to_owned());
+        text_node.role = "document".to_owned();
+        text_node.name = None;
+        text_node.depth = 1;
+        text_node.bounds = None;
+        text_node.text_semantics_available = true;
+        let nodes = vec![normal_node(), text_node];
+        let checks = vec![
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
+            inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
+        ];
+        let (service, port, audit) = service(checks, vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::NoAccessibleNameInRegion,
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::AccessDenied)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(audit.attempts.load(Ordering::SeqCst), 0);
     }
 
     #[test]
