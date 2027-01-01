@@ -530,7 +530,8 @@ fn is_pattern_available(
     let value = element
         .get_property_value(property)
         .map_err(map_uia_error)?;
-    bool::try_from(value).map_err(map_uia_error)
+    let available: bool = value.try_into().map_err(map_uia_error)?;
+    Ok(available)
 }
 
 fn inspect_accessibility_tree(
