@@ -8,6 +8,7 @@
 #![cfg(windows)]
 #![forbid(unsafe_code)]
 
+use crate::windows_uia_readonly;
 use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
@@ -34,6 +35,7 @@ struct WindowRecord {
     process_id: u32,
     thread_id: u32,
     process_created_at_100ns: u64,
+    snapshot: WindowSnapshot,
 }
 
 enum WorkerCommand {
@@ -229,14 +231,27 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             }
             WorkerCommand::Inspect {
                 target,
-                limits: _limits,
+                limits,
                 context,
                 reply,
             } => {
                 let result = context
                     .check()
                     .and_then(|()| validate_target(&target, &targets))
-                    .and(Err(DesktopAdapterFailure::Unsupported));
+                    .and_then(|()| {
+                        let record = targets
+                            .get(&target)
+                            .ok_or(DesktopAdapterFailure::TargetChanged)?;
+                        let inspection = windows_uia_readonly::inspect_window(
+                            record.hwnd,
+                            record.snapshot.clone(),
+                            limits,
+                            &context,
+                        )?;
+                        context.check()?;
+                        validate_target(&target, &targets)?;
+                        Ok(inspection)
+                    });
                 let _ = reply.send(result);
             }
             WorkerCommand::Capture {
@@ -339,6 +354,7 @@ fn enumerate_windows(
                 process_id,
                 thread_id,
                 process_created_at_100ns,
+                snapshot: snapshot.clone(),
             },
         );
         snapshots.push(snapshot);
@@ -403,6 +419,36 @@ fn validate_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uia_read_only_module_has_no_mutating_calls() {
+        let source = include_str!("windows_uia_readonly.rs");
+        for forbidden in [
+            ".click(",
+            ".double_click(",
+            ".drag_to(",
+            ".right_click(",
+            ".hold_click(",
+            ".hold_send_keys(",
+            ".send_keys(",
+            ".send_text(",
+            ".send_text_by_clipboard(",
+            ".set_focus(",
+            ".try_focus(",
+            ".show_context_menu(",
+            ".set_value(",
+            ".invoke(",
+            ".select(",
+            ".toggle(",
+            ".expand(",
+            ".collapse(",
+        ] {
+            assert!(
+                !source.contains(forbidden),
+                "mutating UI Automation API found in read-only adapter: {forbidden}"
+            );
+        }
+    }
 
     #[test]
     fn full_worker_queue_rejects_request_without_poisoning_adapter() {

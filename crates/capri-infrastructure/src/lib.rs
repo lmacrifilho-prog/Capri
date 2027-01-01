@@ -24,4 +24,7 @@ pub mod sqlite_provider_profile_repository;
 pub mod windows_provider_profile_storage;
 
 #[cfg(windows)]
+mod windows_uia_readonly;
+
+#[cfg(windows)]
 pub mod windows_computer_use;
