@@ -53,3 +53,11 @@ Ao final: atualizar evidências M0013 por AC, board, project state, risk registe
 - PR #39 / #1967: ambos os jobs Windows x64 e Windows 11 ainda in_progress; #1965 e #1966 canceladas.
 - Não houve teste Cargo local nesta sessão. M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED.
 - Próximo passo: atualizar os resultados finais das duas CI e inspecionar artefatos/logs antes de promover qualquer AC.
+
+## Última fotografia — CI #1960/#1964 (2027-01-01)
+
+- PR #38 / run #1964: 2/2 SUCCESS, Windows x64 e Windows 11 GUI. 305 testes workspace, Clippy, Rustfmt, Release build, Ollama real e captura da janela.
+- Run #1960 também SUCCESS x64. Compare com #1964 tem somente oito arquivos Markdown; o snapshot de código é idêntico.
+- PR #39 / run #1967 permanece em execução no x64; GUI cancelado nesta tentativa. A correção da fila ainda não tem validação própria completa.
+- M0013 continua IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- Ver evidência CI-RUN-1960-1964-SUCCESS-2027-01-01.md.
