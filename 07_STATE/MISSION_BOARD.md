@@ -469,3 +469,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Implementação continua parcial: enumeração de janelas no worker MTA; inspeção UIA e captura continuam `Unsupported`. Sem OCR, integração GPUI ou prova real de ausência de input/side effects.
 - M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**.
 - Próximo gate: consultar run #1957; se x64 concluir SUCCESS, abrir PR Draft contra `mission/M0009-controlled-tool-execution` para disparar Windows 11 GUI. Não mesclar. Se falhar, corrigir somente o erro observado.
+
+## Atualização do board — 2027-01-01 — M0013
+
+- **M0013 — Computer Use — inspeção somente leitura:** `IN_PROGRESS`; 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- CI #1957 falhou no Clippy por avaliação preguiçosa desnecessária no adapter Windows.
+- Correção em `b6ef5c0fac175338e9929bf4e6441afaa3875714`; CI #1958 `53210056603` executando no Windows x64.
+- Não iniciar PR/validação GUI até x64 passar. Não marcar AC como PASS apenas pela compilação.
+- `main` inalterada; nenhuma PR M0013 aberta nesta consulta.
