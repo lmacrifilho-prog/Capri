@@ -602,6 +602,123 @@ mod tests {
     }
 
     #[test]
+    fn ocr_fallback_audit_persists_only_bounded_metadata_and_reopens() {
+        use capri_domain::computer_use::{
+            FrameRegion, OcrFallbackAuditEvent, OcrFallbackReason, UiaSemanticRole,
+            WindowTargetId,
+        };
+
+        let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
+        let event = OcrFallbackAuditEvent {
+            timestamp_unix_ms: 1_800_000_000_000,
+            target_id: WindowTargetId::new("a".repeat(64)).unwrap(),
+            region: FrameRegion::new(8, 9, 100, 24),
+            reason: OcrFallbackReason::RequestedRoleNotExposed(UiaSemanticRole::Text),
+            uia_visited_nodes: 17,
+        };
+        OcrFallbackAuditPort::record(&sink, event).unwrap();
+
+        let connection = sink.connection.lock().unwrap();
+        let persisted: (i64, String, i64, i64, i64, i64, String, String, i64) = connection
+            .query_row(
+                "SELECT timestamp_unix_ms, target_id, region_x, region_y,
+                        region_width, region_height, reason_code, reason_detail,
+                        uia_visited_nodes
+                 FROM ocr_fallback_audit_events",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get(6)?,
+                        row.get(7)?,
+                        row.get(8)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            persisted,
+            (
+                1_800_000_000_000,
+                "a".repeat(64),
+                8,
+                9,
+                100,
+                24,
+                "requested_role_not_exposed".to_owned(),
+                "text".to_owned(),
+                17,
+            )
+        );
+
+        let mut columns: Vec<String> = {
+            let mut statement = connection
+                .prepare("PRAGMA table_info(ocr_fallback_audit_events)")
+                .unwrap();
+            statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        columns.sort();
+        assert_eq!(
+            columns,
+            vec![
+                "event_id",
+                "reason_code",
+                "reason_detail",
+                "region_height",
+                "region_width",
+                "region_x",
+                "region_y",
+                "target_id",
+                "timestamp_unix_ms",
+                "uia_visited_nodes",
+            ]
+        );
+        assert!(!columns.iter().any(|column| {
+            column.contains("text") || column.contains("image") || column.contains("pixel")
+        }));
+
+        let migrations: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM capri_tool_audit_migrations WHERE version IN (1, 2, 3)",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(migrations, 3);
+    }
+
+    #[test]
+    fn ocr_fallback_audit_rejects_unbounded_reason_metadata() {
+        use capri_domain::computer_use::{
+            FrameRegion, OcrFallbackAuditEvent, OcrFallbackReason, WindowTargetId,
+        };
+
+        let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
+        let event = OcrFallbackAuditEvent {
+            timestamp_unix_ms: 1_800_000_000_000,
+            target_id: WindowTargetId::new("window-1").unwrap(),
+            region: FrameRegion::new(0, 0, 4_097, 1),
+            reason: OcrFallbackReason::RequestedNameNotExposed {
+                node_id: "n0".to_owned(),
+            },
+            uia_visited_nodes: 1,
+        };
+        assert_eq!(
+            OcrFallbackAuditPort::record(&sink, event),
+            Err(OcrFallbackAuditFailure::Unavailable)
+        );
+    }
+
+    #[test]
     fn audit_sink_rejects_noncanonical_tool_ids() {
         let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
         let mut invalid = event();
