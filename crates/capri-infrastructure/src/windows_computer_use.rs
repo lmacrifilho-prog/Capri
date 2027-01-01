@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::thread;
 use std::time::Duration;
-use winsafe::{self as w, HPROCESS, HWND, co, prelude::*};
+use winsafe::{self as w, HPROCESS, HWND, co};
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
 const WORKER_START_TIMEOUT: Duration = Duration::from_secs(5);
@@ -29,7 +29,6 @@ const WORKER_REPLY_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const WINDOWS_FILETIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
 const WINDOWS_FILETIME_TICKS_PER_MILLISECOND: u64 = 10_000;
 
-#[derive(Clone, Copy)]
 struct WindowRecord {
     hwnd: HWND,
     process_id: u32,
