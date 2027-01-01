@@ -76,8 +76,7 @@ pub mod templates {
 
     pub trait TemplateRenderer: Send + Sync {
         fn face_count(&self) -> usize;
-        fn render_char(&self, face: usize, character: char, pixels: u32)
-            -> Option<RenderedGlyph>;
+        fn render_char(&self, face: usize, character: char, pixels: u32) -> Option<RenderedGlyph>;
     }
 }
 
@@ -122,11 +121,8 @@ impl TemplateOcr {
                     let Some(glyph) = renderer.render_char(face, character, pixels) else {
                         continue;
                     };
-                    let Some(normalized) = normalize_glyph(
-                        &glyph.data,
-                        glyph.width,
-                        glyph.height,
-                    ) else {
+                    let Some(normalized) = normalize_glyph(&glyph.data, glyph.width, glyph.height)
+                    else {
                         continue;
                     };
                     let norm = vector_norm(&normalized);
@@ -184,14 +180,9 @@ impl TemplateOcr {
             let mut actual_y1 = 0usize;
 
             for (x0, x1) in runs {
-                let Some((y0, y1)) = glyph_vertical_bounds(
-                    &mask,
-                    gray.width,
-                    x0,
-                    x1,
-                    line_y0,
-                    line_y1,
-                ) else {
+                let Some((y0, y1)) =
+                    glyph_vertical_bounds(&mask, gray.width, x0, x1, line_y0, line_y1)
+                else {
                     continue;
                 };
                 let glyph_width = x1 - x0;
@@ -327,10 +318,7 @@ impl templates::TemplateRenderer for SystemFontRenderer {
         let image = renderer.render(&mut scaler, glyph_id)?;
         let width = usize::try_from(image.placement.width).ok()?;
         let height = usize::try_from(image.placement.height).ok()?;
-        if width == 0
-            || height == 0
-            || width.checked_mul(height) != Some(image.data.len())
-        {
+        if width == 0 || height == 0 || width.checked_mul(height) != Some(image.data.len()) {
             return None;
         }
 
@@ -380,13 +368,9 @@ fn binarize(gray: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
         }
         background_sum += level as u64 * *count;
         let background_mean = background_sum as f64 / background_weight as f64;
-        let foreground_mean =
-            (total_sum - background_sum) as f64 / foreground_weight as f64;
+        let foreground_mean = (total_sum - background_sum) as f64 / foreground_weight as f64;
         let delta = background_mean - foreground_mean;
-        let variance = background_weight as f64
-            * foreground_weight as f64
-            * delta
-            * delta;
+        let variance = background_weight as f64 * foreground_weight as f64 * delta * delta;
         if variance > best_variance {
             best_variance = variance;
             threshold = level as u8;
@@ -413,7 +397,9 @@ fn line_bands(mask: &[u8], width: usize, height: usize) -> Vec<(usize, usize)> {
     let mut bands = Vec::new();
     let mut current: Option<(usize, usize)> = None;
     for y in 0..height {
-        let active = mask[y * width..(y + 1) * width].iter().any(|&pixel| pixel == 0);
+        let active = mask[y * width..(y + 1) * width]
+            .iter()
+            .any(|&pixel| pixel == 0);
         if active {
             match current {
                 Some((start, end)) if y.saturating_sub(end) <= MAX_LINE_GAP + 1 => {
@@ -433,12 +419,7 @@ fn line_bands(mask: &[u8], width: usize, height: usize) -> Vec<(usize, usize)> {
     bands
 }
 
-fn column_runs(
-    mask: &[u8],
-    width: usize,
-    y0: usize,
-    y1: usize,
-) -> Vec<(usize, usize)> {
+fn column_runs(mask: &[u8], width: usize, y0: usize, y1: usize) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
     let mut start = None;
     for x in 0..width {
@@ -523,22 +504,20 @@ fn normalize_glyph(pixels: &[u8], width: usize, height: usize) -> Option<Vec<f32
 
     let glyph_width = right - left;
     let glyph_height = bottom - top;
-    let scale = (GRID_WIDTH as f32 / glyph_width as f32)
-        .min(GRID_HEIGHT as f32 / glyph_height as f32);
-    let target_width = ((glyph_width as f32 * scale).round() as usize)
-        .clamp(1, GRID_WIDTH);
-    let target_height = ((glyph_height as f32 * scale).round() as usize)
-        .clamp(1, GRID_HEIGHT);
+    let scale =
+        (GRID_WIDTH as f32 / glyph_width as f32).min(GRID_HEIGHT as f32 / glyph_height as f32);
+    let target_width = ((glyph_width as f32 * scale).round() as usize).clamp(1, GRID_WIDTH);
+    let target_height = ((glyph_height as f32 * scale).round() as usize).clamp(1, GRID_HEIGHT);
     let offset_x = (GRID_WIDTH - target_width) / 2;
     let offset_y = (GRID_HEIGHT - target_height) / 2;
     let mut output = vec![0.0f32; GRID_WIDTH * GRID_HEIGHT];
 
     for target_y in 0..target_height {
         for target_x in 0..target_width {
-            let source_x = left
-                + (((target_x as f32 + 0.5) / scale).floor() as usize).min(glyph_width - 1);
-            let source_y = top
-                + (((target_y as f32 + 0.5) / scale).floor() as usize).min(glyph_height - 1);
+            let source_x =
+                left + (((target_x as f32 + 0.5) / scale).floor() as usize).min(glyph_width - 1);
+            let source_y =
+                top + (((target_y as f32 + 0.5) / scale).floor() as usize).min(glyph_height - 1);
             let ink = if pixels[source_y * width + source_x] < 128 {
                 1.0
             } else {
@@ -574,7 +553,12 @@ mod tests {
             1
         }
 
-        fn render_char(&self, _face: usize, character: char, _pixels: u32) -> Option<RenderedGlyph> {
+        fn render_char(
+            &self,
+            _face: usize,
+            character: char,
+            _pixels: u32,
+        ) -> Option<RenderedGlyph> {
             let rows = glyph_rows(character)?;
             let cell = 3usize;
             let padding = 4usize;
@@ -615,8 +599,7 @@ mod tests {
         for (glyph, left) in [(first, 0usize), (second, 10usize)] {
             for y in 0..glyph.height {
                 for x in 0..glyph.width {
-                    pixels[(y + 4) * width + left + x] =
-                        glyph.data[y * glyph.width + x];
+                    pixels[(y + 4) * width + left + x] = glyph.data[y * glyph.width + x];
                 }
             }
         }
