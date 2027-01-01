@@ -84,3 +84,12 @@ Atualizar missão, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, e
 Antes de implementar, ler 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md. Não adicionar dependência nem alterar Cargo.lock antes da validação própria da correção PR #39/CI #1968.
 
 Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não devem ser usadas diretamente sob forbid(unsafe_code). A candidata de wrapper é uiautomation 0.25.1 com default-features=false, mas os tipos UIAutomation/UIElement/UITreeWalker são !Send/!Sync e a API base ainda expõe click, send_keys, set_focus e try_focus. A crate deve ficar estritamente privada no worker MTA de Infrastructure; nunca exportar tipos UIA e nunca chamar métodos mutáveis. Usar new_direct dentro do COM guard existente e percorrer com TreeWalker de forma limitada, não materializar Vec de todos os filhos. Consultar o plano para requisitos de password redaction, revalidação, lockfile e testes Windows.
+
+## Atualização de continuidade — CI #1965 tentativa 3 (2027-01-01)
+
+- PR #39 / run #1965 / tentativa 3 / código 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: job x64 e job Windows 11 em andamento após setup/checkout/toolchain; x64 workspace validation e GUI build/test continuam ativos.
+- Compare desse commit ao HEAD documental 858113c5adae7a53dbfdca0fe46e4270b92bd8e8: 16 commits, nove arquivos exclusivamente Markdown; código permanece idêntico.
+- Runs #1967 e #1968 foram canceladas; #1965 tentativa 3 é a execução atual. Não atribuir PASS antes da conclusão.
+- PR #38 / #1964 é 2/2 SUCCESS; #1960 também SUCCESS no x64 e difere de #1964 apenas por Markdown.
+- M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED. Depois de terminar #1965, iniciar a fatia UIA pelo plano 07_STATE/EVIDENCE/M0013/UIA-READONLY-IMPLEMENTATION-PLAN-2027-01-01.md.
+- Não adicionar dependência, não editar Cargo.lock manualmente, não tocar em main, não mesclar.
