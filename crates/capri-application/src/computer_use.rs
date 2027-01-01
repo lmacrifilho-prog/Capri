@@ -202,17 +202,30 @@ impl DesktopOcrObservationService {
         let initial_inspection = self
             .desktop
             .inspect_window(target, remaining_timeout(timeout, started)?)?;
-        if initial_inspection.window.target_id != *target {
-            return Err(ObservationFailure::StaleTarget);
+        if initial_inspection.window.target_id != *target
+            || initial_inspection.truncated
+            || initial_inspection.window.bounds.is_none()
+        {
+            return Err(ObservationFailure::AccessDenied);
         }
 
         let frame = self.desktop.capture_window(target, remaining_timeout(timeout, started)?)?;
         validate_frame(&frame)?;
         validate_region_in_frame(region, frame.width, frame.height)?;
-        validate_password_exclusion(&initial_inspection, region, frame.width, frame.height)?;
 
         let frame_width = frame.width;
         let frame_height = frame.height;
+        let captured_inspection = self
+            .desktop
+            .inspect_window(target, remaining_timeout(timeout, started)?)?;
+        if captured_inspection.window.target_id != *target
+            || captured_inspection.truncated
+            || captured_inspection.window.bounds != initial_inspection.window.bounds
+        {
+            return Err(ObservationFailure::StaleTarget);
+        }
+        validate_password_exclusion(&captured_inspection, region, frame_width, frame_height)?;
+
         let lines = self.execute_bounded(
             remaining_timeout(timeout, started)?,
             move |port| port.recognize_region(&frame, region),
@@ -220,13 +233,14 @@ impl DesktopOcrObservationService {
 
         validate_ocr_lines(&lines, region)?;
         let final_timeout = remaining_timeout(timeout, started)?;
-        let inspection = self.desktop.inspect_window(target, final_timeout)?;
-        if inspection.window.target_id != *target
-            || inspection.window.bounds != initial_inspection.window.bounds
+        let final_inspection = self.desktop.inspect_window(target, final_timeout)?;
+        if final_inspection.window.target_id != *target
+            || final_inspection.truncated
+            || final_inspection.window.bounds != captured_inspection.window.bounds
         {
             return Err(ObservationFailure::StaleTarget);
         }
-        validate_password_exclusion(&inspection, region, frame_width, frame_height)?;
+        validate_password_exclusion(&final_inspection, region, frame_width, frame_height)?;
 
         let total_characters: usize = lines.iter().map(|line| line.characters.len()).sum();
         let mean_match_score = (total_characters > 0).then(|| {
@@ -473,7 +487,7 @@ fn validate_ocr_lines(
             }
             // The selected template engine emits its low-confidence sentinel
             // below 0.50. Never return such text as an accepted observation.
-            if character.match_score < 0.50 || character.character == '?' && character.match_score < 0.50 {
+            if character.match_score < 0.50 {
                 return Err(ObservationFailure::LowConfidence);
             }
         }
