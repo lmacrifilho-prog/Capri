@@ -129,3 +129,43 @@ A escolha só pode ser proposta para M0013 após:
 6. atualização da política de fallback OCR: a solicitação Application deve exigir motivo tipado para UIA ausente/materialmente incompleta e registrar somente metadados mínimos de auditoria. O contrato atual `recognize_window_region(target, region, timeout)` não codifica nem audita essa razão.
 
 M0013 permanece IN_PROGRESS, 0/6 AC PASS. Esta pesquisa não promove AC, não muda a branch ativa, não altera `main`, e não substitui o resultado pendente do CI #1900.
+
+
+## 8. Checksums verificados no manifesto upstream — PP-OCRv6 Tiny MNN
+
+A página atual `byrizki/rusto-models` identifica no histórico de `SHA256SUMS` o commit de 12/12/2026 `7cde0ed` (“restore multilingual packs”), com assinatura verificada. O arquivo `SHA256SUMS` foi aberto na revisão e contém os seguintes digests para a pasta `ppocrv6-tiny/`:
+
+| Asset | SHA-256 publicado |
+|---|---|
+| `ppocrv6-tiny/det.mnn` | `7d5badf4799718dbe17113b29d75ffcf37e90fc575fcba4e7b7dd1cb641508a1` |
+| `ppocrv6-tiny/rec.mnn` | `539ad7adcdc2bc92d824903eba323b19205d1091ef7c2f1c119daf7fcfb5d285` |
+| `ppocrv6-tiny/dict.txt` | `c5cbe34ef40c29c4df07ed012bf96569cb69a2d2a01a07027e9f13cb832bd9cd` |
+
+Fontes:
+- Página model card e lista de formatos/arquivos: https://huggingface.co/byrizki/rusto-models
+- Manifesto de integridade: https://huggingface.co/byrizki/rusto-models/blob/main/SHA256SUMS
+- Histórico do manifesto (commit assinado abreviado `7cde0ed`): https://huggingface.co/byrizki/rusto-models/commits/main/SHA256SUMS
+
+**Limite de proveniência:** os digests são valores publicados no manifesto visto em `main`; o corpo binário dos três assets não foi baixado nem re-hashado nesta etapa. Antes de vendorizá-los no Capri, fixar o commit completo do snapshot do modelo e recalcular localmente os três hashes sobre os bytes obtidos. Não usar a branch móvel `main` em configuração de release.
+
+## 9. Compatibilidade do contrato OCR Capri — lacuna de representação
+
+O contrato atual Capri `OcrLineSnapshot` contém texto, caixa da linha, score e uma lista de `OcrCharacterSnapshot`. O validator Application recusa linha com texto não vazio e lista de caracteres vazia, e o score médio do resultado é calculado sobre scores por caractere.
+
+O API RustO `DetectTextResult::Structured(Vec<TextResult>)` fornece, para cada linha, `text`, `score`, quatro pontos de caixa e frame axis-aligned. Não expõe segmentação/caixas individuais por caractere. **Não converter o box da linha em boxes sintéticos por caractere.** Isso inventaria evidência geométrica e score por símbolo.
+
+Antes de um adapter RustO ser integrado, é necessária uma decisão explícita de domínio/API:
+- suportar observações OCR com box/score somente por linha e declarar que character boxes são indisponíveis; ou
+- definir um contrato separado de line-only OCR e adaptar validação/score médio sem diminuir os gates de região, score, alvo, password e timeout.
+
+Uma mudança de contrato deve ter testes negativos/positivos, atualização dos consumidores e aprovação de arquitetura. Até lá, o candidato é somente pesquisa.
+
+## 10. Outra alternativa rejeitada na triagem — ocr-rs 2.4.1
+
+`ocr-rs 2.4.1` oferece PaddleOCRv6 Tiny e API in-memory, mas a ficha Docs.rs lista dependências de build `bindgen`, `cc` e `cmake`; a descrição indica runtime MNN. Isso implica toolchain/C++/FFI em conflito com a diretriz Capri de runtime 100% Rust/sem C++ no core. Portanto não é candidato prioritário, mesmo antes de comparar as advisories do seu grafo.
+
+Fonte: https://docs.rs/crate/ocr-rs/2.4.1
+
+## 11. Reavaliação de status
+
+**RustO permanece CANDIDATO PARA POC, NÃO APROVADO.** Os hashes estão documentados como digests do manifesto upstream, não re-hash local dos artefatos. Permanecem os gates: revisão de unsafe em dependências, cargo tree/audit no target Windows, contrato line-only, teste real de precisão e justificativa de fallback UIA tipada/auditável. Nenhum código RustO/modelo foi adicionado à branch ativa ou ao binário Capri.
