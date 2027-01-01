@@ -524,3 +524,11 @@
 - Implementação continua parcial: enumeração de janelas no worker MTA; inspeção UIA e captura continuam `Unsupported`. Sem OCR, integração GPUI ou prova real de ausência de input/side effects.
 - M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**.
 - Próximo gate: consultar run #1957; se x64 concluir SUCCESS, abrir PR Draft contra `mission/M0009-controlled-tool-execution` para disparar Windows 11 GUI. Não mesclar. Se falhar, corrigir somente o erro observado.
+
+## Atualização de continuidade — M0013 / CI #1957 (2027-01-01)
+
+- Branch M0013: `mission/M0013-computer-use-read-only-independent-base`; HEAD após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`.
+- CI #1957 / `53209743030` falhou em Clippy por `unnecessary_lazy_evaluations` nas duas expressões que mantêm Inspect/Capture em `Unsupported`. Workspace tests/build não foram alcançados; GUI skipped por push.
+- Commit `b6ef5c0fac175338e9929bf4e6441afaa3875714` substituiu as closures por `.and(Err(DesktopAdapterFailure::Unsupported))`. O limite read-only foi preservado.
+- CI #1958 / `53210056603`, no SHA corretivo, está em execução no Windows x64; GUI skipped no push.
+- M0013 permanece `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; sem merge.
