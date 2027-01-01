@@ -604,8 +604,7 @@ mod tests {
     #[test]
     fn ocr_fallback_audit_persists_only_bounded_metadata_and_reopens() {
         use capri_domain::computer_use::{
-            FrameRegion, OcrFallbackAuditEvent, OcrFallbackReason, UiaSemanticRole,
-            WindowTargetId,
+            FrameRegion, OcrFallbackAuditEvent, OcrFallbackReason, UiaSemanticRole, WindowTargetId,
         };
 
         let sink = SqliteToolAuditSink::new(Connection::open_in_memory().unwrap()).unwrap();
