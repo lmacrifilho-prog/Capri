@@ -101,6 +101,52 @@ pub struct CapturedWindowFrame {
     pub rgba8: Vec<u8>,
 }
 
+/// Região em pixels relativa ao frame WGC; não é coordenada global de tela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameRegion {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl FrameRegion {
+    pub const fn new(x: u32, y: u32, width: u32, height: u32) -> Self {
+        Self { x, y, width, height }
+    }
+}
+
+/// Um caractere reconhecido e sua caixa, em coordenadas do frame original.
+///
+/// `match_score` é a similaridade do template (0–1), não uma probabilidade
+/// calibrada de acerto.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OcrCharacterSnapshot {
+    pub character: char,
+    pub bounds: FrameRegion,
+    pub match_score: f32,
+}
+
+/// Uma linha reconhecida. Texto e caracteres são dados não confiáveis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OcrLineSnapshot {
+    pub text: String,
+    pub bounds: FrameRegion,
+    pub match_score: f32,
+    pub characters: Vec<OcrCharacterSnapshot>,
+}
+
+/// Resultado efêmero de OCR local aplicado a uma única região de uma janela.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WindowOcrObservation {
+    pub target_id: WindowTargetId,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub requested_region: FrameRegion,
+    pub lines: Vec<OcrLineSnapshot>,
+    pub mean_match_score: Option<f32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObservationFailure {
     InvalidRequest,
@@ -112,6 +158,7 @@ pub enum ObservationFailure {
     AccessDenied,
     Unsupported,
     CaptureUnavailable,
+    LowConfidence,
     ResourceLimit,
     ProviderFailure,
 }
