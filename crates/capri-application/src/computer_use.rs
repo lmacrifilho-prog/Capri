@@ -1228,7 +1228,12 @@ mod ocr_observation_tests {
         let (service, port, _audit) = service(stable_inspections(), vec![line(region, 0.95)]);
 
         let result = service
-            .recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2))
+            .recognize_window_region(
+                &target(),
+                region,
+                missing_text_role_reason(),
+                Duration::from_secs(2),
+            )
             .unwrap();
 
         assert_eq!(result.target_id, target());
@@ -1244,7 +1249,12 @@ mod ocr_observation_tests {
         let (service, port, _audit) = service(stable_inspections(), vec![line_only(region, 0.91)]);
 
         let result = service
-            .recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2))
+            .recognize_window_region(
+                &target(),
+                region,
+                missing_text_role_reason(),
+                Duration::from_secs(2),
+            )
             .unwrap();
 
         assert_eq!(result.lines[0].text, "RustO");
