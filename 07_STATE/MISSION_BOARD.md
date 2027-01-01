@@ -1,7 +1,7 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2026-12-24  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch ativa M0013:** `mission/M0013-computer-use-read-only-isolated`.  
+**Atualizado:** 2027-01-01  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch ativa M0013:** `mission/M0013-uia-read-only-inspection` (PR #42, Draft; empilhada na integração limpa M0013/M0009).  
 **PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
 
 | ID | Fase | Estado | Progresso | Dependência |
@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
-| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação inicial; UIA e captura pendentes** | M0003, M0004, M0009 — DONE por evidência |
+| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação e inspeção UIA implementada na PR #42; captura pendente; CI #1989 em andamento** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -300,3 +300,13 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - PR #38 / #1964: Windows 11 GUI job **SUCCESS**, incluindo captura e upload; x64 ainda `in_progress`, workflow geral `in_progress`.
 - PR #39 / #1967: Windows x64 e Windows 11 ainda `in_progress`; PR #39 permanece Draft. Runs #1965 e #1966 foram cancelados, não aprovados.
 - M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED; não promover critérios por build/smoke genérico.
+
+
+## M0013 — fotografia após correção da dependência UIA (2027-01-01)
+
+- **Ativa:** M0013, `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Dependências M0003, M0004 e M0009 permanecem concluídas; M0012 não é dependência e não foi reaberta.
+- **Branch:** `mission/M0013-uia-read-only-inspection`; código HEAD validado pela CI em curso: `a2ad3e611dc80e57732e24240ef2fd39512d88f2`. PR #42 permanece aberta e Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- **CI #1986:** FAILURE 2/2 no SHA anterior `695ffeb4bb97c86d084feec2026eaff3af9ced2e`; ambos os jobs falharam em `uiautomation 0.25.1` com `E0432 unresolved import crate::inputs`. Nenhum teste de workspace, Clippy ou captura foi concluído nesse run.
+- Correção aplicada no SHA `a2ad3e6`: habilita feature `input` para compilar o import exigido pela dependência, gera Cargo.lock no runner e usa `cargo check --locked`. Runs #1988 (push) e #1989 (PR) estão em andamento no mesmo SHA; resultados ainda pendentes.
+- **Risco de segurança:** feature `input` habilita suporte a teclado/mouse dentro da dependência. Busca estática no adapter Capri não encontrou chamadas mutáveis, mas essa feature aumenta a superfície disponível em Infrastructure e precisa de contenção/revisão antes de qualquer aprovação.
+- Evidência detalhada: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`. CI anteriores #1964 e #1965 são válidas somente para seus SHAs anteriores; não validam UIA atual.
