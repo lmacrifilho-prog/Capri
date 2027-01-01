@@ -266,3 +266,21 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 | M0011-R6 | **ACCEPTED — DATA MINIMIZATION** | Journal/checkpoints mantêm apenas IDs, estados, timestamps, tentativas, tokens, fingerprints e metadados de side effect; prompts, outputs, credenciais e argumentos brutos continuam excluídos. |
 
 **Regra vigente:** AC-M0011-01..07 = 7/7 PASS revalidados no CI #1220. M0011 permanece IN_REVIEW até revisão formal independente e decisão humana da PR #13. B-008 continua GATED.
+
+## M0013 — riscos ativos (2027-01-01)
+
+| ID | Risco | Prob. | Impacto | Mitigação/evidência atual | Estado |
+|---|---|---|---|---|---|
+| M0013-R1 | UIA/captura nativas ainda não implementadas e dependências técnicas sem prova de runtime | Média | Alto | Pesquisa de dependências documentada; não adicionar UIA/WGC antes de prova no worker MTA, sob forbid(unsafe_code). | OPEN |
+| M0013-R2 | Evidência estática pode ser confundida com prova de ausência de input/efeitos colaterais | Média | Crítico | Manter todos os AC como NOT_VERIFIED até testes Windows end-to-end, logs e evidência por critério. | OPEN |
+| M0013-R3 | Branch original acumulou conteúdo de missões não relacionadas | Média | Alto | Nova branch isolada sobre base M0009; diff de integração deve conter somente M0013. | MITIGATION IN PROGRESS |
+
+Regra de encerramento M0013: não promover AC sem evidência direta. inspect_window e capture_window em estado Unsupported impedem declaração de funcionalidade completa.
+
+
+## M0013 — atualização de evidências e branch (2027-01-01)
+
+- M0013-R1 permanece OPEN: UIA e captura reais continuam ausentes; sucesso CI não prova essas funções.
+- M0013-R2 permanece OPEN: 0/6 AC PASS; 6/6 NOT_VERIFIED até testes Windows end-to-end e evidências por critério.
+- M0013-R3: a nova branch `mission/M0013-computer-use-read-only-isolated` elimina o diff acumulado da origem antiga (1 commit/22 arquivos M0013 contra M0009). A PR #37 ainda aponta para a branch antiga e permanece Draft; manter o gate de não merge. Estado: **MITIGATED FOR CLEAN INTEGRATION PATH — LEGACY PR QUARANTINED**.
+- CI #1958 é SUCCESS no conteúdo de código idêntico; CI #1960 ainda aguarda sua conclusão independente no branch limpo.

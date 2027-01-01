@@ -2,8 +2,11 @@
 
 **Fase:** P04  
 **Ordem:** 12  
-**Estado inicial:** `BLOCKED`  
-**Dependências:** M0003, M0004, M0009  
+**Estado:** `IN_PROGRESS` (iniciado em 2026-12-30).
+**Branch ativa:** `mission/M0013-computer-use-read-only-isolated`.
+**Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+**Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
+**Estado atual após DEC-022:** `IN_PROGRESS` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Peso inicial:** 1 unidade no roadmap documental.
 
 ## 1. Objetivo
@@ -95,19 +98,38 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+## Relatório de execução — atualização 2026-12-30
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/6
-- Critérios reprovados: 0
-- Critérios não verificados: 6
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- Ambiente: alterações via GitHub API; validação automática em Windows Server 2022 x64 / Rust 1.100.1.
+- Repo/branch: `lmacrifilho-prog/Capri`, `mission/M0013-computer-use-read-only-independent-base`.
+- Base: `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Código atual testado: `f91727b715da24c3bfc7dcb7df19c906e95e621e`; HEAD atual inclui apenas documento de revisão de dependências `8ed39a23a244e2cb4a0f2ed689949b2eae46f4fc` além desse código.
+- Implementado: contratos Domain e serviço Application estritamente read-only, hard limits, IDs opacos, proteção de password fields, árvore UIA validada e captura BGRA transitória. Testes unitários com fake adapter adicionados.
+- Revisão de dependências: `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`. Sem dependência nova; Cargo.lock sem alteração.
+- CI #1797 / run `52886522157`: FAIL em `cargo fmt --all -- --check`, diferenças nos dois módulos.
+- CI #1804 / run `52887096765`: FAIL em `cargo fmt`, diferenças residuais em `capri-application/src/computer_use.rs`.
+- CI #1808 / run `52887305254`: FAIL em `cargo fmt`, duas diferenças residuais na aplicação.
+- CI #1809 / run `52887567191`: Windows x64 `in_progress` na última consulta; job Windows 11 GUI `skipped` por ser evento push. Validar logs e resultado final antes de qualquer PR.
+- Nenhuma CI ainda passou pelo conjunto completo de verificações do workspace; os erros anteriores ocorreram na etapa `fmt` antes de clippy/test/build completos.
+- Critérios aprovados: 0/6.
+- Critérios reprovados: 0.
+- Critérios não verificados: 6/6.
+- Riscos residuais: falta adapter Windows real (UIA worker COM MTA e captura), OCR local ainda não selecionado, lifecycle de alvos/buffers e prova real de ausência de input/side effects.
+- DEC-022/CR-0001: M0012 MCP-only, não reabrir; Browser continua Must em M0017A; R5/R2/R8 continuam sob M0017 sem aceite.
+- Estado: `IN_PROGRESS`; não concluir até DoD completo.
+
+## Relatório de execução — atualização 2027-01-01
+
+- Repo: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- Código inspecionado: `088af664af0162c779b98f5b041696924f798e24`; base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Implementação adicional observada: adapter `capri-infrastructure::windows_computer_use`, com worker COM MTA dedicado, fila bounded, enumeração de janelas visíveis, IDs opacos, bounds, identidade PID/TID/process start e revalidação de HWND/alvo. Sem exposição de HWND/COM ao Application.
+- Cancelamento/deadline: worker responde com polling limitado a 50 ms; timeout/desconexão tornam a instância fail-closed indisponível, sem retry automático.
+- Segurança: módulo e crate preservam `forbid(unsafe_code)`; dependência Windows `winsafe 0.0.29` pinada e registrada no Cargo.lock. Metadata upstream indica MIT. Evidência estática: `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`.
+- Limitações: `inspect_window` e `capture_window` retornam `Unsupported`; UIA/árvore real, Windows Graphics Capture, OCR, composition GPUI e testes de ausência de input ainda não estão demonstrados.
+- CI #1956 / run `53209345943` no commit de código `088af...`: Windows x64 em andamento na última consulta; job Windows 11 GUI skipped por evento push. Não há PASS. Run #1809 no commit anterior foi cancelado.
+- Testes executados por esta sessão: nenhum comando Cargo local. Foi realizada inspeção remota de código/manifesto/lockfile e do estado do workflow GitHub Actions. CI atual ainda não concluiu.
+- Critérios aprovados: 0/6. Reprovados: 0. Não verificados: 6/6.
+- Estado: `IN_PROGRESS`. Próximo gate: conclusão x64; se SUCCESS, abrir Draft PR para `mission/M0009-controlled-tool-execution` e executar Windows 11 GUI. Não mesclar.
 
 ## 12. Encerramento
 
@@ -120,3 +142,70 @@ Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios esta
 Você é o agente de desenvolvimento da Capri. Antes de atuar, leia `README.md`, `AGENTS.md`, `AI_RULES.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `01_GOVERNANCE/DEFINITION_OF_DONE.md`, `01_GOVERNANCE/SECURITY_RULES.md`, `01_GOVERNANCE/HUMAN_APPROVALS.md`, `01_GOVERNANCE/DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `02_PRODUCT/V1_SCOPE.md`, `02_PRODUCT/REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md` e esta missão integralmente.
 
 Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M0009) estão `DONE` com evidências. Execute exclusivamente **M0013 — Computer Use — inspeção somente leitura**. Objetivo: Construir captura e inspeção do desktop em modo estritamente read-only. Resultado esperado: Adapters de screen/window/accessibility com capability read-only e relatório sanitizado. Siga tarefas, limites e ACs. Não invente estado, APIs, comandos ou resultados. Faça mudanças incrementais e preserve trabalho existente. Para tecnologias mutáveis, consulte a documentação oficial da revisão realmente usada. Não faça merge/publicação/ação sensível sem aprovação humana. Ao terminar, valide cada AC, atualize estado/board/risco/backlog/decisões, preencha este relatório e escreva o próximo prompt em `09_PROMPTS/NEXT_SESSION_PROMPT.md`. Apresente resumo, evidências, testes e limitações. Se bloqueado, pare no limite seguro e registre o próximo passo específico.
+
+
+## Relatório de execução — atualização 2027-01-01
+
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; HEAD `088af664af0162c779b98f5b041696924f798e24`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Corrigida exclusivamente a formatação Rustfmt de `crates/capri-infrastructure/src/windows_computer_use.rs`, conforme o log do CI #1834. Commit: `088af664af0162c779b98f5b041696924f798e24`.
+- CI #1834: falhou no `cargo fmt --all -- --check` no adapter Windows. O smoke crate da toolchain passou 1/1; a validação workspace foi interrompida. Windows 11 GUI skipped por evento push.
+- CI #1956 / run `53209345943` no HEAD atual: `in_progress/sem conclusão`; resultado ainda não concluído na última consulta. Não declarar testes workspace PASS.
+- O adapter Windows agora enumera janelas visíveis por worker MTA e revalida HWND/PID/thread/process start time. `inspect_window` e `capture_window` continuam `Unsupported`.
+- Sem UIA real, captura real, OCR, integração visual GPUI ou teste de desktop comprovando ausência de input/side effects.
+- Critérios: **0/6 PASS; 6/6 NOT_VERIFIED**. Estado permanece `IN_PROGRESS`.
+- Evidência de CI #1834: `07_STATE/EVIDENCE/M0013/CI-RUN-1834-2026-12-31.md`.
+
+
+## Precisão de HEAD — atualização 2027-01-01
+
+- HEAD atual da branch após os commits documentais desta atualização: `4104516e99e71aa3c0d4b1efe09c63a6867c8499`.
+- HEAD de código submetido ao CI #1956 / run `53209345943`: `088af664af0162c779b98f5b041696924f798e24`.
+- Os commits entre o HEAD de código e o HEAD documental atual alteraram somente arquivos Markdown de estado/continuidade; o workflow exclui Markdown do gatilho e nenhum arquivo executável foi alterado depois do commit testado.
+- Portanto, #1956 valida o snapshot de código `088af664af0162c779b98f5b041696924f798e24`, não o commit documental `4104516e99e71aa3c0d4b1efe09c63a6867c8499`. O job Windows x64 ainda estava em execução na última consulta; Windows 11 GUI foi skipped pelo evento push.
+
+
+## Atualização vigente M0013 — após CI #1957 (2027-01-01)
+
+- Repositório: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- HEAD de código: `33587d9be2e67738804149611760db48cbd183a3`; HEAD documental pode avançar por commits Markdown sem alterar o snapshot executado.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhum merge ou alteração foi feito.
+- CI #1956 / run `53209345943` terminou **FAILURE** no Clippy workspace: import `prelude::*` não utilizado, `WindowRecord: Copy` inválido por conter `HWND`, e `HWND: Clone` não implementado. Rustfmt workspace passou; o smoke crate passou 1/1; testes/build do workspace não foram executados. Windows 11 GUI foi skipped por evento push.
+- Correção aplicada em `33587d9be2e67738804149611760db48cbd183a3`: remoção do import inútil e de `#[derive(Clone, Copy)]` em `WindowRecord`. O HWND continua privado ao mapa do worker e é consultado por referência.
+- CI #1957 / run `53209743030`: https://github.com/lmacrifilho-prog/Capri/actions/runs/53209743030; HEAD `33587d9be2e67738804149611760db48cbd183a3`; no último check, Windows x64 estava `in_progress` e Windows 11 GUI estava `skipped` por evento push. Não há PASS final declarado.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1956-2027-01-01.md`.
+- Implementação continua parcial: enumeração de janelas no worker MTA; inspeção UIA e captura continuam `Unsupported`. Sem OCR, integração GPUI ou prova real de ausência de input/side effects.
+- M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**.
+- Próximo gate: consultar run #1957; se x64 concluir SUCCESS, abrir PR Draft contra `mission/M0009-controlled-tool-execution` para disparar Windows 11 GUI. Não mesclar. Se falhar, corrigir somente o erro observado.
+
+## Relatório de execução — atualização após CI #1957 (2027-01-01)
+
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; HEAD corretivo: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; `main`: `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #1957 / `53209743030`, commit `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace em `windows_computer_use.rs:227`; lint `unnecessary_lazy_evaluations`. O script parou antes dos testes/build do workspace. GUI skipped por push.
+- Correção no commit `b6ef5c0fac175338e9929bf4e6441afaa3875714`: duas expressões `and_then(|()| Err(DesktopAdapterFailure::Unsupported))` foram substituídas por `.and(Err(DesktopAdapterFailure::Unsupported))`. Nenhuma operação foi promovida de Unsupported.
+- CI #1958 / `53210056603` está em execução no SHA corretivo; Windows x64 job `164776587889` em curso; GUI skipped por evento push.
+- Nenhum teste Cargo local foi executado; evidência é remota do GitHub Actions.
+- Critérios: 0/6 PASS; 6/6 NOT_VERIFIED. Estado permanece `IN_PROGRESS`.
+- Próximo gate: aguardar CI #1958. Se x64 passar, abrir Draft PR para M0009 para executar GUI. Não mesclar.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1957-2027-01-01.md`.
+
+## Relatório de execução — isolamento da integração (2027-01-01)
+
+- A branch anterior mission/M0013-computer-use-read-only-independent-base foi comparada com a base e contém 110 commits à frente e 39 arquivos alterados, incluindo conteúdo de M0012/M0017A e documentos de outras frentes. Ela não será usada como origem de PR para M0013.
+- Para preservar o histórico sem misturar missões, o código M0013 foi transportado em um commit isolado sobre mission/M0009-controlled-tool-execution (5284c50a5e525fe2db7d963769384f17390ed964) na branch mission/M0013-computer-use-read-only-isolated.
+- O snapshot de código transferido é b6ef5c0fac175338e9929bf4e6441afaa3875714; somente arquivos de Domain/Application/Infrastructure e dependências diretas desta missão foram transplantados. A documentação transportada limita-se à M0013 e suas evidências.
+- CI #1958 / run 53210056603 da branch anterior continuava in_progress na última consulta; o job x64 não tinha conclusão e o job GUI havia sido skipped pelo evento push. Nenhum resultado foi presumido.
+- A nova branch isolada deverá ser validada por seu próprio CI antes de qualquer PR. Não usar o resultado da run #1958 como PASS da nova branch.
+- Critérios continuam 0/6 PASS; 6/6 NOT_VERIFIED. UIA e captura continuam Unsupported; sem prova end-to-end de ausência de efeitos externos.
+- Nenhuma alteração em main, nenhum merge e nenhuma PR criada nesta etapa.
+
+
+## Relatório de execução — integração isolada e CI (2027-01-01)
+
+- A branch anterior tinha 110 commits à frente e 39 arquivos alterados contra M0009, incluindo conteúdo de outras missões. Para não misturar escopos, foi criada a branch `mission/M0013-computer-use-read-only-isolated` diretamente sobre `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Commit isolado: `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`. Compare com M0009: 1 commit à frente, 0 atrás, 22 arquivos M0013.
+- Os nove blobs de código/manifests/lockfile foram comparados individualmente com a origem do snapshot validado #1958; todos os SHAs são idênticos.
+- CI #1958 terminou SUCCESS no Windows x64 para o código `b6ef5c0`: fmt, Clippy `-D warnings`, testes workspace, Release, Ollama real e smoke de janela nativa passaram. Windows 11 GUI foi skipped no evento push.
+- A CI independente da branch limpa é #1960 / run `53211896579`, no commit `2ece88a`; permaneceu `in_progress` na última consulta, com job x64 no step de validação e GUI skipped por evento push.
+- PR #37 é a PR Draft da branch antiga e não deve ser usada para integrar o snapshot limpo.
+- Nenhum teste Cargo local foi executado; não há prova end-to-end UIA/captura nesta etapa.
+- Critérios: **0/6 PASS, 6/6 NOT_VERIFIED**. Estado M0013: `IN_PROGRESS`.

@@ -2,7 +2,7 @@
 
 **Atualizado:** 2026-12-23 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0011-agent-orchestration`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0013-computer-use-read-only-isolated` (M0013; isolamento em relação à base M0009).  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -257,3 +257,24 @@
 - Windows 11: release build, smoke da janela e captura Agents Recovery concluídos. Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316), ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`; PNG Agents 1044×788 SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`. Aprovar/Negar e Retomar aparecem separados; nenhum controle foi acionado.
 - AC-M0011-01..07 permanecem **7/7 PASS**; AC-M0011-02 reancorado no run #1220. Limites residuais: cancelamento cooperativo e stores SQLite separados. B-008 GATED.
 - Governança: M0011 **IN_REVIEW**, não DONE; PR #13 Draft, aberta e sem merge; main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; revisão independente pendente; M0012 não iniciada.
+
+## M0013 — estado operacional (2027-01-01)
+
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura.
+- Estado: IN_PROGRESS; 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- Dependências: M0003, M0004 e M0009 concluídas por evidência. M0012 não é dependência e não será reaberta.
+- Branch isolada: mission/M0013-computer-use-read-only-isolated, criada diretamente sobre mission/M0009-controlled-tool-execution / 5284c50a5e525fe2db7d963769384f17390ed964.
+- A branch de trabalho anterior acumulou 110 commits e alterações de outras missões; não deve ser usada como origem de PR M0013.
+- O adapter Windows inicial enumera/revalida janelas no worker MTA. UIA e captura continuam Unsupported; não declarar Computer Use funcional.
+- CI #1958 na branch antiga permanece sem conclusão observável; a branch isolada exige sua própria validação.
+- main segue 4940282a88f95b113654cf379df26d96cdd484f2; nenhuma mudança foi feita nela.
+
+
+## M0013 — integração limpa e validação atual (2027-01-01)
+
+- Branch isolada: `mission/M0013-computer-use-read-only-isolated`, commit `2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09`, base M0009 `5284c50a5e525fe2db7d963769384f17390ed964`.
+- Compare M0009: 1 commit ahead, 0 behind, 22 arquivos M0013. Os nove blobs de código/manifests/lockfile são idênticos ao snapshot validado pela CI #1958.
+- CI #1958 terminou SUCCESS no Windows x64; testes workspace, Clippy, fmt, Release build, Ollama real e janela nativa passaram. Windows 11 GUI foi skipped por push.
+- CI #1960 / run `53211896579` é a validação própria da branch isolada e continuava `in_progress` na última consulta.
+- PR #37 pertence à branch antiga contaminada e permanece Draft; não representa a integração limpa.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. UIA e captura permanecem pendentes.
