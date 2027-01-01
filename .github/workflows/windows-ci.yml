@@ -312,9 +312,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Install pinned Rust toolchain
+      - name: Install pinned Rust toolchain and validator components
         shell: pwsh
-        run: rustup toolchain install 1.100.1 --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
       - name: Reproduce Windows validator pre-tree sequence
         shell: pwsh
         run: |
