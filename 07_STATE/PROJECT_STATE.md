@@ -1,15 +1,19 @@
-## Snapshot operacional vigente — M0013 / 2026-12-30 (America/Sao_Paulo)
+## Snapshot operacional vigente — M0013 / 2027-01-01 (America/Sao_Paulo)
 
-- Branch M0013: `mission/M0013-computer-use-read-only-independent-base`; HEAD documental `c571c2f18faad9293d47b4a02edd0235c27c7066`; último código testado `f91727b715da24c3bfc7dcb7df19c906e95e621e`.
-- Base independente: `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`). M0013 não depende de M0012.
-- Run CI #1809 / `52887567191` estava com Windows x64 `in_progress` e Windows 11 GUI `skipped` (push) na última consulta. Resultado não verificado; nenhum PASS declarado.
-- Runs #1797, #1804 e #1808 falharam em rustfmt nos arquivos recém-criados; as formatações observadas foram ajustadas no HEAD f917. Aguardando gate completo.
-- M0013 codifica contratos Domain e serviço Application read-only com limites rígidos, IDs opacos, password redaction, snapshots e fake adapter tests. Ainda não existe adapter Windows real, UIA worker MTA, captura WGC, OCR local ou integração GPUI.
-- Evidência de contratos: `07_STATE/EVIDENCE/M0013/CONTRACTS-INITIAL-IMPLEMENTATION-2026-12-30.md`. Revisão de dependências: `07_STATE/EVIDENCE/M0013/ADAPTER-DEPENDENCY-REVIEW-2026-12-30.md`.
-- M0013: `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Não considerar contratos de mock como comportamento de desktop real.
-- DEC-022/CR-0001: M0012 DONE apenas MCP 7/7 PASS, nunca reabrir. FR-014-BROWSER permanece Must em M0017A fail-closed. R2/R5/R8 passam para M0017 sem aceite.
-- Main `4940282a88f95b113654cf379df26d96cdd484f2` não alterada. PR #32 e PR #34 não mescladas. Nenhum merge, release ou publicação.
-
+- Repositório oficial: `lmacrifilho-prog/Capri`.
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`.
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Código inspecionado: `088af664af0162c779b98f5b041696924f798e24`. Havia commits documentais de continuidade adicionais na branch; conferir HEAD remoto antes de nova escrita.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- M0003/M0004/M0009: DONE por evidência; M0012 não é dependência de M0013.
+- Implementação: contratos Domain/Application de leitura; limites, deadlines, cancelamento; zeroização de buffers capturados; adapter Windows MTA para enumeração e revalidação de HWND/PID/TID/start-time. Handles permanecem privados ao worker.
+- Não implementado: UIA/árvore de acessibilidade, captura Windows Graphics Capture, OCR e integração completa à composition root GPUI. `inspect_window` e `capture_window` retornam `Unsupported`.
+- Dependência `winsafe = "=0.0.29"` pinada no Windows; metadata upstream identifica MIT. Revisão: `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`.
+- CI #1956 / run `53209345943` no código `088af...`: job Windows x64 em andamento na última consulta; Windows 11 GUI skipped no evento push. Nenhuma validação completa foi declarada.
+- Critérios: 0/6 PASS; 6/6 NOT_VERIFIED. O status permanece IN_PROGRESS.
+- Handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_PROGRESS_2027-01-01.md`.
+- Working tree local: NOT_VERIFIED (não acessível pela integração GitHub).
+- Governança: M0012 DONE apenas para MCP por DEC-022; não reabrir. Browser permanece em M0017A/fail-closed. R5 e R2/R8 continuam em M0017, sem aceite. Não fazer merge, release ou alteração de main.
 ---
 ## Snapshot autoritativo — M0013 em execução / 2026-12-30 (America/Sao_Paulo)
 - Repositório: `lmacrifilho-prog/Capri`.
