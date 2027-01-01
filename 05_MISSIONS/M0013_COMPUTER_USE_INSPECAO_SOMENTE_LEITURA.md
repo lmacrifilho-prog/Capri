@@ -209,3 +209,17 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - PR #37 é a PR Draft da branch antiga e não deve ser usada para integrar o snapshot limpo.
 - Nenhum teste Cargo local foi executado; não há prova end-to-end UIA/captura nesta etapa.
 - Critérios: **0/6 PASS, 6/6 NOT_VERIFIED**. Estado M0013: `IN_PROGRESS`.
+
+
+## Relatório de execução — reconciliação das PRs #38/#39 (2027-01-01)
+
+- Repositório exclusivo: `lmacrifilho-prog/Capri`. `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`; sem escrita ou merge nesta branch.
+- A PR #38 mantém a integração isolada M0013, baseada diretamente em M0009 (`5284c50a5e525fe2db7d963769384f17390ed964`): branch `mission/M0013-computer-use-read-only-isolated`, head de código `246057218530243df0738c1962e5cb8cd51e60cf`, 23 arquivos alterados, Draft.
+- A PR #39 adiciona correção empilhada: branch `fix/M0013-worker-queue-contention`, base na branch #38, head de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`, 2 arquivos alterados, Draft.
+- Semântica adicionada em #39: fila cheia é `Busy` sem envenenar `unavailable`; canal desconectado é `WorkerUnavailable` e marca indisponibilidade. Foram adicionados testes unitários de ambos os casos e mensagem de erro explícita na Application.
+- CI #1964 / run `53212481787` (PR #38) estava `in_progress` nos jobs Windows x64 e Windows 11 GUI.
+- CI #1965 / run `53213119464` (PR #39) estava `in_progress` nos jobs Windows x64 e Windows 11 GUI.
+- Status é fotografia de execução, não resultado: não houve conclusão final/logs finais inspecionados. Testes locais Cargo NÃO EXECUTADOS nesta sessão, pois não havia workspace local montado.
+- Critérios permanecem 0/6 PASS; 0/6 FAIL; 6/6 NOT_VERIFIED. `inspect_window` e `capture_window` continuam `Unsupported`; UIA, captura nativa, OCR, integração GPUI e prova end-to-end de ausência de input/side effects ainda não demonstradas.
+- PR #37/branch antiga acumulada permanece Draft e fora da linha de integração limpa. Não usar como base. M0012 não é dependência e não foi reaberta.
+- Próximo gate: concluir e inspecionar #1964/#1965; revisar diffs e artefatos; corrigir apenas falhas observadas. Não mesclar nem alterar `main`.
