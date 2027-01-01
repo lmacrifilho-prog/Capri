@@ -1,3 +1,14 @@
+## Snapshot autoritativo — 2027-01-01 17:10 BRT
+
+- Repo: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; head observado `4f4c44b8ff2e40b2b24ac733b75fb203ed1043f6`.
+- M0001–M0012 não reabrir. M0012 DONE somente no slice MCP por DEC-022. M0013 ativa, 0/6 AC PASS.
+- CI #1896 FAILURE por Clippy e RustSec; SBOM passou. #1897 CANCELLED após Rustfmt; #1898 CANCELLED durante checkout. CI #1899 IN_PROGRESS no head 4f4c44b; job GUI skipped no evento push.
+- Gate RustSec permanece aberto: seis advisories associados a `ocr 0.1.6`. Não suprimir; avaliar substituição engine com assets locais hash-pinned e egress bloqueado.
+- Fallback OCR ainda precisa de razão tipada/audit metadata para UIA ausente/insuficiente. Fontes do sistema variam; ACs todos NOT_VERIFIED.
+- Nenhum teste local foi executado. Aguardar CI #1899 e depois corrigir dependências e executar smoke GUI por evento PR válido, sem alterar main ou reabrir missões fechadas.
+
+## Prompt original e snapshots históricos
+
 # PROMPT DE CONTINUIDADE — CAPRI / M0013
 
 ## Snapshot prioritário — 2027-01-01
