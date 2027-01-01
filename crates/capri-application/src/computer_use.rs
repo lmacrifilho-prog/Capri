@@ -425,8 +425,7 @@ fn validate_ocr_fallback_reason(
     match reason {
         OcrFallbackReason::NoAccessibleNameInRegion => {
             for node in &inspection.nodes {
-                let is_root_window =
-                    node.depth == 0 && node.role.eq_ignore_ascii_case("window");
+                let is_root_window = node.depth == 0 && node.role.eq_ignore_ascii_case("window");
                 let has_accessible_name = !is_root_window
                     && node
                         .name
