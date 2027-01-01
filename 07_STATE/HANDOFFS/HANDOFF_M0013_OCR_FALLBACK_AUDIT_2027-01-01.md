@@ -4,7 +4,8 @@
 
 - Repo: `lmacrifilho-prog/Capri`
 - Branch: `mission/M0013-computer-use-observe`
-- HEAD: `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`
+- HEAD documental mais recente: `4563e421815a597e9dabc6a23aa599d6b31b1c42`
+- HEAD de código: `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`
 - Main: `4940282a88f95b113654cf379df26d96cdd484f2` (não alterar)
 - M0012: DONE exclusivamente MCP por DEC-022; não reabrir.
 - PR #32: Draft, aberta, não mesclada.

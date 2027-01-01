@@ -5,13 +5,13 @@
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
 **Decisão vigente:** CR-0001 aprovada pela DEC-022; M0012 DONE apenas para MCP e não será reaberta.  
 **M0012:** 7/7 AC PASS no slice MCP; FR-014-BROWSER foi atribuído a M0017A.  
-**M0013:** IN_PROGRESS, 0/6 AC PASS; branch `mission/M0013-computer-use-observe`, HEAD `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`. Fallback OCR exige `NoAccessibleNameInRegion`, verificação UIA e sink de auditoria obrigatório; limite TextPattern/ValuePattern ainda aberto. CI atual do HEAD precisa ser confirmada; run #1929 só cobre o SHA anterior. M0013 continua sem prova end-to-end em janela real.  
+**M0013:** IN_PROGRESS, 0/6 AC PASS; branch `mission/M0013-computer-use-observe`, HEAD documental `4563e421815a597e9dabc6a23aa599d6b31b1c42`; HEAD de código `97ff32c36dcb4cd877bb9d21003e75afee8e64f4` sob CI #1930. Fallback OCR exige `NoAccessibleNameInRegion`, verificação UIA e sink de auditoria obrigatório; limite TextPattern/ValuePattern ainda aberto. CI atual do HEAD precisa ser confirmada; run #1929 só cobre o SHA anterior. M0013 continua sem prova end-to-end em janela real.  
 **M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
 **M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
 **PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
 **Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
 
-| ID | Fase| ID | Fase | Estado | Progresso | Dependência |
+| ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
 | M0001 | P00 | DONE | 100% (6/6) | — |
 | M0002 | P00 | DONE | 100% (7/7) | M0001 |

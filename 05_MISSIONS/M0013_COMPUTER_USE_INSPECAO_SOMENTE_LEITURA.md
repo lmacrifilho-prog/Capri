@@ -3,7 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — branch `mission/M0013-computer-use-observe`; HEAD observado `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`; 0/6 AC PASS, todos NOT_VERIFIED. M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
+**Estado atual:** `IN_PROGRESS` — branch `mission/M0013-computer-use-observe`; HEAD documental `4563e421815a597e9dabc6a23aa599d6b31b1c42`; HEAD de código em validação `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`; 0/6 AC PASS, todos NOT_VERIFIED. M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 

@@ -2,7 +2,7 @@
 
 ## Escopo
 
-Esta ficha descreve uma implementação em M0013, não sua validação final. HEAD atual: `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`.
+Esta ficha descreve uma implementação em M0013, não sua validação final. HEAD de código: `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`; HEAD documental posterior: `4563e421815a597e9dabc6a23aa599d6b31b1c42`.
 
 ## Alterações
 
@@ -25,7 +25,7 @@ Esta ficha descreve uma implementação em M0013, não sua validação final. HE
 ## CI e validação
 
 - CI #1927 no SHA intermediário `c3ad4b7` detectou diferenças de rustfmt; nenhuma execução de Clippy/testes foi iniciada. Correções de formatação foram commitadas em `9bfd807`.
-- CI #1929 (`53197588668`) estava em andamento no SHA anterior `9bfd8075a5e3d215387df933c1b2c699da033698`; não valida o HEAD desta evidência.
+- CI #1930 (`53197742938`) valida exatamente o HEAD de código `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`; status IN_PROGRESS na última consulta. O HEAD documental posterior não altera o código.
 - O commit `97ff32c` também renomeou o motivo e alterou o checksum da migração. Exigir novo CI associado ao SHA exato.
 - Sem toolchain Rust/PowerShell local; nenhum teste local foi executado.
 - 0/6 AC M0013 PASS; todos NOT_VERIFIED.

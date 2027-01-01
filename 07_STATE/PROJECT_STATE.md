@@ -1,6 +1,6 @@
 ## Snapshot operacional — M0013 — 2027-01-01 (estado reconciliado)
 
-- Repositório: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; HEAD observado `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`. `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- Repositório: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; HEAD documental observado `4563e421815a597e9dabc6a23aa599d6b31b1c42`; HEAD de código `97ff32c36dcb4cd877bb9d21003e75afee8e64f4` validado pela CI #1930 (execução em andamento na última consulta). `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
 - M0012 permanece DONE exclusivamente para MCP por DEC-022; não reabrir. PR #32 permanece Draft/aberta/não mesclada. M0003/M0004/M0009 DONE. M0013 é a única missão ativa.
 - M0013: `IN_PROGRESS`, 0/6 AC PASS; seis critérios `NOT_VERIFIED`. UIA, WGC e OCR local template estão implementados. Falta ensaio end-to-end em janela Windows real.
 - O fallback agora exige `OcrFallbackReason::NoAccessibleNameInRegion`; Application prova que nenhum nó UIA não-raiz com `Name` e geometria conhecida cruza a região; nó nomeado sem bounds falha fechado. Verificação é repetida após OCR. A árvore deve estar completa; exclusão de password continua obrigatória.

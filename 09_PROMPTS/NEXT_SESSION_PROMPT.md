@@ -3,7 +3,7 @@
 **Atualizado:** 2027-01-01 (BRT)  
 **Repositório oficial:** `lmacrifilho-prog/Capri`  
 **Branch ativa:** `mission/M0013-computer-use-observe`  
-**HEAD atual:** `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`  
+**HEAD atual da branch:** `4563e421815a597e9dabc6a23aa599d6b31b1c42` (documentação apenas). **HEAD de código:** `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (não alterar).
 
 ## Regras de continuidade
@@ -22,7 +22,7 @@
 - **Limite deliberado:** o snapshot UIA atual consulta `Name`, mas não `TextPattern`/`ValuePattern`. Não descrever o motivo atual como ausência de todo texto semântico; M0013-R3 segue OPEN até essa cobertura ser resolvida ou justificada por decisão/evidência.
 - Auditoria obrigatória via `OcrFallbackAuditPort`; SQLite schema v3 em tabela própria guarda só `timestamp_unix_ms` e `no_accessible_name_in_region`. Sem target/window/process ID, coordenadas, frame ou texto OCR. A escrita ocorre no worker bounded; erro `AuditUnavailable` impede OCR. Runtime deixa OCR desativado se o sink protegido falhar.
 - Commits: `9f5ec05` (scan exato pacote+versão); `c3ad4b7` (contrato/audit/schema v3 e testes); `fce9b19` (audit no worker); `9bfd807` (rustfmt); `97ff32c` (razão limitada a UIA Name e checksum).
-- CI #1916 falhou porque `rand` era ambíguo; cinco dos seis pacotes foram encontrados no grafo de produção Windows x64. #1927 apontou formatação no SHA intermediário e não chegou a Clippy/testes; #1928 foi cancelada; #1929 (`53197588668`) estava em andamento no SHA anterior `9bfd807`, não cobre HEAD `97ff32c`. Confirmar o run novo que valida o HEAD atual. A correção do workflow usa `cargo tree --invert "<package>@<version>"`; ainda faltam resultado de `rand@0.7.3`, SBOM e `cargo audit --deny warnings`.
+- CI #1916 falhou porque `rand` era ambíguo; cinco dos seis pacotes foram encontrados no grafo de produção Windows x64. #1927 apontou formatação no SHA intermediário e não chegou a Clippy/testes; #1928 foi cancelada; #1930 (`53197742938`) é o run que valida exatamente o HEAD de código `97ff32c`; estava IN_PROGRESS na última consulta. O HEAD documental `4563e42` só altera Markdown e não muda o código validado. A correção do workflow usa `cargo tree --invert "<package>@<version>"`; ainda faltam resultado de `rand@0.7.3`, SBOM e `cargo audit --deny warnings`.
 - Sem Cargo/Pwsh local. Os testes novos estão submetidos, mas ainda não executados/confirmados por CI.
 
 ## Próximas etapas obrigatórias
