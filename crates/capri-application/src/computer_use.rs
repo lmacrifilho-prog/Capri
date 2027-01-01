@@ -937,6 +937,7 @@ mod tests {
 #[cfg(test)]
 mod ocr_observation_tests {
     use super::*;
+    use capri_domain::computer_use::OcrCharacterSnapshot;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
