@@ -76,3 +76,43 @@ Decisão: não usar essa API como implementação do contrato de captura por jan
 ## Resultado
 
 Pesquisa concluída como insumo técnico; nenhuma dependência escolhida, adicionada ou testada em runtime. M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`. R-007 permanece OPEN. Nenhuma alteração em `main`, nenhuma PR criada e nenhum merge executado.
+
+
+## Revisão de versão concreta — UI Automation 0.25.1 — 2027-01-01
+
+Esta revisão complementa a avaliação preliminar de 0.26.0 acima. Foi feita contra a branch de correção da M0013; nenhuma dependência foi adicionada.
+
+### Compatibilidade do grafo
+
+- Versão candidata exata: `uiautomation = 0.25.1`, licença declarada Apache-2.0. Fontes: [página versionada 0.25.1](https://docs.rs/crate/uiautomation/0.25.1), [API versionada](https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UIAutomation.html), [features](https://docs.rs/crate/uiautomation/0.25.1/features).
+- O grafo dessa versão usa `windows 0.62.2` e `windows-core 0.62.2`, versões que já aparecem no Cargo.lock da Capri. A versão 0.26.0 não deve ser escolhida neste momento: seu lockfile de documentação resolve `windows 0.101.0`/ `windows-core 0.101.0`, criando uma segunda geração de bindings Windows.
+- O Cargo.lock atual da branch inspecionada não contém `chrono`, `uiautomation` ou `uiautomation_derive`; já contém `syn 3.0.10`. A versão 0.25.1 tem dependência normal de `chrono` e `uiautomation_derive`; portanto haverá novos pacotes a resolver mesmo mantendo Windows bindings na versão atual. Não editar Cargo.lock manualmente: gerar pelo Cargo e validar com `--locked` no pipeline antes de aceitar a dependência.
+- Configuração candidata, se aprovada: `default-features = false`; não habilitar `input`, `control`, `pattern`, `dialog`, `clipboard` ou `screenshot`. Na versão 0.25.1, os recursos padrão são `input` e `control`; `control` também ativa `pattern`.
+
+### APIs versionadas verificadas
+
+- `UIAutomation::new_direct()` cria a instância sem reinicializar COM; exige COM já inicializado no thread. `element_from_handle` converte o HWND alvo em elemento UIA; `get_control_view_walker` obtém um walker da Control View.
+- `UIElement` disponibiliza getters para nome, AutomationId, tipo de controle localizado, IsPassword, bounding rectangle e IsOffscreen. A leitura de IsPassword tem de ocorrer antes de obter nome; para password, omitir nome e AutomationId do DTO.
+- `UITreeWalker::get_first_child` e `get_next_sibling` retornam `Result<UIElement>`, não `Option`. O wrapper cria UIElement a partir do ponteiro COM retornado. A implementação precisa distinguir interface nula (fim da lista) de falha do provider/stale; não usar `get_children()` sem limite porque materializa todos os filhos antes de impor o hard cap.
+- `UIAutomation`, `UIElement` e `UITreeWalker` são `!Send`/ `!Sync`. Isso é compatível com confinamento integral ao worker MTA já existente; nenhum objeto COM pode atravessar os canais para Application.
+- A API 0.25.1 lista métodos mutáveis em UIElement. Em particular, o código-fonte versionado mantém `set_focus()` sem feature gate. Desativar os recursos default reduz a superfície (teclado/patterns), mas não torna a dependência intrinsecamente read-only.
+
+### Fronteira exigida para eventual protótipo
+
+- Confinar a dependência em submódulo privado do adapter Windows; não expor `UIAutomation`, `UIElement`, `UITreeWalker`, handles ou interfaces COM fora dele.
+- Envolver elementos e walker em wrappers privados de leitura, sem `Deref`, sem conversões públicas e sem reexportar os tipos da crate. Application continua a ver somente WindowInspection/snapshots sanitizados.
+- Implementar percurso iterativo, bounded por `max_elements` e `max_depth`, com deadline/cancelamento consultados entre chamadas COM. Falha de provider, interface inválida ou excesso de limites deve retornar erro explícito e descartar o snapshot parcial.
+- Acrescentar teste estático no módulo privado que proíba chamadas de foco, teclado, mouse, menu contextual e padrões mutáveis; acrescentar teste Windows real do fluxo de leitura. Não considerar teste de fake/mock como prova end-to-end de ausência de input.
+
+### Decisão atual
+
+**Candidato condicionado, não aprovado para integração ainda.** A versão 0.25.1 tem melhor compatibilidade com o grafo atual do que 0.26.0, mas a superfície ainda inclui foco e a atualização do lockfile requer resolução Cargo real. Nenhum código UIA, dependência ou alteração no Cargo.lock foi aplicado nesta etapa. M0013 segue 0/6 AC PASS e 6/6 NOT_VERIFIED.
+
+### Referências técnicas
+
+- [UIAutomation 0.25.1 — new_direct / element_from_handle / Control View](https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UIAutomation.html)
+- [UIElement 0.25.1 — propriedades e set_focus](https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UIElement.html)
+- [UIElement 0.25.1 — código-fonte, set_focus](https://docs.rs/uiautomation/0.25.1/src/uiautomation/core.rs.html)
+- [UITreeWalker 0.25.1](https://docs.rs/uiautomation/0.25.1/uiautomation/core/struct.UITreeWalker.html)
+- [Features 0.25.1](https://docs.rs/crate/uiautomation/0.25.1/features)
+- [Lockfile de referência com windows 0.62.2](https://docs.rs/crate/uiautomation/0.25.1/source/Cargo.lock)
