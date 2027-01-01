@@ -1147,7 +1147,11 @@ mod ocr_observation_tests {
     fn service(
         inspections: Vec<WindowInspectionSnapshot>,
         lines: Vec<OcrLineSnapshot>,
-    ) -> (DesktopOcrObservationService, Arc<FakeLocalOcrPort>) {
+    ) -> (
+        DesktopOcrObservationService,
+        Arc<FakeLocalOcrPort>,
+        Arc<FakeOcrFallbackAuditPort>,
+    ) {
         let desktop_port = Arc::new(OcrTestDesktopPort {
             inspections: Mutex::new(inspections.into()),
             frame: CapturedWindowFrame {
