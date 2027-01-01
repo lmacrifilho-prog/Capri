@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod local_template_engine;
 pub mod local_template_ocr;
 
 pub mod builtin_tool_executor;
