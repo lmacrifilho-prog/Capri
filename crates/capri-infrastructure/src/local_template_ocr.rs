@@ -40,6 +40,7 @@ impl LocalTemplateOcrAdapter {
         })
     }
 
+    #[cfg(test)]
     fn with_engine_for_tests(engine: TemplateOcr) -> Result<Self, ObservationFailure> {
         let adapter = Self::new(1)?;
         let _ = adapter.engine.set(Ok(engine));
@@ -365,9 +366,9 @@ mod tests {
             height: 1,
             rgba8: vec![255, 255, 255, 255],
         };
-        assert_eq!(
+        assert!(matches!(
             crop_to_grayscale(&frame, FrameRegion::new(1, 0, 1, 1)),
             Err(ObservationFailure::InvalidRequest)
-        );
+        ));
     }
 }
