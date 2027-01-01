@@ -148,3 +148,11 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Testes locais Cargo nesta sessão: NÃO EXECUTADOS; workspace local não montado. CI remota em execução, sem conclusão observada. Working tree local: `NOT_VERIFIED`.
 - Arquivos de estado atualizados nesta sessão: `07_STATE/PROJECT_STATE.md`, `07_STATE/MISSION_BOARD.md`, `07_STATE/RISK_REGISTER.md`, esta cápsula, missão M0013, prompts de continuidade, evidência e handoff.
 - Próximo passo: reconciliar heads/PRs; consultar logs finais #1964 e #1965; somente registrar resultados comprovados. Depois revisar diffs/artefatos e continuar M0013 sem ampliar escopo nem tocar em main.
+
+
+## Reconsulta final — CI #1964 e #1967 (2027-01-01)
+
+- PR #38: GUI Windows 11 job SUCCESS, captura de janela e upload concluídos; job x64 ainda em andamento na última observação. Workflow #1964 segue `in_progress`.
+- PR #39: #1965 e #1966 canceladas; run #1967 está em andamento nos jobs Windows x64 e Windows 11, head atual da branch `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`.
+- Nenhum teste Cargo local executado; workspace não montado. Working tree local `NOT_VERIFIED`.
+- Missão ativa permanece M0013, `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Não reabrir M0012 e não mesclar PRs.
