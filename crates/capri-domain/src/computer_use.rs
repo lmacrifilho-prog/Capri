@@ -252,6 +252,7 @@ pub enum ObservationFailure {
     Unsupported,
     CaptureUnavailable,
     LowConfidence,
+    AuditUnavailable,
     ResourceLimit,
     ProviderFailure,
 }
