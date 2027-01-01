@@ -1,36 +1,41 @@
 # CONTINUIDADE — ESTADO MAIS RECENTE
 
-**Atualizado:** 2027-01-01 17:15 BRT  
-**Repositório:** `lmacrifilho-prog/Capri`  
-**Branch:** `mission/M0013-computer-use-observe`  
-**Head de código:** `3f0ccfae7d4c044570ce0af82001e3efba10ac9b`  
+**Atualizado:** 2027-01-01 (BRT)  
+**Repositório oficial:** `lmacrifilho-prog/Capri`  
+**Branch ativa:** `mission/M0013-computer-use-observe`  
+**HEAD atual:** `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (não alterar).
 
-- M0001–M0012 permanecem encerradas; M0012 está DONE somente no slice MCP por DEC-022. M0013 é a única missão ativa, 0/6 AC PASS.
-- M0013 inclui UIA, WGC e OCR local template, mas ainda não há prova end-to-end em janela real. O fallback OCR não exige nem audita razão tipada de UIA ausente/semanticamente insuficiente.
-- #1896 falhou em Clippy (import geral não usado) e RustSec (6 advisories em `ocr 0.1.6`); #1897 falhou em Rustfmt; #1898 foi cancelada antes de validar o workflow; #1899 foi cancelada após descobrir import de fixture faltante. O import está corrigido test-only no SHA acima.
-- CI #1900 (`53193458237`) está IN_PROGRESS nesse SHA: Windows x64 e RustSec/SBOM ativos; GUI skipped pelo evento push. Consulte resultado final e logs antes de qualquer promoção.
-- Não há teste local nesta sessão. Não declarar Cargo local PASS. Não mesclar PR #32, não alterar main, não reabrir missões concluídas.
+## Regras de continuidade
 
-### Próximos passos
-1. Consultar e inspecionar o resultado final de #1900.
-2. Corrigir eventuais falhas de Clippy/testes/build sem enfraquecer `#![forbid(unsafe_code)`, read-only, deny-by-default ou os limites de timeout.
-3. Tratar os seis advisories RustSec da dependência `ocr 0.1.6`; não ignorá-los. Avaliar uma engine sem essa cadeia ou uma rasterização/matcher local, sempre com grafo de dependências, licenças e hashes auditados. Não baixar pesos implicitamente.
-4. Corrigir o contrato OCR para exigir motivo tipado de fallback UIA e gravar metadado de auditoria mínimo, sem persistir texto/frame.
-5. Planejar evento PR Windows 11 em janela descartável para UIA/WGC/OCR, target stale/close, timeout e worker lifecycle. Manter ACs NOT_VERIFIED até evidência reproduzível.
+- Use somente `lmacrifilho-prog/Capri`; nunca use o snapshot antigo `macrifilho13-netizen/Capri`.
+- M0013 é a única missão ativa. Não reabrir M0001–M0012; M0012 está DONE exclusivamente para MCP, por DEC-022. Não alterar/mesclar PR #32. Não alterar `main`.
+- Antes de escrever, confirme HEAD da branch e workflow que corresponda exatamente ao SHA. Um run de SHA pai não valida HEAD posterior.
+- Preservar Rust + GPUI, `#![forbid(unsafe_code)]`, read-only, deny-by-default, sem input/clipboard mutation, scripts arbitrários, egress OCR ou retenção de frame/texto. Não suprimir gates nem inserir waivers RustSec.
+- M0013 continua 0/6 AC PASS, todos NOT_VERIFIED. A presença de código/testes não é prova de aceitação.
+
+## Estado técnico atual
+
+- UIA read-only e WGC one-frame/HWND revalidado implementados. WGC limita 16 MP/64 MiB, cursor OFF/border ON; residual `CaptureControl::stop()` faz join síncrono e não força cancelamento de driver/D3D.
+- OCR local template usa `ocr::webocr::TemplateOcr`, pool local limitada 1–2 threads e fontes do sistema.
+- Contrato do OCR: `OcrFallbackReason::NoAccessibleNameInRegion` obrigatório. Application exige árvore UIA completa; ignora apenas o nó-raiz `Window`; bloqueia se outro nó UIA com `Name` e bounds intersecta o crop, ou se um nó nomeado não tem bounds; revalida depois do OCR.
+- **Limite deliberado:** o snapshot UIA atual consulta `Name`, mas não `TextPattern`/`ValuePattern`. Não descrever o motivo atual como ausência de todo texto semântico; M0013-R3 segue OPEN até essa cobertura ser resolvida ou justificada por decisão/evidência.
+- Auditoria obrigatória via `OcrFallbackAuditPort`; SQLite schema v3 em tabela própria guarda só `timestamp_unix_ms` e `no_accessible_name_in_region`. Sem target/window/process ID, coordenadas, frame ou texto OCR. A escrita ocorre no worker bounded; erro `AuditUnavailable` impede OCR. Runtime deixa OCR desativado se o sink protegido falhar.
+- Commits: `9f5ec05` (scan exato pacote+versão); `c3ad4b7` (contrato/audit/schema v3 e testes); `fce9b19` (audit no worker); `9bfd807` (rustfmt); `97ff32c` (razão limitada a UIA Name e checksum).
+- CI #1916 falhou porque `rand` era ambíguo; cinco dos seis pacotes foram encontrados no grafo de produção Windows x64. #1927 apontou formatação no SHA intermediário e não chegou a Clippy/testes; #1928 foi cancelada; #1929 (`53197588668`) estava em andamento no SHA anterior `9bfd807`, não cobre HEAD `97ff32c`. Confirmar o run novo que valida o HEAD atual. A correção do workflow usa `cargo tree --invert "<package>@<version>"`; ainda faltam resultado de `rand@0.7.3`, SBOM e `cargo audit --deny warnings`.
+- Sem Cargo/Pwsh local. Os testes novos estão submetidos, mas ainda não executados/confirmados por CI.
+
+## Próximas etapas obrigatórias
+
+1. Consultar Actions na branch e identificar o run cujo `head_sha` seja exatamente `97ff32c36dcb4cd877bb9d21003e75afee8e64f4` (ou HEAD posterior após correções). Confirmar fmt, Clippy, testes e build Windows x64; corrigir falhas sem reduzir gates.
+2. Fechar a inspeção dos seis pares pacote/versão; gerar/validar SBOM; executar `cargo audit --deny warnings`. Os advisories de `ocr 0.1.6` não estão resolvidos; avaliar substituição da engine e licenças sem copiar código de licença ambígua.
+3. Resolver a lacuna UIA `TextPattern`/`ValuePattern` sem coletar indevidamente dados sensíveis, ou manter a razão limitada e R3 aberto até decisão técnica sustentada.
+4. Criar/usar evento PR apropriado para smoke Windows 11 em janela descartável: UIA, WGC uma frame, OCR fixture não sensível em crop explícito, stale/close, timeout/worker, fonte, escala/DPI e falsos positivos/negativos. O GUI job é skipped em evento push.
+5. Atualizar evidências, riscos, handoff e próximo prompt; manter todos os seis AC NOT_VERIFIED até prova reproduzível. Nenhum merge/PR/alteração de main está autorizado.
 
 ---
 
-## Snapshot autoritativo — 2027-01-01 17:10 BRT
-
-- Repo: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; head observado `4f4c44b8ff2e40b2b24ac733b75fb203ed1043f6`.
-- M0001–M0012 não reabrir. M0012 DONE somente no slice MCP por DEC-022. M0013 ativa, 0/6 AC PASS.
-- CI #1896 FAILURE por Clippy e RustSec; SBOM passou. #1897 CANCELLED após Rustfmt; #1898 CANCELLED durante checkout. CI #1899 IN_PROGRESS no head 4f4c44b; job GUI skipped no evento push.
-- Gate RustSec permanece aberto: seis advisories associados a `ocr 0.1.6`. Não suprimir; avaliar substituição engine com assets locais hash-pinned e egress bloqueado.
-- Fallback OCR ainda precisa de razão tipada/audit metadata para UIA ausente/insuficiente. Fontes do sistema variam; ACs todos NOT_VERIFIED.
-- Nenhum teste local foi executado. Aguardar CI #1899 e depois corrigir dependências e executar smoke GUI por evento PR válido, sem alterar main ou reabrir missões fechadas.
-
-## Prompt original e snapshots históricos
+## Prompt original e snapshots históricos## Prompt original e snapshots históricos
 
 # PROMPT DE CONTINUIDADE — CAPRI / M0013
 

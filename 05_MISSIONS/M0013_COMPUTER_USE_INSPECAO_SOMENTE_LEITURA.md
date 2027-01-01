@@ -3,7 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado inicial:** `BLOCKED`  
-**Estado atual:** `IN_PROGRESS` — branch `mission/M0013-computer-use-observe` criada a partir de `integration/M0012-browser-supply-chain`; 0/6 AC PASS até início da inspeção. M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
+**Estado atual:** `IN_PROGRESS` — branch `mission/M0013-computer-use-observe`; HEAD observado `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`; 0/6 AC PASS, todos NOT_VERIFIED. M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
 **Dependências:** M0003, M0004, M0009  
 **Peso inicial:** 1 unidade no roadmap documental.
 
@@ -99,19 +99,20 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 
 ## 11. Relatório de execução
 
-## Relatório de execução (preencher ao concluir)
+### Atualização de implementação — 2027-01-01
 
-- Data/ambiente: pendente
-- Repo/branch/commit: pendente
-- Resumo: pendente
-- Arquivos/artefatos alterados: pendente
-- Validações executadas e resultados: pendente
-- Critérios aprovados: 0/6
-- Critérios reprovados: 0
-- Critérios não verificados: 6
-- Riscos residuais: pendente
-- Decisões/CRs: pendente
-- Estado final proposto: `IN_REVIEW` ou `BLOCKED`; `DONE` somente se DoD completo.
+- **Ambiente:** alterações aplicadas por GitHub API diretamente na branch de missão; container atual sem `cargo`, `rustc` ou PowerShell local.
+- **Repo/branch/HEAD:** `lmacrifilho-prog/Capri`, `mission/M0013-computer-use-observe`, `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`.
+- **Resumo:** o fallback OCR exige `OcrFallbackReason::NoAccessibleNameInRegion`; Application valida árvore não truncada, ausência de nós UIA nomeados não-raiz na região e revalida após OCR. É obrigatório um `OcrFallbackAuditPort`; auditoria SQLite schema v3 persiste apenas timestamp e código fixo. Falha de auditoria impede OCR. A razão é intencionalmente estreita: o snapshot atual consulta `Name`, não `TextPattern`/`ValuePattern`, portanto R3 continua aberto.
+- **Arquivos alterados:** `crates/capri-domain/src/computer_use.rs`; `crates/capri-application/src/computer_use.rs`; `crates/capri-application/src/lib.rs`; `crates/capri-infrastructure/src/sqlite_tool_audit_sink.rs`; `apps/capri-desktop/src/main.rs`; workflow `.github/workflows/windows-ci.yml` (seletor exato pacote+versão).
+- **Commits:** `9f5ec051` (cargo tree pacote+versão); `c3ad4b7` (reason/audit/schema v3/tests); `fce9b19` (audit no worker bounded); `9bfd807` (rustfmt); `97ff32c` (NoAccessibleName + checksum).
+- **Testes adicionados, ainda não confirmados:** justificativa UIA existente bloqueia OCR; sink de auditoria indisponível bloqueia OCR; fluxo positivo exige registro; SQLite persiste apenas timestamp+reason code e verifica colunas da tabela.
+- **Validação observada:** CI #1927 no commit intermediário `c3ad4b7` chegou a `cargo fmt --check` e falhou por formatação; não chegou a Clippy ou testes. #1928 foi cancelada; #1929 estava em execução no SHA anterior `9bfd807`, não valida o HEAD `97ff32c`. O novo run para HEAD atual precisa confirmar fmt/Clippy/testes/build/RustSec/SBOM. Não houve teste local.
+- **Critérios:** 0/6 PASS; 0 reprovados; 6 NOT_VERIFIED.
+- **Riscos residuais:** TextPattern/ValuePattern não cobertos; engine `ocr 0.1.6` ainda apresenta seis advisories RustSec; fontes/DPI sem benchmark; timeout WGC não hard-cancel; feature upstream UIA `input` ainda compilada; nenhum ensaio end-to-end Windows 11.
+- **Decisões/CRs:** nenhuma nova decisão de produto/escopo; DEC-022 e limites read-only permanecem vinculantes.
+- **Estado proposto:** `IN_PROGRESS`; não concluir nem promover ACs.
+
 
 ## 12. Encerramento
 

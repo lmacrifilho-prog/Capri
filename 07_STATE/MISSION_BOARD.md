@@ -5,16 +5,13 @@
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
 **Decisão vigente:** CR-0001 aprovada pela DEC-022; M0012 DONE apenas para MCP e não será reaberta.  
 **M0012:** 7/7 AC PASS no slice MCP; FR-014-BROWSER foi atribuído a M0017A.  
-**M0013:** IN_PROGRESS — dependências próprias M0003/M0004/M0009 estão DONE; não depende de M0012; 0/6 AC PASS.  
+**M0013:** IN_PROGRESS, 0/6 AC PASS; branch `mission/M0013-computer-use-observe`, HEAD `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`. Fallback OCR exige `NoAccessibleNameInRegion`, verificação UIA e sink de auditoria obrigatório; limite TextPattern/ValuePattern ainda aberto. CI atual do HEAD precisa ser confirmada; run #1929 só cobre o SHA anterior. M0013 continua sem prova end-to-end em janela real.  
 **M0017A:** BLOCKED — nova missão Browser isolado, Must FR-014-BROWSER, antes de M0017.  
 **M0017:** BLOCKED — depende de M0012 (MCP), M0014, M0015, M0016 e M0017A; audita R5 e R2/R8.  
 **PR #32:** aberta/Draft/não mesclada; revisão/merge permanecem decisões separadas.  
-**Branch ativa M0013:** `mission/M0013-computer-use-observe`; HEAD deve ser consultado no início de cada sessão; o commit de código submetido à CI é `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449` (commits documentais posteriores não alteram o código). Contratos Domain/Application, worker bounded, adapter UIA, WGC de uma frame por HWND e OCR local template estão implementados/compostos. CI #1896 valida o código do commit `c9cc2d3a` e ainda está IN_PROGRESS; o job GUI Windows 11 foi skipped por evento push. Reconhecimento OCR real em janela Windows continua sem prova; 0/6 AC PASS e todos permanecem NOT_VERIFIED.  
-**Pesquisa WebView2:** Stable 159 confirmou AbortError dos três FSA no caminho renderer legacy; Dev 161 event observer em execução histórica; nada disso libera Browser.  
-**DNS/licenças:** R2/R8 e R5 seguem abertos e transferidos para M0017, sem aceite.  
 **Regra:** Browser continua indisponível/fail-closed até M0017A PASS; riscos transferidos não foram aceitos.
 
-| ID | Fase | Estado | Progresso | Dependência |
+| ID | Fase| ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
 | M0001 | P00 | DONE | 100% (6/6) | — |
 | M0002 | P00 | DONE | 100% (7/7) | M0001 |
@@ -28,7 +25,7 @@
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
 | **M0012** | **P03** | **DONE** | **100% (7/7 AC PASS) — FR-014-MCP exclusivamente; DEC-022 proíbe reabertura** | M0009, M0011 — DONE por evidência |
-| M0013 | P04 | IN_PROGRESS | contratos, worker bounded, UIA, WGC e OCR local template implementados/compostos; CI #1896 pendente, prova real UIA/WGC/OCR pendente; 0/6 AC PASS | M0003, M0004, M0009 — DONE por evidência |
+| M0013 | P04 | IN_PROGRESS | UIA/WGC/OCR local implementados; razão UIA Name tipada e auditoria SQLite v3 adicionadas; CI do HEAD 97ff32c pendente; lacuna TextPattern/ValuePattern e prova Windows real pendentes; 0/6 AC PASS | M0003, M0004, M0009 — DONE por evidência |
 | M0014 | P04 | BLOCKED | 0% | M0013, M0011 |
 | M0015 | P04 | BLOCKED | 0% | M0006, M0011, M0013 |
 | M0016 | P05 | BLOCKED | 0% | M0002, M0007, M0008 |

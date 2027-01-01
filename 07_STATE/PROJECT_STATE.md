@@ -1,17 +1,20 @@
-## Snapshot operacional — M0013 — 2027-01-01
+## Snapshot operacional — M0013 — 2027-01-01 (estado reconciliado)
 
-- Repositório de trabalho: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`. A `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`, sem alterações nesta etapa.
-- M0012 permanece DONE exclusivamente para MCP (7/7 AC PASS) por DEC-022; não reabrir. Browser FR-014-BROWSER continua separado em M0017A e bloqueado/fail-closed.
-- M0013 permanece IN_PROGRESS, 0/6 AC PASS. Dependências M0003/M0004/M0009 estão DONE.
-- Estado de código reconciliado: worker Application bounded; adapter Windows UIA read-only; captura WGC de uma frame por HWND com limites e revalidação; OCR local template já implementado e composto no runtime Windows.
-- OCR local: `LocalTemplateOcrAdapter` usa `ocr::webocr::TemplateOcr`, pool 1–2 threads, região explícita, limite de frame/bytes/área, boxes e score de similaridade. Application valida target em três estágios, bloqueia password/protected crop, árvore truncada, alteração do target/geometria e score por caractere abaixo de 0,50. Evidência: `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`.
-- Os testes de OCR Application usam ports/fakes; o teste de Infrastructure usa fonte sintética. Nenhuma prova end-to-end em janela Windows real foi executada nesta reconciliação; não promover AC com base na implementação.
-- Código submetido à CI: `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`. O commit posterior `f674c571` adicionou somente a evidência OCR; atualizações documentais posteriores não modificam o código testado.
-- CI #1896: https://github.com/lmacrifilho-prog/Capri/actions/runs/53192009715 — IN_PROGRESS na última consulta; Windows x64 executava validação workspace; RustSec/SBOM instalava ferramentas; Windows 11 GUI skipped por evento push. O run #1894 anterior falhou em Rustfmt e em seis tuplas de metadados de licença; commits `48b0fb5d` e `c9cc2d3a` corrigiram esses pontos de forma restrita, mantendo rejeição para metadado desconhecido. Não declarar #1896 verde até conclusão.
-- Restrições: `#![forbid(unsafe_code)]`, read-only, fail-closed, sem input/clipboard write/process launch arbitrário, sem egress OCR e sem retenção de frame/texto. Residual WGC: `CaptureControl::stop()` faz join síncrono; timeout não interrompe à força driver/D3D. Residual UIA upstream: feature `input` é ativada apenas para satisfazer import incondicional do upstream; Capri não reexporta inputs.
-- Próximos passos: fechar #1896; corrigir qualquer falha sem reduzir gates; executar evento PR para smoke Windows 11; provar UIA/WGC/OCR em janela descartável, com texto fixture não sensível e região explícita; medir fontes/DPI/score e documentar erros. Manter todos os AC NOT_VERIFIED até evidência.
+- Repositório: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-observe`; HEAD observado `97ff32c36dcb4cd877bb9d21003e75afee8e64f4`. `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- M0012 permanece DONE exclusivamente para MCP por DEC-022; não reabrir. PR #32 permanece Draft/aberta/não mesclada. M0003/M0004/M0009 DONE. M0013 é a única missão ativa.
+- M0013: `IN_PROGRESS`, 0/6 AC PASS; seis critérios `NOT_VERIFIED`. UIA, WGC e OCR local template estão implementados. Falta ensaio end-to-end em janela Windows real.
+- O fallback agora exige `OcrFallbackReason::NoAccessibleNameInRegion`; Application prova que nenhum nó UIA não-raiz com `Name` e geometria conhecida cruza a região; nó nomeado sem bounds falha fechado. Verificação é repetida após OCR. A árvore deve estar completa; exclusão de password continua obrigatória.
+- Limite ainda aberto: adapter/snapshot UIA usa `Name`, não consulta `TextPattern`/`ValuePattern`; o motivo atual não prova ausência de todo texto semântico acessível. M0013-R3 permanece OPEN até resolver essa lacuna.
+- Auditoria obrigatória: trait `OcrFallbackAuditPort`, escrita SQLite em worker bounded, migração schema v3 e tabela própria contendo somente timestamp e código fixo. Falha de auditoria impede OCR; se o sink protegido não abre, runtime não conecta OCR. Nenhum frame/texto/ID/coord é persistido.
+- Commits relevantes: `9f5ec05` (selector exato no scan de dependências); `c3ad4b7` (contrato/auditoria/migração); `fce9b19` (auditoria no worker); `9bfd807` (rustfmt); `97ff32c` (razão estreita para UIA Name + checksum).
+- CI: #1916 falhou no check por `rand` ambíguo; cinco pacotes foram confirmados no grafo e o sexto não foi determinado. #1927 só chegou ao `cargo fmt --check`, que apontou formatação no SHA intermediário; foi supersedida. #1928 cancelada antes da validação. #1929 estava rodando no SHA anterior `9bfd807` e não cobre o HEAD atual `97ff32c`. Novo run para o HEAD atual precisa confirmar fmt, Clippy, testes, build, seis caminhos, SBOM e cargo audit. GUI job é skipped em evento push.
+- Cargo/Pwsh local indisponíveis nesta sessão; não houve teste local. Testes novos estão apenas submetidos, ainda não confirmados por CI.
+- Riscos abertos: R3 (TextPattern/ValuePattern e verificação), R4 (fontes/DPI/score), R5 (WGC sync join), R6 (feature input upstream), R7 (seis advisories do crate `ocr 0.1.6`).
+- Preservar read-only, `#![forbid(unsafe_code)]`, fail-closed e sem enfraquecer gates. Próxima ação: validar o HEAD atual; tratar advisories sem waivers; ampliar/verificar semântica UIA; então smoke Windows 11 em evento PR. Nenhum AC pode ser promovido pela presença de código.
 
 ---
+
+## Snapshot autoritativo — DEC-022 / 2026-12-30 (America/Sao_Paulo)---
 
 ## Snapshot autoritativo — DEC-022 / 2026-12-30 (America/Sao_Paulo)
 
