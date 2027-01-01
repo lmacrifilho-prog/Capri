@@ -347,3 +347,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - x64: 307 testes workspace sem falhas; fmt, Clippy `-D warnings`, arquitetura/forbid unsafe, Release, Ollama real 1/1 e lifecycle nativo passaram. GUI: build/test, captura/upload passaram; artifact `18432106762`.
 - A correção de fila Busy/WorkerUnavailable está validada pela CI. M0013 continua IN_PROGRESS, 0/6 PASS, 6/6 NOT_VERIFIED; UIA e captura continuam pendentes.
 - Nenhum merge ou alteração de main. Cargo local NÃO EXECUTADO.
+
+
+## Snapshot — início da fatia UIA M0013 (2027-01-01)
+
+- PR #39 / CI #1965 terminou 2/2 SUCCESS; correção da fila Busy/WorkerUnavailable validada.
+- Branch de implementação ativa: mission/M0013-uia-read-only-inspection, base no HEAD da PR #39.
+- Código UIA começou, ainda NÃO VALIDADO: dependência uiautomation 0.25.1 com default features desligadas; adapter cria UIAutomation::new_direct e TreeWalker no worker COM MTA; inspect percorre árvore com limites, mascara password, sanitiza strings, valida bounds e revalida target. Capture segue Unsupported.
+- Bootstrap temporário do Cargo.lock por runner Windows em push CI #1984; run 53217528273 pendente sem jobs até a última consulta. Não há testes compilados da nova fatia.
+- Sem alterar main/PRs existentes, sem merge. M0013 0/6 AC PASS; 6/6 NOT_VERIFIED.
