@@ -3,7 +3,7 @@
 **Fase:** P04  
 **Ordem:** 12  
 **Estado:** `IN_PROGRESS` (iniciado em 2026-12-30).
-**Branch ativa:** `mission/M0013-computer-use-read-only-isolated`.
+**Branch ativa:** `mission/M0013-uia-read-only-inspection` (PR #42 Draft; base empilhada na integração limpa M0013).
 **Base de código:** `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
 **Dependências:** M0003, M0004 e M0009; M0012 não é dependência.  
 **Estado atual após DEC-022:** `IN_PROGRESS` — M0003, M0004 e M0009 estão `DONE` por evidência; esta missão não depende de M0012.  
@@ -223,3 +223,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Critérios permanecem 0/6 PASS; 0/6 FAIL; 6/6 NOT_VERIFIED. `inspect_window` e `capture_window` continuam `Unsupported`; UIA, captura nativa, OCR, integração GPUI e prova end-to-end de ausência de input/side effects ainda não demonstradas.
 - PR #37/branch antiga acumulada permanece Draft e fora da linha de integração limpa. Não usar como base. M0012 não é dependência e não foi reaberta.
 - Próximo gate: concluir e inspecionar #1964/#1965; revisar diffs e artefatos; corrigir apenas falhas observadas. Não mesclar nem alterar `main`.
+
+
+## Relatório de execução — PR #42 e falha de compilação UIA (2027-01-01)
+
+- Repo: `lmacrifilho-prog/Capri`; `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. Branch de continuação `mission/M0013-uia-read-only-inspection`; código HEAD `a2ad3e611dc80e57732e24240ef2fd39512d88f2`. PR #42 aberta/Draft, sem merge.
+- PR #42 adiciona inspeção UIA limitada no worker COM MTA, usando `uiautomation 0.25.1`. O código verifica `is_password()` antes de consultar o nome acessível, mas consulta AutomationId antes do password flag; rever minimização dos dados.
+- CI #1986 / run `53217842611` no SHA anterior `695ffeb`: FAILURE 2/2. Ambos os jobs falharam no primeiro `cargo check` com `E0432 unresolved import crate::inputs` dentro de `uiautomation 0.25.1` com default features off; workspace tests/Clippy/captura não foram concluídos.
+- Correção no SHA `a2ad3e6`: liga feature `input` para resolver import da crate e atualiza o workflow para gerar o lockfile e testar com `--locked`. CI #1988 (push) e #1989 (pull_request) estavam em execução na última consulta. Sem resultado final.
+- A feature `input` da dependência contém módulo de teclado/mouse. Busca estática do adapter não encontrou chamadas para input/foco/Invoke/Select/SetValue; a Application só expõe enumeração, inspeção e captura. Isso não elimina o risco de superfície da dependência. Não aprovar AC-05 até revisar a fronteira e impedir uso futuro.
+- `capture_window` permanece `Unsupported`; OCR e composição GPUI não foram entregues. Não há evidência end-to-end de ausência de input/side effects.
+- Testes Cargo locais NÃO EXECUTADOS (workspace local não montado). Nenhum teste do código UIA declarado PASS nesta fotografia.
+- Evidência central: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`. Estado: `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED.
