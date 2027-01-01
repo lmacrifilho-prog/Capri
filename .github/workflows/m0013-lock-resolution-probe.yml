@@ -1,0 +1,35 @@
+name: M0013 temporary Cargo.lock resolution probe
+
+on:
+  push:
+    branches:
+      - mission/M0013-computer-use-observe
+    paths:
+      - crates/capri-infrastructure/Cargo.toml
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-uia-lock:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Resolve only the pinned UIA package graph and print the exact lock diff
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo +1.100.1 update -p uiautomation --precise 0.26.0
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo could not resolve the pinned UIA package graph.' }
+          Write-Output 'LOCK_DIFF_BEGIN'
+          git --no-pager diff -- Cargo.lock
+          Write-Output 'LOCK_DIFF_END'
+          cargo +1.100.1 tree --workspace --target x86_64-pc-windows-msvc --prefix none
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo tree failed even after regenerating the UIA lock graph.' }
