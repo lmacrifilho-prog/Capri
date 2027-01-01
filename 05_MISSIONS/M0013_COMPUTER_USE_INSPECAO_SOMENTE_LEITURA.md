@@ -252,3 +252,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Job Windows x64 `164791500836` permanece `in_progress`; validação do workspace/lifecycle ainda ativa; logs indisponíveis com `BlobNotFound`.
 - Estado da run permanece `in_progress`; aguardar conclusão e inspeção do x64 antes de fechar a correção da fila.
 - Não alterar `main`, não mesclar ou mover PRs de Draft, não iniciar UIA nesta etapa.
+
+
+## Encerramento do gate CI #1965
+
+- Run #1965 / `53213119464`, tentativa 3, SHA de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`: **completed / success, 2/2 jobs**.
+- Windows x64 `164791500836`: fmt, Clippy `-D warnings`, arquitetura/forbid unsafe, 307 testes workspace (0 falhas), Release build, Ollama real 1/1 e lifecycle de janela SUCCESS.
+- Windows 11 GUI `164791500395`: SUCCESS, incluindo capturas e upload do artifact `18432106762`; digest `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`.
+- A correção Busy/WorkerUnavailable está validada por CI no SHA informado. Os 16 commits seguintes na branch PR #39 são documentação Markdown apenas.
+- A implementação UIA ainda não foi iniciada. Próxima tarefa é criar branch separada da PR #39 e implementar o slice UIA read-only, mantendo todos objetos COM/UIA no worker MTA; antes, gerar Cargo.lock pelo Cargo em Windows (não editá-lo manualmente) e passar CI x64/Windows 11.
+- M0013 mantém 0/6 AC PASS e 6/6 NOT_VERIFIED. Testes Cargo locais NÃO EXECUTADOS. Main não alterada; PRs #38/#39/#40 continuam Draft e sem merge.
