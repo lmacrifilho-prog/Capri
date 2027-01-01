@@ -1,55 +1,33 @@
 # Prompt de continuidade — M0013
 
-Trabalhe exclusivamente em https://github.com/lmacrifilho-prog/Capri, branch mission/M0013-computer-use-read-only-isolated, base mission/M0009-controlled-tool-execution (5284c50a5e525fe2db7d963769384f17390ed964). Não use a branch antiga mission/M0013-computer-use-read-only-independent-base como origem de PR: ela contém 110 commits e alterações de outras missões.
+Trabalhe exclusivamente em https://github.com/lmacrifilho-prog/Capri. Não use `macrifilho13-netizen/Capri` como repositório de trabalho.
 
-Missão: M0013 — Computer Use — inspeção somente leitura.
-Estado: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.
+## Estado verificado em 2027-01-01
 
-Antes de escrever:
-1. Confirme HEAD da branch, base M0009, main e PRs.
-2. Consulte a CI desta branch e os logs finais.
-3. Não use CI #1958 (run 53210056603) da branch antiga como evidência da branch isolada.
-4. Preserve o estado de todas as missões concluídas; não reabra M0012.
-5. Só abra Draft PR para M0009 depois de SUCCESS integral no Windows x64 e revisão do diff.
+- Missão ativa única: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- Branch: `mission/M0013-uia-read-only-inspection`. Código HEAD observado pela CI #1989: `a2ad3e611dc80e57732e24240ef2fd39512d88f2`; commit documental `bf7244db80292ae43623307396090ec5a6556db0`.
+- PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`. PR #38/#39 permanecem Draft; #41 é uma tentativa paralela com CI falha e não deve ser adotada como branch de trabalho.
+- M0003, M0004 e M0009 são dependências concluídas; M0012 não é dependência e não deve ser reaberta.
 
-Código já presente:
-- Domain: contratos, snapshots, IDs opacos, hard limits, password redaction, frame BGRA com zeroização.
-- Application: ReadOnlyDesktopPort, validação, deadlines/cancelamento e testes fake.
-- Infrastructure: worker COM MTA e enumeração/revalidação de janelas.
-- inspect_window e capture_window seguem explicitamente Unsupported.
+## Código e evidência atuais
 
-Pendências reais:
-- UIA read-only no worker sem expor COM/UIElement/HWND à Application.
-- Captura transitória BGRA com buffer/tempo limitados e descarte/zeroização.
-- Stale target, provider failure, timeout, cancelamento, queue-full e teste Windows de ausência de input/side effects.
-- Integração de composition root GPUI, se aplicável ao escopo aprovado.
+- A PR #42 contém worker COM MTA e inspeção UIA limitada com `uiautomation 0.25.1`; objetos COM/UIA não atravessam a fronteira Application.
+- CI #1986 falhou 2/2 no SHA `695ffeb`, no primeiro `cargo check`, com `E0432 unresolved import crate::inputs` da dependência. A suíte do workspace, Clippy e captura não foram executados nesse run.
+- O SHA `a2ad3e6` habilita a feature `input` para resolver esse defeito e usa `cargo generate-lockfile` + `cargo check --locked`. CI #1988 (push) e #1989 (PR) estavam em execução; consultar o estado final antes de mudar código.
+- A feature `input` habilita APIs de teclado/mouse na dependência. O adapter atual não contém chamadas de input e não as reexporta; tratar a superfície extra como risco aberto e investigar patch upstream/local que elimine a feature sem enfraquecer read-only.
+- Revisão estática pendente: `get_automation_id()` é chamado antes de `is_password()`; decidir supressão de AutomationId em controles password. Corrigir comentário obsoleto que diz UIA Unsupported.
+- `capture_window` continua Unsupported; OCR, composição GPUI e prova em janela real sem side effects ainda ausentes.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`.
 
-Não adicionar dependências sem revisão de API/features/licença/manutenção e teste. Preservar Rust + GPUI, forbid(unsafe_code), deny-by-default, fail-closed e sem execução de scripts. Não adicionar foco, click, teclado, Invoke, Select ou SetValue ao modo OBSERVE. Não promover AC por documentação, mocks ou build isolado.
+## Próximos passos obrigatórios
 
-Ao final: atualizar evidências M0013 por AC, board, project state, risk register e este prompt. Não alterar main nem fazer merge.
+1. Consultar PR #42 e runs #1988/#1989 no HEAD atual. Examinar logs, checks, testes e artefatos; não usar resultados de runs em SHAs anteriores como evidência do HEAD atual.
+2. Se a feature `input` continuar necessária, avaliar solução de dependência controlada/patch para manter teclado/mouse ausentes do build. Não chamar nem reexportar essas APIs. Criar teste/checagem estática para o caminho OBSERVE.
+3. Incorporar exatamente o Cargo.lock gerado pelo Cargo e remover o bootstrap temporário; executar CI locked 2/2 no HEAD final.
+4. Rever AutomationId em password controls, comentário do adapter, stale HWND, provider failure/null boundary, limites, timeout/cancelamento e runtime UIA real. Planejar captura limitada só após UIA estável.
+5. Atualizar evidências por AC e documentos de estado, sempre com SHA/run/target real.
 
+## Restrições
 
-## Atualização de continuidade — 2027-01-01
-
-- CI #1958 / run 53210056603 concluiu SUCCESS no Windows x64 para o snapshot b6ef5c0. Os nove blobs de código/manifests/lockfile na branch isolada têm SHA idêntico. #1958 é evidência adicional do mesmo conteúdo, mas não substitui a CI #1960 da branch isolada.
-- CI #1960 / run 53211896579, commit 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09, continua in_progress; job x64 164782436345 em validação, GUI 164782437965 skipped por push.
-- PR #37 está na branch antiga contaminada; não usar essa PR como integração limpa. Não abrir PR da branch isolada antes do x64 SUCCESS de #1960.
-- M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED; Inspect/Capture continuam Unsupported.
-
-
-## Continuidade — PR #38/#39 (2027-01-01)
-
-- Estado permanece `IN_PROGRESS`; 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
-- PR #38: `mission/M0013-computer-use-read-only-isolated`, head de código `246057218530243df0738c1962e5cb8cd51e60cf`, base M0009; CI #1964 / run `53212481787` ainda `in_progress` na última consulta (x64 e Windows 11 GUI).
-- PR #39: `fix/M0013-worker-queue-contention`, head de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`, empilhada sobre #38; CI #1965 / run `53213119464` ainda `in_progress` (x64 e Windows 11 GUI).
-- Correção #39: `Full` → `Busy` sem inutilizar worker; `Disconnected` → `WorkerUnavailable` e indisponibilidade; dois testes unitários. Validar logs finais antes de aceitar.
-- Nenhum teste Cargo local foi executado neste ciclo; workspace não montado. Nenhum AC foi promovido.
-- Próximo passo: atualizar o estado real dos runs; inspecionar jobs/logs/artefatos; revisar diffs; continuar a mesma M0013. Não reabrir M0012, não usar PR #37 como origem limpa, não mesclar nem tocar em `main`.
-
-
-## Última fotografia de CI — 2027-01-01
-
-- PR #38 / #1964: job Windows 11 GUI SUCCESS, incluindo captura e upload; job Windows x64 ainda in_progress.
-- PR #39 / #1967: ambos os jobs Windows x64 e Windows 11 ainda in_progress; #1965 e #1966 canceladas.
-- Não houve teste Cargo local nesta sessão. M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED.
-- Próximo passo: atualizar os resultados finais das duas CI e inspecionar artefatos/logs antes de promover qualquer AC.
+Preservar Rust + GPUI, Domain/Application/Infrastructure/Desktop, `#![forbid(unsafe_code)]`, Policy Engine deny-by-default e fail-closed. Não adicionar foco/clique/teclado/mouse/Invoke/Select/SetValue ao modo OBSERVE; não executar scripts; não ampliar para missões posteriores. Não alterar `main`, não mesclar, não mover PR Draft para Ready e não reabrir missões concluídas. Cargo local não foi executado nesta sessão porque o workspace local não está montado. Não promover AC por mocks, diffs ou CI incompleta.
