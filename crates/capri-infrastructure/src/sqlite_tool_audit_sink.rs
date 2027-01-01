@@ -760,10 +760,16 @@ mod tests {
         let sink = SqliteToolAuditSink::new(connection).unwrap();
         let connection = sink.connection.lock().unwrap();
         let tool_events: i64 = connection
-            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM tool_audit_events", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         let ocr_events: i64 = connection
-            .query_row("SELECT COUNT(*) FROM ocr_fallback_audit_events", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM ocr_fallback_audit_events",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let migration_count: i64 = connection
             .query_row(
