@@ -132,12 +132,8 @@ impl WindowsReadOnlyDesktopAdapter {
         let (reply_sender, reply_receiver) = mpsc::channel();
         let command = build(reply_sender, context.clone());
 
-        match self.sender.try_send(command) {
-            Ok(()) => {}
-            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
-                self.unavailable.store(true, Ordering::Release);
-                return Err(DesktopAdapterFailure::WorkerUnavailable);
-            }
+        if let Err(error) = self.sender.try_send(command) {
+            return Err(classify_queue_send_error(error, &self.unavailable));
         }
 
         loop {
@@ -159,6 +155,19 @@ impl WindowsReadOnlyDesktopAdapter {
                     return Err(DesktopAdapterFailure::WorkerUnavailable);
                 }
             }
+        }
+    }
+}
+
+fn classify_queue_send_error<T>(
+    error: TrySendError<T>,
+    unavailable: &AtomicBool,
+) -> DesktopAdapterFailure {
+    match error {
+        TrySendError::Full(_) => DesktopAdapterFailure::Busy,
+        TrySendError::Disconnected(_) => {
+            unavailable.store(true, Ordering::Release);
+            DesktopAdapterFailure::WorkerUnavailable
         }
     }
 }
@@ -394,6 +403,34 @@ fn validate_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_worker_queue_rejects_request_without_poisoning_adapter() {
+        let (sender, _receiver) = mpsc::sync_channel(1);
+        sender.try_send(()).unwrap();
+        let unavailable = AtomicBool::new(false);
+
+        let error = sender.try_send(()).unwrap_err();
+        assert_eq!(
+            classify_queue_send_error(error, &unavailable),
+            DesktopAdapterFailure::Busy
+        );
+        assert!(!unavailable.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn disconnected_worker_queue_marks_adapter_unavailable() {
+        let (sender, receiver) = mpsc::sync_channel::<()>(1);
+        drop(receiver);
+        let unavailable = AtomicBool::new(false);
+
+        let error = sender.try_send(()).unwrap_err();
+        assert_eq!(
+            classify_queue_send_error(error, &unavailable),
+            DesktopAdapterFailure::WorkerUnavailable
+        );
+        assert!(unavailable.load(Ordering::Acquire));
+    }
 
     #[test]
     fn filetime_conversion_rejects_pre_unix_and_zero_timestamps() {

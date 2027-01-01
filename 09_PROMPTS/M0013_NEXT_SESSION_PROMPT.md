@@ -35,3 +35,21 @@ Ao final: atualizar evidências M0013 por AC, board, project state, risk registe
 - CI #1960 / run 53211896579, commit 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09, continua in_progress; job x64 164782436345 em validação, GUI 164782437965 skipped por push.
 - PR #37 está na branch antiga contaminada; não usar essa PR como integração limpa. Não abrir PR da branch isolada antes do x64 SUCCESS de #1960.
 - M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED; Inspect/Capture continuam Unsupported.
+
+
+## Continuidade — PR #38/#39 (2027-01-01)
+
+- Estado permanece `IN_PROGRESS`; 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
+- PR #38: `mission/M0013-computer-use-read-only-isolated`, head de código `246057218530243df0738c1962e5cb8cd51e60cf`, base M0009; CI #1964 / run `53212481787` ainda `in_progress` na última consulta (x64 e Windows 11 GUI).
+- PR #39: `fix/M0013-worker-queue-contention`, head de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`, empilhada sobre #38; CI #1965 / run `53213119464` ainda `in_progress` (x64 e Windows 11 GUI).
+- Correção #39: `Full` → `Busy` sem inutilizar worker; `Disconnected` → `WorkerUnavailable` e indisponibilidade; dois testes unitários. Validar logs finais antes de aceitar.
+- Nenhum teste Cargo local foi executado neste ciclo; workspace não montado. Nenhum AC foi promovido.
+- Próximo passo: atualizar o estado real dos runs; inspecionar jobs/logs/artefatos; revisar diffs; continuar a mesma M0013. Não reabrir M0012, não usar PR #37 como origem limpa, não mesclar nem tocar em `main`.
+
+
+## Última fotografia de CI — 2027-01-01
+
+- PR #38 / #1964: job Windows 11 GUI SUCCESS, incluindo captura e upload; job Windows x64 ainda in_progress.
+- PR #39 / #1967: ambos os jobs Windows x64 e Windows 11 ainda in_progress; #1965 e #1966 canceladas.
+- Não houve teste Cargo local nesta sessão. M0013 permanece 0/6 AC PASS e 6/6 NOT_VERIFIED.
+- Próximo passo: atualizar os resultados finais das duas CI e inspecionar artefatos/logs antes de promover qualquer AC.

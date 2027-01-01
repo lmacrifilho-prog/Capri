@@ -1,44 +1,70 @@
-# PROMPT DE CONTINUIDADE — CAPRI / REVISÃO FORMAL M0011
+# PROMPT DE CONTINUIDADE — CAPRI / M0013 COMPUTER USE READ-ONLY
 
-Reconcilie o estado real no GitHub antes de qualquer edição; outros agentes podem atuar simultaneamente. Preserve toda alteração concorrente e use SHA esperado ao atualizar refs.
+Você está iniciando um chat novo, sem acesso ao histórico da conversa anterior. Use este prompt como cápsula inicial e reconcilie tudo no GitHub antes de escrever.
 
-## Snapshot validado em 2026-12-24
+## Repositório e autoridade
 
-- Repositório: https://github.com/lmacrifilho-prog/Capri
-- Branch: `mission/M0011-agent-orchestration`.
-- Commit de código validado: `5638c50e8d18983f0640762a092e268dd3ec243b`.
-- CI PR #13 / run #1220 / ID `51604853499`: **2/2 SUCCESS** (Windows x64 e Windows 11 Enterprise ARM64 host / x64 target), Rust/Cargo 1.100.1.
-- Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90, skill_catalog_import 1 — **286/286 testes por target**.
-- Rustfmt, Clippy `-D warnings`, workspace tests e Release build passaram nos dois ambientes.
-- Quatro testes novos passaram: três de hierarquia pai-filho e um de watchdog/deadline real do runner.
-- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming `/api/chat`: 1/1 PASS no x64.
-- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316); ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`.
-- Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar individuais e Retomar separados, nenhum acionado.
-- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-01..07 **7/7 PASS**, com AC-02 reancorado no CI #1220.
-- Main: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- PR #13: aberta, Draft, não mesclada, base `mission/M0009-controlled-tool-execution`.
-- M0011: **IN_REVIEW**, não DONE. B-008 continua GATED. M0012 não iniciada.
+Trabalhe exclusivamente em https://github.com/lmacrifilho-prog/Capri (owner/repo: `lmacrifilho-prog/Capri`). **Não use `macrifilho13-netizen/Capri` como repositório de trabalho.** Não altere `main`, não faça merge, não publique release e não mova PR para Ready sem aprovação humana explícita.
 
-## Próximo gate obrigatório
+Produto: Capri 1.0, arquitetura Rust + GPUI, camadas Domain → Application → Infrastructure, apresentadas pelo Desktop GPUI. Preservar `#![forbid(unsafe_code)]`, Policy Engine deny-by-default, fail-closed, menor privilégio e ausência de execução arbitrária de scripts. M0013 é estritamente observacional; não adicionar foco, clique, teclado, Invoke, Select, SetValue ou qualquer ação mutável. Windows 10 22H2 é alvo de compatibilidade; Windows 11 é alvo secundário.
 
-Fazer revisão formal independente do diff/PR #13 e reconciliar comentários/findings. A CI #1220 valida o código até `5638c50`; se houver qualquer commit de código posterior, executar nova CI 2/2 antes de preservar os PASS afetados. Documentação Markdown posterior não invalida a CI de código.
+## Missão e dependências
 
-Antes de editar:
-1. Consultar PR #13, HEAD da branch, base, main, reviews, comentários e CI atual.
-2. Conferir se todos os commits posteriores ao código validado são exclusivamente Markdown.
-3. Se outro agente moveu a branch, reconciliar o diff antes de qualquer escrita.
+Missão ativa: **M0013 — Computer Use — inspeção somente leitura**. Tipo de handoff: `MISSION_INCOMPLETE`. Estado: `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Não iniciar outra missão no mesmo ciclo.
 
-## Limites técnicos e riscos residuais
+Dependências M0003, M0004 e M0009 estão concluídas por evidência persistente. M0012 não é dependência e não deve ser reaberta.
 
-- O runner usa paralelismo limitado para tarefas independentes de leitura; capacidades mutáveis/rede/desktop são exclusivas.
-- Scheduler mantém tarefas-filhas elegíveis após o sucesso do pai e bloqueia após falha; deadline é aplicado por watchdog durante execução.
-- Cancelamento é cooperativo. Worker ativo só é terminalizado quando o executor confirma encerramento; sem kill forçado.
-- Journal e checkpoint são stores SQLite separados; audit-before-checkpoint, replay idempotente e restore fail-closed mitigam, mas não removem completamente o risco de atomicidade entre arquivos.
-- B-008 permanece GATED; não criar grants Sensitive/Destructive nem ativar capacidades sensíveis.
+Leia antes de editar: `AGENTS.md`, `AI_RULES.md`, `README.md`, `QUICK_REFERENCE.md`, `01_GOVERNANCE/OPERATING_CONTRACT.md`, `DEFINITION_OF_DONE.md`, `SECURITY_RULES.md`, `HUMAN_APPROVALS.md`, `DECISION_LOG.md`, `02_PRODUCT/PRODUCT_VISION.md`, `V1_SCOPE.md`, `REQUIREMENTS.md`, `03_ARCHITECTURE/ARCHITECTURE_PRINCIPLES.md`, `04_ROADMAP/ROADMAP.md`, `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `CURRENT_CONTEXT.md`, `RISK_REGISTER.md`, `BACKLOG.md`, a ficha M0013 e o handoff mais recente em `07_STATE/HANDOFFS/`.
 
-## Governança
+## Fotografia remota observada em 2027-01-01
 
-- Não converter a PR #13 de Draft para Ready.
-- Não fazer merge, não alterar main, base da PR ou visibilidade do repositório sem autorização humana explícita.
-- Não iniciar M0012 automaticamente. O próximo gate é revisão independente formal e decisão humana da PR #13.
-- Findings devem registrar gravidade, arquivo/linha, reprodução, impacto e correção mínima. Não enfraquecer controles para obter PASS.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`; sem alteração nesta sessão.
+- PR #38: Draft, branch `mission/M0013-computer-use-read-only-isolated`, base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`), head `246057218530243df0738c1962e5cb8cd51e60cf`. O diff listado tem 23 arquivos, restritos à integração M0013 e suas evidências.
+- CI #1964 / run `53212481787`: valida a PR #38; jobs Windows x64 MSVC/Rust 1.100.1 e Windows 11 Enterprise GUI estavam `in_progress` na última consulta. Nenhum resultado final foi visto.
+- PR #39: Draft, branch `fix/M0013-worker-queue-contention`, empilhada sobre a branch da PR #38, head `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`. O diff contém 2 arquivos: aplicação e adapter Windows.
+- CI #1965 / run `53213119464`: valida a PR #39; jobs Windows x64 e Windows 11 GUI estavam `in_progress` na última consulta. Nenhum resultado final foi visto.
+- PR #39 altera a semântica de erro da fila bounded: fila cheia → `DesktopAdapterFailure::Busy` sem marcar o worker indisponível; canal desconectado → `WorkerUnavailable` e marca indisponibilidade. Dois testes unitários cobrem esses resultados.
+- PR #37 permanece Draft na branch anterior acumulada (110 commits/39 arquivos reportados no diagnóstico da missão); não usar como origem limpa. Não alterar PRs não relacionadas (#32, #34, #35).
+- A branch #39 já recebeu commits documentais de estado/evidência nesta sessão. Confirme o HEAD atual; o SHA acima é o snapshot do código submetido ao CI, não necessariamente o HEAD após os commits Markdown.
+- Working tree local e comandos Cargo locais: `NOT_VERIFIED` / NÃO EXECUTADOS. O workspace não foi montado neste ambiente.
+
+## Situação funcional conhecida
+
+- Domain: contratos de observação, snapshots, IDs opacos, limites e proteção de dados sensíveis.
+- Application: `ReadOnlyDesktopPort`, validações, deadlines/cancelamento e testes com fake adapter.
+- Infrastructure: worker COM MTA, enumeração e revalidação de janelas.
+- `inspect_window` e `capture_window` continuam `Unsupported`. Ainda faltam UI Automation real em modo read-only, captura nativa transitória, OCR, integração GPUI e prova end-to-end de ausência de input/side effects.
+- A correção #39 não conclui nenhum AC. CI iniciada não é PASS.
+
+## Primeiro passo obrigatório
+
+1. Consultar `main`, branches, PRs #37/#38/#39, bases/heads, changed files, reviews e histórico.
+2. Consultar novamente runs #1964 e #1965. Quando concluídos, obter jobs, logs e artefatos; distinguir x64 e Windows 11 GUI. Se ainda estiverem em execução, não duplicar workflow nem registrar resultado.
+3. Revisar os diffs contra M0009 e entre PRs; garantir que #38 continue somente M0013 e que #39 continue somente a correção da fila mais seus documentos de estado.
+4. Se houver falha, corrigir apenas o erro observado e reexecutar os testes aplicáveis. Não relaxar lint, testes, Policy Engine ou segurança para obter verde.
+5. Retomar a implementação read-only pendente somente depois da reconciliação e validação da correção da fila. UIA/COM/HWND permanecem encapsulados em Infrastructure; nenhum `unsafe` nem input mutável. Verificar dependências, APIs e licenças antes de adicionar crate.
+
+## Critérios de aceitação da M0013
+
+- AC-M0013-01: read-only não envia input nem altera estado externo.
+- AC-M0013-02: alvos/janelas identificados por evidência atual.
+- AC-M0013-03: falha de UIA/captura produz estado explícito.
+- AC-M0013-04: dados minimizados e não persistidos além da política.
+- AC-M0013-05: capability read-only não contém APIs de mutação.
+- AC-M0013-06: testes provam inacessibilidade de ações mutáveis.
+
+Todos seguem `NOT_VERIFIED`. Não promover AC com base em mocks, inspeção estática, compilação isolada ou CI sem prova correspondente. Só marcar `DONE` quando DoD estiver satisfeito e cada critério tiver evidência direta revisável.
+
+## Encerramento deste ciclo
+
+Atualizar missão, `PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, evidências por AC quando existentes, `CURRENT_CONTEXT.md`, handoff novo e este `NEXT_SESSION_PROMPT.md`. Manter backlog/decision log inalterados quando não houver mudança real. Registrar separadamente FEITO, TENTADO, FALHOU, BLOQUEADO e NÃO EXECUTADO. Não tocar em `main` nem mesclar PRs; preservar aprovação humana.
+
+
+## Estado mais recente — após CI #1964/#1967 (2027-01-01)
+
+- PR #38 / CI #1964: Windows 11 GUI job terminou SUCCESS, com captura de janela e upload; Windows x64 job permanece in_progress, portanto a run inteira não concluiu.
+- PR #39 / CI #1967: head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`; Windows x64 e Windows 11 continuam in_progress após setup/checkout/toolchain, com validação/build em execução.
+- PR #39 permanece Draft; PR #38 permanece Draft. Não mesclar e não alterar main.
+- #1965 e #1966 foram cancelados devido a atualizações posteriores da branch; não os classificar como PASS.
+- Nenhum teste Cargo local foi executado nesta sessão; workspace local não estava disponível. Os logs da run #1964 retornaram BlobNotFound no endpoint consultado.
+- M0013 segue IN_PROGRESS: 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA/captura real em Computer Use continuam incompletas. Primeiro passo do próximo ciclo: obter estados finais e logs/artefatos de #1964/#1967.

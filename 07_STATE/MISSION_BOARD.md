@@ -285,3 +285,18 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - CI #1958 concluiu SUCCESS no Windows x64 para o mesmo conteúdo dos nove blobs de código/manifests/lockfile; GUI foi skipped por push.
 - CI #1960 da branch isolada está `in_progress`; job Windows x64 em validação. Não abrir PR da branch isolada antes de SUCCESS x64.
 - Estado: M0013 `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Inspect/Capture ainda `Unsupported`.
+
+
+## M0013 — fotografia após PR #38/#39 (2027-01-01 — fotografia remota atualizada)
+
+- **Ativa:** M0013, `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`.
+- **PR #38:** Draft; branch limpa `mission/M0013-computer-use-read-only-isolated` sobre M0009; head `246057218530243df0738c1962e5cb8cd51e60cf`; CI #1964 em execução nos jobs Windows x64 e Windows 11.
+- **PR #39:** Draft; correção empilhada `fix/M0013-worker-queue-contention`, head `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; fila cheia separada de falha do worker; CI #1965 em execução nos jobs Windows x64 e Windows 11.
+- Não usar PR #37/branch antiga como origem de integração. Não alterar `main` (`4940282a88f95b113654cf379df26d96cdd484f2)); não mesclar PRs. Próximo gate: conclusão e inspeção de #1964/#1965, seguida de revisão do diff e retomada da implementação read-only ainda ausente.
+
+
+### Reconsulta CI #1964/#1967 — 2027-01-01
+
+- PR #38 / #1964: Windows 11 GUI job **SUCCESS**, incluindo captura e upload; x64 ainda `in_progress`, workflow geral `in_progress`.
+- PR #39 / #1967: Windows x64 e Windows 11 ainda `in_progress`; PR #39 permanece Draft. Runs #1965 e #1966 foram cancelados, não aprovados.
+- M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED; não promover critérios por build/smoke genérico.

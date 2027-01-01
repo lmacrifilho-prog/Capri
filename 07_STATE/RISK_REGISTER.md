@@ -284,3 +284,22 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R2 permanece OPEN: 0/6 AC PASS; 6/6 NOT_VERIFIED até testes Windows end-to-end e evidências por critério.
 - M0013-R3: a nova branch `mission/M0013-computer-use-read-only-isolated` elimina o diff acumulado da origem antiga (1 commit/22 arquivos M0013 contra M0009). A PR #37 ainda aponta para a branch antiga e permanece Draft; manter o gate de não merge. Estado: **MITIGATED FOR CLEAN INTEGRATION PATH — LEGACY PR QUARANTINED**.
 - CI #1958 é SUCCESS no conteúdo de código idêntico; CI #1960 ainda aguarda sua conclusão independente no branch limpo.
+
+
+## M0013 — atualização após PR #38/#39 (2027-01-01 — fotografia remota atualizada)
+
+| ID | Risco | Mitigação/evidência | Estado |
+|---|---|---|---|
+| M0013-R4 | Fila bounded cheia confundida com falha permanente do worker pode desabilitar observação válida sob concorrência. | PR #39 separa `TrySendError::Full` (`Busy`, sem alterar indisponibilidade) de `Disconnected` (`WorkerUnavailable`, marca indisponibilidade) e adiciona testes unitários para ambos. CI #1965 ainda `in_progress`; validar Windows x64/Windows 11 e logs antes de fechar o risco. | MITIGATION IMPLEMENTED — VALIDATION PENDING |
+
+- PR #38 / CI #1964 também permanece em execução. A CI iniciada não é evidência de sucesso.
+- M0013-R1 permanece OPEN: UIA/captura reais não implementadas.
+- M0013-R2 permanece OPEN: evidência end-to-end de ausência de input/side effects ainda não produzida; 0/6 AC PASS.
+- M0013-R3 permanece MITIGATED FOR CLEAN INTEGRATION PATH: PR #38 isolada sobre M0009; PR #37 legada continua Draft e quarantined.
+
+
+## Reconsulta CI #1964/#1967 — 2027-01-01
+
+- M0013-R4 continua com mitigação de código implementada na PR #39; validação completa da correção depende do run #1967, ainda em andamento nos dois jobs.
+- Run #1964 da PR #38: Windows 11 GUI job concluiu SUCCESS com captura/upload; Windows x64 permanece em andamento. CI completa pendente.
+- #1965 e #1966 foram canceladas; não são evidência de sucesso.
