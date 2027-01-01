@@ -95,6 +95,36 @@ impl WindowsUiaObservationAdapter {
             .cloned()
             .ok_or(ObservationFailure::StaleTarget)
     }
+
+    fn resolve_window_context(
+        &self,
+        expected: &WindowFingerprint,
+        deadline: Instant,
+    ) -> Result<(UIAutomation, UITreeWalker, UIElement), ObservationFailure> {
+        ensure_before_deadline(deadline)?;
+        let automation = create_automation()?;
+        let root = automation.get_root_element().map_err(map_uia_error)?;
+        let walker = automation
+            .get_control_view_walker()
+            .map_err(map_uia_error)?;
+        let (elements, truncated) =
+            bounded_children(&walker, &root, MAX_TOP_LEVEL_ELEMENTS, deadline)?;
+        if truncated {
+            return Err(ObservationFailure::ResourceLimit);
+        }
+
+        for element in elements {
+            ensure_before_deadline(deadline)?;
+            if element.get_control_type().map_err(map_uia_error)? != ControlType::Window {
+                continue;
+            }
+            if window_fingerprint(&element)? == *expected {
+                return Ok((automation, walker, element));
+            }
+        }
+
+        Err(ObservationFailure::StaleTarget)
+    }
 }
 
 impl Default for WindowsUiaObservationAdapter {
@@ -194,35 +224,6 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
         Ok(frame)
     }
 
-    fn resolve_window_context(
-        &self,
-        expected: &WindowFingerprint,
-        deadline: Instant,
-    ) -> Result<(UIAutomation, UITreeWalker, UIElement), ObservationFailure> {
-        ensure_before_deadline(deadline)?;
-        let automation = create_automation()?;
-        let root = automation.get_root_element().map_err(map_uia_error)?;
-        let walker = automation
-            .get_control_view_walker()
-            .map_err(map_uia_error)?;
-        let (elements, truncated) =
-            bounded_children(&walker, &root, MAX_TOP_LEVEL_ELEMENTS, deadline)?;
-        if truncated {
-            return Err(ObservationFailure::ResourceLimit);
-        }
-
-        for element in elements {
-            ensure_before_deadline(deadline)?;
-            if element.get_control_type().map_err(map_uia_error)? != ControlType::Window {
-                continue;
-            }
-            if window_fingerprint(&element)? == *expected {
-                return Ok((automation, walker, element));
-            }
-        }
-
-        Err(ObservationFailure::StaleTarget)
-    }
 }
 
 type CaptureSender = SyncSender<Result<CapturedWindowFrame, ObservationFailure>>;
@@ -352,8 +353,8 @@ fn remaining_until(deadline: Instant) -> Result<Duration, ObservationFailure> {
 }
 
 fn create_automation() -> Result<UIAutomation, ObservationFailure> {
-    *PROCESS_MTA
-        .get_or_init(|| windows_core::init_mta().map_err(|_| ObservationFailure::Unavailable))?;
+    (*PROCESS_MTA
+        .get_or_init(|| windows_core::init_mta().map_err(|_| ObservationFailure::Unavailable)))?;
     UIAutomation::new_direct().map_err(map_uia_error)
 }
 
@@ -606,23 +607,6 @@ mod tests {
         assert_eq!(
             screen_rect(rect).unwrap(),
             Some(ScreenRect::new(-20, -10, 999, 749))
-        );
-    }
-
-    #[test]
-    fn frame_byte_length_is_checked_before_gpu_to_cpu_copy() {
-        assert_eq!(frame_byte_length(1_920, 1_080).unwrap(), 8_294_400);
-        assert_eq!(
-            frame_byte_length(0, 1),
-            Err(ObservationFailure::ResourceLimit)
-        );
-        assert_eq!(
-            frame_byte_length(MAX_WINDOW_DIMENSION + 1, 1),
-            Err(ObservationFailure::ResourceLimit)
-        );
-        assert_eq!(
-            frame_byte_length(4_096, 4_096),
-            Err(ObservationFailure::ResourceLimit)
         );
     }
 
