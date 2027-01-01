@@ -98,29 +98,7 @@ try {
         }
         $source = Get-Content -LiteralPath $sourcePath -Raw
         $source = [regex]::Replace($source, '(?s)/\*.*?\*/', '')
-        $source = [regex]::Replace($source, '(?m)^\s*//.*
-        "crates\capri-domain\src\lib.rs",
-        "crates\capri-application\src\lib.rs",
-        "crates\capri-infrastructure\src\lib.rs",
-        "apps\capri-desktop\src\lib.rs",
-        "apps\capri-desktop\src\main.rs"
-    )
-    foreach ($relativePath in $unsafeRoots) {
-        $sourcePath = Join-Path $RepoRoot $relativePath
-        if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
-            throw ("Raiz de crate ausente: {0}." -f $relativePath)
-        }
-        $source = Get-Content -LiteralPath $sourcePath -Raw
-        if ($source -notmatch '(?m)^#!\[forbid\(unsafe_code\)\]') {
-            throw ("A raiz {0} não proíbe unsafe_code." -f $relativePath)
-        }
-    }
-    Write-Host "PASS: todos os crates Capri proíbem unsafe_code."
-}
-finally {
-    Pop-Location
-}
-, '')
+        $source = [regex]::Replace($source, '(?m)^\s*//.*$', '')
         foreach ($pattern in $forbiddenComputerUsePatterns) {
             if ($source -match $pattern) {
                 throw ("Violação read-only em {0}: padrão mutável encontrado: {1}" -f $relativePath, $pattern)
@@ -128,7 +106,7 @@ finally {
         }
     }
     Write-Host "PASS: Domain/Application/UIA/desktop composition não expõem APIs de input, mutação UIA ou clipboard."
-    
+
     $unsafeRoots = @(
         "crates\capri-domain\src\lib.rs",
         "crates\capri-application\src\lib.rs",
