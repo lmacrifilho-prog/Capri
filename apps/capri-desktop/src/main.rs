@@ -43,10 +43,12 @@ where
 
 #[cfg(windows)]
 fn attach_tool_runtime(runtime: ApplicationRuntime) -> ApplicationRuntime {
-    let audit_sink = match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink() {
-        Ok(sink) => Arc::new(sink),
-        Err(_) => return runtime,
-    };
+    let audit_sink =
+        match capri_infrastructure::windows_provider_profile_storage::open_default_tool_audit_sink()
+        {
+            Ok(sink) => Arc::new(sink),
+            Err(_) => return runtime,
+        };
 
     // OCR fallback is available only when its metadata audit sink is durable.
     // If adapter or audit storage is unavailable, the OCR observation service remains absent.
