@@ -527,7 +527,7 @@
 
 ## Atualização de continuidade — M0013 / CI #1957 (2027-01-01)
 
-- Branch M0013: `mission/M0013-computer-use-read-only-independent-base`; HEAD após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`.
+- Branch M0013: `mission/M0013-computer-use-read-only-independent-base`; HEAD de código após correção: `b6ef5c0fac175338e9929bf4e6441afaa3875714`. Commits posteriores nesta branch atualizam apenas documentação/evidência.
 - CI #1957 / `53209743030` falhou em Clippy por `unnecessary_lazy_evaluations` nas duas expressões que mantêm Inspect/Capture em `Unsupported`. Workspace tests/build não foram alcançados; GUI skipped por push.
 - Commit `b6ef5c0fac175338e9929bf4e6441afaa3875714` substituiu as closures por `.and(Err(DesktopAdapterFailure::Unsupported))`. O limite read-only foi preservado.
 - CI #1958 / `53210056603`, no SHA corretivo, está em execução no Windows x64; GUI skipped no push.
