@@ -3,15 +3,13 @@
 //! This implementation is intentionally narrow: fixed local system-font
 //! candidates, Latin/Portuguese glyphs, grayscale input, no model files,
 //! no downloader, no image persistence, and no network dependencies.
-//! It uses the Swash font rasterizer already present in the GPUI dependency
-//! graph. The OCR segmentation and matching code is maintained in Capri.
+//! It uses safe OpenType outline parsing and a Capri-owned scanline rasterizer.
+//! The OCR segmentation, rasterization, and matching code is maintained in Capri.
 
-use std::sync::Mutex;
-
-use swash::{
-    FontRef,
-    scale::{Render, ScaleContext, Source},
-    zeno::Format,
+use skrifa::{
+    instance::{LocationRef, Size},
+    outline::{DrawSettings, OutlinePen},
+    FontRef, MetadataProvider,
 };
 
 const MAX_IMAGE_PIXELS: usize = 2_000_000;
@@ -30,8 +28,6 @@ const FONT_PATHS: &[&str] = &[
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
 ];
 const LATIN_CHARSET: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÀÁÂÃÇÉÊÍÓÔÕÚÜàáâãçéêíóôõúü.,:;!?()[]{}+-_/\\%#@&'\"=<>€";
-const FONT_SOURCES: &[Source] = &[Source::Outline];
-
 #[derive(Debug, Clone)]
 pub struct GrayImage {
     pub width: usize,
