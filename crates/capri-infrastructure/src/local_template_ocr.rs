@@ -8,7 +8,7 @@ use capri_application::computer_use::LocalOcrPort;
 use capri_domain::computer_use::{
     CapturedWindowFrame, FrameRegion, ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot,
 };
-use ocr::webocr::{GrayImage, TemplateOcr};
+use crate::local_template_engine::{GrayImage, TemplateOcr};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use std::sync::OnceLock;
 
@@ -254,7 +254,7 @@ fn offset_box(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ocr::webocr::templates::{RenderedGlyph, TemplateRenderer};
+    use crate::local_template_engine::templates::{RenderedGlyph, TemplateRenderer};
 
     struct PixelFont;
 
