@@ -2,8 +2,8 @@
 
 use capri_domain::computer_use::{
     AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, FrameRegion,
-    ObservationFailure, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
-    WindowOcrObservation, WindowTargetId,
+    OcrFallbackAuditEvent, OcrFallbackReason, ObservationFailure, OcrLineSnapshot, ScreenRect,
+    UiaSemanticRole, WindowInspectionSnapshot, WindowOcrObservation, WindowTargetId,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -161,11 +161,22 @@ pub trait LocalOcrPort: Send + Sync {
     ) -> Result<Vec<OcrLineSnapshot>, ObservationFailure>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrFallbackAuditFailure {
+    Unavailable,
+}
+
+/// Persists only the typed reason and bounded target/region metadata. No OCR text or pixels.
+pub trait OcrFallbackAuditPort: Send + Sync {
+    fn record(&self, event: OcrFallbackAuditEvent) -> Result<(), OcrFallbackAuditFailure>;
+}
+
 /// Read-only OCR orchestration: capture, crop, local OCR, then revalidate target.
 #[derive(Clone)]
 pub struct DesktopOcrObservationService {
     desktop: DesktopObservationService,
     port: Arc<dyn LocalOcrPort>,
+    audit: Arc<dyn OcrFallbackAuditPort>,
     worker_in_flight: Arc<AtomicBool>,
 }
 
@@ -176,10 +187,15 @@ impl std::fmt::Debug for DesktopOcrObservationService {
 }
 
 impl DesktopOcrObservationService {
-    pub fn new(desktop: DesktopObservationService, port: Arc<dyn LocalOcrPort>) -> Self {
+    pub fn new(
+        desktop: DesktopObservationService,
+        port: Arc<dyn LocalOcrPort>,
+        audit: Arc<dyn OcrFallbackAuditPort>,
+    ) -> Self {
         Self {
             desktop,
             port,
+            audit,
             worker_in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -193,6 +209,7 @@ impl DesktopOcrObservationService {
         &self,
         target: &WindowTargetId,
         region: FrameRegion,
+        reason: OcrFallbackReason,
         timeout: Duration,
     ) -> Result<WindowOcrObservation, ObservationFailure> {
         validate_timeout(timeout)?;
@@ -227,6 +244,23 @@ impl DesktopOcrObservationService {
             return Err(ObservationFailure::StaleTarget);
         }
         validate_password_exclusion(&captured_inspection, region, frame_width, frame_height)?;
+        validate_ocr_fallback_reason(&captured_inspection, &reason)?;
+
+        let timestamp_unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| ObservationFailure::AuditUnavailable)?
+            .as_millis()
+            .try_into()
+            .map_err(|_| ObservationFailure::AuditUnavailable)?;
+        self.audit
+            .record(OcrFallbackAuditEvent {
+                timestamp_unix_ms,
+                target_id: target.clone(),
+                region,
+                reason,
+                uia_visited_nodes: captured_inspection.visited_nodes,
+            })
+            .map_err(|_| ObservationFailure::AuditUnavailable)?;
 
         let lines = self.execute_bounded(remaining_timeout(timeout, started)?, move |port| {
             port.recognize_region(&frame, region)
@@ -342,6 +376,39 @@ fn validate_region_in_frame(
         || bottom.is_none_or(|bottom| bottom > frame_height)
     {
         return Err(ObservationFailure::InvalidRequest);
+    }
+    Ok(())
+}
+
+fn validate_ocr_fallback_reason(
+    inspection: &WindowInspectionSnapshot,
+    reason: &OcrFallbackReason,
+) -> Result<(), ObservationFailure> {
+    if inspection.truncated {
+        return Err(ObservationFailure::AccessDenied);
+    }
+
+    match reason {
+        OcrFallbackReason::RequestedRoleNotExposed(role) => {
+            if inspection
+                .nodes
+                .iter()
+                .any(|node| node.role == role.as_uia_role())
+            {
+                return Err(ObservationFailure::InvalidRequest);
+            }
+        }
+        OcrFallbackReason::RequestedNameNotExposed { node_id } => {
+            let Some(node) = inspection.nodes.iter().find(|node| node.id == *node_id) else {
+                return Err(ObservationFailure::InvalidRequest);
+            };
+            if node.is_password {
+                return Err(ObservationFailure::AccessDenied);
+            }
+            if node.name.is_some() {
+                return Err(ObservationFailure::InvalidRequest);
+            }
+        }
     }
     Ok(())
 }
