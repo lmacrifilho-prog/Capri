@@ -1,6 +1,6 @@
 # Registro de riscos vivo — Capri
 
-**Atualizado:** 2026-12-22 (America/Sao_Paulo)  
+**Atualizado:** 2027-01-01 (America/Sao_Paulo)  
 **Evidência M0008:** CI #50397034238 — 2/2 jobs SUCCESS, commit `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.
 
 | ID | Risco | Prob. | Impacto | Mitigação | Estado |
@@ -271,7 +271,7 @@ Evidência: `07_STATE/EVIDENCE/M0010/CI-RUN-51429298118-2026-12-23.md`.
 
 | ID | Risco | Prob. | Impacto | Mitigação/evidência atual | Estado |
 |---|---|---|---|---|---|
-| M0013-R1 | UIA/captura nativas ainda não implementadas e dependências técnicas sem prova de runtime | Média | Alto | Pesquisa de dependências documentada; não adicionar UIA/WGC antes de prova no worker MTA, sob forbid(unsafe_code). | OPEN |
+| M0013-R1 | UIA implementada no worker, mas sem validação final de build/teste/runtime; captura nativa não implementada | Média | Alto | PR #42 usa uiautomation 0.25.1 com feature input após erro de compilação; CI #1989 ainda em execução e runtime UIA não demonstrado. | OPEN — VALIDATION PENDING |
 | M0013-R2 | Evidência estática pode ser confundida com prova de ausência de input/efeitos colaterais | Média | Crítico | Manter todos os AC como NOT_VERIFIED até testes Windows end-to-end, logs e evidência por critério. | OPEN |
 | M0013-R3 | Branch original acumulou conteúdo de missões não relacionadas | Média | Alto | Nova branch isolada sobre base M0009; diff de integração deve conter somente M0013. | MITIGATION IN PROGRESS |
 
@@ -303,3 +303,17 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - M0013-R4 continua com mitigação de código implementada na PR #39; validação completa da correção depende do run #1967, ainda em andamento nos dois jobs.
 - Run #1964 da PR #38: Windows 11 GUI job concluiu SUCCESS com captura/upload; Windows x64 permanece em andamento. CI completa pendente.
 - #1965 e #1966 foram canceladas; não são evidência de sucesso.
+
+
+## M0013 — atualização de riscos após PR #42 (2027-01-01)
+
+| ID | Risco | Mitigação/evidência | Estado |
+|---|---|---|---|
+| M0013-R1 | UIA recém-integrada pode não compilar ou funcionar no Windows real; captura permanece ausente. | CI #1986 falhou 2/2 por import ausente na dependência; correção no SHA `a2ad3e6` está sob CI #1988/#1989, ainda sem resultado final. | OPEN — VALIDATION PENDING |
+| M0013-R2 | Evidência estática/CI genérica pode ser confundida com prova de ausência de input/side effects. | Exigir teste em janela real, prova por AC e logs/captura; nenhum AC promovido. | OPEN |
+| M0013-R3 | Branch de origem antiga misturava missões. | PR #42 está empilhada na integração limpa sobre M0009; PR #37 antiga permanece fora da linha. | MITIGATED — CLEAN BASE |
+| M0013-R4 | Fila cheia pode ser confundida com falha permanente do worker. | #1965 passou 2/2 no SHA `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`; evidência restrita a esse SHA. | VALIDATED AT PINNED SHA |
+| M0013-R5 | AutomationId pode expor metadados em controles password. | Revisão estática detectou `get_automation_id()` antes de `is_password()`; avaliar suprimir AutomationId e acrescentar teste. | OPEN — REVIEW FINDING |
+| M0013-R6 | Feature `input` da dependência UIA adiciona APIs de teclado/mouse ao build da Infrastructure. | Adapter Capri não chama nem reexporta essas APIs; manter teste/revisão arquitetural e investigar patch sem feature. Docs.rs descreve `input` como suporte a teclado e expõe `Keyboard`/`Mouse`: https://docs.rs/crate/uiautomation/0.25.1/features e https://docs.rs/uiautomation/0.25.1/uiautomation/inputs/. | OPEN — SECURITY SURFACE |
+
+**Regra vigente:** M0013 permanece 0/6 AC PASS; nenhum AC pode ser promovido por implementação, mock ou workflow ainda em execução.
