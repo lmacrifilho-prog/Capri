@@ -2,8 +2,8 @@
 
 use capri_domain::computer_use::{
     AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, FrameRegion,
-    ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
-    WindowOcrObservation, WindowTargetId,
+    ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot, ScreenRect,
+    WindowInspectionSnapshot, WindowOcrObservation, WindowTargetId,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
