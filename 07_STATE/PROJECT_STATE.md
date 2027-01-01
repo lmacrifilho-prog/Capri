@@ -1,3 +1,18 @@
+## Snapshot operacional — M0013 — 2027-01-01
+
+- Repositório de trabalho: `lmacrifilho-prog/Capri`. Branch ativa: `mission/M0013-computer-use-observe`. A `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`, sem alterações nesta etapa.
+- M0012 permanece DONE exclusivamente para MCP (7/7 AC PASS) por DEC-022; não reabrir. Browser FR-014-BROWSER continua separado em M0017A e bloqueado/fail-closed.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS. Dependências M0003/M0004/M0009 estão DONE.
+- Estado de código reconciliado: worker Application bounded; adapter Windows UIA read-only; captura WGC de uma frame por HWND com limites e revalidação; OCR local template já implementado e composto no runtime Windows.
+- OCR local: `LocalTemplateOcrAdapter` usa `ocr::webocr::TemplateOcr`, pool 1–2 threads, região explícita, limite de frame/bytes/área, boxes e score de similaridade. Application valida target em três estágios, bloqueia password/protected crop, árvore truncada, alteração do target/geometria e score por caractere abaixo de 0,50. Evidência: `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`.
+- Os testes de OCR Application usam ports/fakes; o teste de Infrastructure usa fonte sintética. Nenhuma prova end-to-end em janela Windows real foi executada nesta reconciliação; não promover AC com base na implementação.
+- Código submetido à CI: `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`. O commit posterior `f674c571` adicionou somente a evidência OCR; atualizações documentais posteriores não modificam o código testado.
+- CI #1896: https://github.com/lmacrifilho-prog/Capri/actions/runs/53192009715 — IN_PROGRESS na última consulta; Windows x64 executava validação workspace; RustSec/SBOM instalava ferramentas; Windows 11 GUI skipped por evento push. O run #1894 anterior falhou em Rustfmt e em seis tuplas de metadados de licença; commits `48b0fb5d` e `c9cc2d3a` corrigiram esses pontos de forma restrita, mantendo rejeição para metadado desconhecido. Não declarar #1896 verde até conclusão.
+- Restrições: `#![forbid(unsafe_code)]`, read-only, fail-closed, sem input/clipboard write/process launch arbitrário, sem egress OCR e sem retenção de frame/texto. Residual WGC: `CaptureControl::stop()` faz join síncrono; timeout não interrompe à força driver/D3D. Residual UIA upstream: feature `input` é ativada apenas para satisfazer import incondicional do upstream; Capri não reexporta inputs.
+- Próximos passos: fechar #1896; corrigir qualquer falha sem reduzir gates; executar evento PR para smoke Windows 11; provar UIA/WGC/OCR em janela descartável, com texto fixture não sensível e região explícita; medir fontes/DPI/score e documentar erros. Manter todos os AC NOT_VERIFIED até evidência.
+
+---
+
 ## Snapshot autoritativo — DEC-022 / 2026-12-30 (America/Sao_Paulo)
 
 - Repositório: `lmacrifilho-prog/Capri`. Branch da decisão: `integration/M0012-browser-supply-chain`. PR #32 aberta/Draft, não mesclada. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
