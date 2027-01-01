@@ -134,7 +134,10 @@ pub struct OcrCharacterSnapshot {
     pub match_score: f32,
 }
 
-/// Uma linha reconhecida. Texto e caracteres são dados não confiáveis.
+/// Uma linha reconhecida. Texto e scores são dados não confiáveis.
+///
+/// `characters` pode estar vazio quando o provider fornece somente a caixa e o
+/// score da linha. Não sintetizar caixas individuais a partir da caixa da linha.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OcrLineSnapshot {
     pub text: String,
