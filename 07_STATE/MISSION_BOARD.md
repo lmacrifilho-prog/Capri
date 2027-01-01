@@ -308,3 +308,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - PR #39 / run #1967 segue pendente: Windows x64 em execução; Windows 11 job cancelado. PRs #38 e #39 seguem Draft, sem merge.
 - A correção de fila cheia/desconexão ainda depende de validação completa própria. O sucesso de #1964 não cobre o commit de código #39.
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS; 6/6 NOT_VERIFIED. UIA real, captura M0013 e prova de ausência de input/side effects continuam pendentes.
+
+## M0013 — validação da correção de fila em nova tentativa (2027-01-01)
+
+- PR #39 / CI #1965, tentativa 3, head de código 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: Windows x64 e Windows 11 jobs estão em execução.
+- X64: toolchain/checkout concluídos; validação workspace em execução. GUI: toolchain/linker concluídos; build/test em execução; captura pendente.
+- Compare com o HEAD documental da PR #39: os 16 commits posteriores alteram apenas nove documentos Markdown. Código da correção permanece idêntico.
+- Runs #1967 e #1968 foram canceladas; não classificar como sucesso.
+- M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED. Próximo gate é conclusão da tentativa #1965.
