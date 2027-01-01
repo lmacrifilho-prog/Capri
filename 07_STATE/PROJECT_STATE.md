@@ -309,3 +309,12 @@
 - Compare 2ece88a...2460572: um commit e oito arquivos, apenas Markdown. Nenhum código, manifesto ou lockfile mudou.
 - PR #39 / run #1967 permanece em andamento no job x64; o job Windows 11 foi cancelado nessa tentativa. Não declarar a correção da fila validada até nova execução completa.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. CI geral/smoke GPUI não substituem evidência UIA/captura nem prova de ausência de input/side effects.
+
+## M0013 — nova tentativa CI da correção Busy (2027-01-01)
+
+- PR #39 / run #1965, tentativa 3, commit de código 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: workflow IN_PROGRESS na última consulta.
+- Job Windows x64 164791500836: setup, checkout e toolchain SUCCESS; validação workspace em execução.
+- Job Windows 11 GUI 164791500395: setup, checkout, toolchain e configuração do linker SUCCESS; build/test em execução; captura pendente.
+- Compare do commit de código até o HEAD da PR #39 (858113c5adae7a53dbfdca0fe46e4270b92bd8e8): 16 commits e 9 arquivos, todos Markdown. Nenhum dos dois arquivos de código mudou. Logo, a tentativa #1965 valida o mesmo código da PR #39, se concluir.
+- Runs #1967 tentativa 2 e #1968 tentativa 2 foram canceladas; #1965 tentativa 3 substitui essas tentativas para validar o código.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não iniciar a dependência UIA até esta gate concluir.
