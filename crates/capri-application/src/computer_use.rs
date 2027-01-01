@@ -394,7 +394,7 @@ fn validate_ocr_fallback_reason(
             if inspection
                 .nodes
                 .iter()
-                .any(|node| node.role == role.as_uia_role())
+                .any(|node| node.role.eq_ignore_ascii_case(role.as_uia_role()))
             {
                 return Err(ObservationFailure::InvalidRequest);
             }
@@ -1303,6 +1303,26 @@ mod ocr_observation_tests {
                 &target(),
                 region,
                 OcrFallbackReason::RequestedRoleNotExposed(UiaSemanticRole::Window),
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::InvalidRequest)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert!(audit.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn local_ocr_rejects_name_fallback_when_uia_already_exposes_the_name() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port, audit) = service(stable_inspections(), vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::RequestedNameNotExposed {
+                    node_id: "root".to_owned(),
+                },
                 Duration::from_secs(2),
             ),
             Err(ObservationFailure::InvalidRequest)
