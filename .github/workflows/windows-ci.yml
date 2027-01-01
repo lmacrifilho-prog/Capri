@@ -121,6 +121,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 check --workspace --all-targets --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao resolver a dependência UIA e validar a compilação." }
           cargo +1.100.1 fmt --all -- --check
           if ($LASTEXITCODE -ne 0) { throw "cargo fmt falhou." }
           cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
