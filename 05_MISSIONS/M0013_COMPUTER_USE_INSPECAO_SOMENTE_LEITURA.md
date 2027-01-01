@@ -117,6 +117,20 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 - Riscos residuais: falta adapter Windows real (UIA worker COM MTA e captura), OCR local ainda não selecionado, lifecycle de alvos/buffers e prova real de ausência de input/side effects.
 - DEC-022/CR-0001: M0012 MCP-only, não reabrir; Browser continua Must em M0017A; R5/R2/R8 continuam sob M0017 sem aceite.
 - Estado: `IN_PROGRESS`; não concluir até DoD completo.
+
+## Relatório de execução — atualização 2027-01-01
+
+- Repo: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- Código inspecionado: `088af664af0162c779b98f5b041696924f798e24`; base `mission/M0009-controlled-tool-execution` (`5284c50a5e525fe2db7d963769384f17390ed964`).
+- Implementação adicional observada: adapter `capri-infrastructure::windows_computer_use`, com worker COM MTA dedicado, fila bounded, enumeração de janelas visíveis, IDs opacos, bounds, identidade PID/TID/process start e revalidação de HWND/alvo. Sem exposição de HWND/COM ao Application.
+- Cancelamento/deadline: worker responde com polling limitado a 50 ms; timeout/desconexão tornam a instância fail-closed indisponível, sem retry automático.
+- Segurança: módulo e crate preservam `forbid(unsafe_code)`; dependência Windows `winsafe 0.0.29` pinada e registrada no Cargo.lock. Metadata upstream indica MIT. Evidência estática: `07_STATE/EVIDENCE/M0013/WINDOWS-OBSERVER-ADAPTER-REVIEW-2027-01-01.md`.
+- Limitações: `inspect_window` e `capture_window` retornam `Unsupported`; UIA/árvore real, Windows Graphics Capture, OCR, composition GPUI e testes de ausência de input ainda não estão demonstrados.
+- CI #1956 / run `53209345943` no commit de código `088af...`: Windows x64 em andamento na última consulta; job Windows 11 GUI skipped por evento push. Não há PASS. Run #1809 no commit anterior foi cancelado.
+- Testes executados por esta sessão: nenhum comando Cargo local. Foi realizada inspeção remota de código/manifesto/lockfile e do estado do workflow GitHub Actions. CI atual ainda não concluiu.
+- Critérios aprovados: 0/6. Reprovados: 0. Não verificados: 6/6.
+- Estado: `IN_PROGRESS`. Próximo gate: conclusão x64; se SUCCESS, abrir Draft PR para `mission/M0009-controlled-tool-execution` e executar Windows 11 GUI. Não mesclar.
+
 ## 12. Encerramento
 
 Aplicar DoD. Só alterar estado para `DONE` após todos os AC obrigatórios estarem `PASS` ou `N/A_APPROVED`, entregáveis revisados e riscos críticos resolvidos/aceitos. Se houver critério em aberto, estado permanece `IN_PROGRESS`, `IN_REVIEW` ou `BLOCKED`. Atualizar `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, `BACKLOG.md` e `DECISION_LOG.md` quando aplicável.
