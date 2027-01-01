@@ -349,3 +349,15 @@
 - PR #39 permanece aberta/Draft; não mesclar. A correção da fila agora está CI-VALIDATED.
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA, captura M0013 e prova end-to-end de ausência de input permanecem pendentes.
 - Testes locais Cargo não executados; workspace não disponível nesta sessão.
+
+
+## Snapshot operacional — UIA read-only em implementação (2027-01-01)
+
+- Repositório exclusivo lmacrifilho-prog/Capri; main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- CI #1965 / PR #39 terminou 2/2 SUCCESS no SHA 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: 307 testes workspace x64, Clippy/Fmt/Release, Ollama real 1/1; Windows 11 GUI também SUCCESS. PR #39 continua Draft e não foi mesclada.
+- Nova branch mission/M0013-uia-read-only-inspection criada a partir do HEAD documental PR #39 858113c5adae7a53dbfdca0fe46e4270b92bd8e8.
+- Alterações na branch nova: Infrastructure/Cargo.toml adiciona uiautomation=0.25.1 com defaults desligados; Application acrescenta LimitExceeded; Windows adapter inicializa UIA no worker COM MTA e implementa traversal read-only limitado, password redaction, strings sanitizadas, bounds e revalidação de alvo.
+- HEAD da branch durante bootstrap: 10162d4d683fef232e5c1d190d251ec00316c0ea; contém alteração temporária no windows-ci.yml para runner x64 gerar Cargo.lock com Cargo. Remover a etapa temporária assim que o lockfile gerado for commitado.
+- Cargo.lock ainda é o arquivo pré-dependência, não deve ser usado com --locked até gerar/commitar a revisão atualizada.
+- CI push #1984 / run 53217528273: pending, sem jobs atribuídos na última consulta. Sem compile/test de UIA ainda.
+- Sem merge, sem alteração em main, sem PR nova e sem promoção dos ACs. M0013 0/6 PASS e 6/6 NOT_VERIFIED. Cargo local não executado.
