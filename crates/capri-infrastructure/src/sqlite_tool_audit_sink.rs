@@ -593,12 +593,12 @@ mod tests {
         assert_eq!(rows, vec![(1, "model".to_owned()), (2, "agent".to_owned())]);
         let migrations: i64 = connection
             .query_row(
-                "SELECT COUNT(*) FROM capri_tool_audit_migrations WHERE version IN (1, 2)",
+                "SELECT COUNT(*) FROM capri_tool_audit_migrations WHERE version IN (1, 2, 3)",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(migrations, 2);
+        assert_eq!(migrations, 3);
     }
 
     #[test]
