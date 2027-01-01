@@ -225,6 +225,7 @@ impl DesktopOcrObservationService {
         {
             return Err(ObservationFailure::AccessDenied);
         }
+        validate_ocr_fallback_reason(&initial_inspection, &reason)?;
 
         let frame = self
             .desktop
@@ -1059,6 +1060,29 @@ mod ocr_observation_tests {
         }
     }
 
+    #[derive(Default)]
+    struct FakeOcrFallbackAuditPort {
+        events: Mutex<Vec<OcrFallbackAuditEvent>>,
+        unavailable: AtomicBool,
+    }
+
+    impl OcrFallbackAuditPort for FakeOcrFallbackAuditPort {
+        fn record(&self, event: OcrFallbackAuditEvent) -> Result<(), OcrFallbackAuditFailure> {
+            if self.unavailable.load(Ordering::SeqCst) {
+                return Err(OcrFallbackAuditFailure::Unavailable);
+            }
+            self.events
+                .lock()
+                .map_err(|_| OcrFallbackAuditFailure::Unavailable)?
+                .push(event);
+            Ok(())
+        }
+    }
+
+    fn missing_text_role_reason() -> OcrFallbackReason {
+        OcrFallbackReason::RequestedRoleNotExposed(UiaSemanticRole::Text)
+    }
+
     struct FakeLocalOcrPort {
         lines: Vec<OcrLineSnapshot>,
         calls: AtomicUsize,
@@ -1147,7 +1171,11 @@ mod ocr_observation_tests {
     fn service(
         inspections: Vec<WindowInspectionSnapshot>,
         lines: Vec<OcrLineSnapshot>,
-    ) -> (DesktopOcrObservationService, Arc<FakeLocalOcrPort>) {
+    ) -> (
+        DesktopOcrObservationService,
+        Arc<FakeLocalOcrPort>,
+        Arc<FakeOcrFallbackAuditPort>,
+    ) {
         let desktop_port = Arc::new(OcrTestDesktopPort {
             inspections: Mutex::new(inspections.into()),
             frame: CapturedWindowFrame {
@@ -1161,9 +1189,11 @@ mod ocr_observation_tests {
             lines,
             calls: AtomicUsize::new(0),
         });
+        let audit_port = Arc::new(FakeOcrFallbackAuditPort::default());
         (
-            DesktopOcrObservationService::new(desktop, ocr_port.clone()),
+            DesktopOcrObservationService::new(desktop, ocr_port.clone(), audit_port.clone()),
             ocr_port,
+            audit_port,
         )
     }
 
@@ -1194,10 +1224,10 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_returns_region_bound_results_only_after_three_stable_uia_checks() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let (service, port) = service(stable_inspections(), vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(stable_inspections(), vec![line(region, 0.95)]);
 
         let result = service
-            .recognize_window_region(&target(), region, Duration::from_secs(2))
+            .recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2))
             .unwrap();
 
         assert_eq!(result.target_id, target());
@@ -1229,10 +1259,105 @@ mod ocr_observation_tests {
         let (service, port) = service(stable_inspections(), vec![line_only(region, 0.49)]);
 
         assert_eq!(
-            service.recognize_window_region(&target(), region, Duration::from_secs(2)),
+            service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
             Err(ObservationFailure::LowConfidence)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn local_ocr_persists_typed_fallback_reason_before_provider_execution() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port, audit) = service(stable_inspections(), vec![line(region, 0.95)]);
+
+        let result = service
+            .recognize_window_region(
+                &target(),
+                region,
+                missing_text_role_reason(),
+                Duration::from_secs(2),
+            )
+            .unwrap();
+
+        assert_eq!(result.lines[0].text, "A");
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+        let events = audit.events.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].target_id, target());
+        assert_eq!(events[0].region, region);
+        assert_eq!(
+            events[0].reason,
+            OcrFallbackReason::RequestedRoleNotExposed(UiaSemanticRole::Text)
+        );
+        assert_eq!(events[0].uia_visited_nodes, 1);
+    }
+
+    #[test]
+    fn local_ocr_rejects_a_false_fallback_reason_without_calling_provider_or_audit() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port, audit) = service(stable_inspections(), vec![line(region, 0.95)]);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::RequestedRoleNotExposed(UiaSemanticRole::Window),
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::InvalidRequest)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+        assert!(audit.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn local_ocr_fails_closed_when_fallback_audit_is_unavailable() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let (service, port, audit) = service(stable_inspections(), vec![line(region, 0.95)]);
+        audit.unavailable.store(true, Ordering::SeqCst);
+
+        assert_eq!(
+            service.recognize_window_region(
+                &target(),
+                region,
+                missing_text_role_reason(),
+                Duration::from_secs(2),
+            ),
+            Err(ObservationFailure::AuditUnavailable)
+        );
+        assert_eq!(port.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn local_ocr_accepts_name_fallback_only_for_existing_unprotected_unnamed_node() {
+        let region = FrameRegion::new(5, 5, 2, 2);
+        let mut unnamed = normal_node();
+        unnamed.id = "n0".to_owned();
+        unnamed.role = "Text".to_owned();
+        unnamed.name = None;
+        let checks = (0..3)
+            .map(|_| inspection(ScreenRect::new(0, 0, 10, 10), vec![unnamed.clone()], false))
+            .collect();
+        let (service, port, audit) = service(checks, vec![line_only(region, 0.90)]);
+
+        service
+            .recognize_window_region(
+                &target(),
+                region,
+                OcrFallbackReason::RequestedNameNotExposed {
+                    node_id: "n0".to_owned(),
+                },
+                Duration::from_secs(2),
+            )
+            .unwrap();
+
+        assert_eq!(port.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            audit.events.lock().unwrap()[0].reason,
+            OcrFallbackReason::RequestedNameNotExposed {
+                node_id: "n0".to_owned()
+            }
+        );
     }
 
     #[test]
@@ -1305,7 +1430,7 @@ mod ocr_observation_tests {
     fn local_ocr_rejects_results_outside_the_authorized_region() {
         let region = FrameRegion::new(5, 5, 2, 2);
         let outside = FrameRegion::new(0, 0, 2, 2);
-        let (service, _) = service(stable_inspections(), vec![line(outside, 0.95)]);
+        let (service, _, _audit) = service(stable_inspections(), vec![line(outside, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, Duration::from_secs(2)),
