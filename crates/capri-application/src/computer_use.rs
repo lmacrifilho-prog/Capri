@@ -24,6 +24,7 @@ pub enum DesktopAdapterFailure {
     TimedOut,
     Cancelled,
     WorkerUnavailable,
+    Busy,
     InvalidRequest,
     TargetChanged,
     Internal,
@@ -131,6 +132,9 @@ impl fmt::Display for ReadOnlyDesktopFailure {
             Self::Adapter(DesktopAdapterFailure::Cancelled) => f.write_str("observação cancelada"),
             Self::Adapter(DesktopAdapterFailure::WorkerUnavailable) => {
                 f.write_str("worker nativo indisponível após falha ou timeout")
+            }
+            Self::Adapter(DesktopAdapterFailure::Busy) => {
+                f.write_str("worker nativo ocupado; solicitação concorrente rejeitada")
             }
             Self::Adapter(DesktopAdapterFailure::InvalidRequest) => {
                 f.write_str("prazo ou contexto de observação inválido")
