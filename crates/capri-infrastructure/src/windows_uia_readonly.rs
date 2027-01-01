@@ -17,8 +17,8 @@ use uiautomation::{UIAutomation, UIElement, UITreeWalker};
 use windows::Win32::Foundation::HWND as WindowsHwnd;
 use windows::Win32::UI::Accessibility::IUIAutomationElement;
 use windows::core::Interface;
-use winsafe::prelude::Handle as WinSafeHandle;
 use winsafe::HWND;
+use winsafe::prelude::Handle as WinSafeHandle;
 
 const UIA_E_ELEMENTNOTAVAILABLE: i32 = 0x8004_0201u32 as i32;
 const UIA_E_TIMEOUT: i32 = 0x8013_1505u32 as i32;
@@ -33,7 +33,9 @@ pub(super) fn inspect_window(
 ) -> Result<WindowInspection, DesktopAdapterFailure> {
     context.check()?;
     let automation = UIAutomation::new_direct().map_err(map_uia_error)?;
-    let walker = automation.get_control_view_walker().map_err(map_uia_error)?;
+    let walker = automation
+        .get_control_view_walker()
+        .map_err(map_uia_error)?;
     let native_hwnd = WindowsHwnd(WinSafeHandle::ptr(&hwnd));
     let root = automation
         .element_from_handle(UiaHandle::from(native_hwnd))
@@ -45,7 +47,14 @@ pub(super) fn inspect_window(
     let mut elements = Vec::with_capacity(limits.max_elements().min(256));
     let mut next_id = 0usize;
     collect_element(
-        &root, &walker, None, 0, limits, context, &mut next_id, &mut elements,
+        &root,
+        &walker,
+        None,
+        0,
+        limits,
+        context,
+        &mut next_id,
+        &mut elements,
     )?;
     context.check()?;
     Ok(WindowInspection::new(window, elements))
@@ -85,7 +94,14 @@ fn collect_element(
     let bounds = read_optional_bounds(element, context)?;
 
     let snapshot = AutomationElementSnapshot::new(
-        element_id.clone(), parent_id, depth, control_type, None, None, bounds, is_password,
+        element_id.clone(),
+        parent_id,
+        depth,
+        control_type,
+        None,
+        None,
+        bounds,
+        is_password,
         is_offscreen,
     )
     .map_err(|_| DesktopAdapterFailure::Internal)?;
@@ -104,8 +120,14 @@ fn collect_element(
     let mut child = first;
     while let Some(current) = child {
         collect_element(
-            &current, walker, Some(element_id.clone()), depth.saturating_add(1), limits,
-            context, next_id, output,
+            &current,
+            walker,
+            Some(element_id.clone()),
+            depth.saturating_add(1),
+            limits,
+            context,
+            next_id,
+            output,
         )?;
         child = next_sibling(walker, &current, context)?;
     }
@@ -149,8 +171,14 @@ fn read_optional_bounds(
     context.check()?;
     let left = rectangle.get_left();
     let top = rectangle.get_top();
-    let width = rectangle.get_right().checked_sub(left).and_then(|v| u32::try_from(v).ok());
-    let height = rectangle.get_bottom().checked_sub(top).and_then(|v| u32::try_from(v).ok());
+    let width = rectangle
+        .get_right()
+        .checked_sub(left)
+        .and_then(|v| u32::try_from(v).ok());
+    let height = rectangle
+        .get_bottom()
+        .checked_sub(top)
+        .and_then(|v| u32::try_from(v).ok());
     match (width, height) {
         (Some(width), Some(height)) if width > 0 && height > 0 => {
             ObservedBounds::new(left, top, width, height)
@@ -181,12 +209,25 @@ fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn uia_error_codes_are_reported_as_explicit_failures() {
-        assert_eq!(map_uia_error(uiautomation::Error::new(UIA_E_ELEMENTNOTAVAILABLE, "stale")), DesktopAdapterFailure::TargetChanged);
-        assert_eq!(map_uia_error(uiautomation::Error::new(UIA_E_NOTSUPPORTED, "unsupported")), DesktopAdapterFailure::Unsupported);
-        assert_eq!(map_uia_error(uiautomation::Error::new(UIA_E_TIMEOUT, "timeout")), DesktopAdapterFailure::TimedOut);
-        assert_eq!(map_uia_error(uiautomation::Error::new(E_ACCESSDENIED, "denied")), DesktopAdapterFailure::AccessDenied);
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(UIA_E_ELEMENTNOTAVAILABLE, "stale")),
+            DesktopAdapterFailure::TargetChanged
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(UIA_E_NOTSUPPORTED, "unsupported")),
+            DesktopAdapterFailure::Unsupported
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(UIA_E_TIMEOUT, "timeout")),
+            DesktopAdapterFailure::TimedOut
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(E_ACCESSDENIED, "denied")),
+            DesktopAdapterFailure::AccessDenied
+        );
     }
     #[test]
     fn uia_element_ids_are_opaque_and_satisfy_domain_constraints() {

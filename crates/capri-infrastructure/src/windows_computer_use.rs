@@ -8,6 +8,7 @@
 #![cfg(windows)]
 #![forbid(unsafe_code)]
 
+use crate::windows_uia_readonly;
 use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
@@ -15,7 +16,6 @@ use capri_domain::computer_use::{
     CapturedFrame, ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot,
     WindowTargetId,
 };
-use crate::windows_uia_readonly;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
