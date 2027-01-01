@@ -46,3 +46,10 @@ Use exclusivamente o repositório oficial `https://github.com/lmacrifilho-prog/C
 - Não adicionar dependências sem revisão de API, licença, manutenção e feature graph.
 - Não enfraquecer controles para fazer CI passar.
 - Não alterar `main`, não mesclar PR, não publicar release e não reabrir missões concluídas sem aprovação humana explícita.
+
+
+## Precisão de HEAD na última sincronização (2027-01-01)
+
+- Branch HEAD documental: `4104516e99e71aa3c0d4b1efe09c63a6867c8499`.
+- HEAD de código coberto pelo CI #1956 / run `53209345943`: `088af664af0162c779b98f5b041696924f798e24`.
+- Os commits posteriores são apenas Markdown; não alegar que CI executou sobre o HEAD documental. Resultado de #1956 deve ser consultado no GitHub antes de qualquer decisão.
