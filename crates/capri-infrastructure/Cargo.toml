@@ -35,7 +35,7 @@ win-desktop-utils = { version = "=0.5.7", default-features = false, features = [
 windows-webview = "=0.101.0"
 windows-core = "=0.101.0"
 # Upstream 0.26.0 currently has an unconditional MouseButton import in core.rs.
-# Temporary 2027-01-01 resolver probe will be removed after lock reconciliation.
+# UIA dependency graph pinned; keep the standard Cargo.lock gate strict.
 # "input" is the minimum compiling feature; Capri does not re-export this crate
 # or expose any of its input APIs through the read-only adapter.
 uiautomation = { version = "=0.26.0", default-features = false, features = ["input"] }
