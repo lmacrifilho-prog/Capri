@@ -174,3 +174,25 @@ Evidência de código: commits 81ab3de87afe53884603aaf831aa57e04622f766, a72f69d
 Validação CI: workflow 53052437146 foi iniciado para o commit 368fe4a678e24c471e1cb05aea42a8824d0b51c4; no momento deste registro, os jobs Windows x64 e RustSec/SBOM permanecem em execução. O job de desktop Windows 11 não roda no evento push. Portanto, nenhum PASS funcional ou AC M0013 é inferido deste incremento.
 
 Limite atual: a alteração protege a concorrência e o timeout na camada de aplicação; não implementa UIA, WGC nem OCR. Os seis ACs M0013 permanecem NOT_VERIFIED. Próximo incremento: adapter Windows UIA privado, com inicialização COM/MTA por worker, identificação/revalidação de target e traversal bounded sem converter erro de provider em árvore parcial válida. WGC e OCR local continuam gates obrigatórios posteriores.
+
+## 18. Adapter Windows UI Automation — 2027-01-01
+
+Foi implementado o primeiro adapter nativo read-only em `crates/capri-infrastructure/src/windows_uia_observation.rs`, exportado somente no target Windows e composto no runtime desktop por `with_desktop_observation_port`. A composição é inerte: não enumera nem lê a tela na inicialização.
+
+**Operações:** `list_windows` enumera filhos imediatos da raiz UIA e filtra `ControlType::Window`; `inspect_window` revalida a identidade atual; `capture_window` retorna `CaptureUnavailable` até o estágio WGC. Nenhuma captura aproximada foi introduzida.
+
+**COM/threading:** `windows_core::init_mta()` via `OnceLock` + `UIAutomation::new_direct()`. Interfaces COM permanecem locais à chamada no worker de observação; apenas DTOs e fingerprints escalares saem da Infrastructure. A travessia usa `get_first_child`/`get_next_sibling`, testa interface nula para fim normal e propaga erros. Não usa o helper `get_children()` que suprime falhas de provider.
+
+**Target:** cada listagem invalida os IDs anteriores. O identificador SHA-256 é efêmero e associado a geração, HWND, PID, Runtime ID e classe. `inspect_window` procura novamente a janela e exige fingerprint idêntico; target ausente/alterado/expirado falha sem fallback.
+
+**Limites:** 128 elementos imediatos; árvore com até 1.024 nós e profundidade 16; labels com até 160 caracteres; password fields não recebem leitura de Name; sem ValuePattern/TextPattern, clipboard, input ou processo arbitrário; retângulos limitados a 32.768 px/dimensão e 16 MP; deadline entre chamadas. Sem persistência, screenshot ou OCR.
+
+**Dependência:** `uiautomation 0.26.0` (Apache-2.0) e `windows-core 0.101.0`, fixados no Cargo.toml/Cargo.lock. O upstream 0.26.0 tem import incondicional de `MouseButton`, exigindo ativar o feature `input` mesmo com `default-features=false`. Capri não reexporta a dependência, não importa `uiautomation::inputs` e o port público permanece limitado às três operações read-only. Esse residual de supply surface não está aceito: exige review de arquitetura e prova de fronteira antes de promover AC-05/06.
+
+**Testes adicionados no módulo:** sanitização/limite de label, conversão de retângulo com coordenadas negativas e opacidade dos IDs por geração. Eles são testes de auxiliares puros e não comprovam UIA real em desktop.
+
+Evidência detalhada: `07_STATE/EVIDENCE/M0013/UIA-ADAPTER-IMPLEMENTATION-2027-01-01.md`.
+
+**CI:** run [#53154811675](https://github.com/lmacrifilho-prog/Capri/actions/runs/53154811675), source commit `5817b86f9708c60992fd9cca0097b8639ccbdec7`. O run anterior #53154647865 falhou somente em Rustfmt e não chegou a compilar este adapter; as correções de formatação foram aplicadas. A nova execução ainda estava pendente/em fila no momento deste registro. O job Windows 11 desktop é skipped em evento push. Não inferir compile/test/GUI PASS.
+
+**Estado:** os seis ACs M0013 permanecem `NOT_VERIFIED` (0/6 PASS). WGC ainda não está implementado; OCR local permanece gate obrigatório depois de UIA/WGC. A missão continua `IN_PROGRESS`.
