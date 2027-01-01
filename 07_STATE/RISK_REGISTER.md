@@ -999,3 +999,11 @@ A transferência abaixo altera o dono/missão de resolução; **não** altera pr
 | M0012-R8 | PARTIALLY MITIGATED — RESIDUAL | M0017 | Resolver retido pode bloquear o gate global; revisar impacto, shutdown e compatibilidade de rede; não presumir cancelamento. |
 
 M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0017 deve usar evidências existentes como histórico e atualizar o risco no próprio trabalho M0017; nenhuma edição posterior da ficha M0012 é necessária.
+
+
+## M0013 — riscos e validação em 2027-01-01
+
+- M0013-R1 permanece OPEN: ainda falta UIA/captura reais e validação do adapter no Windows suportado.
+- M0013-R2 permanece OPEN: evidência insuficiente; 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- CI #1834 falhou no Rustfmt do adapter Windows; evidência em `07_STATE/EVIDENCE/M0013/CI-RUN-1834-2026-12-31.md`.
+- Correção de formatação no HEAD `088af664af0162c779b98f5b041696924f798e24`; CI #1956 (`53209345943`) em andamento na última consulta. Nenhum risco foi aceito nem mitigado por transferência.
