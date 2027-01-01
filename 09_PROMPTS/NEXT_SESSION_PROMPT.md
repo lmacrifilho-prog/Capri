@@ -51,7 +51,7 @@ Trabalhe exclusivamente no repositório oficial `https://github.com/lmacrifilho-
 ## Atualização vigente — CI #1957 e correção Clippy (2027-01-01)
 
 - Repo oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
-- HEAD corretivo: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- HEAD de código corretivo: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; commits posteriores nesta branch atualizam apenas documentação/evidência. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
 - CI #1957 / run `53209743030`, SHA `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace por `clippy::unnecessary_lazy_evaluations`. Rustfmt e smoke da toolchain passaram; testes/build do workspace não foram alcançados; GUI skipped por push.
 - Correção em `b6ef5c0fac175338e9929bf4e6441afaa3875714`: ambas as expressões `and_then(|()| Err(DesktopAdapterFailure::Unsupported))` agora usam `.and(Err(DesktopAdapterFailure::Unsupported))`. Inspeção/captura permanecem `Unsupported`.
 - CI #1958 / run `53210056603`, SHA corretivo, está em andamento: Windows x64 job `164776587889`; GUI skipped por push.
