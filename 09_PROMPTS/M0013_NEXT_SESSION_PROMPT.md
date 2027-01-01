@@ -31,3 +31,8 @@ Trabalhe exclusivamente em https://github.com/lmacrifilho-prog/Capri. Não use `
 ## Restrições
 
 Preservar Rust + GPUI, Domain/Application/Infrastructure/Desktop, `#![forbid(unsafe_code)]`, Policy Engine deny-by-default e fail-closed. Não adicionar foco/clique/teclado/mouse/Invoke/Select/SetValue ao modo OBSERVE; não executar scripts; não ampliar para missões posteriores. Não alterar `main`, não mesclar, não mover PR Draft para Ready e não reabrir missões concluídas. Cargo local não foi executado nesta sessão porque o workspace local não está montado. Não promover AC por mocks, diffs ou CI incompleta.
+
+
+## Última atualização de execução (2027-01-01)
+
+Antes de qualquer mudança, consulte novamente PR #42 e CI #2001 (`53218800697`) no HEAD `43a7a9b6f1537dd411b2effa025985563953abcf`. Na última consulta, Windows 11 ARM64 estava em teste/build x64 e Windows x64 ainda executava o bootstrap de Cargo.lock; sem conclusão final ou artefato. CI #2000 é evento push e sua etapa GUI é skipped. A correção de código em `a1e68a0` colocou helpers UIA fora do impl do port e passou a omitir AutomationId/Name em password controls. A execução #1988 falhou antes dessa correção por 26 erros de posicionamento/duplicidade no adapter. O workflow #43a7 publica Cargo.lock como artefato e remove Base64 volumoso do log. Obtenha o lockfile autêntico do artefato após a conclusão e versione-o; não edite manualmente. Mantenha feature `input` como risco de segurança aberto, sem promover AC-05/06. Testes locais não foram executados; workspace não montado.
