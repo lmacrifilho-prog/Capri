@@ -12,6 +12,8 @@ Este snapshot substitui somente as instruções históricas que ainda descrevem 
 - O contrato de frame é RGBA8 sem declarar alpha straight/premultiplied.
 - Limite de timeout WGC: CaptureControl::stop() faz join síncrono. O timeout na espera pela frame não força interrupção de D3D/driver bloqueado. O worker bounded Application impede fan-out, não hard-cancel; preservar esse residual nas decisões e provas.
 - OCR local está implementado e composto no runtime Windows: `LocalTemplateOcrAdapter` em `crates/capri-infrastructure/src/local_template_ocr.rs`, via `ocr::webocr::TemplateOcr`, com pool CPU privado limitado a 1–2 threads e templates gerados a partir de fontes do sistema. A Application exige região explícita, valida target/geometry em três estágios, bloqueia password/protected region e árvore truncada, limita boxes e texto, rejeita similaridade por caractere abaixo de 0,50 e não persiste dados. Evidência: `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`.
+- Evidência SBOM: `07_STATE/EVIDENCE/M0013/SBOM-LEGACY-LICENSE-NORMALIZATIONS-2027-01-01.md`.
+- Handoff mais recente: `07_STATE/HANDOFFS/HANDOFF_M0013_CI_FIXES_OCR_SYNC_2027-01-01.md`.
 - Limite de validação OCR: testes de Application cobrem guards com ports de teste; o teste Infrastructure usa fonte sintética. Ainda falta prova real combinando UIA + WGC + OCR em janela descartável Windows, e avaliação de precisão por fonte/escala/DPI. Não marcar AC como PASS pela presença do código.
 
 ### Dependências e segurança
