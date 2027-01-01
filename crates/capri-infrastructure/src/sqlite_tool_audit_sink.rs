@@ -5,9 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_application::computer_use::{
-    OcrFallbackAuditFailure, OcrFallbackAuditPort,
-};
+use capri_application::computer_use::{OcrFallbackAuditFailure, OcrFallbackAuditPort};
 use capri_application::tools::{
     ToolAuditEvent, ToolAuditFailure, ToolAuditOutcome, ToolAuditSink, ToolPrincipal,
 };
@@ -347,16 +345,13 @@ impl ToolAuditSink for SqliteToolAuditSink {
 }
 
 impl OcrFallbackAuditPort for SqliteToolAuditSink {
-    fn record_attempt(
-        &self,
-        reason: OcrFallbackReason,
-    ) -> Result<(), OcrFallbackAuditFailure> {
+    fn record_attempt(&self, reason: OcrFallbackReason) -> Result<(), OcrFallbackAuditFailure> {
         let timestamp_unix_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| OcrFallbackAuditFailure::Unavailable)?
             .as_millis();
-        let timestamp_unix_ms = i64::try_from(timestamp_unix_ms)
-            .map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
+        let timestamp_unix_ms =
+            i64::try_from(timestamp_unix_ms).map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
         let reason_code = match reason {
             OcrFallbackReason::NoAccessibleTextInRegion => "no_accessible_text_in_region",
         };

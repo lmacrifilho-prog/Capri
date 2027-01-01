@@ -2,8 +2,8 @@
 
 use capri_domain::computer_use::{
     AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, FrameRegion,
-    ObservationFailure, OcrFallbackReason, OcrLineSnapshot, ScreenRect,
-    WindowInspectionSnapshot, WindowOcrObservation, WindowTargetId,
+    ObservationFailure, OcrFallbackReason, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
+    WindowOcrObservation, WindowTargetId,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -164,10 +164,7 @@ pub trait LocalOcrPort: Send + Sync {
 /// Audit port for an authorized local OCR fallback. Implementations must persist
 /// only a fixed reason code and timestamp, never target, region, image, or OCR text.
 pub trait OcrFallbackAuditPort: Send + Sync {
-    fn record_attempt(
-        &self,
-        reason: OcrFallbackReason,
-    ) -> Result<(), OcrFallbackAuditFailure>;
+    fn record_attempt(&self, reason: OcrFallbackReason) -> Result<(), OcrFallbackAuditFailure>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,13 +270,7 @@ impl DesktopOcrObservationService {
             return Err(ObservationFailure::StaleTarget);
         }
         validate_password_exclusion(&final_inspection, region, frame_width, frame_height)?;
-        validate_ocr_fallback_reason(
-            &final_inspection,
-            region,
-            frame_width,
-            frame_height,
-            reason,
-        )?;
+        validate_ocr_fallback_reason(&final_inspection, region, frame_width, frame_height, reason)?;
 
         let total_characters: usize = lines.iter().map(|line| line.characters.len()).sum();
         let mean_match_score = (total_characters > 0).then(|| {
@@ -1069,10 +1060,7 @@ mod ocr_observation_tests {
     }
 
     impl OcrFallbackAuditPort for FakeOcrFallbackAuditPort {
-        fn record_attempt(
-            &self,
-            reason: OcrFallbackReason,
-        ) -> Result<(), OcrFallbackAuditFailure> {
+        fn record_attempt(&self, reason: OcrFallbackReason) -> Result<(), OcrFallbackAuditFailure> {
             self.attempts.fetch_add(1, Ordering::SeqCst);
             if self.should_fail.load(Ordering::SeqCst) {
                 return Err(OcrFallbackAuditFailure::Unavailable);
