@@ -1084,7 +1084,10 @@ mod ocr_observation_tests {
     fn application_rejects_password_snapshot_that_contains_a_name() {
         let mut snapshot = inspection(
             ScreenRect::new(0, 0, 10, 10),
-            vec![normal_node(), password_node(Some(ScreenRect::new(2, 2, 1, 1)))],
+            vec![
+                normal_node(),
+                password_node(Some(ScreenRect::new(2, 2, 1, 1))),
+            ],
             false,
         );
         snapshot.nodes[1].name = Some("must never be present".to_owned());
