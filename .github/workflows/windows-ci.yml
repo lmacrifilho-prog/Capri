@@ -319,6 +319,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
           Push-Location tooling/toolchain-smoke
           cargo +1.100.1 fmt --all -- --check
           if ($LASTEXITCODE -ne 0) { throw 'Smoke rustfmt failed.' }
@@ -340,10 +341,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
           cargo +1.100.1 update -p uiautomation --precise 0.26.0
           if ($LASTEXITCODE -ne 0) { throw 'Cargo could not resolve the pinned UIA package graph.' }
           Write-Output 'LOCK_DIFF_BEGIN'
           git --no-pager diff -- Cargo.lock
           Write-Output 'LOCK_DIFF_END'
+          Write-Output 'LOCKFILE_BEGIN'
+          Get-Content -LiteralPath Cargo.lock -Raw
+          Write-Output 'LOCKFILE_END'
           cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none
           if ($LASTEXITCODE -ne 0) { throw 'Resolved Cargo.lock still fails the locked workspace tree.' }
