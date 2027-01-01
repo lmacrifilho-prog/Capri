@@ -12,8 +12,8 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    CapturedFrame, ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot,
-    WindowTargetId,
+    AutomationElementSnapshot, CapturedFrame, ElementId, ObservationLimits, ObservedBounds,
+    WindowInspection, WindowSnapshot, WindowTargetId, MAX_LABEL_BYTES,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,6 +21,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::thread;
 use std::time::Duration;
+use uiautomation::types::Handle as UiaHandle;
+use uiautomation::{UIAutomation, UIElement, UITreeWalker};
 use winsafe::{self as w, HPROCESS, HWND, co};
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
@@ -28,12 +30,18 @@ const WORKER_START_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_REPLY_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const WINDOWS_FILETIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
 const WINDOWS_FILETIME_TICKS_PER_MILLISECOND: u64 = 10_000;
+const E_POINTER: i32 = 0x8000_4003_u32 as i32;
+const UIA_E_ELEMENTNOTAVAILABLE: i32 = 0x8004_0201_u32 as i32;
+const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
+
+type UiaWorkerState = Result<(UIAutomation, UITreeWalker), DesktopAdapterFailure>;
 
 struct WindowRecord {
     hwnd: HWND,
     process_id: u32,
     thread_id: u32,
     process_created_at_100ns: u64,
+    snapshot: WindowSnapshot,
 }
 
 enum WorkerCommand {
@@ -88,8 +96,16 @@ impl WindowsReadOnlyDesktopAdapter {
                     w::CoInitializeEx(co::COINIT::MULTITHREADED | co::COINIT::DISABLE_OLE1DDE);
                 match com_guard {
                     Ok(_com_guard) => {
+                        // UIA is created only after COM MTA initialization and remains
+                        // owned by this worker for its entire lifetime.
+                        let uia = UIAutomation::new_direct()
+                            .and_then(|automation| {
+                                let walker = automation.get_control_view_walker()?;
+                                Ok((automation, walker))
+                            })
+                            .map_err(map_uia_error);
                         if ready_sender.send(Ok(())).is_ok() {
-                            worker_loop(receiver);
+                            worker_loop(receiver, uia);
                         }
                     }
                     Err(_) => {
@@ -214,7 +230,7 @@ impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
     }
 }
 
-fn worker_loop(receiver: Receiver<WorkerCommand>) {
+fn worker_loop(receiver: Receiver<WorkerCommand>, uia: UiaWorkerState) {
     let mut targets = HashMap::<WindowTargetId, WindowRecord>::new();
 
     while let Ok(command) = receiver.recv() {
@@ -229,14 +245,21 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
             }
             WorkerCommand::Inspect {
                 target,
-                limits: _limits,
+                limits,
                 context,
                 reply,
             } => {
-                let result = context
-                    .check()
-                    .and_then(|()| validate_target(&target, &targets))
-                    .and(Err(DesktopAdapterFailure::Unsupported));
+                let result = context.check().and_then(|()| {
+                    let (automation, walker) = uia.as_ref().map_err(|error| *error)?;
+                    inspect_window(
+                        &target,
+                        limits,
+                        &context,
+                        &targets,
+                        automation,
+                        walker,
+                    )
+                });
                 let _ = reply.send(result);
             }
             WorkerCommand::Capture {
@@ -339,6 +362,7 @@ fn enumerate_windows(
                 process_id,
                 thread_id,
                 process_created_at_100ns,
+                snapshot: snapshot.clone(),
             },
         );
         snapshots.push(snapshot);
@@ -403,6 +427,36 @@ fn validate_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn uia_error_mapping_keeps_timeout_and_stale_target_explicit() {
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(2, "timeout")),
+            DesktopAdapterFailure::TimedOut
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(UIA_E_ELEMENTNOTAVAILABLE, "stale")),
+            DesktopAdapterFailure::TargetChanged
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(E_ACCESSDENIED, "denied")),
+            DesktopAdapterFailure::AccessDenied
+        );
+    }
+
+    #[test]
+    fn only_null_interface_marks_end_of_tree() {
+        assert!(is_tree_boundary(&uiautomation::Error::new(E_POINTER, "null")));
+        assert!(!is_tree_boundary(&uiautomation::Error::new(0x80004005_u32 as i32, "provider")));
+    }
+
+    #[test]
+    fn bounded_text_removes_controls_and_never_splits_utf8() {
+        assert_eq!(bounded_text("A\\nB\\tC", 16).as_deref(), Some("ABC"));
+        assert_eq!(bounded_text("ééé", 4).as_deref(), Some("éé"));
+        assert_eq!(bounded_text("\\u{0000}\\u{0001}", 16), None);
+    }
 
     #[test]
     fn full_worker_queue_rejects_request_without_poisoning_adapter() {
