@@ -8,8 +8,8 @@
 
 use capri_application::computer_use::DesktopObservationPort;
 use capri_domain::computer_use::{
-    AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot,
-    ObservationFailure, ScreenRect, WindowInspectionSnapshot, WindowTargetId,
+    AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure,
+    ScreenRect, WindowInspectionSnapshot, WindowTargetId,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
@@ -99,9 +99,7 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
         let generation = self.expire_targets()?;
         let deadline = Instant::now() + timeout;
         let automation = create_automation()?;
-        let root = automation
-            .get_root_element()
-            .map_err(map_uia_error)?;
+        let root = automation.get_root_element().map_err(map_uia_error)?;
         let walker = automation
             .get_control_view_walker()
             .map_err(map_uia_error)?;
@@ -147,9 +145,7 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
         let expected = self.resolve_target(target)?;
         let deadline = Instant::now() + timeout;
         let automation = create_automation()?;
-        let root = automation
-            .get_root_element()
-            .map_err(map_uia_error)?;
+        let root = automation.get_root_element().map_err(map_uia_error)?;
         let walker = automation
             .get_control_view_walker()
             .map_err(map_uia_error)?;
@@ -197,9 +193,8 @@ impl DesktopObservationPort for WindowsUiaObservationAdapter {
 }
 
 fn create_automation() -> Result<UIAutomation, ObservationFailure> {
-    *PROCESS_MTA.get_or_init(|| {
-        windows_core::init_mta().map_err(|_| ObservationFailure::Unavailable)
-    })?;
+    *PROCESS_MTA
+        .get_or_init(|| windows_core::init_mta().map_err(|_| ObservationFailure::Unavailable))?;
     UIAutomation::new_direct().map_err(map_uia_error)
 }
 
@@ -235,10 +230,9 @@ fn bounded_children(
     deadline: Instant,
 ) -> Result<(Vec<UIElement>, bool), ObservationFailure> {
     ensure_before_deadline(deadline)?;
-    let mut current = walker
-        .get_first_child(parent)
-        .map_err(map_uia_error)?;
+    let mut current = walker.get_first_child(parent).map_err(map_uia_error)?;
     if is_null_element(&current) {
+        ensure_before_deadline(deadline)?;
         return Ok((Vec::new(), false));
     }
 
@@ -253,33 +247,26 @@ fn bounded_children(
         let Some(previous) = children.last() else {
             return Err(ObservationFailure::ProviderFailure);
         };
-        let next = walker
-            .get_next_sibling(previous)
-            .map_err(map_uia_error)?;
+        let next = walker.get_next_sibling(previous).map_err(map_uia_error)?;
         if is_null_element(&next) {
             break;
         }
         current = next;
     }
 
+    ensure_before_deadline(deadline)?;
     Ok((children, false))
 }
 
-fn window_fingerprint(
-    element: &UIElement,
-) -> Result<WindowFingerprint, ObservationFailure> {
-    let handle = element
-        .get_native_window_handle()
-        .map_err(map_uia_error)?;
+fn window_fingerprint(element: &UIElement) -> Result<WindowFingerprint, ObservationFailure> {
+    let handle = element.get_native_window_handle().map_err(map_uia_error)?;
     if handle.is_invalid() {
         return Err(ObservationFailure::InvalidTarget);
     }
     let hwnd: isize = handle.into();
     let process_id = element.get_process_id().map_err(map_uia_error)?;
     let runtime_id = element.get_runtime_id().map_err(map_uia_error)?;
-    let class_name = sanitize_label(
-        &element.get_classname().map_err(map_uia_error)?,
-    );
+    let class_name = sanitize_label(&element.get_classname().map_err(map_uia_error)?);
 
     if hwnd == 0 || process_id == 0 || runtime_id.is_empty() {
         return Err(ObservationFailure::InvalidTarget);
@@ -410,11 +397,7 @@ fn inspect_accessibility_tree(
             let name = sanitize_label(&element.get_name().map_err(map_uia_error)?);
             (!name.is_empty()).then_some(name)
         };
-        let bounds = screen_rect(
-            element
-                .get_bounding_rectangle()
-                .map_err(map_uia_error)?,
-        )?;
+        let bounds = screen_rect(element.get_bounding_rectangle().map_err(map_uia_error)?)?;
         let node_id = format!("n{}", nodes.len());
 
         nodes.push(AccessibilityNodeSnapshot {
@@ -448,6 +431,7 @@ fn inspect_accessibility_tree(
     if !pending.is_empty() {
         truncated = true;
     }
+    ensure_before_deadline(deadline)?;
     let visited_nodes = nodes.len();
     Ok((nodes, visited_nodes, truncated))
 }
