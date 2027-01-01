@@ -2,8 +2,8 @@
 //!
 //! O worker mantém todos os HWNDs privados e inicializa COM como MTA. Somente
 //! IDs opacos e snapshots serializados atravessam a fronteira Application.
-//! Esta primeira etapa implementa enumeração e revalidação; UIA e captura
-//! continuam explicitamente Unsupported.
+//! O worker implementa enumeração/revalidação de janelas e inspeção UIA
+//! limitada e somente leitura. Captura nativa permanece explicitamente Unsupported.
 
 #![cfg(windows)]
 #![forbid(unsafe_code)]
@@ -188,8 +188,6 @@ fn classify_queue_send_error<T>(
     }
 }
 
-impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
-    
 /// Maps provider/COM failures into a bounded adapter error. Provider text is
 /// intentionally not propagated into logs or Domain snapshots.
 fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
@@ -274,18 +272,20 @@ fn inspect_element(
     let control_type = bounded_text(&control_type, 96)
         .unwrap_or_else(|| "unknown".to_owned());
 
-    let automation_id = element
-        .get_automation_id()
-        .map_err(map_uia_error)?;
-    let automation_id = bounded_text(&automation_id, MAX_LABEL_BYTES);
-
-    // This must precede get_name(). A failed password query aborts inspection.
+    // Password status is queried before both AutomationId and Name. If the
+    // provider cannot answer, inspection fails closed without reading either.
     let is_password = element.is_password().map_err(map_uia_error)?;
-    let accessible_name = if is_password {
-        None
+    let (automation_id, accessible_name) = if is_password {
+        (None, None)
     } else {
-        let name = element.get_name().map_err(map_uia_error)?;
-        bounded_text(&name, MAX_LABEL_BYTES)
+        let automation_id = element
+            .get_automation_id()
+            .map_err(map_uia_error)?;
+        let accessible_name = element.get_name().map_err(map_uia_error)?;
+        (
+            bounded_text(&automation_id, MAX_LABEL_BYTES),
+            bounded_text(&accessible_name, MAX_LABEL_BYTES),
+        )
     };
 
     let bounds = observed_element_bounds(element)?;
@@ -380,7 +380,8 @@ fn bounded_text(value: &str, max_bytes: usize) -> Option<String> {
     }
 }
 
-fn enumerate_windows(
+impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
+    fn enumerate_windows(
         &self,
         limits: ObservationLimits,
         context: &ObservationContext,
