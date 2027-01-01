@@ -47,6 +47,22 @@ jobs:
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
 
+      - name: Bootstrap generated Cargo.lock (temporary)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 check --workspace --all-targets --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao resolver o lockfile e validar a compilação." }
+          $lockPath = Join-Path $PWD "Cargo.lock"
+          if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Cargo.lock não foi gerado pelo Cargo." }
+          $digest = (Get-FileHash -LiteralPath $lockPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host ("CAPRI_LOCK_SHA256=" + $digest)
+          $payload = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($lockPath))
+          Write-Host "CAPRI_LOCK_PAYLOAD_BEGIN"
+          Write-Host $payload
+          Write-Host "CAPRI_LOCK_PAYLOAD_END"
+
       - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
         shell: pwsh
         run: ./scripts/dev/validate-windows.ps1
