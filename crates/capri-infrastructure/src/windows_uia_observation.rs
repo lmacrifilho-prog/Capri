@@ -614,6 +614,23 @@ mod tests {
     }
 
     #[test]
+    fn frame_byte_length_is_checked_before_gpu_to_cpu_copy() {
+        assert_eq!(frame_byte_length(1_920, 1_080).unwrap(), 8_294_400);
+        assert_eq!(
+            frame_byte_length(0, 1),
+            Err(ObservationFailure::ResourceLimit)
+        );
+        assert_eq!(
+            frame_byte_length(MAX_WINDOW_DIMENSION + 1, 1),
+            Err(ObservationFailure::ResourceLimit)
+        );
+        assert_eq!(
+            frame_byte_length(4_096, 4_096),
+            Err(ObservationFailure::ResourceLimit)
+        );
+    }
+
+    #[test]
     fn target_ids_are_opaque_ascii_hex_values() {
         let fingerprint = WindowFingerprint {
             hwnd: 123,
