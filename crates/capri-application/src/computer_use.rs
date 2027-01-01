@@ -209,7 +209,9 @@ impl DesktopOcrObservationService {
             return Err(ObservationFailure::AccessDenied);
         }
 
-        let frame = self.desktop.capture_window(target, remaining_timeout(timeout, started)?)?;
+        let frame = self
+            .desktop
+            .capture_window(target, remaining_timeout(timeout, started)?)?;
         validate_frame(&frame)?;
         validate_region_in_frame(region, frame.width, frame.height)?;
 
@@ -226,10 +228,9 @@ impl DesktopOcrObservationService {
         }
         validate_password_exclusion(&captured_inspection, region, frame_width, frame_height)?;
 
-        let lines = self.execute_bounded(
-            remaining_timeout(timeout, started)?,
-            move |port| port.recognize_region(&frame, region),
-        )?;
+        let lines = self.execute_bounded(remaining_timeout(timeout, started)?, move |port| {
+            port.recognize_region(&frame, region)
+        })?;
 
         validate_ocr_lines(&lines, region)?;
         let final_timeout = remaining_timeout(timeout, started)?;
@@ -246,7 +247,11 @@ impl DesktopOcrObservationService {
         let mean_match_score = (total_characters > 0).then(|| {
             lines
                 .iter()
-                .flat_map(|line| line.characters.iter().map(|character| character.match_score))
+                .flat_map(|line| {
+                    line.characters
+                        .iter()
+                        .map(|character| character.match_score)
+                })
                 .sum::<f32>()
                 / total_characters as f32
         });
@@ -362,7 +367,8 @@ fn validate_password_exclusion(
         let Some(bounds) = node.bounds else {
             return Err(ObservationFailure::AccessDenied);
         };
-        if bounds.width == 0 || bounds.height == 0 || screen_rect_intersects(screen_region, bounds) {
+        if bounds.width == 0 || bounds.height == 0 || screen_rect_intersects(screen_region, bounds)
+        {
             return Err(ObservationFailure::AccessDenied);
         }
     }
@@ -925,13 +931,12 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod ocr_observation_tests {
     use super::*;
     use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct OcrTestDesktopPort {
         inspections: Mutex<VecDeque<WindowInspectionSnapshot>>,
@@ -1091,7 +1096,10 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_is_blocked_when_password_control_intersects_crop() {
         let region = FrameRegion::new(1, 1, 3, 3);
-        let mut nodes = vec![normal_node(), password_node(Some(ScreenRect::new(2, 2, 1, 1)))];
+        let nodes = vec![
+            normal_node(),
+            password_node(Some(ScreenRect::new(2, 2, 1, 1))),
+        ];
         let checks = vec![
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
@@ -1104,10 +1112,6 @@ mod ocr_observation_tests {
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
 
-        // Keep the mutable binding intentional: the test documents that the
-        // protected flag, not the control's label/value, drives the denial.
-        nodes[1].name = Some("sensitive-looking label must not matter".to_owned());
-        let _ = nodes;
     }
 
     #[test]
@@ -1130,9 +1134,11 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_fails_closed_when_ui_tree_is_truncated() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let checks = vec![
-            inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], true),
-        ];
+        let checks = vec![inspection(
+            ScreenRect::new(0, 0, 10, 10),
+            vec![normal_node()],
+            true,
+        )];
         let (service, port) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
@@ -1182,4 +1188,3 @@ mod ocr_observation_tests {
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
     }
 }
-
