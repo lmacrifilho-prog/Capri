@@ -1,3 +1,18 @@
+## Snapshot operacional vigente — pós CI #1963 (2027-01-01, America/Sao_Paulo)
+
+- Repositório: `lmacrifilho-prog/Capri`; branch ativa `mission/M0013-computer-use-read-only-independent-base`.
+- Código validado: `7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`; CI PR #37 / run `53212173715`: SUCCESS, 2/2 (Windows x64 e Windows 11 ARM64).
+- Windows x64: 305 testes workspace / 0 falhas; Ollama real separado 1 passed / 91 filtered (`qwen2.5:0.5b`); Release build e lifecycle smoke passaram.
+- Windows 11: fmt/clippy, 305 testes, Release build, GUI smoke e captura/upload passaram; artifact #18430589251, SHA-256 `3fefb8825a181ec3dbf75e6cc7caccbd1fd247260bf598e56c7977d3a5ccb1c9`.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1963-PR37-2027-01-01.md`; handoff `07_STATE/HANDOFFS/HANDOFF_M0013_CI1963_2027-01-01.md`.
+- A CI valida o workspace e o Desktop, não o Computer Use read-only. O harness de GUI envia Tab/Enter/foco/resize e é separado do adapter OBSERVE.
+- Adapter: enumeração/revalidação HWND/PID/TID/start time no worker MTA; inspeção/captura continuam `Unsupported`. Sem UIA/WGC/OCR real ou composition integration.
+- M0013 permanece `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED.
+- PR #37 permanece Draft/open/unmerged. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Próximo incremento: UIA read-only encapsulada no worker MTA, walk explícito e fail-closed; estudar WGC em incremento separado. Preservar Rust+GPUI, `forbid(unsafe_code)`, hard limits, Policy Engine, deny-by-default. Não adicionar ações mutáveis.
+
+---
+
 ## Snapshot operacional vigente — M0013 / 2027-01-01 (America/Sao_Paulo)
 
 - Repositório oficial: `lmacrifilho-prog/Capri`.

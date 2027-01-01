@@ -1,3 +1,22 @@
+## Snapshot vigente — após CI PR #37 / run #1963 (2027-01-01, America/Sao_Paulo)
+
+- Repositório oficial e exclusivo: https://github.com/lmacrifilho-prog/Capri.
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`.
+- Branch: `mission/M0013-computer-use-read-only-independent-base`; snapshot de código validado pela CI: `7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`.
+- CI #1963 / run `53212173715`: completed / success; Windows x64 e Windows 11 ARM64, 2/2 jobs SUCCESS. Logs x64 revisados; artefato GUI #18430589251 baixado e inspecionado.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1963-PR37-2027-01-01.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_CI1963_2027-01-01.md`.
+- Testes: 305 workspace tests / 0 falhas em x64; teste real Ollama separado: 1 passed / 91 filtered, modelo `qwen2.5:0.5b`, streaming /api/chat. Windows 11 também passou fmt/clippy/test/build e os smoke GUI/capturas.
+- Artifact ZIP: 21 arquivos, SHA-256 `3fefb8825a181ec3dbf75e6cc7caccbd1fd247260bf598e56c7977d3a5ccb1c9`.
+- Limite: o harness `test-window-lifecycle.ps1` opera a GUI do Desktop com Tab/Enter/foco/resize; não é o adapter OBSERVE e não pode ser usado como prova de ausência de input no Computer Use.
+- Adapter: enumeração/revalidação de janelas em worker COM MTA. `inspect_window` e `capture_window` continuam `Unsupported`; sem UIA real, WGC, OCR e integração da observação na composition root.
+- Critérios M0013: **0/6 PASS, 6/6 NOT_VERIFIED**. CI geral não promove AC.
+- PR #37: open, Draft, unmerged; base `mission/M0009-controlled-tool-execution`. Não converter para Ready nem fazer merge.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- M0003/M0004/M0009 permanecem dependências DONE; M0012 não é dependência e nunca deve ser reaberta (DEC-022). Browser M0017A permanece fail-closed.
+- Próximo passo: implementar inspeção UIA no worker MTA com superfície privada/read-only e walking explícito de árvore; avaliar WGC em incremento isolado. Sem APIs de input, foco, Invoke, Select, SetValue, scripts arbitrários, unsafe, ou bypass de Policy Engine.
+
+---
+
 ## Atualização vigente — M0013 / 2027-01-01 (America/Sao_Paulo)
 
 - Repositório oficial: https://github.com/lmacrifilho-prog/Capri. Não utilizar qualquer outro owner/repo.

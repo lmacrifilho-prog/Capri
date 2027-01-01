@@ -1,5 +1,20 @@
 # M0013 — Computer Use — inspeção somente leitura
 
+## Relatório de execução — CI PR #37 / run #1963 (2027-01-01, America/Sao_Paulo)
+
+- Snapshot de código validado: `7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`; PR #37 permaneceu Draft/open/unmerged.
+- CI #1963 / run `53212173715`: `completed / success`, 2/2 jobs. Windows x64 job `164783399092` SUCCESS e Windows 11 ARM64 job `164783399302` SUCCESS.
+- Windows x64: Rustfmt, Clippy workspace `-D warnings`, fronteiras arquiteturais, 305 testes do workspace, teste real Ollama adicional (1 passed / 91 filtered), build Release e smoke de janela nativa com ExitCode 0.
+- Windows 11 ARM64: Rustfmt, Clippy, 305 testes do workspace, build Release, captura das telas principal/Skills/Agents, resize/DPI, e encerramento de três processos com ExitCode 0.
+- Artifact `18430589251`: 21 entradas (18 PNG, 3 métricas), 640.228 bytes; SHA-256 `3fefb8825a181ec3dbf75e6cc7caccbd1fd247260bf598e56c7977d3a5ccb1c9`. As três capturas principais foram inspecionadas visualmente.
+- Evidência detalhada: `07_STATE/EVIDENCE/M0013/CI-RUN-1963-PR37-2027-01-01.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_CI1963_2027-01-01.md`.
+- Limite importante: o smoke GUI usa o script de teste da aplicação e envia Tab/Enter/foco/redimensionamento para a interface do Desktop. Esse harness é separado do adapter OBSERVE e não comprova que o Computer Use é read-only.
+- Implementação M0013 permanece parcial: enumeração/revalidação de janelas no worker MTA; `inspect_window` e `capture_window` ainda retornam `Unsupported`; sem UIA real, WGC, OCR ou integração do adapter à composition root GPUI.
+- **Critérios: 0/6 PASS; 6/6 NOT_VERIFIED.** A CI #1963 não promove ACs.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhum merge/release/alteração de main.
+- Próximo gate técnico: validar UIA read-only isolada no worker MTA e testar o walker com erros explícitos; avaliar captura WGC separadamente. Nenhuma dependência nova foi adicionada nesta atualização.
+
+
 **Fase:** P04  
 **Ordem:** 12  
 **Estado:** `IN_PROGRESS` (iniciado em 2026-12-30).

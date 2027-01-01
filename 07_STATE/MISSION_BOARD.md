@@ -1,12 +1,12 @@
 # Quadro de missões — Capri
-**Atualizado:** 2027-01-01 (America/Sao_Paulo)  
-**Branch ativa M0013:** `mission/M0013-computer-use-read-only-independent-base`; código inspecionado `088af664af0162c779b98f5b041696924f798e24`; base `mission/M0009-controlled-tool-execution`.  
+**Atualizado:** 2027-01-01 (America/Sao_Paulo)
+**Branch ativa M0013:** `mission/M0013-computer-use-read-only-independent-base`; snapshot de código validado `7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`; CI #1963 2/2 SUCCESS.  
 **Repositório oficial:** https://github.com/lmacrifilho-prog/Capri  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada).  
-**Missão ativa:** M0013 IN_PROGRESS; adapter Windows inicial enumera/revalida janelas em worker MTA; inspect/capture continuam Unsupported; CI #1956 x64 em andamento; 0/6 AC PASS e 6/6 NOT_VERIFIED.  
+**Missão ativa:** M0013 IN_PROGRESS; CI #1963 passou em Windows x64 e Windows 11 ARM64; adapter ainda enumera/revalida janelas, inspect/capture Unsupported; 0/6 AC PASS, 6/6 NOT_VERIFIED.  
 **Dependências M0013:** M0003/M0004/M0009 DONE por evidência; M0012 não é dependência.  
 **M0012:** DONE apenas FR-014-MCP (7/7 PASS) por DEC-022; nunca reabrir. FR-014-BROWSER continua Must em M0017A/fail-closed.  
-**PRs observadas:** #32 Draft/open/unmerged; #34 open/unmerged; #35 open/unmerged. Nenhuma PR M0013 foi encontrada nesta consulta.
+**PR M0013:** #37 aberta, Draft, unmerged; base `mission/M0009-controlled-tool-execution`. Não promover nem mesclar.  
 
 | ID | Fase | Estado | Progresso | Dependência |
 |---|---|---|---:|---|
@@ -22,7 +22,7 @@
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **DONE** | **100%; 7/7 AC PASS; CI #1221 2/2 SUCCESS; review APPROVED; PR #13 merged em M0009** | M0009, M0010 — DONE por evidência e merge |
 | **M0012** | **P03** | **DONE** | **100% (7/7 AC PASS) — FR-014-MCP exclusivamente; DEC-022 proíbe reabertura** | M0009, M0011 — DONE por evidência |
-| M0013 | P04 | IN_PROGRESS | etapa 2: adapter Windows MTA enumera/revalida janelas; inspect/capture ainda Unsupported; CI #1956 x64 em andamento; 0/6 AC PASS | M0003, M0004, M0009 — DONE por evidência |
+| M0013 | P04 | IN_PROGRESS | CI #1963 2/2 SUCCESS; adapter Windows enumera/revalida janelas; inspect/capture Unsupported; UIA/WGC/OCR reais pendentes; 0/6 AC PASS, 6/6 NOT_VERIFIED | M0003, M0004, M0009 — DONE por evidência |
 | M0014 | P04 | BLOCKED | 0% | M0013, M0011 |
 | M0015 | P04 | BLOCKED | 0% | M0006, M0011, M0013 |
 | M0016 | P05 | BLOCKED | 0% | M0002, M0007, M0008 |
@@ -30,6 +30,14 @@
 | M0017 | P06 | BLOCKED | 0% | M0012, M0014, M0015, M0016, M0017A |
 | M0018 | P06 | BLOCKED | 0% | M0004, M0005, M0017 |
 | M0019 | P06 | BLOCKED | 0% | M0018 |
+
+
+## Evidência atual M0013 — CI #1963
+
+- Run `53212173715`: SUCCESS 2/2 (Windows x64 + Windows 11 ARM64), snapshot `7e34af00f2eb1a23b43ac8693b6d7c981d106ae6`.
+- 305 testes workspace passaram em cada target; integração real Ollama no x64: 1 passed / 91 filtered; Release e lifecycle GUI passaram.
+- Artifact #18430589251 foi inspecionado; relatório em `07_STATE/EVIDENCE/M0013/CI-RUN-1963-PR37-2027-01-01.md`.
+- Esta CI não valida as funções UIA/capture do adapter; 0/6 AC PASS permanece.
 
 ## M0008 — critérios
 
