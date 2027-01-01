@@ -257,8 +257,7 @@ impl DesktopOcrObservationService {
                 }
             }
         }
-        let mean_match_score =
-            (score_count > 0).then(|| score_sum / score_count as f32);
+        let mean_match_score = (score_count > 0).then(|| score_sum / score_count as f32);
 
         Ok(WindowOcrObservation {
             target_id: target.clone(),
