@@ -47,3 +47,14 @@ Trabalhe exclusivamente no repositório oficial `https://github.com/lmacrifilho-
 - Não adicionar dependências sem revisar API, manutenção, licença e feature graph.
 - Não alterar `main`; não fazer merge, release ou publicação; não reabrir missões concluídas.
 - Antes de qualquer escrita, confirmar branch HEAD e blob SHA atuais para não sobrescrever trabalho concorrente.
+
+## Atualização vigente — CI #1957 e correção Clippy (2027-01-01)
+
+- Repo oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-computer-use-read-only-independent-base`.
+- HEAD corretivo: `b6ef5c0fac175338e9929bf4e6441afaa3875714`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI #1957 / run `53209743030`, SHA `33587d9be2e67738804149611760db48cbd183a3`: FAILURE no Clippy workspace por `clippy::unnecessary_lazy_evaluations`. Rustfmt e smoke da toolchain passaram; testes/build do workspace não foram alcançados; GUI skipped por push.
+- Correção em `b6ef5c0fac175338e9929bf4e6441afaa3875714`: ambas as expressões `and_then(|()| Err(DesktopAdapterFailure::Unsupported))` agora usam `.and(Err(DesktopAdapterFailure::Unsupported))`. Inspeção/captura permanecem `Unsupported`.
+- CI #1958 / run `53210056603`, SHA corretivo, está em andamento: Windows x64 job `164776587889`; GUI skipped por push.
+- Próxima ação: consultar status, steps e logs de #1958. Se x64 SUCCESS completo, revisar diff e criar Draft PR contra `mission/M0009-controlled-tool-execution` para disparar GUI; não mesclar. Se falhar, corrigir somente a causa concreta.
+- M0013: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Sem UIA real, captura real, OCR ou prova end-to-end da ausência de input.
+- Não alterar `main`, não reabrir M0012, não adicionar APIs mutáveis ao modo OBSERVE e manter `#![forbid(unsafe_code)]`.
