@@ -219,3 +219,20 @@ Evidência detalhada: 07_STATE/EVIDENCE/M0013/WGC-ADAPTER-IMPLEMENTATION-2027-01
 **Validação CI:** run [#53158968564](https://github.com/lmacrifilho-prog/Capri/actions/runs/53158968564), commit dc9c4f3. A execução está em andamento na última consulta; nenhum PASS de compilação/testes Windows foi declarado. O job de desktop Windows 11 é pulado em eventos push.
 
 **Estado:** os seis ACs M0013 continuam NOT_VERIFIED (0/6 PASS). WGC foi implementado no código, mas depende da CI e de prova nativa em janela real. OCR local condicionado permanece obrigatório e ainda não integrado. M0013 continua IN_PROGRESS.
+
+
+## 20. OCR local template — 2027-01-01
+
+A reconciliação do código da branch `mission/M0013-computer-use-observe` identificou que o OCR local já foi implementado e composto no runtime Windows; os snapshots anteriores que diziam “OCR ainda não integrado” ficaram obsoletos.
+
+- Infrastructure: `crates/capri-infrastructure/src/local_template_ocr.rs` implementa `LocalTemplateOcrAdapter` para o port `LocalOcrPort`, usando `ocr::webocr::TemplateOcr`. O engine é lazy e utiliza pool Rayon privado limitado a 1–2 threads.
+- A dependência `ocr = 0.1.6` está fixada com `default-features = false`. O caminho `webocr::TemplateOcr` é template matching local sem modelo ML e constrói templates a partir de fontes do sistema. Não há chamada de rede ou persistência no adapter.
+- O adapter limita frame a 16 MP/64 MiB, região a 4.096 px por eixo/2 MP, saída a 128 linhas/4.096 caracteres e mantém boxes por linha/caractere. Só pixels do crop explícito são passados para grayscale/OCR.
+- Desktop compõe UIA antes de OCR em `attach_desktop_observation`; composição não lê a tela no startup, e o motor é inicializado no primeiro reconhecimento.
+- Application revalida target e geometria em três estágios, recusa árvore truncada, bloqueia intersectação com password fields, bloqueia password sem bounds, valida boxes/scores e rejeita similaridade por caractere abaixo de 0,50. Falha permanece explícita.
+- Testes já adicionados no Application cobrem estabilidade das três verificações, password intersectando crop/sem bounds, árvore truncada, baixa similaridade, caixas fora do crop e alteração da geometria. Infrastructure tem teste de crop/offset com fonte sintética e teste de região fora do frame.
+- Limite: esses testes não provam qualidade em janela real, fontes/DPI variados ou o fluxo combinado UIA+WGC+OCR em Windows. A evidência de implementação é `07_STATE/EVIDENCE/M0013/OCR-LOCAL-TEMPLATE-IMPLEMENTATION-2027-01-01.md`.
+- CI #1896 (commit de código `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`) estava em andamento na última consulta. O evento push pula o job Windows 11 GUI. Não inferir sucesso dos testes antes do resultado final.
+- **Estado AC:** 0/6 PASS; todos os seis AC permanecem `NOT_VERIFIED`. OCR implementado não equivale a OCR validado. M0013 continua `IN_PROGRESS`.
+
+Próximo gate: concluir CI #1896 e, depois, executar uma prova nativa Windows 11 com janela descartável e texto de fixture não sensível, usando região explícita, verificando texto/boxes/scores, falhas fail-closed e ausência de persistência. Registrar fontes e DPI; medir falsos positivos/negativos. Nenhuma frame/texto de usuário deve ser retida.
