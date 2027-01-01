@@ -1021,3 +1021,7 @@ M0012 fica DONE somente no slice FR-014-MCP e não será reaberta. A revisão M0
 - M0013-R1 permanece OPEN: Clippy de workspace encontrou incompatibilidade de propriedade de HWND e import não utilizado. A correção está no commit `33587d9be2e67738804149611760db48cbd183a3`; aguarda CI #1957.
 - M0013-R2 permanece OPEN: UIA, captura e comprovação de read-only em desktop real ainda não implementadas/validadas.
 - CI #1956 falhou; evidência `07_STATE/EVIDENCE/M0013/CI-RUN-1956-2027-01-01.md`. CI #1957 em andamento na última consulta. Nenhum AC promovido.
+
+## Nota de continuidade — M0013 / CI #1957 (2027-01-01)
+
+A falha CI #1957 foi de lint (`clippy::unnecessary_lazy_evaluations`) no adapter Windows: duas cadeias que mantêm inspeção e captura como `Unsupported` usavam `and_then` com closure constante. Corrigido no commit `b6ef5c0fac175338e9929bf4e6441afaa3875714` para `.and(Err(...))`. A correção não reduz risco nem altera comportamento read-only. CI #1958 `53210056603` está em execução; manter todos os ACs M0013 como NOT_VERIFIED até evidência end-to-end. Não reclassificar riscos nem promover mitigação apenas com Clippy.
