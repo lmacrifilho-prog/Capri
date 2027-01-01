@@ -5,9 +5,11 @@
 
 #![forbid(unsafe_code)]
 
+use capri_application::computer_use::{OcrFallbackAuditFailure, OcrFallbackAuditPort};
 use capri_application::tools::{
     ToolAuditEvent, ToolAuditFailure, ToolAuditOutcome, ToolAuditSink, ToolPrincipal,
 };
+use capri_domain::computer_use::OcrFallbackAuditEvent;
 use capri_domain::tools::{ToolRisk, ToolVersion};
 use rusqlite::{Connection, params};
 use std::path::Path;
@@ -16,6 +18,7 @@ use std::time::Duration;
 
 const SCHEMA_V1_CHECKSUM: &str = "ab56125e76876c82b8da4c97b0db9834361dab38eb026d25fe0e26b25d874079";
 const SCHEMA_V2_CHECKSUM: &str = "58cd5da3650241ae2f2247c409dfaf6d5acaedefc6f8a44320088bdb1361dbed";
+const SCHEMA_V3_CHECKSUM: &str = "REPLACE_ME";
 
 const MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS capri_tool_audit_migrations (
@@ -59,6 +62,25 @@ CREATE INDEX tool_audit_events_by_time
 CREATE INDEX tool_audit_events_by_tool
     ON tool_audit_events(tool_id, timestamp_unix_ms);"#;
 
+const MIGRATION_V3_SQL: &str = r#"CREATE TABLE ocr_fallback_audit_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp_unix_ms INTEGER NOT NULL CHECK (timestamp_unix_ms > 0),
+    target_id TEXT NOT NULL CHECK (length(target_id) BETWEEN 1 AND 64),
+    region_x INTEGER NOT NULL CHECK (region_x BETWEEN 0 AND 65535),
+    region_y INTEGER NOT NULL CHECK (region_y BETWEEN 0 AND 65535),
+    region_width INTEGER NOT NULL CHECK (region_width BETWEEN 1 AND 4096),
+    region_height INTEGER NOT NULL CHECK (region_height BETWEEN 1 AND 4096),
+    reason_code TEXT NOT NULL CHECK (reason_code IN (
+        'requested_role_not_exposed', 'requested_name_not_exposed'
+    )),
+    reason_detail TEXT NOT NULL CHECK (length(reason_detail) BETWEEN 1 AND 64),
+    uia_visited_nodes INTEGER NOT NULL CHECK (uia_visited_nodes BETWEEN 0 AND 1024)
+);
+CREATE INDEX ocr_fallback_audit_events_by_time
+    ON ocr_fallback_audit_events(timestamp_unix_ms, event_id);
+CREATE INDEX ocr_fallback_audit_events_by_target
+    ON ocr_fallback_audit_events(target_id, timestamp_unix_ms);"#;
+
 const MIGRATION_V1_SQL: &str = "
 CREATE TABLE tool_audit_events (
     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,6 +118,19 @@ fn apply_v2_migration(transaction: &rusqlite::Transaction<'_>) -> Result<(), Too
         .execute(
             "INSERT INTO capri_tool_audit_migrations(version, checksum) VALUES (2, ?1)",
             [SCHEMA_V2_CHECKSUM],
+        )
+        .map_err(|_| ToolAuditFailure::Unavailable)?;
+    Ok(())
+}
+
+fn apply_v3_migration(transaction: &rusqlite::Transaction<'_>) -> Result<(), ToolAuditFailure> {
+    transaction
+        .execute_batch(MIGRATION_V3_SQL)
+        .map_err(|_| ToolAuditFailure::Unavailable)?;
+    transaction
+        .execute(
+            "INSERT INTO capri_tool_audit_migrations(version, checksum) VALUES (3, ?1)",
+            [SCHEMA_V3_CHECKSUM],
         )
         .map_err(|_| ToolAuditFailure::Unavailable)?;
     Ok(())
@@ -162,6 +197,7 @@ impl SqliteToolAuditSink {
                     )
                     .map_err(|_| ToolAuditFailure::Unavailable)?;
                 apply_v2_migration(&transaction)?;
+                apply_v3_migration(&transaction)?;
             }
             1 => {
                 let checksum: String = transaction
@@ -188,6 +224,7 @@ impl SqliteToolAuditSink {
                     return Err(ToolAuditFailure::Unavailable);
                 }
                 apply_v2_migration(&transaction)?;
+                apply_v3_migration(&transaction)?;
             }
             2 => {
                 let checksums: (String, String) = transaction
@@ -215,6 +252,42 @@ impl SqliteToolAuditSink {
                 if !table_exists {
                     return Err(ToolAuditFailure::Unavailable);
                 }
+                apply_v3_migration(&transaction)?;
+            }
+            3 => {
+                let checksums: (String, String, String) = transaction
+                    .query_row(
+                        "SELECT
+                            (SELECT checksum FROM capri_tool_audit_migrations WHERE version=1),
+                            (SELECT checksum FROM capri_tool_audit_migrations WHERE version=2),
+                            (SELECT checksum FROM capri_tool_audit_migrations WHERE version=3)",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                    .map_err(|_| ToolAuditFailure::Unavailable)?;
+                if checksums
+                    != (
+                        SCHEMA_V1_CHECKSUM.to_owned(),
+                        SCHEMA_V2_CHECKSUM.to_owned(),
+                        SCHEMA_V3_CHECKSUM.to_owned(),
+                    )
+                {
+                    return Err(ToolAuditFailure::Unavailable);
+                }
+                for table in ["tool_audit_events", "ocr_fallback_audit_events"] {
+                    let table_exists: bool = transaction
+                        .query_row(
+                            "SELECT EXISTS(
+                                SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1
+                            )",
+                            [table],
+                            |row| row.get(0),
+                        )
+                        .map_err(|_| ToolAuditFailure::Unavailable)?;
+                    if !table_exists {
+                        return Err(ToolAuditFailure::Unavailable);
+                    }
+                }
             }
             _ => return Err(ToolAuditFailure::Unavailable),
         }
@@ -222,6 +295,62 @@ impl SqliteToolAuditSink {
         transaction
             .commit()
             .map_err(|_| ToolAuditFailure::Unavailable)
+    }
+}
+
+impl OcrFallbackAuditPort for SqliteToolAuditSink {
+    fn record(&self, event: OcrFallbackAuditEvent) -> Result<(), OcrFallbackAuditFailure> {
+        let reason_code = event.reason.audit_code();
+        let reason_detail = event.reason.audit_detail();
+        if event.timestamp_unix_ms <= 0
+            || event.target_id.as_str().is_empty()
+            || event.target_id.as_str().len() > 64
+            || !event
+                .target_id
+                .as_str()
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || event.region.width == 0
+            || event.region.height == 0
+            || event.region.width > 4_096
+            || event.region.height > 4_096
+            || u64::from(event.region.width) * u64::from(event.region.height) > 2_000_000
+            || event.uia_visited_nodes > 1_024
+            || reason_detail.is_empty()
+            || reason_detail.len() > 64
+            || !reason_detail
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        {
+            return Err(OcrFallbackAuditFailure::Unavailable);
+        }
+
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
+        connection
+            .execute(
+                "INSERT INTO ocr_fallback_audit_events (
+                    timestamp_unix_ms, target_id, region_x, region_y,
+                    region_width, region_height, reason_code, reason_detail,
+                    uia_visited_nodes
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    event.timestamp_unix_ms,
+                    event.target_id.as_str(),
+                    i64::from(event.region.x),
+                    i64::from(event.region.y),
+                    i64::from(event.region.width),
+                    i64::from(event.region.height),
+                    reason_code,
+                    reason_detail,
+                    i64::try_from(event.uia_visited_nodes)
+                        .map_err(|_| OcrFallbackAuditFailure::Unavailable)?,
+                ],
+            )
+            .map_err(|_| OcrFallbackAuditFailure::Unavailable)?;
+        Ok(())
     }
 }
 
