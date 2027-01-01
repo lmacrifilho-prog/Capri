@@ -291,3 +291,11 @@
 - Testes locais Cargo nesta sessão: NÃO EXECUTADOS (workspace local não disponível). Validação remota: EM EXECUÇÃO; não declarar PASS/FAIL enquanto os runs não concluírem e os logs/artefatos não forem inspecionados.
 - Limitações funcionais permanecem: `inspect_window` e `capture_window` estão `Unsupported`; UIA real, captura nativa, OCR, integração da composition root GPUI e teste end-to-end de ausência de input/side effects não foram demonstrados.
 - M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Working tree local: `NOT_VERIFIED` (nenhum workspace local foi aberto nesta sessão). Não mesclar nem promover PR a Ready; aguardar revisão e aprovação humanas.
+
+
+### Reconsulta final dos workflows — 2027-01-01
+
+- PR #38 / CI #1964 (`53212481787`), head de código `246057218530243df0738c1962e5cb8cd51e60cf`: job Windows 11 Enterprise GUI concluiu `SUCCESS`, incluindo build/test x64, captura da janela, upload do screenshot e post-checkout. Job Windows x64 MSVC ainda estava `in_progress`; o workflow geral permanece `in_progress`.
+- PR #39: CI #1965 e #1966 foram canceladas após sincronizações de branch. O run atual #1967 (`53213502510`), head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`, permanece `in_progress` nos jobs Windows x64 e Windows 11; ambos passaram checkout e toolchain, x64 executava validação e Windows 11 executava build/test.
+- Logs detalhados consultados via endpoint de logs retornaram `BlobNotFound`; esta atualização usa somente os estados publicados dos jobs/steps. Não registrar conclusão de CI para nenhum run enquanto o job x64 e o run completo não terminarem.
+- Testes Cargo locais nesta sessão: NÃO EXECUTADOS (workspace local não montado). M0013 continua `IN_PROGRESS`, 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
