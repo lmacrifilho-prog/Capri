@@ -1,15 +1,16 @@
 //! Application port and bounded service for read-only desktop observation.
 
 use capri_domain::computer_use::{
-    AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, ObservationFailure,
-    ScreenRect, WindowInspectionSnapshot, WindowTargetId,
+    AccessibilityNodeSnapshot, CapturedWindowFrame, DesktopWindowSnapshot, FrameRegion,
+    ObservationFailure, OcrLineSnapshot, ScreenRect, WindowInspectionSnapshot,
+    WindowOcrObservation, WindowTargetId,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_WINDOWS: usize = 128;
@@ -147,6 +148,235 @@ impl DesktopObservationService {
         validate_frame(&frame)?;
         Ok(frame)
     }
+}
+
+/// Local OCR adapter. The implementation receives a single captured frame and
+/// an explicit frame-relative crop; it must not read files, access the network,
+/// persist pixels, or inspect pixels outside the requested region.
+pub trait LocalOcrPort: Send + Sync {
+    fn recognize_region(
+        &self,
+        frame: &CapturedWindowFrame,
+        region: FrameRegion,
+    ) -> Result<Vec<OcrLineSnapshot>, ObservationFailure>;
+}
+
+/// Read-only OCR orchestration: capture, crop, local OCR, then revalidate target.
+#[derive(Clone)]
+pub struct DesktopOcrObservationService {
+    desktop: DesktopObservationService,
+    port: Arc<dyn LocalOcrPort>,
+    worker_in_flight: Arc<AtomicBool>,
+}
+
+impl std::fmt::Debug for DesktopOcrObservationService {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("DesktopOcrObservationService([local-ocr-port])")
+    }
+}
+
+impl DesktopOcrObservationService {
+    pub fn new(desktop: DesktopObservationService, port: Arc<dyn LocalOcrPort>) -> Self {
+        Self {
+            desktop,
+            port,
+            worker_in_flight: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Recognize only a caller-authorized crop of the current window frame.
+    ///
+    /// The outer service worker remains in-flight after timeout until OCR really
+    /// exits. A target revalidation after inference prevents results from being
+    /// returned for a closed, replaced, or expired window.
+    pub fn recognize_window_region(
+        &self,
+        target: &WindowTargetId,
+        region: FrameRegion,
+        timeout: Duration,
+    ) -> Result<WindowOcrObservation, ObservationFailure> {
+        validate_timeout(timeout)?;
+        validate_region_shape(region)?;
+
+        let started = Instant::now();
+        let frame = self.desktop.capture_window(target, remaining_timeout(timeout, started)?)?;
+        validate_frame(&frame)?;
+        validate_region_in_frame(region, frame.width, frame.height)?;
+
+        let frame_width = frame.width;
+        let frame_height = frame.height;
+        let lines = self.execute_bounded(
+            remaining_timeout(timeout, started)?,
+            move |port| port.recognize_region(&frame, region),
+        )?;
+
+        validate_ocr_lines(&lines, region)?;
+        let final_timeout = remaining_timeout(timeout, started)?;
+        let inspection = self.desktop.inspect_window(target, final_timeout)?;
+        if inspection.window.target_id != *target {
+            return Err(ObservationFailure::StaleTarget);
+        }
+
+        let total_characters: usize = lines.iter().map(|line| line.characters.len()).sum();
+        let mean_match_score = (total_characters > 0).then(|| {
+            lines
+                .iter()
+                .flat_map(|line| line.characters.iter().map(|character| character.match_score))
+                .sum::<f32>()
+                / total_characters as f32
+        });
+
+        Ok(WindowOcrObservation {
+            target_id: target.clone(),
+            frame_width,
+            frame_height,
+            requested_region: region,
+            lines,
+            mean_match_score,
+        })
+    }
+
+    fn execute_bounded<T, F>(
+        &self,
+        timeout: Duration,
+        operation: F,
+    ) -> Result<T, ObservationFailure>
+    where
+        T: Send + 'static,
+        F: FnOnce(Arc<dyn LocalOcrPort>) -> Result<T, ObservationFailure> + Send + 'static,
+    {
+        if self
+            .worker_in_flight
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(ObservationFailure::WorkerBusy);
+        }
+
+        let worker_slot = Arc::clone(&self.worker_in_flight);
+        let port = Arc::clone(&self.port);
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let spawn = thread::Builder::new()
+            .name("capri-local-ocr".to_owned())
+            .spawn(move || {
+                let release = InFlightGuard(worker_slot);
+                let result = operation(port);
+                drop(release);
+                let _ = sender.send(result);
+            });
+
+        if spawn.is_err() {
+            self.worker_in_flight.store(false, Ordering::Release);
+            return Err(ObservationFailure::Unavailable);
+        }
+        drop(spawn);
+
+        match receiver.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err(ObservationFailure::Timeout),
+            Err(RecvTimeoutError::Disconnected) => Err(ObservationFailure::ProviderFailure),
+        }
+    }
+}
+
+fn remaining_timeout(total: Duration, started: Instant) -> Result<Duration, ObservationFailure> {
+    total
+        .checked_sub(started.elapsed())
+        .filter(|remaining| !remaining.is_zero())
+        .ok_or(ObservationFailure::Timeout)
+}
+
+fn validate_region_shape(region: FrameRegion) -> Result<(), ObservationFailure> {
+    if region.width == 0
+        || region.height == 0
+        || region.width > 4_096
+        || region.height > 4_096
+        || u64::from(region.width) * u64::from(region.height) > 2_000_000
+    {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+    Ok(())
+}
+
+fn validate_region_in_frame(
+    region: FrameRegion,
+    frame_width: u32,
+    frame_height: u32,
+) -> Result<(), ObservationFailure> {
+    let right = region.x.checked_add(region.width);
+    let bottom = region.y.checked_add(region.height);
+    if right.is_none_or(|right| right > frame_width)
+        || bottom.is_none_or(|bottom| bottom > frame_height)
+    {
+        return Err(ObservationFailure::InvalidRequest);
+    }
+    Ok(())
+}
+
+fn validate_ocr_lines(
+    lines: &[OcrLineSnapshot],
+    region: FrameRegion,
+) -> Result<(), ObservationFailure> {
+    const MAX_OCR_LINES: usize = 128;
+    const MAX_OCR_CHARACTERS: usize = 4_096;
+    const MAX_OCR_LINE_LENGTH: usize = 512;
+
+    if lines.len() > MAX_OCR_LINES {
+        return Err(ObservationFailure::ResourceLimit);
+    }
+
+    let mut total_characters = 0usize;
+    for line in lines {
+        if line.text.chars().count() > MAX_OCR_LINE_LENGTH
+            || line.characters.is_empty() && !line.text.is_empty()
+            || !valid_match_score(line.match_score)
+            || !region_contains(region, line.bounds)
+        {
+            return Err(ObservationFailure::ProviderFailure);
+        }
+
+        total_characters = total_characters
+            .checked_add(line.characters.len())
+            .ok_or(ObservationFailure::ResourceLimit)?;
+        if total_characters > MAX_OCR_CHARACTERS {
+            return Err(ObservationFailure::ResourceLimit);
+        }
+
+        for character in &line.characters {
+            if character.character.is_control()
+                || !valid_match_score(character.match_score)
+                || !region_contains(region, character.bounds)
+            {
+                return Err(ObservationFailure::ProviderFailure);
+            }
+            // The selected template engine emits its low-confidence sentinel
+            // below 0.50. Never return such text as an accepted observation.
+            if character.match_score < 0.50 || character.character == '?' && character.match_score < 0.50 {
+                return Err(ObservationFailure::LowConfidence);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn valid_match_score(score: f32) -> bool {
+    score.is_finite() && (0.0..=1.0).contains(&score)
+}
+
+fn region_contains(region: FrameRegion, bounds: FrameRegion) -> bool {
+    bounds.width > 0
+        && bounds.height > 0
+        && bounds.x >= region.x
+        && bounds.y >= region.y
+        && bounds
+            .x
+            .checked_add(bounds.width)
+            .is_some_and(|right| right <= region.x + region.width)
+        && bounds
+            .y
+            .checked_add(bounds.height)
+            .is_some_and(|bottom| bottom <= region.y + region.height)
 }
 
 struct InFlightGuard(Arc<AtomicBool>);
