@@ -1,8 +1,8 @@
 # Estado persistente do projeto Capri
 
-**Atualizado:** 2026-12-23 (America/Sao_Paulo)  
+**Atualizado:** 2027-01-01 (America/Sao_Paulo)  
 **Repositório:** https://github.com/lmacrifilho-prog/Capri  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0013-computer-use-read-only-isolated` (M0013; isolamento em relação à base M0009).  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch ativa:** `mission/M0013-uia-read-only-inspection` (M0013; PR #42 Draft empilhada na integração limpa M0013/M0009).  
 **Branch M0008:** `mission/M0008-conversation-context-history`; commit funcional validado `7a8ea66f0666d5a64cf4e0cc8857776fd4d146d0`.  
 **PR #7:** Draft e aberta, não mesclada.  
 **Working tree local:** `NOT_VERIFIED`.
@@ -299,3 +299,14 @@
 - PR #39: CI #1965 e #1966 foram canceladas após sincronizações de branch. O run atual #1967 (`53213502510`), head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`, permanece `in_progress` nos jobs Windows x64 e Windows 11; ambos passaram checkout e toolchain, x64 executava validação e Windows 11 executava build/test.
 - Logs detalhados consultados via endpoint de logs retornaram `BlobNotFound`; esta atualização usa somente os estados publicados dos jobs/steps. Não registrar conclusão de CI para nenhum run enquanto o job x64 e o run completo não terminarem.
 - Testes Cargo locais nesta sessão: NÃO EXECUTADOS (workspace local não montado). M0013 continua `IN_PROGRESS`, 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
+
+
+## Estado vigente — M0013 / PR #42 (2027-01-01)
+
+- Repositório exclusivo: `lmacrifilho-prog/Capri`; `main` = `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração. Working tree local: NOT_VERIFIED.
+- Missão ativa: M0013 — Computer Use — inspeção somente leitura; `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- Branch: `mission/M0013-uia-read-only-inspection`. Código HEAD observado na CI #1989: `a2ad3e611dc80e57732e24240ef2fd39512d88f2`; commit subsequente `bf7244db80292ae43623307396090ec5a6556db0` contém apenas evidência documental. PR #42 permanece aberta e Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- A implementação adiciona inspeção UIA limitada no worker COM MTA, mas a correção de compilação habilitou a feature `input` da dependência. A API de Application continua restrita a enumeração/inspeção/captura; revisão estática não encontrou chamadas de input no adapter. A feature habilitada aumenta o risco de manutenção e exige guarda arquitetural/testes.
+- CI #1986 falhou 2/2 no SHA `695ffeb`, antes dos testes, com import `crate::inputs` ausente em `uiautomation 0.25.1`. CI #1988 (push) e #1989 (PR) estão em execução no SHA `a2ad3e6`; nenhum PASS final ainda.
+- Testes Cargo locais NÃO EXECUTADOS; workspace local não montado. Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`.
+- Próximo gate: inspecionar #1989 completo; avaliar se a feature `input` pode ser removida via patch controlado ou ficar estritamente confinada na Infrastructure; corrigir o comentário obsoleto e revisar AutomationId em campos password; obter lockfile gerado e retirar bootstrap temporário antes da validação locked final.
