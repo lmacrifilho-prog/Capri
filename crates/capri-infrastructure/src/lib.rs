@@ -9,6 +9,9 @@ pub mod ollama_local_provider_adapter;
 #[cfg(windows)]
 pub mod windows_secret_store;
 
+#[cfg(windows)]
+pub mod windows_uia_observation;
+
 pub mod skill_package_directory_reader;
 
 pub mod browser_navigation_policy;
