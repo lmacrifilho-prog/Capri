@@ -189,7 +189,198 @@ fn classify_queue_send_error<T>(
 }
 
 impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
-    fn enumerate_windows(
+    
+/// Maps provider/COM failures into a bounded adapter error. Provider text is
+/// intentionally not propagated into logs or Domain snapshots.
+fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
+    match error.code() {
+        1 | UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
+        2 => DesktopAdapterFailure::TimedOut,
+        E_ACCESSDENIED => DesktopAdapterFailure::AccessDenied,
+        _ => DesktopAdapterFailure::Unavailable,
+    }
+}
+
+/// The safe wrapper represents an absent interface as E_POINTER or its own
+/// ERR_NULL_PTR code. Only these exact null results mark the end of a tree.
+fn is_tree_boundary(error: &uiautomation::Error) -> bool {
+    error.code() == E_POINTER || error.code() == 5
+}
+
+fn inspect_window(
+    target: &WindowTargetId,
+    limits: ObservationLimits,
+    context: &ObservationContext,
+    targets: &HashMap<WindowTargetId, WindowRecord>,
+    automation: &UIAutomation,
+    walker: &UITreeWalker,
+) -> Result<WindowInspection, DesktopAdapterFailure> {
+    context.check()?;
+    validate_target(target, targets)?;
+    let record = targets
+        .get(target)
+        .ok_or(DesktopAdapterFailure::TargetChanged)?;
+
+    let root = automation
+        .element_from_handle(UiaHandle::from(record.hwnd.ptr() as isize))
+        .map_err(map_uia_error)?;
+
+    let mut elements = Vec::new();
+    inspect_element(
+        walker,
+        &root,
+        None,
+        0,
+        limits,
+        context,
+        &mut elements,
+    )?;
+
+    // Revalidate after provider calls to reject a destroyed/recycled HWND.
+    context.check()?;
+    validate_target(target, targets)?;
+
+    let inspection = WindowInspection::new(record.snapshot.clone(), elements);
+    inspection
+        .validate_tree(limits.max_elements(), limits.max_depth())
+        .map_err(|_| DesktopAdapterFailure::Internal)?;
+    Ok(inspection)
+}
+
+fn inspect_element(
+    walker: &UITreeWalker,
+    element: &UIElement,
+    parent_id: Option<ElementId>,
+    depth: u8,
+    limits: ObservationLimits,
+    context: &ObservationContext,
+    elements: &mut Vec<AutomationElementSnapshot>,
+) -> Result<(), DesktopAdapterFailure> {
+    context.check()?;
+    if elements.len() >= limits.max_elements() {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+
+    let guid = w::CoCreateGuid().map_err(|_| DesktopAdapterFailure::Internal)?;
+    let element_id = ElementId::new(format!(
+        "element-{}",
+        guid.to_string().to_ascii_lowercase()
+    ))
+    .map_err(|_| DesktopAdapterFailure::Internal)?;
+
+    let control_type = element
+        .get_localized_control_type()
+        .map_err(map_uia_error)?;
+    let control_type = bounded_text(&control_type, 96)
+        .unwrap_or_else(|| "unknown".to_owned());
+
+    let automation_id = element
+        .get_automation_id()
+        .map_err(map_uia_error)?;
+    let automation_id = bounded_text(&automation_id, MAX_LABEL_BYTES);
+
+    // This must precede get_name(). A failed password query aborts inspection.
+    let is_password = element.is_password().map_err(map_uia_error)?;
+    let accessible_name = if is_password {
+        None
+    } else {
+        let name = element.get_name().map_err(map_uia_error)?;
+        bounded_text(&name, MAX_LABEL_BYTES)
+    };
+
+    let bounds = observed_element_bounds(element)?;
+    let is_offscreen = element.is_offscreen().map_err(map_uia_error)?;
+
+    let snapshot = AutomationElementSnapshot::new(
+        element_id.clone(),
+        parent_id.clone(),
+        depth,
+        control_type,
+        automation_id,
+        accessible_name,
+        bounds,
+        is_password,
+        is_offscreen,
+    )
+    .map_err(|_| DesktopAdapterFailure::Internal)?;
+    elements.push(snapshot);
+
+    let first_child = match walker.get_first_child(element) {
+        Ok(child) => Some(child),
+        Err(error) if is_tree_boundary(&error) => None,
+        Err(error) => return Err(map_uia_error(error)),
+    };
+    let Some(mut child) = first_child else {
+        return Ok(());
+    };
+
+    if depth >= limits.max_depth() {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+
+    loop {
+        context.check()?;
+        if elements.len() >= limits.max_elements() {
+            return Err(DesktopAdapterFailure::LimitExceeded);
+        }
+        inspect_element(
+            walker,
+            &child,
+            Some(element_id.clone()),
+            depth + 1,
+            limits,
+            context,
+            elements,
+        )?;
+
+        match walker.get_next_sibling(&child) {
+            Ok(next) => child = next,
+            Err(error) if is_tree_boundary(&error) => break,
+            Err(error) => return Err(map_uia_error(error)),
+        }
+    }
+
+    Ok(())
+}
+
+fn observed_element_bounds(
+    element: &UIElement,
+) -> Result<Option<ObservedBounds>, DesktopAdapterFailure> {
+    let rectangle = element.get_bounding_rectangle().map_err(map_uia_error)?;
+    let left = rectangle.get_left();
+    let top = rectangle.get_top();
+    let width = i64::from(rectangle.get_right()) - i64::from(left);
+    let height = i64::from(rectangle.get_bottom()) - i64::from(top);
+
+    if width <= 0 || height <= 0 {
+        return Ok(None);
+    }
+    let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
+        return Ok(None);
+    };
+
+    Ok(ObservedBounds::new(left, top, width, height).ok())
+}
+
+fn bounded_text(value: &str, max_bytes: usize) -> Option<String> {
+    let mut output = String::new();
+    for character in value.chars() {
+        if character.is_control() {
+            continue;
+        }
+        if output.len() + character.len_utf8() > max_bytes {
+            break;
+        }
+        output.push(character);
+    }
+    if output.is_empty() {
+        None
+    } else {
+        Some(output)
+    }
+}
+
+fn enumerate_windows(
         &self,
         limits: ObservationLimits,
         context: &ObservationContext,
