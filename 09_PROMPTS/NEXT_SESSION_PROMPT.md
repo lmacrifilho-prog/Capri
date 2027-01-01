@@ -79,3 +79,13 @@ Consulte `07_STATE/HANDOFFS/HANDOFF_M0013_CI1958_2027-01-01.md` e `07_STATE/EVID
 - Próximo gate: consultar #1958 novamente. Só após SUCCESS integral do job x64, revisão do diff e confirmação da base, abrir Draft PR para disparar Windows 11 GUI. Não mesclar. Se x64 falhar, corrigir somente o diagnóstico concreto.
 
 Ao retomar: não repetir a pesquisa de dependências já documentada; consultar #1958 e validar o escopo dos 39 arquivos antes de criar a Draft PR. Revalidar o HEAD da branch, `main`, jobs e PRs antes de qualquer escrita.
+
+## Atualização prioritária — CI #1958 e Draft PR #37 (2027-01-01)
+
+- CI #1958 / run `53210056603` concluiu `SUCCESS` no Windows Server 2022 x64, código `b6ef5c0fac175338e9929bf4e6441afaa3875714`. O log comprova Rustfmt/Clippy, toolchain smoke, build Release, seis blocos de testes totalizando 305 pass / 0 fail, execução direcionada do teste real Ollama (1 passed, 91 filtered), verificações arquiteturais e smoke de janela nativa (HWND visível, fechamento e exit code 0).
+- Draft PR #37: https://github.com/lmacrifilho-prog/Capri/pull/37; base `mission/M0009-controlled-tool-execution`; evento PR em head `afbfb8e7a642e868e3baf6583fe7a563fa04a9e2`. Permanece aberta em Draft; não fazer merge nem promover para Ready.
+- CI da PR #53211738482: última consulta `in_progress`. Job Windows x64 e job Windows 11 ARM64 GUI em execução. Na GUI, checkout, Rust e linker x64 concluídos; build/test pendente de conclusão, captura de tela e upload ainda não executados. Última consulta de artifacts: vazia; logs ativos ainda indisponíveis.
+- A PR contém 110 commits, 39 arquivos (+4.376/-122), incluindo documentos de governança/produto e missões relacionadas além de M0013. Fazer revisão de escopo completa antes de qualquer promoção/merge.
+- Branch de trabalho continua `mission/M0013-computer-use-read-only-independent-base`; o HEAD documental deve ser consultado novamente antes da próxima escrita. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA e captura reais continuam `Unsupported`; não converter sucesso do CI de compilação/lifecycle em PASS de Computer Use.
+- Próxima ação: consultar novamente run #53211738482 e PR #37; quando concluírem, inspecionar os dois jobs, os logs e o artefato Windows 11. Se falharem, corrigir apenas o diagnóstico concreto. Preservar `#![forbid(unsafe_code)]`, Rust + GPUI, deny-by-default/fail-closed e OBSERVE sem input ou execução de scripts.
