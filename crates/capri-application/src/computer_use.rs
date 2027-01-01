@@ -728,6 +728,7 @@ fn validate_frame(frame: &CapturedWindowFrame) -> Result<(), ObservationFailure>
 mod tests {
     use super::*;
     use capri_domain::computer_use::ScreenRect;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TestObservationPort {
@@ -1240,7 +1241,7 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_accepts_line_level_boxes_without_synthetic_character_boxes() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let (service, port) = service(stable_inspections(), vec![line_only(region, 0.91)]);
+        let (service, port, _audit) = service(stable_inspections(), vec![line_only(region, 0.91)]);
 
         let result = service
             .recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2))
@@ -1256,7 +1257,7 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_rejects_low_confidence_line_only_results() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let (service, port) = service(stable_inspections(), vec![line_only(region, 0.49)]);
+        let (service, port, _audit) = service(stable_inspections(), vec![line_only(region, 0.49)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
@@ -1371,7 +1372,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
         ];
-        let (service, port) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
@@ -1388,7 +1389,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), nodes.clone(), false),
             inspection(ScreenRect::new(0, 0, 10, 10), nodes, false),
         ];
-        let (service, port) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
@@ -1405,7 +1406,7 @@ mod ocr_observation_tests {
             vec![normal_node()],
             true,
         )];
-        let (service, port) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
@@ -1417,7 +1418,7 @@ mod ocr_observation_tests {
     #[test]
     fn local_ocr_rejects_low_similarity_without_returning_text() {
         let region = FrameRegion::new(5, 5, 2, 2);
-        let (service, port) = service(stable_inspections(), vec![line(region, 0.49)]);
+        let (service, port, _audit) = service(stable_inspections(), vec![line(region, 0.49)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
@@ -1445,7 +1446,7 @@ mod ocr_observation_tests {
             inspection(ScreenRect::new(0, 0, 10, 10), vec![normal_node()], false),
             inspection(ScreenRect::new(0, 0, 11, 10), vec![normal_node()], false),
         ];
-        let (service, port) = service(checks, vec![line(region, 0.95)]);
+        let (service, port, _audit) = service(checks, vec![line(region, 0.95)]);
 
         assert_eq!(
             service.recognize_window_region(&target(), region, missing_text_role_reason(), Duration::from_secs(2)),
