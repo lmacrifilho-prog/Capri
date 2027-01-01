@@ -323,11 +323,7 @@ fn copy_wgc_frame(frame: &mut Frame) -> Result<CapturedWindowFrame, ObservationF
 }
 
 fn frame_byte_length(width: u32, height: u32) -> Result<usize, ObservationFailure> {
-    if width == 0
-        || height == 0
-        || width > MAX_WINDOW_DIMENSION
-        || height > MAX_WINDOW_DIMENSION
-    {
+    if width == 0 || height == 0 || width > MAX_WINDOW_DIMENSION || height > MAX_WINDOW_DIMENSION {
         return Err(ObservationFailure::ResourceLimit);
     }
 
