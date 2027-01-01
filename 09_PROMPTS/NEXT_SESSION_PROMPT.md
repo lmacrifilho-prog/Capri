@@ -24,9 +24,9 @@ Este snapshot substitui somente as instruções históricas que ainda descrevem 
 
 ### CI vigente na data deste snapshot
 
-- Código submitido: dc9c4f30cd5e7d1fb73a8c1d541bb343306143ff.
-- Run oficial #53158968564: https://github.com/lmacrifilho-prog/Capri/actions/runs/53158968564. Ainda IN_PROGRESS na última consulta; Windows x64 estava em validação do workspace, RustSec/SBOM ainda instalando ferramentas, Windows 11 GUI skipped por evento push.
-- Não considerar fmt/Clippy/test/build PASS até run concluir. Manter 0/6 AC M0013 como NOT_VERIFIED.
+- Código atualmente submetido à validação: `c9cc2d3a2a0daca8b02a5ecbc07e654e05a38449`; HEAD atual da branch pode conter commits documentais posteriores. `48b0fb5d` corrige apenas a quebra Rustfmt indicada pelo run #1894. `c9cc2d3a` acrescenta seis normalizações exatas de metadados SPDX legacy, mantendo falha para qualquer tupla desconhecida e sem preencher licença de pacote Capri.
+- Run oficial #1896: https://github.com/lmacrifilho-prog/Capri/actions/runs/53192009715. Na última consulta: IN_PROGRESS; Windows x64 executava validação do workspace, RustSec/SBOM instalava ferramentas, Windows 11 GUI skipped por evento push. O run #1894 anterior falhou especificamente em Rustfmt e em seis tuplas de licença legacy não revisadas; as duas correções já estão submetidas em #1896.
+- Não considerar fmt/Clippy/test/build/RustSec/SBOM PASS até #1896 concluir. Manter 0/6 AC M0013 como NOT_VERIFIED.
 
 ### Próximos passos obrigatórios
 
