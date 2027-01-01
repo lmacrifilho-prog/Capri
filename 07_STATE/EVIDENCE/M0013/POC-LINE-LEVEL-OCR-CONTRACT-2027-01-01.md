@@ -56,3 +56,11 @@ Esses valores são os digests publicados no manifesto; os três bytes dos assets
 Workflow #1901 (push da branch POC) deve validar o contrato no Windows x64. O resultado precisa ser verificado antes de considerar a POC estável. O job GUI pode ser skipped em evento push; isso não é prova UIA/WGC.
 
 **Estado da missão oficial:** M0013 continua IN_PROGRESS, 0/6 AC PASS na branch `mission/M0013-computer-use-observe`. Esta POC não altera o estado da missão oficial.
+
+
+## CI e formatação da POC
+
+- Commit de código atual após ajuste de formatação: `4e1a1e45eb2ae7bb0f1c9680841dc02bc6aa366a`.
+- Run #1901 (`53195523856`), SHA anterior `22ff838`: o job Windows x64 falhou apenas em `cargo fmt --check`, por uma quebra de linha no cálculo de `mean_match_score`. O runner não chegou aos testes da workspace. A lista de falhas não indicou Clippy ou erros de compilação da alteração nesta etapa.
+- Run #1902 (`53195673580`), SHA `4e1a1e45`: criado após aplicar exatamente o wrap recomendado pelo rustfmt Windows; estava `pending` na última consulta.
+- Não declarar teste funcional da POC como PASS antes de #1902 concluir. A normalização de SBOM e o job de auditoria RustSec também fazem parte dos gates; o job GUI é skipped em push.
