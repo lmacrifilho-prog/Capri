@@ -315,6 +315,27 @@ jobs:
       - name: Install pinned Rust toolchain
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Reproduce Windows validator pre-tree sequence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location tooling/toolchain-smoke
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke rustfmt failed.' }
+          cargo +1.100.1 clippy --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke Clippy failed.' }
+          cargo +1.100.1 test --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke tests failed.' }
+          cargo +1.100.1 build --release --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke Release build failed.' }
+          cargo +1.100.1 run --release --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke execution failed.' }
+          Pop-Location
+          cargo +1.100.1 fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Workspace rustfmt failed.' }
+          cargo +1.100.1 tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none
+          $beforeTreeExit = $LASTEXITCODE
+          Write-Output ("TREE_BEFORE_UPDATE_EXIT=" + $beforeTreeExit)
       - name: Resolve pinned UIA package without changing the official gate
         shell: pwsh
         run: |
