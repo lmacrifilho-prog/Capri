@@ -436,6 +436,12 @@ mod tests {
             ".set_focus(",
             ".try_focus(",
             ".show_context_menu(",
+            ".set_value(",
+            ".invoke(",
+            ".select(",
+            ".toggle(",
+            ".expand(",
+            ".collapse(",
         ] {
             assert!(
                 !source.contains(forbidden),

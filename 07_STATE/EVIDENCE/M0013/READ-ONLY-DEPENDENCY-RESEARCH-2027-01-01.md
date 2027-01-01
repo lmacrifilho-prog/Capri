@@ -76,3 +76,25 @@ Decisão: não usar essa API como implementação do contrato de captura por jan
 ## Resultado
 
 Pesquisa concluída como insumo técnico; nenhuma dependência escolhida, adicionada ou testada em runtime. M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 `NOT_VERIFIED`. R-007 permanece OPEN. Nenhuma alteração em `main`, nenhuma PR criada e nenhum merge executado.
+
+## Atualização de versão — UIA 0.25.3 — 2027-01-01
+
+A versão 0.25.3 substitui 0.25.1 como candidata preferida para protótipo read-only. Não é aprovação de dependência nem evidência de aceitação.
+
+- Manifesto: https://github.com/leexgone/uiautomation-rs/blob/v0.25.3/crates/uiautomation/Cargo.toml
+- Core versionado: https://github.com/leexgone/uiautomation-rs/blob/v0.25.3/crates/uiautomation/src/core.rs
+- Derive versionado: https://github.com/leexgone/uiautomation-rs/blob/v0.25.3/crates/uiautomation_derive/Cargo.toml
+- Registro crates.io: https://crates.io/crates/uiautomation/0.25.3
+
+Verificações técnicas:
+
+- uiautomation 0.25.3 usa windows/windows-core 0.62.2, presentes no lockfile Capri.
+- O manifesto usa edition 2024, licença Apache-2.0 e features padrão input/control. A configuração do adapter usa default-features=false, sem ativar input, control, pattern, dialog, clipboard, screenshot, process ou log.
+- uiautomation_derive 0.7.11 é dependência não opcional; depende de proc-macro2, quote e syn 3.0.10, já presentes no grafo Capri. log e png são opcionais e não são ativados.
+- UIAutomation::new_direct() usa o COM MTA já inicializado pelo worker. UIAutomation, UIElement e UITreeWalker permanecem privados e confinados a esse thread.
+- A árvore é percorrida por get_first_child/get_next_sibling sem materializar todos os descendentes. O limite de elementos/profundidade é aplicado durante o percurso; limite excedido descarta o snapshot e resulta em falha explícita.
+- Esta fatia não solicita Name, AutomationId nem texto de controles. IsPassword é lido antes do tipo de controle; snapshots só recebem tipo, geometria, estado de password e IsOffscreen.
+- A API core ainda expõe set_focus mesmo com default-features=false. A dependência fica encapsulada em módulo privado e há teste estático para proibir chamadas de foco, input e padrões mutáveis no adapter.
+- Interface COM nula devolvida pelo walker é tratada como fim da lista; UIA_E_ELEMENTNOTAVAILABLE é TargetChanged, UIA_E_NOTSUPPORTED é Unsupported, UIA_E_TIMEOUT é TimedOut e E_ACCESSDENIED é AccessDenied.
+
+Estado: candidata condicionada. Cargo.lock foi atualizado manualmente para permitir verificação pelo CI; ainda não foi executado Cargo local nesta sessão. A CI precisa validar a resolução com --locked antes de aceitar a dependência. M0013 segue 0/6 AC PASS e 6/6 NOT_VERIFIED.

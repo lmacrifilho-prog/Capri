@@ -18,13 +18,11 @@ rustix = { version = "=1.1.6", features = ["fs"] }
 [target.'cfg(windows)'.dependencies]
 fs_at = "=0.2.1"
 keyring-core = "=1.1.0"
-windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 seaworthy-fsguard = "=1.0.0"
+uiautomation = { version = "=0.25.3", default-features = false }
 win-desktop-utils = { version = "=0.5.7", default-features = false, features = ["paths"] }
-uiautomation = { version = "=0.25.3", default-features = false }
 windows = { version = "=0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_UI_Accessibility"] }
-uiautomation = { version = "=0.25.3", default-features = false }
-windows = { version = "=0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_UI_Accessibility"] }
+windows-native-keyring-store = { version = "=1.1.0", default-features = false }
 winsafe = { version = "=0.0.29", default-features = false, features = ["ole"] }
 zeroize = "=1.9.2"
 
