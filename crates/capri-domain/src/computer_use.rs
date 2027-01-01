@@ -146,6 +146,89 @@ pub struct OcrLineSnapshot {
     pub characters: Vec<OcrCharacterSnapshot>,
 }
 
+/// A semantic UIA role explicitly requested by the caller before OCR fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiaSemanticRole {
+    Window,
+    Text,
+    Button,
+    Edit,
+    ComboBox,
+    ListItem,
+    MenuItem,
+    TabItem,
+    Hyperlink,
+    CheckBox,
+    RadioButton,
+}
+
+impl UiaSemanticRole {
+    pub const fn as_uia_role(self) -> &'static str {
+        match self {
+            Self::Window => "Window",
+            Self::Text => "Text",
+            Self::Button => "Button",
+            Self::Edit => "Edit",
+            Self::ComboBox => "ComboBox",
+            Self::ListItem => "ListItem",
+            Self::MenuItem => "MenuItem",
+            Self::TabItem => "TabItem",
+            Self::Hyperlink => "Hyperlink",
+            Self::CheckBox => "CheckBox",
+            Self::RadioButton => "RadioButton",
+        }
+    }
+
+    pub const fn as_audit_code(self) -> &'static str {
+        match self {
+            Self::Window => "window",
+            Self::Text => "text",
+            Self::Button => "button",
+            Self::Edit => "edit",
+            Self::ComboBox => "combo_box",
+            Self::ListItem => "list_item",
+            Self::MenuItem => "menu_item",
+            Self::TabItem => "tab_item",
+            Self::Hyperlink => "hyperlink",
+            Self::CheckBox => "check_box",
+            Self::RadioButton => "radio_button",
+        }
+    }
+}
+
+/// Typed and bounded reason why UIA did not expose the requested semantics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OcrFallbackReason {
+    RequestedRoleNotExposed(UiaSemanticRole),
+    RequestedNameNotExposed { node_id: String },
+}
+
+impl OcrFallbackReason {
+    pub fn audit_code(&self) -> &'static str {
+        match self {
+            Self::RequestedRoleNotExposed(_) => "requested_role_not_exposed",
+            Self::RequestedNameNotExposed { .. } => "requested_name_not_exposed",
+        }
+    }
+
+    pub fn audit_detail(&self) -> &str {
+        match self {
+            Self::RequestedRoleNotExposed(role) => role.as_audit_code(),
+            Self::RequestedNameNotExposed { node_id } => node_id,
+        }
+    }
+}
+
+/// Minimal metadata only. Never includes pixels, recognized text, or control values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OcrFallbackAuditEvent {
+    pub timestamp_unix_ms: i64,
+    pub target_id: WindowTargetId,
+    pub region: FrameRegion,
+    pub reason: OcrFallbackReason,
+    pub uia_visited_nodes: usize,
+}
+
 /// Resultado efêmero de OCR local aplicado a uma única região de uma janela.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowOcrObservation {
