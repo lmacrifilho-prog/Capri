@@ -13,9 +13,9 @@ capri-application = { path = "../capri-application" }
 capri-domain = { path = "../capri-domain" }
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
 serde_json = "=1.0.157"
-# Local CPU-only OCR: Swash is already present through GPUI and is used only
-# for fixed system-font glyph rasterization. No model/runtime download.
-swash = { version = "=0.2.11", default-features = false, features = ["std", "scale", "render"] }
+# Local CPU-only OCR: safe OpenType parser/outline API, with Capri-owned
+# scanline rasterization. No model/runtime download or font rendering service.
+skrifa = { version = "=0.50.0", default-features = false, features = ["std"] }
 rayon = "=1.12.0"
 url = "=2.5.9"
 sha2 = "=0.11.3"
