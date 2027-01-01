@@ -262,3 +262,13 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - A correção Busy/WorkerUnavailable está validada por CI no SHA informado. Os 16 commits seguintes na branch PR #39 são documentação Markdown apenas.
 - A implementação UIA ainda não foi iniciada. Próxima tarefa é criar branch separada da PR #39 e implementar o slice UIA read-only, mantendo todos objetos COM/UIA no worker MTA; antes, gerar Cargo.lock pelo Cargo em Windows (não editá-lo manualmente) e passar CI x64/Windows 11.
 - M0013 mantém 0/6 AC PASS e 6/6 NOT_VERIFIED. Testes Cargo locais NÃO EXECUTADOS. Main não alterada; PRs #38/#39/#40 continuam Draft e sem merge.
+
+
+## Atualização operacional M0013 — UIA (2027-01-01)
+
+- CI #1965 finalizada 2/2 SUCCESS; correção Busy/WorkerUnavailable validada.
+- Iniciada branch mission/M0013-uia-read-only-inspection baseada no HEAD documental PR #39.
+- Dependência pinada uiautomation 0.25.1, default features false, restrita a Infrastructure. Worker COM MTA cria UIAutomation com new_direct; código de inspeção read-only e bounded traversal em andamento.
+- Password redaction: is_password é consultado antes de get_name; falha ao consultar impede leitura do name. Dados limitados/sanitizados; árvore revalidada.
+- CI #1984 push está pendente sem jobs; lockfile ainda precisa ser gerado pelo Cargo no runner. Não classificar qualquer AC.
+- Capture e OCR permanecem fora desta etapa.
