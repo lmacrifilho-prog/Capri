@@ -6,8 +6,7 @@
 
 use capri_application::computer_use::LocalOcrPort;
 use capri_domain::computer_use::{
-    CapturedWindowFrame, FrameRegion, ObservationFailure, OcrCharacterSnapshot,
-    OcrLineSnapshot,
+    CapturedWindowFrame, FrameRegion, ObservationFailure, OcrCharacterSnapshot, OcrLineSnapshot,
 };
 use ocr::webocr::{GrayImage, TemplateOcr};
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -220,8 +219,14 @@ fn offset_box(
     let width = u32::try_from(x1 - x0).map_err(|_| ObservationFailure::ResourceLimit)?;
     let height = u32::try_from(y1 - y0).map_err(|_| ObservationFailure::ResourceLimit)?;
     let mapped = FrameRegion::new(
-        region.x.checked_add(x).ok_or(ObservationFailure::ResourceLimit)?,
-        region.y.checked_add(y).ok_or(ObservationFailure::ResourceLimit)?,
+        region
+            .x
+            .checked_add(x)
+            .ok_or(ObservationFailure::ResourceLimit)?,
+        region
+            .y
+            .checked_add(y)
+            .ok_or(ObservationFailure::ResourceLimit)?,
         width,
         height,
     );
@@ -254,8 +259,12 @@ mod tests {
 
     fn glyph_bits(character: char) -> Option<[&'static str; 7]> {
         Some(match character {
-            'H' => ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
-            'i' => ["00100", "00000", "00100", "00100", "00100", "00100", "00100"],
+            'H' => [
+                "10001", "10001", "10001", "11111", "10001", "10001", "10001",
+            ],
+            'i' => [
+                "00100", "00000", "00100", "00100", "00100", "00100", "00100",
+            ],
             _ => return None,
         })
     }
@@ -333,12 +342,20 @@ mod tests {
         };
         let lines = adapter.recognize_region(&frame, REGION).unwrap();
         let text: String = lines.iter().map(|line| line.text.as_str()).collect();
-        assert!(text.contains('H') && text.contains('i'), "recognized: {text:?}");
+        assert!(
+            text.contains('H') && text.contains('i'),
+            "recognized: {text:?}"
+        );
         assert!(lines.iter().all(|line| line.bounds.x >= REGION.x));
         assert!(lines.iter().all(|line| line.bounds.y >= REGION.y));
-        assert!(lines.iter().flat_map(|line| &line.characters).all(|character| {
-            character.bounds.x >= REGION.x && character.bounds.y >= REGION.y
-        }));
+        assert!(
+            lines
+                .iter()
+                .flat_map(|line| &line.characters)
+                .all(|character| {
+                    character.bounds.x >= REGION.x && character.bounds.y >= REGION.y
+                })
+        );
     }
 
     #[test]
