@@ -1,7 +1,7 @@
 # Quadro de missões — Capri
 
 **Atualizado:** 2026-12-24  
-**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`.  
+**Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch ativa M0013:** `mission/M0013-computer-use-read-only-isolated`.  
 **PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
 
 | ID | Fase | Estado | Progresso | Dependência |
@@ -17,6 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
+| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação inicial; UIA e captura pendentes** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -267,3 +268,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Artifact [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316) inspecionado; Aprovar/Negar por tarefa e Retomar execução recuperada visíveis e separados. Nenhuma decisão foi acionada.
 - Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-02 reancorado. **7/7 AC PASS**.
 - M0011 permanece **IN_REVIEW** até revisão formal independente e decisão humana. PR #13 Draft, sem merge; main inalterada; B-008 GATED; M0012 não iniciada.
+
+## M0013 — Computer Use — inspeção somente leitura (2027-01-01)
+
+- Estado: IN_PROGRESS; 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- Base isolada: mission/M0009-controlled-tool-execution (5284c50a5e525fe2db7d963769384f17390ed964). Branch de trabalho: mission/M0013-computer-use-read-only-isolated.
+- Implementado: contratos Domain/Application, limites rígidos, IDs opacos, worker Windows COM MTA, enumeração e revalidação de janelas.
+- Não implementado: UIA real, captura de janela, OCR e integração da composition root GPUI. inspect_window e capture_window continuam Unsupported.
+- Não usar a branch antiga com 110 commits acumulados como origem de PR. Validar a branch isolada em CI e revisar somente o diff M0013.
