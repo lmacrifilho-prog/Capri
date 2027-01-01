@@ -79,6 +79,8 @@ pub struct AccessibilityNodeSnapshot {
     pub name: Option<String>,
     pub depth: u8,
     pub bounds: Option<ScreenRect>,
+    /// True when UIA reports a password/protected input control.
+    pub is_password: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
