@@ -1111,7 +1111,6 @@ mod ocr_observation_tests {
             Err(ObservationFailure::AccessDenied)
         );
         assert_eq!(port.calls.load(Ordering::SeqCst), 0);
-
     }
 
     #[test]
