@@ -12,8 +12,8 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ElementId, ObservationLimits, ObservedBounds,
-    WindowInspection, WindowSnapshot, WindowTargetId, MAX_LABEL_BYTES,
+    AutomationElementSnapshot, CapturedFrame, ElementId, MAX_LABEL_BYTES, ObservationLimits,
+    ObservedBounds, WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -240,15 +240,12 @@ fn worker_loop(receiver: Receiver<WorkerCommand>) {
                     }
 
                     match automation.as_ref() {
-                        Some(instance) => inspect_window_uia(
-                            instance,
-                            &target,
-                            limits,
-                            &context,
-                            &targets,
-                        ),
-                        None => Err(automation_failure
-                            .unwrap_or(DesktopAdapterFailure::Unavailable)),
+                        Some(instance) => {
+                            inspect_window_uia(instance, &target, limits, &context, &targets)
+                        }
+                        None => {
+                            Err(automation_failure.unwrap_or(DesktopAdapterFailure::Unavailable))
+                        }
                     }
                 });
                 let _ = reply.send(result);
