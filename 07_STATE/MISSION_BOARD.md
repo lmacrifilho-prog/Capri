@@ -300,3 +300,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - PR #38 / #1964: Windows 11 GUI job **SUCCESS**, incluindo captura e upload; x64 ainda `in_progress`, workflow geral `in_progress`.
 - PR #39 / #1967: Windows x64 e Windows 11 ainda `in_progress`; PR #39 permanece Draft. Runs #1965 e #1966 foram cancelados, não aprovados.
 - M0013 segue 0/6 PASS e 6/6 NOT_VERIFIED; não promover critérios por build/smoke genérico.
+
+## M0013 — gate de integração #38 concluído (2027-01-01)
+
+- PR #38 / run #1964: 2/2 SUCCESS. Windows x64 e Windows 11 Enterprise GUI passaram; 305 testes workspace sem falhas, Clippy, Rustfmt, Release build, Ollama real 1/1 e ciclo de vida/captura da janela.
+- CI #1960 no SHA predecessor também concluiu SUCCESS x64; a diferença para o SHA da #38 é somente um commit documental (8 arquivos Markdown), sem mudança em código, manifestos ou lockfile.
+- PR #39 / run #1967 segue pendente: Windows x64 em execução; Windows 11 job cancelado. PRs #38 e #39 seguem Draft, sem merge.
+- A correção de fila cheia/desconexão ainda depende de validação completa própria. O sucesso de #1964 não cobre o commit de código #39.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS; 6/6 NOT_VERIFIED. UIA real, captura M0013 e prova de ausência de input/side effects continuam pendentes.
