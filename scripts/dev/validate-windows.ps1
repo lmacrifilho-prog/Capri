@@ -171,7 +171,13 @@ finally {
 Push-Location $RepoRoot
 try {
     Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "fmt", "--all", "--", "--check")
-    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "tree", "--workspace", "--locked", "--target", $Target, "--prefix", "none")
+    # Diagnostic only on this isolated POC branch: let Cargo resolve the exact lockfile delta.
+    # The final validation restores --locked after the generated Cargo.lock is committed.
+    Invoke-CheckedNative -FilePath $cargo.Source -Arguments @("+$PinnedRust", "tree", "--workspace", "--target", $Target, "--prefix", "none")
+    Write-Host "=== BEGIN DIAGNOSTIC CARGO.LOCK DIFF ==="
+    & git -C $RepoRoot diff -- Cargo.lock
+    if ($LASTEXITCODE -ne 0) { throw "Não foi possível imprimir o delta do Cargo.lock." }
+    Write-Host "=== END DIAGNOSTIC CARGO.LOCK DIFF ==="
 
     $architectureBoundaryScript = Join-Path $RepoRoot "scripts\dev\test-architecture-boundaries.ps1"
     if (-not (Test-Path -LiteralPath $architectureBoundaryScript -PathType Leaf)) {
