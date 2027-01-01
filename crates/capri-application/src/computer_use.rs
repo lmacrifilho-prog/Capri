@@ -199,9 +199,17 @@ impl DesktopOcrObservationService {
         validate_region_shape(region)?;
 
         let started = Instant::now();
+        let initial_inspection = self
+            .desktop
+            .inspect_window(target, remaining_timeout(timeout, started)?)?;
+        if initial_inspection.window.target_id != *target {
+            return Err(ObservationFailure::StaleTarget);
+        }
+
         let frame = self.desktop.capture_window(target, remaining_timeout(timeout, started)?)?;
         validate_frame(&frame)?;
         validate_region_in_frame(region, frame.width, frame.height)?;
+        validate_password_exclusion(&initial_inspection, region, frame.width, frame.height)?;
 
         let frame_width = frame.width;
         let frame_height = frame.height;
@@ -213,9 +221,12 @@ impl DesktopOcrObservationService {
         validate_ocr_lines(&lines, region)?;
         let final_timeout = remaining_timeout(timeout, started)?;
         let inspection = self.desktop.inspect_window(target, final_timeout)?;
-        if inspection.window.target_id != *target {
+        if inspection.window.target_id != *target
+            || inspection.window.bounds != initial_inspection.window.bounds
+        {
             return Err(ObservationFailure::StaleTarget);
         }
+        validate_password_exclusion(&inspection, region, frame_width, frame_height)?;
 
         let total_characters: usize = lines.iter().map(|line| line.characters.len()).sum();
         let mean_match_score = (total_characters > 0).then(|| {
@@ -311,6 +322,117 @@ fn validate_region_in_frame(
         return Err(ObservationFailure::InvalidRequest);
     }
     Ok(())
+}
+
+fn validate_password_exclusion(
+    inspection: &WindowInspectionSnapshot,
+    region: FrameRegion,
+    frame_width: u32,
+    frame_height: u32,
+) -> Result<(), ObservationFailure> {
+    if inspection.truncated {
+        // A partial tree cannot prove the requested crop is free of protected controls.
+        return Err(ObservationFailure::AccessDenied);
+    }
+
+    let window_bounds = inspection
+        .window
+        .bounds
+        .ok_or(ObservationFailure::Unsupported)?;
+    let screen_region = frame_region_to_screen(region, frame_width, frame_height, window_bounds)?;
+
+    for node in &inspection.nodes {
+        if !node.is_password {
+            continue;
+        }
+        let Some(bounds) = node.bounds else {
+            return Err(ObservationFailure::AccessDenied);
+        };
+        if bounds.width == 0 || bounds.height == 0 || screen_rect_intersects(screen_region, bounds) {
+            return Err(ObservationFailure::AccessDenied);
+        }
+    }
+
+    Ok(())
+}
+
+fn frame_region_to_screen(
+    region: FrameRegion,
+    frame_width: u32,
+    frame_height: u32,
+    window_bounds: ScreenRect,
+) -> Result<ScreenRect, ObservationFailure> {
+    if frame_width == 0
+        || frame_height == 0
+        || window_bounds.width == 0
+        || window_bounds.height == 0
+    {
+        return Err(ObservationFailure::Unsupported);
+    }
+
+    let right = region
+        .x
+        .checked_add(region.width)
+        .filter(|right| *right <= frame_width)
+        .ok_or(ObservationFailure::InvalidRequest)?;
+    let bottom = region
+        .y
+        .checked_add(region.height)
+        .filter(|bottom| *bottom <= frame_height)
+        .ok_or(ObservationFailure::InvalidRequest)?;
+
+    let left_offset = scale_edge(region.x, window_bounds.width, frame_width, false)?;
+    let top_offset = scale_edge(region.y, window_bounds.height, frame_height, false)?;
+    let right_offset = scale_edge(right, window_bounds.width, frame_width, true)?;
+    let bottom_offset = scale_edge(bottom, window_bounds.height, frame_height, true)?;
+
+    let left = i64::from(window_bounds.left) + i64::from(left_offset);
+    let top = i64::from(window_bounds.top) + i64::from(top_offset);
+    let width = right_offset
+        .checked_sub(left_offset)
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    let height = bottom_offset
+        .checked_sub(top_offset)
+        .ok_or(ObservationFailure::ResourceLimit)?;
+
+    Ok(ScreenRect::new(
+        i32::try_from(left).map_err(|_| ObservationFailure::ResourceLimit)?,
+        i32::try_from(top).map_err(|_| ObservationFailure::ResourceLimit)?,
+        width,
+        height,
+    ))
+}
+
+fn scale_edge(
+    value: u32,
+    screen_extent: u32,
+    frame_extent: u32,
+    round_up: bool,
+) -> Result<u32, ObservationFailure> {
+    let product = u64::from(value)
+        .checked_mul(u64::from(screen_extent))
+        .ok_or(ObservationFailure::ResourceLimit)?;
+    let numerator = if round_up {
+        product
+            .checked_add(u64::from(frame_extent) - 1)
+            .ok_or(ObservationFailure::ResourceLimit)?
+    } else {
+        product
+    };
+    u32::try_from(numerator / u64::from(frame_extent))
+        .map_err(|_| ObservationFailure::ResourceLimit)
+}
+
+fn screen_rect_intersects(left: ScreenRect, right: ScreenRect) -> bool {
+    let left_right = i64::from(left.left) + i64::from(left.width);
+    let left_bottom = i64::from(left.top) + i64::from(left.height);
+    let right_right = i64::from(right.left) + i64::from(right.width);
+    let right_bottom = i64::from(right.top) + i64::from(right.height);
+
+    i64::from(left.left) < right_right
+        && left_right > i64::from(right.left)
+        && i64::from(left.top) < right_bottom
+        && left_bottom > i64::from(right.top)
 }
 
 fn validate_ocr_lines(
