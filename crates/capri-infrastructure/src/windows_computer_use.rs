@@ -100,11 +100,15 @@ impl WindowsReadOnlyDesktopAdapter {
                         // UIA is created only after COM MTA initialization and remains
                         // owned by this worker for its entire lifetime.
                         let uia = UIAutomation::new_direct()
+                            .map_err(|error| map_uia_error_at("UIAutomation::new_direct", error))
                             .and_then(|automation| {
-                                let walker = automation.get_control_view_walker()?;
+                                let walker = automation
+                                    .get_control_view_walker()
+                                    .map_err(|error| {
+                                        map_uia_error_at("UIAutomation::get_control_view_walker", error)
+                                    })?;
                                 Ok((automation, walker))
-                            })
-                            .map_err(map_uia_error);
+                            });
                         if ready_sender.send(Ok(())).is_ok() {
                             worker_loop(receiver, uia);
                         }
@@ -192,7 +196,25 @@ fn classify_queue_send_error<T>(
 /// Maps provider/COM failures into a bounded adapter error. Provider text is
 /// intentionally not propagated into logs or Domain snapshots.
 fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
-    match error.code() {
+    map_uia_error_code(error.code())
+}
+
+/// Emits numeric COM/UIA diagnostics only in test builds. Provider messages,
+/// labels, titles, and element content are intentionally never logged.
+fn map_uia_error_at(
+    stage: &'static str,
+    error: uiautomation::Error,
+) -> DesktopAdapterFailure {
+    #[cfg(test)]
+    eprintln!(
+        "Capri UIA diagnostic: stage={stage}, code=0x{:08X}",
+        error.code() as u32
+    );
+    map_uia_error(error)
+}
+
+fn map_uia_error_code(code: i32) -> DesktopAdapterFailure {
+    match code {
         uiautomation::errors::ERR_NOTFOUND => DesktopAdapterFailure::Unavailable,
         UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
         uiautomation::errors::ERR_TIMEOUT | UIA_E_TIMEOUT => DesktopAdapterFailure::TimedOut,
@@ -223,7 +245,7 @@ fn inspect_window(
 
     let root = automation
         .element_from_handle(UiaHandle::from(record.hwnd.ptr() as isize))
-        .map_err(map_uia_error)?;
+        .map_err(|error| map_uia_error_at("UIAutomation::element_from_handle", error))?;
 
     let mut elements = Vec::new();
     inspect_element(walker, &root, None, 0, limits, context, &mut elements)?;
@@ -259,17 +281,23 @@ fn inspect_element(
 
     let control_type = element
         .get_localized_control_type()
-        .map_err(map_uia_error)?;
+        .map_err(|error| map_uia_error_at("UIElement::get_localized_control_type", error))?;
     let control_type = bounded_text(&control_type, 96).unwrap_or_else(|| "unknown".to_owned());
 
     // Password status is queried before both AutomationId and Name. If the
     // provider cannot answer, inspection fails closed without reading either.
-    let is_password = element.is_password().map_err(map_uia_error)?;
+    let is_password = element
+        .is_password()
+        .map_err(|error| map_uia_error_at("UIElement::is_password", error))?;
     let (automation_id, accessible_name) = if is_password {
         (None, None)
     } else {
-        let automation_id = element.get_automation_id().map_err(map_uia_error)?;
-        let accessible_name = element.get_name().map_err(map_uia_error)?;
+        let automation_id = element
+            .get_automation_id()
+            .map_err(|error| map_uia_error_at("UIElement::get_automation_id", error))?;
+        let accessible_name = element
+            .get_name()
+            .map_err(|error| map_uia_error_at("UIElement::get_name", error))?;
         (
             bounded_text(&automation_id, MAX_LABEL_BYTES),
             bounded_text(&accessible_name, MAX_LABEL_BYTES),
@@ -277,7 +305,9 @@ fn inspect_element(
     };
 
     let bounds = observed_element_bounds(element)?;
-    let is_offscreen = element.is_offscreen().map_err(map_uia_error)?;
+    let is_offscreen = element
+        .is_offscreen()
+        .map_err(|error| map_uia_error_at("UIElement::is_offscreen", error))?;
 
     let snapshot = AutomationElementSnapshot::new(
         element_id.clone(),
@@ -296,7 +326,9 @@ fn inspect_element(
     let first_child = match walker.get_first_child(element) {
         Ok(child) => Some(child),
         Err(error) if is_tree_boundary(&error) => None,
-        Err(error) => return Err(map_uia_error(error)),
+        Err(error) => {
+            return Err(map_uia_error_at("UITreeWalker::get_first_child", error));
+        }
     };
     let Some(mut child) = first_child else {
         return Ok(());
@@ -324,7 +356,9 @@ fn inspect_element(
         match walker.get_next_sibling(&child) {
             Ok(next) => child = next,
             Err(error) if is_tree_boundary(&error) => break,
-            Err(error) => return Err(map_uia_error(error)),
+            Err(error) => {
+                return Err(map_uia_error_at("UITreeWalker::get_next_sibling", error));
+            }
         }
     }
 
@@ -334,7 +368,9 @@ fn inspect_element(
 fn observed_element_bounds(
     element: &UIElement,
 ) -> Result<Option<ObservedBounds>, DesktopAdapterFailure> {
-    let rectangle = element.get_bounding_rectangle().map_err(map_uia_error)?;
+    let rectangle = element
+        .get_bounding_rectangle()
+        .map_err(|error| map_uia_error_at("UIElement::get_bounding_rectangle", error))?;
     let left = rectangle.get_left();
     let top = rectangle.get_top();
     let width = i64::from(rectangle.get_right()) - i64::from(left);
