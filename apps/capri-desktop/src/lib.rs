@@ -7203,9 +7203,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn closing_computer_use_window_cancels_pending_observation_context(
-        cx: &mut TestAppContext,
-    ) {
+    fn closing_computer_use_window_cancels_pending_observation_context(cx: &mut TestAppContext) {
         let (view, cx) =
             cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
         let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
