@@ -1,56 +1,33 @@
-# Prompt de continuidade — Capri — M0013 — 2027-01-02
+# Continuidade do Capri — M0013 — 2027-01-02
 
-Use exclusivamente https://github.com/lmacrifilho-prog/Capri. Não use nem consulte macrifilho13-netizen/Capri.
+Repositório exclusivo: https://github.com/lmacrifilho-prog/Capri  
+Branch: `mission/M0013-uia-read-only-inspection`  
+Código validado pela CI: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`  
+`main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.  
+PR #42: aberta, Draft, não mesclada.
 
-## Estado remoto
+## Estado
+M0013 — Computer Use — inspeção somente leitura: **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**.
 
-- Main: 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.
-- Branch ativa: mission/M0013-uia-read-only-inspection.
-- HEAD da branch: 353e4023b90e91f51be19c323484f67b7740d89a (correção do filtro de paths do workflow).
-- HEAD de código Capri: 937aa427aaa58be6f7bf734490a22241911d36e8.
-- PR #42 aberta/Draft, não mesclada; base mission/M0013-computer-use-read-only-isolated.
-- Missão M0013 em IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED.
-- M0003, M0004 e M0009 concluídas; não reabrir missões concluídas.
+- PASS: AC-M0013-02, AC-M0013-03, AC-M0013-05, AC-M0013-06.
+- NOT_VERIFIED: AC-M0013-01 (falta fingerprint/state before-after e event log independente na fixture) e AC-M0013-04 (falta provar retenção/egress e handoff GPUI/model).
+- Evidências individuais: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
 
-## Código entregue
+## Já entregue — não repetir
+CI PR #2067 / run 53309162611: 2/2 SUCCESS, Windows x64 e Windows 11 GUI. CI push #2066: x64 SUCCESS; GUI skipped por evento push. 320 testes passaram, zero falhas, 2 ignored; Rustfmt, Clippy -D warnings, Release e guard passaram.
+UIA live: 19 elementos. WGC live: um frame BGRA8 1026×752 (3.086.208 bytes). Observer isolado sem input; screenshots/navegação em processos posteriores. Não alegar foreground activation.
+Não repetir R10 (cópia BGRA row-by-row), isolamento observer, worker queue, smoke UIA/WGC ou CI #2066/#2067.
 
-- 5be095cfa928b995addd6b5b73d406d3b30cddd2: domínio rejeita snapshots password com AutomationId ou Name.
-- 937aa427aaa58be6f7bf734490a22241911d36e8: getters AutomationId/Name não são invocados quando is_password=true; testes de contador cobrem password e elemento comum.
-- A correção bounded queue/Busy da PR #39 já está incorporada na linha da PR #42; não repetir.
-- 353e4023b90e91f51be19c323484f67b7740d89a: filtros Markdown do workflow corrigidos; nenhuma etapa de CI foi removida.
+## Pendências e riscos
+- R5: fixture real de controle password pendente.
+- R7: Cargo.lock versionado é antigo. Cargo gerou artefato reproduzível de 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Incorporar saída autêntica e validar CI --locked; não editar checksum/versão manualmente.
+- R9: concluir auditoria de transitivas, licenças, advisories, manutenção, origem e SBOM.
+- R11: `windows-capture 2.1.0` recria FramePool após ContentSize change antes do callback Capri. A pesquisa `07_STATE/EVIDENCE/M0013/R11-BOUNDED-WGC-FRAMEPOOL-RESEARCH-2027-01-02.md` recomenda validar item.Size e todo ContentSize antes de criar/recriar; checked arithmetic BGRA8; falhar explicitamente acima do orçamento; preservar opções obrigatórias. xcap 0.11.0 não é substituto pronto (sem teto antes do resize e cursor-disable best-effort). Não trocar dependência/fazer fork sem revisão de licença/origem, auditoria R9 e decisão registrada.
+- AC-01: criar fixture com fingerprint e event log before/after; zero eventos de input/mutação.
+- AC-04: integrar como dado não confiável efêmero; demonstrar ausência de persistência, egress e logging.
 
-## CI
-
-- #2033 / run 53227960587: 2/2 SUCCESS no HEAD anterior bda2a7f; Windows x64 e Windows 11 GUI com UIA smoke. Não cobre commits posteriores.
-- #2036 push e #2037 PR no HEAD 937aa42 foram cancelados após commits Markdown sucessivos. Os eventos #2038–#2045 foram disparados por cada atualização documental; concurrency.cancel-in-progress substituiu execuções anteriores. Não foi observado erro de compilador nesses cancelamentos.
-- O filtro !**.md anterior não excluía Markdown aninhado. Corrigido em 353e402 com !*.md e !**/*.md em push e pull_request, mantendo docs/UI_DESIGN_SYSTEM.md.
-- #2046 push e #2047 PR no HEAD 353e402 estavam in_progress na última consulta. #2046 só tem x64; #2047 tem x64 e Windows 11 GUI. Reconsultar resultados e logs antes de qualquer declaração de sucesso.
-- Confirmar que commits Markdown posteriores não disparam novos workflows após a correção do filtro.
-
-## Cargo.lock
-
-- Cargo.lock versionado não contém uiautomation 0.25.2.
-- Artefato #2033: SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35.
-- Artefato #2037 attempt 1 (ID 18466751159): SHA-256 1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c.
-- Ambos têm 165098 bytes e incluem UIA 0.25.2, mas diferem. O workflow regenera lock temporariamente antes de --locked; investigar a deriva transitiva e estabilizar resolução antes de versionar lock definitivo. Não editar versões/checksums manualmente.
-
-## Pendências
-
-- capture_window continua Unsupported; OCR e integração GPUI do observer não estão entregues.
-- Planejar captura nativa read-only em worker isolado, com limites e timeout/cancelamento; não bloquear worker COM MTA.
-- Criar evidência individual AC-M0013-01..06 e manter NOT_VERIFIED até prova direta.
-- Vendor UIA 0.25.2 contém unsafe COM upstream confinado; crates first-party Capri preservam forbid(unsafe_code).
-
-## Próximos passos
-
-1. Reconsultar branch, PR #42, main e runs #2046/#2047; obter jobs/logs/artefatos.
-2. Completar validação x64 e Windows 11 GUI no código 937aa42 (ou HEAD posterior que o contenha). Push sem GUI não equivale a 2/2.
-3. Resolver deriva do lockfile e versionar a saída autêntica do Cargo; remover bootstrap temporário só após validar --locked.
-4. Implementar captura read-only com isolamento, limites e cancelamento, sem unsafe nem APIs de input.
-5. Completar evidências por AC; não encerrar M0013 prematuramente.
+## Próximo passo prioritário
+Resolver R11 com uma alteração safe que intercepte a dimensão antes de qualquer criação/recriação. Não alegar teto físico de overhead do driver — limitar as dimensões/bytes nominais solicitados ao FramePool. R7 e R9 também continuam gates. Depois concluir AC-01/04 e fixture password.
 
 ## Restrições
-
-Preservar Rust + GPUI, fronteiras Domain/Application/Infrastructure/Desktop, Policy Engine, deny-by-default e fail-closed. Não habilitar scripts arbitrários. Não adicionar foco, clique, teclado, mouse, Invoke, Select, SetValue ou mutações ao modo OBSERVE. Não enfraquecer guardas, CI ou testes. Não usar unsafe first-party. Não alterar main, mesclar, publicar releases, alterar acesso/branch protection ou mover PR #42 de Draft para Ready sem autorização explícita. Não reabrir missões concluídas.
-
-Use documentos atuais e evidências remotas; não repetir trabalho entregue.
+Preservar Rust + GPUI, camadas, Policy Engine, deny-by-default e fail-closed. Não introduzir unsafe, scripts arbitrários ou APIs de input em OBSERVE. Não enfraquecer guardas, testes ou opções WGC. Não reabrir missões concluídas. Não alterar main, mesclar, publicar, alterar acesso/branch protection ou mover PR #42 de Draft sem autorização explícita. Usar somente este repositório e reconciliar a ponta remota antes de cada alteração.
