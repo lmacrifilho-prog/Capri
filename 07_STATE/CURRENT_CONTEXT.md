@@ -450,3 +450,12 @@ Próximo gate: consultar a conclusão final de #2059/#2060; se o job x64 da PR p
 - Artifact #2065 ID 18469092703 foi baixado e extraído. `Cargo.lock`: 169.346 bytes, 668 pacotes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`.
 - Comparação byte a byte confirma identidade com artifacts #2059, #2060 e #2063; as versões anteriores #2051 e #2053 também tinham o mesmo hash. Cinco gerações independentes da sequência atual repetem a mesma resolução.
 - A reprodutibilidade do lock está demonstrada no artifact; o arquivo não está commitado em `mission/M0013-uia-read-only-inspection`. Próximo passo depois de #2065: incorporar o Cargo.lock autêntico gerado pelo Cargo, validar os comandos `--locked` com o arquivo versionado, depois remover os passos temporários de geração e bootstrap do workflow. Não atualizar funcionalidade antes de a execução atual concluir.
+
+
+## M0013-R12 — Read-only observation is not wired into desktop/model flow
+
+- State: OPEN; mission-completeness blocker.
+- The M0013 task list explicitly requires exposing observations to the model as untrusted data.
+- The Domain contracts, Application `ReadOnlyDesktopService`, and Infrastructure Windows adapter are exported from their crates, but the desktop entry points `apps/capri-desktop/src/lib.rs` and `apps/capri-desktop/src/main.rs` contain no references to `computer_use`, `ReadOnlyDesktopService` or `WindowsReadOnlyDesktopAdapter` at functional HEAD `d447cdb3913dedd0d87ebe8a7ccb718f1add24d0`.
+- Live smoke tests instantiate the adapter directly; they prove UIA/WGC behavior but not end-to-end delivery to an agent/model, untrusted-data envelope, GPUI path, serialization redaction or no-persistence behavior.
+- Required closure: compose the adapter/service in the correct desktop boundary off the GPUI thread; expose observations as explicitly untrusted tool/model data; enforce redaction/size limits at serialization; prove no default disk/log/telemetry persistence; add end-to-end integration test adapter → service → untrusted observation consumer. Do not move this requirement into M0014.

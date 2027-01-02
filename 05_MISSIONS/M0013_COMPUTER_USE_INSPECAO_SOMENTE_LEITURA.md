@@ -334,3 +334,8 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Comparação de lockfiles anteriores: única diferença encontrada entre #2033 e #2036 foi thiserror/thiserror-impl 2.0.31 versus 2.0.32; isso decorre de resolução transitiva sem lock versionado, não de alteração de código.
 - M0013 segue `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. `capture_window` permanece `Unsupported`; OCR/GPUI e fixture positiva UIA password ainda faltam.
 - Próximo passo: aguardar #2049; obter e conferir o artefato Cargo-lock do próprio #2049; versionar o lockfile autêntico depois da conclusão e validar `--locked` em nova execução; só então remover o bootstrap.
+
+
+## Estado complementar — integração read-only ao consumidor (2027-01-02)
+
+A tarefa 5 da seção 5 (“expor observações ao modelo como dados não confiáveis”) continua **NOT_VERIFIED**. Os crates de Domain, Application e Infrastructure exportam os contratos e o adapter, mas a inspeção de `apps/capri-desktop/src/lib.rs` e `apps/capri-desktop/src/main.rs` no HEAD funcional `d447cdb3913dedd0d87ebe8a7ccb718f1add24d0` não encontrou referências a `computer_use`, `ReadOnlyDesktopService` ou `WindowsReadOnlyDesktopAdapter`. Os smoke tests instanciam o adapter diretamente e não demonstram fluxo até agente/modelo/GPUI. Evidência: `07_STATE/EVIDENCE/M0013/MODEL-OBSERVATION-INTEGRATION-GAP-2027-01-02.md`. M0013 não pode ser fechada apenas com os seis ACs se esta tarefa permanecer sem implementação.
