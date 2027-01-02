@@ -549,6 +549,7 @@ pub struct ApplicationRuntime {
     conversation_repository: Option<ConversationRepositoryHandle>,
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
+    read_only_desktop_service: Option<computer_use::ReadOnlyDesktopService>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
     skill_service: Option<SkillService>,
     orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
@@ -593,6 +594,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "tool_dispatcher_configured",
                 &self.tool_dispatcher.is_some(),
             )
+            .field(
+                "read_only_desktop_configured",
+                &self.read_only_desktop_service.is_some(),
+            )
             .field("skill_service_configured", &self.skill_service.is_some())
             .field(
                 "agent_run_definition_store_configured",
@@ -618,6 +623,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -643,6 +649,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -666,6 +673,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -700,6 +708,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -739,6 +748,7 @@ impl ApplicationRuntime {
             )),
             conversation_storage_status: ConversationStorageStatus::Ready,
             chat_generation_adapter: Some(chat_generation),
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -773,6 +783,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -784,6 +795,20 @@ impl ApplicationRuntime {
             agent_task_executor: None,
             orchestration_runner: None,
         }
+    }
+
+    /// Composes a read-only desktop observer without granting it tool permissions.
+    /// Observation results are not automatically copied into chat context or storage.
+    pub fn with_read_only_desktop_port<P>(mut self, port: P) -> Self
+    where
+        P: computer_use::ReadOnlyDesktopPort + 'static,
+    {
+        self.read_only_desktop_service = Some(computer_use::ReadOnlyDesktopService::new(port));
+        self
+    }
+
+    pub fn read_only_desktop_service(&self) -> Option<computer_use::ReadOnlyDesktopService> {
+        self.read_only_desktop_service.clone()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
@@ -1470,6 +1495,49 @@ impl ApplicationRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct EmptyReadOnlyDesktopPort;
+
+    impl computer_use::ReadOnlyDesktopPort for EmptyReadOnlyDesktopPort {
+        fn enumerate_windows(
+            &self,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<
+            Vec<capri_domain::computer_use::WindowSnapshot>,
+            computer_use::DesktopAdapterFailure,
+        > {
+            Ok(Vec::new())
+        }
+        fn inspect_window(
+            &self,
+            _target: &capri_domain::computer_use::WindowTargetId,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<capri_domain::computer_use::WindowInspection, computer_use::DesktopAdapterFailure>
+        {
+            Err(computer_use::DesktopAdapterFailure::Unavailable)
+        }
+        fn capture_window(
+            &self,
+            _target: &capri_domain::computer_use::WindowTargetId,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<capri_domain::computer_use::CapturedFrame, computer_use::DesktopAdapterFailure>
+        {
+            Err(computer_use::DesktopAdapterFailure::Unavailable)
+        }
+    }
+
+    #[test]
+    fn desktop_observer_is_optional_and_independent_of_provider_storage() {
+        let runtime = ApplicationRuntime::with_provider_profile_storage_unavailable();
+        assert!(runtime.read_only_desktop_service().is_none());
+
+        // Computer Use does not depend on a configured provider-profile database.
+        let runtime = runtime.with_read_only_desktop_port(EmptyReadOnlyDesktopPort);
+        assert!(runtime.read_only_desktop_service().is_some());
+    }
 
     #[test]
     fn tool_dispatch_is_unavailable_until_backend_dispatcher_is_composed() {

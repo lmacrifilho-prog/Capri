@@ -8,6 +8,13 @@ use std::collections::BTreeSet;
 use std::fmt;
 use zeroize::Zeroize;
 
+/// Best-effort zeroization for optional user-visible strings collected from UIA.
+fn zeroize_optional_string(value: &mut Option<String>) {
+    if let Some(value) = value.as_mut() {
+        value.zeroize();
+    }
+}
+
 pub const HARD_MAX_WINDOWS: usize = 128;
 pub const HARD_MAX_ELEMENTS: usize = 4096;
 pub const HARD_MAX_TREE_DEPTH: u8 = 64;
@@ -176,6 +183,13 @@ impl WindowSnapshot {
     }
 }
 
+impl Drop for WindowSnapshot {
+    fn drop(&mut self) {
+        self.application_label.zeroize();
+        zeroize_optional_string(&mut self.title);
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutomationElementSnapshot {
     element_id: ElementId,
@@ -212,7 +226,7 @@ impl AutomationElementSnapshot {
             || accessible_name.as_ref().is_some_and(|value| {
                 value.len() > MAX_LABEL_BYTES || value.chars().any(char::is_control)
             })
-            || (is_password && accessible_name.is_some())
+            || (is_password && (automation_id.is_some() || accessible_name.is_some()))
         {
             return Err(ComputerUseFailure::InvalidMetadata);
         }
@@ -255,6 +269,14 @@ impl AutomationElementSnapshot {
     }
     pub const fn is_offscreen(&self) -> bool {
         self.is_offscreen
+    }
+}
+
+impl Drop for AutomationElementSnapshot {
+    fn drop(&mut self) {
+        self.control_type.zeroize();
+        zeroize_optional_string(&mut self.automation_id);
+        zeroize_optional_string(&mut self.accessible_name);
     }
 }
 
@@ -485,22 +507,32 @@ mod tests {
     }
 
     #[test]
-    fn password_elements_cannot_expose_accessible_name() {
-        let element_id = ElementId::new("element-0123456789").unwrap();
-        assert!(
-            AutomationElementSnapshot::new(
-                element_id,
-                None,
-                0,
-                "Edit",
-                None,
-                Some("secret text".to_owned()),
-                None,
-                true,
-                false,
-            )
-            .is_err()
+    fn password_elements_cannot_expose_identifiers_or_accessible_names() {
+        let with_automation_id = AutomationElementSnapshot::new(
+            ElementId::new("element-password-id").unwrap(),
+            None,
+            0,
+            "Edit",
+            Some("sensitive-control-id".to_owned()),
+            None,
+            None,
+            true,
+            false,
         );
+        assert!(with_automation_id.is_err());
+
+        let with_accessible_name = AutomationElementSnapshot::new(
+            ElementId::new("element-password-name").unwrap(),
+            None,
+            0,
+            "Edit",
+            None,
+            Some("secret text".to_owned()),
+            None,
+            true,
+            false,
+        );
+        assert!(with_accessible_name.is_err());
     }
 
     #[test]
@@ -584,6 +616,17 @@ mod tests {
             ],
         );
         assert!(duplicate.validate_tree(10, 8).is_err());
+    }
+
+    #[test]
+    fn optional_accessibility_text_buffers_can_be_zeroized() {
+        let mut label = Some("sensitive accessible name".to_owned());
+        zeroize_optional_string(&mut label);
+        assert_eq!(label.as_deref(), Some(""));
+
+        let mut absent = None;
+        zeroize_optional_string(&mut absent);
+        assert_eq!(absent, None);
     }
 
     #[test]

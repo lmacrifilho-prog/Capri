@@ -7,6 +7,8 @@ on:
       - "mission/**"
     paths:
       - "**"
+      - "!*.md"
+      - "!**/*.md"
       - "!**.md"
       - "!docs/**"
       - "docs/UI_DESIGN_SYSTEM.md"
@@ -16,6 +18,8 @@ on:
       - "mission/**"
     paths:
       - "**"
+      - "!*.md"
+      - "!**/*.md"
       - "!**.md"
       - "!docs/**"
       - "docs/UI_DESIGN_SYSTEM.md"
@@ -46,6 +50,53 @@ jobs:
       - name: Install pinned Rust toolchain and quality components
         shell: pwsh
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc
+
+      - name: Bootstrap generated Cargo.lock (temporary)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "cargo generate-lockfile falhou." }
+          $lockPath = Join-Path $PWD "Cargo.lock"
+          if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Cargo.lock não foi gerado pelo Cargo." }
+          $digest = (Get-FileHash -LiteralPath $lockPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host ("CAPRI_LOCK_SHA256=" + $digest)
+          cargo +1.100.1 check --workspace --all-targets --locked --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao validar a compilação." }
+
+      - name: Upload generated Cargo.lock for review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-generated-cargo-lock-${{ github.run_id }}
+          path: Cargo.lock
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Prepare UI Automation dependency source for read-only patch
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $source = Join-Path $PWD "vendor\uiautomation"
+          if (-not (Test-Path -LiteralPath $source -PathType Container)) {
+            throw "Vendored UI Automation source 0.25.2 is missing."
+          }
+          $destination = Join-Path $env:RUNNER_TEMP "capri-uiautomation-0.25.2"
+          if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
+          New-Item -ItemType Directory -Path $destination -Force | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $destination -Recurse -Force
+          Write-Host ("Prepared vendored UI Automation 0.25.2 source from " + $source)
+
+      - name: Upload UI Automation dependency source for vendor patch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: capri-uiautomation-source-0.25.2-${{ github.run_id }}
+          path: ${{ runner.temp }}\capri-uiautomation-0.25.2
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Validate toolchain, smoke crate, workspace, and native window lifecycle
         shell: pwsh
@@ -105,6 +156,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $target = "x86_64-pc-windows-msvc"
+          cargo +1.100.1 check --workspace --all-targets --target $target
+          if ($LASTEXITCODE -ne 0) { throw "cargo check falhou ao resolver a dependência UIA e validar a compilação." }
           cargo +1.100.1 fmt --all -- --check
           if ($LASTEXITCODE -ne 0) { throw "cargo fmt falhou." }
           cargo +1.100.1 clippy --workspace --all-targets --locked --target $target -- -D warnings
@@ -114,11 +167,15 @@ jobs:
           cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke"
           if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
 
-      - name: Capture the Capri window on the Windows 11 desktop and close it
+      - name: Run isolated read-only UIA/WGC smoke and separate desktop screenshots
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
+          $cargoPath = (Get-Command cargo -ErrorAction Stop).Source
+          # Observer process has no screenshot path, Tab/Enter navigation, or input harness.
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -UiaReadOnlySmoke -WgcCaptureSmoke -CargoPath $cargoPath -RustToolchain "1.100.1" -Target "x86_64-pc-windows-msvc"
+          # Screenshot/navigation probes run only in separate Capri processes.
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"

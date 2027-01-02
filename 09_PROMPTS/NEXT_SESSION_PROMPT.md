@@ -1,44 +1,33 @@
-# PROMPT DE CONTINUIDADE — CAPRI / REVISÃO FORMAL M0011
+# Continuidade do Capri — M0013 — 2027-01-02
 
-Reconcilie o estado real no GitHub antes de qualquer edição; outros agentes podem atuar simultaneamente. Preserve toda alteração concorrente e use SHA esperado ao atualizar refs.
+Repositório exclusivo: https://github.com/lmacrifilho-prog/Capri  
+Branch: `mission/M0013-uia-read-only-inspection`  
+Código validado pela CI: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`  
+`main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.  
+PR #42: aberta, Draft, não mesclada.
 
-## Snapshot validado em 2026-12-24
+## Estado
+M0013 — Computer Use — inspeção somente leitura: **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**.
 
-- Repositório: https://github.com/lmacrifilho-prog/Capri
-- Branch: `mission/M0011-agent-orchestration`.
-- Commit de código validado: `5638c50e8d18983f0640762a092e268dd3ec243b`.
-- CI PR #13 / run #1220 / ID `51604853499`: **2/2 SUCCESS** (Windows x64 e Windows 11 Enterprise ARM64 host / x64 target), Rust/Cargo 1.100.1.
-- Application 123, Desktop/GPUI 29, Startup 2, Domain 41, Infrastructure 90, skill_catalog_import 1 — **286/286 testes por target**.
-- Rustfmt, Clippy `-D warnings`, workspace tests e Release build passaram nos dois ambientes.
-- Quatro testes novos passaram: três de hierarquia pai-filho e um de watchdog/deadline real do runner.
-- Ollama Windows oficial + `qwen2.5:0.5b`, identidade e streaming `/api/chat`: 1/1 PASS no x64.
-- Artifact Windows 11 [17776398316](https://github.com/lmacrifilho-prog/Capri/actions/runs/51604853499/artifacts/17776398316); ZIP SHA-256 `89da7157ff9531f63eb11464eee442a68beb5d21139604772fa8106632950dac`.
-- Captura Agents Recovery 1044×788, SHA-256 `c8272af7858c02881bb38e43e7c672db0cde20179377a7ce2ab6d66b049693e8`; Aprovar/Negar individuais e Retomar separados, nenhum acionado.
-- Evidência: `07_STATE/EVIDENCE/M0011/CI-RUN-51604853499-2026-12-24.md`; AC-M0011-01..07 **7/7 PASS**, com AC-02 reancorado no CI #1220.
-- Main: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
-- PR #13: aberta, Draft, não mesclada, base `mission/M0009-controlled-tool-execution`.
-- M0011: **IN_REVIEW**, não DONE. B-008 continua GATED. M0012 não iniciada.
+- PASS: AC-M0013-02, AC-M0013-03, AC-M0013-05, AC-M0013-06.
+- NOT_VERIFIED: AC-M0013-01 (falta fingerprint/state before-after e event log independente na fixture) e AC-M0013-04 (falta provar retenção/egress e handoff GPUI/model).
+- Evidências individuais: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
 
-## Próximo gate obrigatório
+## Já entregue — não repetir
+CI PR #2067 / run 53309162611: 2/2 SUCCESS, Windows x64 e Windows 11 GUI. CI push #2066: x64 SUCCESS; GUI skipped por evento push. 320 testes passaram, zero falhas, 2 ignored; Rustfmt, Clippy -D warnings, Release e guard passaram.
+UIA live: 19 elementos. WGC live: um frame BGRA8 1026×752 (3.086.208 bytes). Observer isolado sem input; screenshots/navegação em processos posteriores. Não alegar foreground activation.
+Não repetir R10 (cópia BGRA row-by-row), isolamento observer, worker queue, smoke UIA/WGC ou CI #2066/#2067.
 
-Fazer revisão formal independente do diff/PR #13 e reconciliar comentários/findings. A CI #1220 valida o código até `5638c50`; se houver qualquer commit de código posterior, executar nova CI 2/2 antes de preservar os PASS afetados. Documentação Markdown posterior não invalida a CI de código.
+## Pendências e riscos
+- R5: fixture real de controle password pendente.
+- R7: Cargo.lock versionado é antigo. Cargo gerou artefato reproduzível de 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Incorporar saída autêntica e validar CI --locked; não editar checksum/versão manualmente.
+- R9: concluir auditoria de transitivas, licenças, advisories, manutenção, origem e SBOM.
+- R11: `windows-capture 2.1.0` recria FramePool após ContentSize change antes do callback Capri. A pesquisa `07_STATE/EVIDENCE/M0013/R11-BOUNDED-WGC-FRAMEPOOL-RESEARCH-2027-01-02.md` recomenda validar item.Size e todo ContentSize antes de criar/recriar; checked arithmetic BGRA8; falhar explicitamente acima do orçamento; preservar opções obrigatórias. xcap 0.11.0 não é substituto pronto (sem teto antes do resize e cursor-disable best-effort). Não trocar dependência/fazer fork sem revisão de licença/origem, auditoria R9 e decisão registrada.
+- AC-01: criar fixture com fingerprint e event log before/after; zero eventos de input/mutação.
+- AC-04: integrar como dado não confiável efêmero; demonstrar ausência de persistência, egress e logging.
 
-Antes de editar:
-1. Consultar PR #13, HEAD da branch, base, main, reviews, comentários e CI atual.
-2. Conferir se todos os commits posteriores ao código validado são exclusivamente Markdown.
-3. Se outro agente moveu a branch, reconciliar o diff antes de qualquer escrita.
+## Próximo passo prioritário
+Resolver R11 com uma alteração safe que intercepte a dimensão antes de qualquer criação/recriação. Não alegar teto físico de overhead do driver — limitar as dimensões/bytes nominais solicitados ao FramePool. R7 e R9 também continuam gates. Depois concluir AC-01/04 e fixture password.
 
-## Limites técnicos e riscos residuais
-
-- O runner usa paralelismo limitado para tarefas independentes de leitura; capacidades mutáveis/rede/desktop são exclusivas.
-- Scheduler mantém tarefas-filhas elegíveis após o sucesso do pai e bloqueia após falha; deadline é aplicado por watchdog durante execução.
-- Cancelamento é cooperativo. Worker ativo só é terminalizado quando o executor confirma encerramento; sem kill forçado.
-- Journal e checkpoint são stores SQLite separados; audit-before-checkpoint, replay idempotente e restore fail-closed mitigam, mas não removem completamente o risco de atomicidade entre arquivos.
-- B-008 permanece GATED; não criar grants Sensitive/Destructive nem ativar capacidades sensíveis.
-
-## Governança
-
-- Não converter a PR #13 de Draft para Ready.
-- Não fazer merge, não alterar main, base da PR ou visibilidade do repositório sem autorização humana explícita.
-- Não iniciar M0012 automaticamente. O próximo gate é revisão independente formal e decisão humana da PR #13.
-- Findings devem registrar gravidade, arquivo/linha, reprodução, impacto e correção mínima. Não enfraquecer controles para obter PASS.
+## Restrições
+Preservar Rust + GPUI, camadas, Policy Engine, deny-by-default e fail-closed. Não introduzir unsafe, scripts arbitrários ou APIs de input em OBSERVE. Não enfraquecer guardas, testes ou opções WGC. Não reabrir missões concluídas. Não alterar main, mesclar, publicar, alterar acesso/branch protection ou mover PR #42 de Draft sem autorização explícita. Usar somente este repositório e reconciliar a ponta remota antes de cada alteração.

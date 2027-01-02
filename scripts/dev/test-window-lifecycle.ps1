@@ -9,7 +9,12 @@ param(
     [int]$ShutdownTimeoutSeconds = 20,
     [string]$ScreenshotPath = "",
     [switch]$SkillReview,
-    [switch]$AgentRecovery
+    [switch]$AgentRecovery,
+    [switch]$UiaReadOnlySmoke,
+    [switch]$WgcCaptureSmoke,
+    [string]$CargoPath = "",
+    [string]$RustToolchain = "1.100.1",
+    [string]$Target = "x86_64-pc-windows-msvc"
 )
 
 $ErrorActionPreference = "Stop"
@@ -211,6 +216,433 @@ public static class CapriWindowProbe
 '@
 }
 
+if (-not ("CapriPasswordFixture" -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+
+public static class CapriPasswordFixture
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr HWnd;
+        public uint Message;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public POINT Pt;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWindowEx(
+        uint exStyle, string className, string windowName, uint style,
+        int x, int y, int width, int height, IntPtr parent, IntPtr menu,
+        IntPtr instance, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool UpdateWindow(IntPtr window);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetMessage(out MSG message, IntPtr window, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG message);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyWindow(IntPtr window);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string moduleName);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    private const uint WS_EX_NOACTIVATE = 0x08000000;
+    private const uint WS_EX_CLIENTEDGE = 0x00000200;
+    private const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
+    private const uint WS_CHILD = 0x40000000;
+    private const uint WS_VISIBLE = 0x10000000;
+    private const uint ES_PASSWORD = 0x0020;
+    private const uint ES_AUTOHSCROLL = 0x0080;
+    private const uint ES_READONLY = 0x0800;
+    private const int SW_SHOWNOACTIVATE = 4;
+    private const uint WM_QUIT = 0x0012;
+
+    private static readonly ManualResetEvent Started = new ManualResetEvent(false);
+    private static Thread UiThread;
+    private static uint UiThreadId;
+    private static IntPtr RootWindow;
+    private static Exception StartFailure;
+    private static IntPtr LabelWindow;
+    private static IntPtr EditWindow;
+    private static long ObservedEventCount;
+    private static readonly object EventLock = new object();
+    private static readonly List<string> ObservedEvents = new List<string>();
+
+    private delegate bool EnumChildWindowsCallback(IntPtr window, IntPtr parameter);
+    private delegate IntPtr SubclassProcedure(
+        IntPtr window,
+        uint message,
+        UIntPtr wParam,
+        IntPtr lParam,
+        UIntPtr subclassId,
+        UIntPtr referenceData);
+
+    private static readonly UIntPtr RootSubclassId = new UIntPtr(1U);
+    private static readonly UIntPtr EditSubclassId = new UIntPtr(2U);
+    private static readonly SubclassProcedure MessageObserver = ObserveWindowMessage;
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(
+        IntPtr parent,
+        EnumChildWindowsCallback callback,
+        IntPtr parameter);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(IntPtr window);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(IntPtr window);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern int GetDlgCtrlID(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(
+        IntPtr window,
+        SubclassProcedure callback,
+        UIntPtr subclassId,
+        UIntPtr referenceData);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool RemoveWindowSubclass(
+        IntPtr window,
+        SubclassProcedure callback,
+        UIntPtr subclassId);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(
+        IntPtr window,
+        uint message,
+        UIntPtr wParam,
+        IntPtr lParam);
+
+    private static bool IsInputOrMutationMessage(uint message)
+    {
+        if ((message >= 0x0100 && message <= 0x0109) ||
+            (message >= 0x010D && message <= 0x010F) ||
+            (message >= 0x0200 && message <= 0x020E) ||
+            (message >= 0x0240 && message <= 0x024F) ||
+            (message >= 0x00A0 && message <= 0x00AD))
+        {
+            return true;
+        }
+
+        switch (message)
+        {
+            case 0x0003: // WM_MOVE
+            case 0x0005: // WM_SIZE
+            case 0x0007: // WM_SETFOCUS
+            case 0x0008: // WM_KILLFOCUS
+            case 0x000A: // WM_ENABLE
+            case 0x000B: // WM_SETREDRAW
+            case 0x000C: // WM_SETTEXT
+            case 0x0010: // WM_CLOSE
+            case 0x0018: // WM_SHOWWINDOW
+            case 0x0046: // WM_WINDOWPOSCHANGING
+            case 0x0047: // WM_WINDOWPOSCHANGED
+            case 0x004E: // WM_NOTIFY
+            case 0x0111: // WM_COMMAND
+            case 0x00FF: // WM_INPUT
+            case 0x00B1: // EM_SETSEL
+            case 0x00B9: // EM_SETMODIFY
+            case 0x00C2: // EM_REPLACESEL
+            case 0x0300: // WM_CUT
+            case 0x0301: // WM_COPY
+            case 0x0302: // WM_PASTE
+            case 0x0303: // WM_CLEAR
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static IntPtr ObserveWindowMessage(
+        IntPtr window,
+        uint message,
+        UIntPtr wParam,
+        IntPtr lParam,
+        UIntPtr subclassId,
+        UIntPtr referenceData)
+    {
+        if (IsInputOrMutationMessage(message))
+        {
+            Interlocked.Increment(ref ObservedEventCount);
+            lock (EventLock)
+            {
+                ObservedEvents.Add(String.Format(
+                    "HWND=0x{0:X};MESSAGE=0x{1:X4}",
+                    window.ToInt64(),
+                    message));
+            }
+        }
+
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
+
+    public static void ResetObservedEvents()
+    {
+        lock (EventLock)
+        {
+            ObservedEvents.Clear();
+            Interlocked.Exchange(ref ObservedEventCount, 0);
+        }
+    }
+
+    public static long GetObservedEventCount()
+    {
+        return Interlocked.Read(ref ObservedEventCount);
+    }
+
+    public static string[] GetObservedEventLog()
+    {
+        lock (EventLock)
+        {
+            return ObservedEvents.ToArray();
+        }
+    }
+
+    private static string DescribeWindow(IntPtr window)
+    {
+        StringBuilder className = new StringBuilder(128);
+        if (GetClassName(window, className, className.Capacity) <= 0)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "GetClassName failed while fingerprinting the fixture.");
+
+        RECT rect;
+        if (!GetWindowRect(window, out rect))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "GetWindowRect failed while fingerprinting the fixture.");
+
+        uint processId;
+        uint threadId = GetWindowThreadProcessId(window, out processId);
+        int style = GetWindowLong(window, -16);
+        int extendedStyle = GetWindowLong(window, -20);
+        int textLength = GetWindowTextLength(window);
+
+        // Never read the EDIT control's content into the fingerprint or log.
+        string safeText = "[edit-content-redacted]";
+        if (!String.Equals(className.ToString(), "EDIT", StringComparison.OrdinalIgnoreCase))
+        {
+            StringBuilder text = new StringBuilder(512);
+            GetWindowText(window, text, text.Capacity);
+            safeText = text.ToString();
+        }
+
+        return String.Format(
+            "HWND=0x{0:X}|CLASS={1}|PID={2}|TID={3}|RECT={4},{5},{6},{7}|STYLE=0x{8:X8}|EXSTYLE=0x{9:X8}|VISIBLE={10}|ENABLED={11}|ID={12}|TEXTLEN={13}|TEXT={14}",
+            window.ToInt64(),
+            className.ToString(),
+            processId,
+            threadId,
+            rect.Left,
+            rect.Top,
+            rect.Right,
+            rect.Bottom,
+            unchecked((uint)style),
+            unchecked((uint)extendedStyle),
+            IsWindowVisible(window),
+            IsWindowEnabled(window),
+            GetDlgCtrlID(window),
+            textLength,
+            safeText);
+    }
+
+    public static string CaptureStateFingerprint()
+    {
+        if (RootWindow == IntPtr.Zero || LabelWindow == IntPtr.Zero || EditWindow == IntPtr.Zero)
+            throw new InvalidOperationException("Password fixture is not fully initialized.");
+
+        List<IntPtr> childWindows = new List<IntPtr>();
+        EnumChildWindows(RootWindow, delegate(IntPtr child, IntPtr unused)
+        {
+            childWindows.Add(child);
+            return true;
+        }, IntPtr.Zero);
+
+        if (childWindows.Count != 2)
+            throw new InvalidOperationException("Password fixture child-window count changed: " + childWindows.Count);
+
+        childWindows.Sort(delegate(IntPtr left, IntPtr right)
+        {
+            return left.ToInt64().CompareTo(right.ToInt64());
+        });
+
+        List<string> records = new List<string>();
+        records.Add(DescribeWindow(RootWindow));
+        foreach (IntPtr child in childWindows)
+            records.Add(DescribeWindow(child));
+        records.Add("DPI=" + GetDpiForWindow(RootWindow));
+
+        string material = String.Join("\n", records.ToArray());
+        using (SHA256 sha = SHA256.Create())
+        {
+            byte[] digest = sha.ComputeHash(Encoding.UTF8.GetBytes(material));
+            return BitConverter.ToString(digest).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
+    private static void Run()
+    {
+        UiThreadId = GetCurrentThreadId();
+        try
+        {
+            IntPtr module = GetModuleHandle(null);
+            RootWindow = CreateWindowEx(
+                WS_EX_NOACTIVATE, "STATIC", "Capri Password Fixture",
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                80, 80, 460, 180, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+            if (RootWindow == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture window creation failed.");
+
+            IntPtr label = CreateWindowEx(
+                0, "STATIC", "Synthetic password field",
+                WS_CHILD | WS_VISIBLE,
+                16, 16, 320, 22, RootWindow, new IntPtr(100), module, IntPtr.Zero);
+            if (label == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture label creation failed.");
+
+            IntPtr edit = CreateWindowEx(
+                WS_EX_CLIENTEDGE, "EDIT", "NOT_A_REAL_SECRET_SENTINEL",
+                WS_CHILD | WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL | ES_READONLY,
+                16, 48, 320, 26, RootWindow, new IntPtr(101), module, IntPtr.Zero);
+            if (edit == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture edit creation failed.");
+
+            LabelWindow = label;
+            EditWindow = edit;
+            if (!SetWindowSubclass(RootWindow, MessageObserver, RootSubclassId, UIntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture root event monitor could not be installed.");
+            if (!SetWindowSubclass(EditWindow, MessageObserver, EditSubclassId, UIntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture edit event monitor could not be installed.");
+
+            ShowWindow(RootWindow, SW_SHOWNOACTIVATE);
+            UpdateWindow(RootWindow);
+        }
+        catch (Exception error)
+        {
+            StartFailure = error;
+            Started.Set();
+            return;
+        }
+
+        Started.Set();
+        MSG message;
+        while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0)
+        {
+            TranslateMessage(ref message);
+            DispatchMessage(ref message);
+        }
+
+        if (EditWindow != IntPtr.Zero)
+            RemoveWindowSubclass(EditWindow, MessageObserver, EditSubclassId);
+        if (RootWindow != IntPtr.Zero)
+            RemoveWindowSubclass(RootWindow, MessageObserver, RootSubclassId);
+        if (RootWindow != IntPtr.Zero)
+            DestroyWindow(RootWindow);
+        RootWindow = IntPtr.Zero;
+        LabelWindow = IntPtr.Zero;
+        EditWindow = IntPtr.Zero;
+    }
+
+    public static void Start()
+    {
+        if (UiThread != null && UiThread.IsAlive)
+            throw new InvalidOperationException("Password fixture is already running.");
+
+        StartFailure = null;
+        UiThreadId = 0;
+        RootWindow = IntPtr.Zero;
+        Started.Reset();
+        UiThread = new Thread(Run);
+        UiThread.IsBackground = true;
+        UiThread.SetApartmentState(ApartmentState.STA);
+        UiThread.Start();
+
+        if (!Started.WaitOne(10000))
+            throw new TimeoutException("Native password fixture did not become ready.");
+        if (StartFailure != null)
+            throw new InvalidOperationException("Native password fixture failed to start.", StartFailure);
+        if (RootWindow == IntPtr.Zero)
+            throw new InvalidOperationException("Native password fixture has no root HWND.");
+    }
+
+    public static void Stop()
+    {
+        Thread thread = UiThread;
+        if (thread == null)
+            return;
+
+        if (thread.IsAlive && UiThreadId != 0)
+            PostThreadMessage(UiThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        if (!thread.Join(5000))
+            throw new TimeoutException("Native password fixture did not stop.");
+
+        UiThread = null;
+        UiThreadId = 0;
+        RootWindow = IntPtr.Zero;
+        Started.Reset();
+    }
+}
+'@
+}
+
 $process = $null
 try {
     Write-Host "=== Capri native window lifecycle smoke ==="
@@ -261,6 +693,83 @@ try {
     }
 
     Write-Host ("PASS: visible native HWND found. PID={0}; HWND=0x{1:X}" -f $process.Id, $windowHandle.ToInt64())
+
+    if ($UiaReadOnlySmoke -or $WgcCaptureSmoke) {
+        if ([string]::IsNullOrWhiteSpace($CargoPath) -or -not (Test-Path -LiteralPath $CargoPath -PathType Leaf)) {
+            throw "Read-only observation smoke requires a valid CargoPath."
+        }
+        $previousUiaPid = [Environment]::GetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", "Process")
+        try {
+            [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $process.Id.ToString(), "Process")
+            if ($UiaReadOnlySmoke) {
+                Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Live UIA read-only inspection test failed."
+                }
+                Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
+
+                $previousPasswordFixturePid = [Environment]::GetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", "Process")
+                $previousPasswordFixtureCapture = [Environment]::GetEnvironmentVariable("CAPRI_UIA_PASSWORD_FIXTURE_WGC_SMOKE", "Process")
+                try {
+                    [CapriPasswordFixture]::Start()
+                    Start-Sleep -Milliseconds 200
+                    [CapriPasswordFixture]::ResetObservedEvents()
+                    $beforeFingerprint = [CapriPasswordFixture]::CaptureStateFingerprint()
+                    $beforeEventCount = [CapriPasswordFixture]::GetObservedEventCount()
+                    if ($beforeEventCount -ne 0) {
+                        throw ("Password fixture was not quiescent before observation; event count={0}." -f $beforeEventCount)
+                    }
+
+                    $passwordFixturePid = [System.Diagnostics.Process]::GetCurrentProcess().Id.ToString()
+                    [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", $passwordFixturePid, "Process")
+                    if ($WgcCaptureSmoke) {
+                        [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_FIXTURE_WGC_SMOKE", "1", "Process")
+                    } else {
+                        [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_FIXTURE_WGC_SMOKE", $null, "Process")
+                    }
+
+                    Write-Host ("Running live UIA password fixture smoke against PID={0}." -f $passwordFixturePid)
+                    & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_password_fixture_redacts_sensitive_labels" -- --ignored --exact --nocapture --test-threads=1
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Live UIA password fixture test failed."
+                    }
+
+                    $afterFingerprint = [CapriPasswordFixture]::CaptureStateFingerprint()
+                    $afterEventCount = [CapriPasswordFixture]::GetObservedEventCount()
+                    $eventLog = @([CapriPasswordFixture]::GetObservedEventLog())
+                    if ($beforeFingerprint -ne $afterFingerprint) {
+                        throw ("Password fixture state fingerprint changed during observation: before={0}; after={1}." -f $beforeFingerprint, $afterFingerprint)
+                    }
+                    if ($beforeEventCount -ne 0 -or $afterEventCount -ne 0 -or $eventLog.Count -ne 0) {
+                        throw ("Password fixture recorded input/mutation events during observation: count={0}; events={1}." -f $afterEventCount, ($eventLog -join ","))
+                    }
+
+                    Write-Host ("PASS: native ES_PASSWORD control redacted; independent fixture fingerprint unchanged ({0}); input/mutation event log empty." -f $afterFingerprint)
+                    if ($WgcCaptureSmoke) {
+                        Write-Host "PASS: UIA and WGC were exercised against the same independent native password fixture."
+                    }
+                }
+                finally {
+                    [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", $previousPasswordFixturePid, "Process")
+                    [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_FIXTURE_WGC_SMOKE", $previousPasswordFixtureCapture, "Process")
+                    [CapriPasswordFixture]::Stop()
+                }
+            }
+
+            if ($WgcCaptureSmoke) {
+                Write-Host ("Running bounded WGC capture smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Live bounded Windows Graphics Capture test failed."
+                }
+                Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
+            }
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $previousUiaPid, "Process")
+        }
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($ScreenshotPath)) {
         Add-Type -AssemblyName System.Drawing

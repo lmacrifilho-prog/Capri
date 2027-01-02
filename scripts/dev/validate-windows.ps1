@@ -197,7 +197,9 @@ try {
     if (-not (Test-Path $windowSmokeScript)) {
         throw "Smoke test de janela nativa não encontrado: $windowSmokeScript"
     }
-    & $windowSmokeScript -ExecutablePath $desktopExecutable
+    # Windows Server x64 is the non-interactive CI image: run the live read-only
+    # UIA observer here, but reserve Graphics Capture for the Windows 11 desktop job.
+    & $windowSmokeScript -ExecutablePath $desktopExecutable -UiaReadOnlySmoke -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target
 }
 finally {
     Pop-Location

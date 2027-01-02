@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::computer_use::{
+pub use capri_domain::computer_use::{
     CapturedFrame, ComputerUseFailure, ObservationLimits, WindowInspection, WindowSnapshot,
     WindowTargetId,
 };
@@ -21,9 +21,12 @@ pub enum DesktopAdapterFailure {
     Unavailable,
     AccessDenied,
     Unsupported,
+    CaptureOptionUnsupported,
     TimedOut,
     Cancelled,
     WorkerUnavailable,
+    Busy,
+    LimitExceeded,
     InvalidRequest,
     TargetChanged,
     Internal,
@@ -123,7 +126,10 @@ impl fmt::Display for ReadOnlyDesktopFailure {
                 f.write_str("acesso à observação negado")
             }
             Self::Adapter(DesktopAdapterFailure::Unsupported) => {
-                f.write_str("capacidade de observação não suportada")
+                f.write_str("API de captura não suportada neste ambiente")
+            }
+            Self::Adapter(DesktopAdapterFailure::CaptureOptionUnsupported) => {
+                f.write_str("opção obrigatória de captura não suportada neste ambiente")
             }
             Self::Adapter(DesktopAdapterFailure::TimedOut) => {
                 f.write_str("observação excedeu o prazo")
@@ -131,6 +137,12 @@ impl fmt::Display for ReadOnlyDesktopFailure {
             Self::Adapter(DesktopAdapterFailure::Cancelled) => f.write_str("observação cancelada"),
             Self::Adapter(DesktopAdapterFailure::WorkerUnavailable) => {
                 f.write_str("worker nativo indisponível após falha ou timeout")
+            }
+            Self::Adapter(DesktopAdapterFailure::Busy) => {
+                f.write_str("worker nativo ocupado; solicitação concorrente rejeitada")
+            }
+            Self::Adapter(DesktopAdapterFailure::LimitExceeded) => {
+                f.write_str("inspeção excedeu os limites configurados")
             }
             Self::Adapter(DesktopAdapterFailure::InvalidRequest) => {
                 f.write_str("prazo ou contexto de observação inválido")
