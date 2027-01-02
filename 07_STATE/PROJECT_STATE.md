@@ -486,3 +486,13 @@ Fonte: estado remoto atual do repositório oficial `lmacrifilho-prog/Capri`, bra
 - M0013 continua **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**. AC-01 aguarda fingerprint independente/event log externo; AC-04 aguarda prova instrumentada de ausência de cópias, persistência e egress. O teste GPUI de teardown passou, mas não fecha toda a política de retenção.
 - R5, R7, R9 e R11 continuam OPEN. CR-0001 segue PROPOSED; não alterar WGC backend/dependência sem aprovação humana.
 - Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 continua Draft e sem merge. Testes locais desta sessão NÃO EXECUTADOS.
+
+
+## Estado operacional M0013 — CI #2136–#2139 e fixture password (2027-01-02)
+
+- Branch de trabalho mission/M0013-uia-read-only-inspection, HEAD 895fc1a14d29e31bee701795b117f96b78de29bf; main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- PR #42 aberta/Draft; #43, #44 e #45 também abertas/Draft. Nenhuma foi mesclada.
+- Windows 11 do #2139 passou com smoke UIA/WGC e fixture password independente; x64 ainda estava em andamento na última leitura.
+- #2137 PR #44 passou em Windows x64 e Windows 11; #2136 PR #43 passou Windows 11, x64 pendente.
+- Placar M0013: 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED (AC-01 e AC-04). R5 mitigado somente quanto à fixture real password; R7/R9/R11 OPEN. CR-0001 continua PROPOSED, sem aprovação.
+- Ver evidência: 07_STATE/EVIDENCE/M0013/CI-RUN-2136-2139-AND-OBSERVER-FINGERPRINT-2027-01-02.md.

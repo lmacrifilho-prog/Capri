@@ -383,3 +383,13 @@ Revisão direta do código no SHA `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`, va
 - R5/R7/R9/R11 continuam OPEN; CR-0001 proposta sem aprovação. M0013 IN_PROGRESS.
 
 Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2120-2121-2027-01-02.md`.
+
+
+## M0013 — fixture password real e prova de observer (2027-01-02)
+
+- HEAD observado na branch de trabalho: 895fc1a14d29e31bee701795b117f96b78de29bf; PR #42 permanece aberta/Draft.
+- Run #2139 Windows 11 SUCCESS: UIA 19 elementos bounded, fixture EDIT ES_PASSWORD redigida, fingerprint inalterado, log de mensagens monitoradas vazio; WGC executado na mesma fixture (446×173 BGRA) e na janela Capri (1026×752 BGRA). Windows x64 ainda estava em execução nesta fotografia.
+- AC-02/03/05/06 continuam PASS; AC-01 e AC-04 continuam NOT_VERIFIED. Não contar a evidência de janela/fingerprint de #2124 (PR #45, revisão anterior) como integração validada no HEAD corrente.
+- R5 passa a MITIGATED (fixture real validada em Windows 11, escopo limitado). R7/R9/R11 continuam OPEN.
+- PR #43 Windows 11 passou no #2136 e x64 seguia em execução; PR #44 passou nos dois ambientes no #2137.
+- A ficha de CI e limitações está em 07_STATE/EVIDENCE/M0013/CI-RUN-2136-2139-AND-OBSERVER-FINGERPRINT-2027-01-02.md.

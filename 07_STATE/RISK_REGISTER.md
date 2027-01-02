@@ -474,3 +474,18 @@ M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFI
 - Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
 - M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
 - Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
+
+
+## M0013 — atualização após fixture password e CI #2136–#2139 (2027-01-02)
+
+| Risco | Estado atualizado |
+|---|---|
+| M0013-R5 | MITIGATED — REAL WIN32 PASSWORD FIXTURE VALIDATED. Run #2139 Windows 11 observou um controle nativo EDIT ES_PASSWORD, suprimiu AutomationId/nome acessível e verificou fingerprint inalterado + zero mensagens na lista monitorada. WGC também foi exercitado na mesma fixture (446×173 BGRA). Limite: monitor finito, sem calibração positiva, e não cobre todos os canais de retenção/egress. |
+| M0013-R7 | OPEN — VERSIONED CARGO.LOCK NOT RECONCILED. Cargo gerou 169.346 bytes, 668 pacotes, SHA-256 b2beb757ebcde383dbd0c20362083458217e9b3bf53b3ddc7c970ba72fd1bad5; lock versionado permanece antigo (163.682 bytes, blob 83832c1fe15e560e3afb21d27687bde8863abc75). O workflow ainda gera lock temporário antes de --locked. |
+| M0013-R9 | OPEN — SUPPLY-CHAIN AUDIT INCOMPLETE. #44 passou em Windows x64/Windows 11 para o SBOM limitado ao grafo windows-capture 2.1.0; auditoria workspace-wide permanece ausente. |
+| M0013-R11 | OPEN — INTERNAL WGC FRAMEPOOL RESIZE BOUND NOT PROVEN. A evidência de WGC live não demonstra teto prévio antes do FramePool::Recreate interno. CR-0001 segue PROPOSED e sem aprovação. |
+
+- Run #2139 / PR #42 / HEAD 895fc1a14d29e31bee701795b117f96b78de29bf: Windows 11 SUCCESS; Windows x64 ainda em andamento nesta fotografia.
+- Run #2136 / PR #43: Windows 11 SUCCESS, x64 em andamento; #2135 push x64 SUCCESS.
+- Run #2137 / PR #44: Windows x64 e Windows 11 SUCCESS.
+- M0013 permanece IN_PROGRESS, 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED (AC-01/AC-04). Ver CI-RUN-2136-2139-AND-OBSERVER-FINGERPRINT-2027-01-02.md.
