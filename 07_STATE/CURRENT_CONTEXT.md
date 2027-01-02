@@ -235,3 +235,12 @@ Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-
 - Corrigido em .github/workflows/windows-ci.yml, commit 353e4023b90e91f51be19c323484f67b7740d89a: exclusões !*.md e !**/*.md adicionadas para push/PR; docs/UI_DESIGN_SYSTEM.md continua explicitamente incluído.
 - Branch HEAD 353e402; código Capri 937aa42; main inalterada; PR #42 Draft.
 - #2046 push e #2047 PR estavam in_progress na última consulta. #2047 inclui Windows 11 GUI; consultar resultados finais.
+
+
+## Fechamento de CI desta sessão — atualização final 2027-01-02
+
+- Branch HEAD documental: 5769bdccd2c4f79b1e9b98c1c9aa5ab277cfc896. O código Capri continua em 937aa427aaa58be6f7bf734490a22241911d36e8; workflow atualizado em 353e4023b90e91f51be19c323484f67b7740d89a.
+- CI #2047 / run 53300039468, PR event, HEAD 353e402: terminou cancelled em ambos os jobs. A compilação/teste foi cancelada antes da validação do workspace; captura ficou skipped; upload reportou ausência do artefato como consequência. Nenhum erro de compilador/teste foi observado antes da interrupção.
+- CI #2046 / run 53300033045, push event, HEAD 353e402: continuava in_progress no job Windows x64, na etapa “Validate toolchain, smoke crate, workspace, and native window lifecycle”; job GUI skipped pelo evento push. Não há resultado final para registrar.
+- Commit documental 5769bdc, feito após a correção dos paths, não gerou novo workflow. Isso confirma que as exclusões !*.md e !**/*.md corrigiram os disparos por Markdown aninhado.
+- Resultado global: a CI do código 937aa42 permanece NOT_VERIFIED neste ciclo; #2033 anterior (bda2a7f) passou 2/2, mas não cobre os dois commits de privacidade. Não classificar os runs cancelados como falha do código nem como sucesso.
