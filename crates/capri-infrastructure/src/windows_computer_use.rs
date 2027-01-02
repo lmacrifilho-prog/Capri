@@ -589,10 +589,15 @@ fn copy_bgra_frame(
 fn map_wgc_start_error(error: GraphicsCaptureApiError<Infallible>) -> DesktopAdapterFailure {
     match error {
         GraphicsCaptureApiError::GraphicsCaptureApiError(
-            windows_capture::graphics_capture_api::Error::Unsupported
-            | windows_capture::graphics_capture_api::Error::CursorConfigUnsupported
-            | windows_capture::graphics_capture_api::Error::SecondaryWindowsUnsupported,
+            windows_capture::graphics_capture_api::Error::Unsupported,
         ) => DesktopAdapterFailure::Unsupported,
+        GraphicsCaptureApiError::GraphicsCaptureApiError(
+            windows_capture::graphics_capture_api::Error::CursorConfigUnsupported
+            | windows_capture::graphics_capture_api::Error::BorderConfigUnsupported
+            | windows_capture::graphics_capture_api::Error::SecondaryWindowsUnsupported
+            | windows_capture::graphics_capture_api::Error::MinimumUpdateIntervalUnsupported
+            | windows_capture::graphics_capture_api::Error::DirtyRegionUnsupported,
+        ) => DesktopAdapterFailure::CaptureOptionUnsupported,
         _ => DesktopAdapterFailure::Unavailable,
     }
 }
@@ -995,6 +1000,24 @@ mod tests {
             )),
             DesktopAdapterFailure::Unsupported
         );
+    }
+
+    #[test]
+    fn wgc_required_capture_options_fail_closed_when_unsupported() {
+        use windows_capture::graphics_capture_api::Error;
+
+        for error in [
+            Error::CursorConfigUnsupported,
+            Error::BorderConfigUnsupported,
+            Error::SecondaryWindowsUnsupported,
+            Error::MinimumUpdateIntervalUnsupported,
+            Error::DirtyRegionUnsupported,
+        ] {
+            assert_eq!(
+                map_wgc_start_error(GraphicsCaptureApiError::GraphicsCaptureApiError(error)),
+                DesktopAdapterFailure::CaptureOptionUnsupported
+            );
+        }
     }
 
     #[test]

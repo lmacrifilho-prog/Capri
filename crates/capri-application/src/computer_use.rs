@@ -21,6 +21,7 @@ pub enum DesktopAdapterFailure {
     Unavailable,
     AccessDenied,
     Unsupported,
+    CaptureOptionUnsupported,
     TimedOut,
     Cancelled,
     WorkerUnavailable,
@@ -125,7 +126,10 @@ impl fmt::Display for ReadOnlyDesktopFailure {
                 f.write_str("acesso à observação negado")
             }
             Self::Adapter(DesktopAdapterFailure::Unsupported) => {
-                f.write_str("capacidade de observação não suportada")
+                f.write_str("API de captura não suportada neste ambiente")
+            }
+            Self::Adapter(DesktopAdapterFailure::CaptureOptionUnsupported) => {
+                f.write_str("opção obrigatória de captura não suportada neste ambiente")
             }
             Self::Adapter(DesktopAdapterFailure::TimedOut) => {
                 f.write_str("observação excedeu o prazo")
