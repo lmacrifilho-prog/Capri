@@ -299,3 +299,210 @@
 - PR #39: CI #1965 e #1966 foram canceladas após sincronizações de branch. O run atual #1967 (`53213502510`), head `3b86cb149b0d8db00c7e86b5ba794659ff6691f3`, permanece `in_progress` nos jobs Windows x64 e Windows 11; ambos passaram checkout e toolchain, x64 executava validação e Windows 11 executava build/test.
 - Logs detalhados consultados via endpoint de logs retornaram `BlobNotFound`; esta atualização usa somente os estados publicados dos jobs/steps. Não registrar conclusão de CI para nenhum run enquanto o job x64 e o run completo não terminarem.
 - Testes Cargo locais nesta sessão: NÃO EXECUTADOS (workspace local não montado). M0013 continua `IN_PROGRESS`, 0/6 AC PASS, 6/6 `NOT_VERIFIED`.
+
+## M0013 — CI limpa concluída para integração #38 (2027-01-01)
+
+- Run #1960 / 53211896579, commit 2ece88ac7ec54c95d3eee70e135ed1bc03bdfe09: SUCCESS no Windows x64; GUI skipped por evento push.
+- Run #1964 / 53212481787, PR #38, commit 246057218530243df0738c1962e5cb8cd51e60cf: 2/2 SUCCESS, Windows x64 e Windows 11 Enterprise GUI.
+- Logs x64 confirmam Rust/Cargo 1.100.1, fmt, Clippy -D warnings, 305 testes workspace (Domain 134, Desktop/GPUI 29, Startup 2, Application 47, Infrastructure 92, importador 1), Release build, smoke Ollama real 1/1 e janela nativa.
+- O job Windows 11 executou build/smoke/capturas e upload do artefato 18429994806; screenshot Agents Recovery inspecionado. Evidência: 07_STATE/EVIDENCE/M0013/CI-RUN-1960-1964-SUCCESS-2027-01-01.md.
+- Compare 2ece88a...2460572: um commit e oito arquivos, apenas Markdown. Nenhum código, manifesto ou lockfile mudou.
+- PR #39 / run #1967 permanece em andamento no job x64; o job Windows 11 foi cancelado nessa tentativa. Não declarar a correção da fila validada até nova execução completa.
+- M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. CI geral/smoke GPUI não substituem evidência UIA/captura nem prova de ausência de input/side effects.
+
+## M0013 — nova tentativa CI da correção Busy (2027-01-01)
+
+- PR #39 / run #1965, tentativa 3, commit de código 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: workflow IN_PROGRESS na última consulta.
+- Job Windows x64 164791500836: setup, checkout e toolchain SUCCESS; validação workspace em execução.
+- Job Windows 11 GUI 164791500395: setup, checkout, toolchain e configuração do linker SUCCESS; build/test em execução; captura pendente.
+- Compare do commit de código até o HEAD da PR #39 (858113c5adae7a53dbfdca0fe46e4270b92bd8e8): 16 commits e 9 arquivos, todos Markdown. Nenhum dos dois arquivos de código mudou. Logo, a tentativa #1965 valida o mesmo código da PR #39, se concluir.
+- Runs #1967 tentativa 2 e #1968 tentativa 2 foram canceladas; #1965 tentativa 3 substitui essas tentativas para validar o código.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não iniciar a dependência UIA até esta gate concluir.
+
+
+### Reconsulta operacional — 2027-01-01 (após nova consulta aos jobs e logs)
+
+- Repositório confirmado via GitHub: `lmacrifilho-prog/Capri`; default branch `main`. O commit resolvido de `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PR #38: aberta/Draft; CI #1964 confirmada em 2/2 SUCCESS (x64 e Windows 11 GUI).
+- PR #39: aberta/Draft; head documental `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`; o código validado pela tentativa corrente é `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
+- CI #1965 tentativa 3 / run `53213119464`: jobs x64 `164791500836` e Windows 11 `164791500395` continuam `in_progress`. Steps ativos: validação workspace x64 e build/test Windows 11; captura/upload GUI ainda pendentes.
+- Logs dos dois jobs retornaram `BlobNotFound`; artefatos ainda não listados. Nenhum PASS/FAIL pode ser inferido desta indisponibilidade.
+- Revisão estática do diff #39: alteração de fila limitada; `Full → Busy` sem marcar worker indisponível e `Disconnected → WorkerUnavailable` com marcação. Os dois testes unitários estão presentes; não foram adicionadas operações de input.
+- `inspect_window` e `capture_window` seguem explicitamente `Unsupported`. Dependência UIA não adicionada; nenhum novo teste de integração executado localmente.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, 0/6 PASS e 6/6 NOT_VERIFIED. Não alterar `main`, não mesclar e não mover PRs de Draft.
+
+### Atualização remota — CI #1965 / resultado parcial do job Windows 11 (2027-01-01)
+
+- PR #39 permanece aberta/Draft; head documental `858113c5adae7a53dbfdca0fe46e4270b92bd8e8`; SHA de código testado `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`.
+- CI #1965 / run `53213119464`: job Windows 11 GUI `164791500395` **SUCCESS**; job x64 `164791500836` permanece `in_progress`. Workflow global permanece `in_progress`.
+- Artefato GUI `18432106762`, ZIP SHA-256 `e4e378a07299d377a820b6c23d0bcc07ed9583ed6b2f3432713b25b3846aefb1`; 21 arquivos. Capturas e métricas inspecionadas; o conteúdo é somente GUI smoke da aplicação, não evidência dos ACs M0013.
+- X64: checkout e toolchain passaram; validação de toolchain/workspace/lifecycle segue ativa. Download de logs retornou `BlobNotFound`; sem resultado final ou artefato x64 disponível.
+- A correção Busy/WorkerUnavailable permanece NOT_VERIFIED até o job x64 e o workflow total concluírem. Testes Cargo locais não executados. M0013 permanece IN_PROGRESS, 0/6 PASS e 6/6 NOT_VERIFIED.
+
+
+### Resultado final da CI #1965 — correção da fila validada (2027-01-01)
+
+- Run #1965 / `53213119464`, SHA de código `09925182d8a9c901e5a7d517618c2f7bbfbbeba3`: **completed / success, 2/2**.
+- Windows x64 job `164791500836`: SUCCESS; Rustfmt, Clippy `-D warnings`, arquitetura/forbid unsafe, 307 testes workspace (Domain 134, GPUI 29, Startup 2, Application 47, Infrastructure 94, catálogo/importador 1), Release build, Ollama real 1/1 e janela nativa.
+- Windows 11 GUI job `164791500395`: SUCCESS; build/test, captura e upload do artefato `18432106762`.
+- Compare SHA de código → HEAD documental PR #39: 16 commits/9 arquivos somente Markdown; nenhum código mudou.
+- PR #39 permanece aberta/Draft; não mesclar. A correção da fila agora está CI-VALIDATED.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. UIA, captura M0013 e prova end-to-end de ausência de input permanecem pendentes.
+- Testes locais Cargo não executados; workspace não disponível nesta sessão.
+
+
+## Snapshot operacional — UIA read-only em implementação (2027-01-01)
+
+- Repositório exclusivo lmacrifilho-prog/Capri; main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- CI #1965 / PR #39 terminou 2/2 SUCCESS no SHA 09925182d8a9c901e5a7d517618c2f7bbfbbeba3: 307 testes workspace x64, Clippy/Fmt/Release, Ollama real 1/1; Windows 11 GUI também SUCCESS. PR #39 continua Draft e não foi mesclada.
+- Nova branch mission/M0013-uia-read-only-inspection criada a partir do HEAD documental PR #39 858113c5adae7a53dbfdca0fe46e4270b92bd8e8.
+- Alterações na branch nova: Infrastructure/Cargo.toml adiciona uiautomation=0.25.1 com defaults desligados; Application acrescenta LimitExceeded; Windows adapter inicializa UIA no worker COM MTA e implementa traversal read-only limitado, password redaction, strings sanitizadas, bounds e revalidação de alvo.
+- HEAD da branch durante bootstrap: 10162d4d683fef232e5c1d190d251ec00316c0ea; contém alteração temporária no windows-ci.yml para runner x64 gerar Cargo.lock com Cargo. Remover a etapa temporária assim que o lockfile gerado for commitado.
+- Cargo.lock ainda é o arquivo pré-dependência, não deve ser usado com --locked até gerar/commitar a revisão atualizada.
+- CI push #1984 / run 53217528273: pending, sem jobs atribuídos na última consulta. Sem compile/test de UIA ainda.
+- Sem merge, sem alteração em main, sem PR nova e sem promoção dos ACs. M0013 0/6 PASS e 6/6 NOT_VERIFIED. Cargo local não executado.
+## M0013 — reconsulta da implementação UIA ao vivo (2027-01-01, America/Sao_Paulo)
+
+- PR #42 permanece aberta/Draft no repositório oficial, branch mission/M0013-uia-read-only-inspection, HEAD f389f06245e6e48497d992d102fa7e9d051476d1; base mission/M0013-computer-use-read-only-isolated. Não houve alteração em main.
+- Implementação inclui worker COM MTA, enumeração limitada, revalidação HWND/PID/TID/process-start, UIA control-view TreeWalker, limites de profundidade/elementos, IDs efêmeros e leitura de is_password antes de AutomationId/Name. Em password controls, AutomationId e nome são omitidos; erro na consulta password encerra a inspeção.
+- O guard arquitetural agora verifica 32 métodos de input/foco/patterns/eventos/mutação compilados fora, além de módulos/feature proibidos. O código first-party Capri mantém #![forbid(unsafe_code)]; o vendor upstream COM contém internals unsafe e permanece isolado/requer revisão separada.
+- Foi adicionado o teste ignorado live_uia_inspection_reads_target_pid_without_side_effects, ligado ao script test-window-lifecycle.ps1 com UiaReadOnlySmoke. Ele inicia a janela real, passa o PID ao processo Cargo test e executa apenas enumerate_windows e inspect_window; valida PID, árvore não vazia, raiz única e ausência de metadados em elementos classificados como password.
+- Limitação de evidência: a janela principal pode não conter nenhum elemento password; a asserção pode ser vacuamente verdadeira. Ainda falta fixture com um controle password real para demonstrar o caso positivo.
+- CI #2022 / push run 53224471036 e CI #2023 / PR run 53224479587 estão em execução no HEAD f389f06. Na última consulta: x64 em validação integrada nos dois runs; Windows 11 ARM64 em build/test no run da PR. Nenhum dos dois runs tinha conclusão final.
+- Artefato Cargo #2023 id 18435104005: Cargo.lock gerado pelo runner, 165.098 bytes, SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35; inclui uiautomation 0.25.2 como path dependency local, uiautomation_derive 0.7.10 e windows/windows-core 0.62.2. O lock ainda não foi commitado; a cópia do branch permanece antiga. Não editar manualmente.
+- CI #2015 x64 SUCCESS e CI #2016 Windows 11 GUI SUCCESS validam apenas o snapshot anterior sem o fixture UIA ao vivo. O x64 do #2016 foi cancelado pelo avanço da branch. Não transferir esses PASS para a fixture nova.
+- Revisão identificou duas pendências adicionais para o próximo patch, depois dos jobs atuais: (1) enumeração ao detectar uma janela além de max_windows retorna os primeiros N sem sinal de truncamento; retornar LimitExceeded para estado explícito; (2) adicionar fixture password positiva. capture_window continua Unsupported; OCR não iniciado.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS; 6/6 NOT_VERIFIED. Testes Cargo locais: NÃO EXECUTADOS. Não mesclar, não alterar main, não promover Draft para Ready e não reabrir missões concluídas.
+
+## M0013 — diagnóstico UIA e nova validação (2027-01-01)
+
+- PR #42 HEAD funcional: 3f3d6afc08e7f9c319bdf33f757e0942983a2cb3, branch mission/M0013-uia-read-only-inspection, ainda Draft.
+- A fixture live UIA no CI #2023 (run 53224479587, SHA f389f06) falhou nos dois runners depois de localizar o HWND/PID correto: enumerate_windows passou, inspect_window retornou Unavailable. Testes comuns do workspace (311), Clippy, format e Release passaram antes do smoke.
+- Commit a686f1c adicionou map_uia_error_at com log exclusivamente em cfg(test): nome fixo da operação e HRESULT numérico; nunca imprime provider message, título, AutomationId, nome acessível ou conteúdo da janela.
+- CI #2026/#2027 (SHA 11eff47) não executou a fixture: ambos pararam em cargo fmt --check nos dois hunks do helper TreeWalker/assinatura map_uia_error_at. O diff foi aplicado exatamente em 3f3d6af.
+- CI #2028 push (run 53226306262) e #2029 pull_request (run 53226311785) estão em execução em 3f3d6af. Na última consulta: os dois jobs x64 estavam na validação integrada; o job Windows 11 estava no build/teste. Ainda sem diagnóstico UIA ou conclusão.
+- O teste deve imprimir somente "Capri UIA diagnostic: stage=..., code=0x..." se uma chamada UIA falhar. Usar essa etapa/HRESULT para a correção; não enfraquecer erro fail-closed ou proteção password.
+- Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
+- Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
+- M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## Estado operacional reconciliado — M0013 — 2027-01-02
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch funcional HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma mudança de main/merge ocorreu.
+- Alterações funcionais de privacidade: `5be095c` rejeita AutomationId e accessible name em snapshots password; `937aa42` evita invocar getters dos labels em password, com testes unitários de zero chamadas.
+- Última CI PR 2/2 verde é #2033 no SHA `bda2a7f`, não o HEAD atual. #2037 foi cancelada; #2040 também foi cancelada antes de compilar/testar o workspace. #2036 push permanecia `in_progress`, x64 apenas.
+- Lock versionado segue atrasado (163682 bytes, blob `83832c1`, sem `uiautomation`). Artifact #2036 gerou lock 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`, com UIA 0.25.2.
+- M0013 segue `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED; captura adapter `Unsupported`, OCR/GPUI pendentes.
+- Cargo local NÃO EXECUTADO; o ambiente não tem workspace/toolchain. Working tree local NOT_VERIFIED.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2040-AND-PASSWORD-PRIVACY-2027-01-02.md`.
+
+## Atualização adicional — HEAD 353e4023 e CI #2046/#2047 — 2027-01-02
+
+- A branch funcional avançou de `7cd1782e` para `353e4023b90e91f51be19c323484f67b7740d89a`.
+- O commit `353e4023` altera somente `.github/workflows/windows-ci.yml`: adiciona exclusões explícitas para arquivos Markdown na raiz e em subdiretórios nos filtros `push` e `pull_request`. Não muda código do runtime, dependências ou segurança.
+- O código da observação/password permanece no snapshot `937aa427`: commits `5be095c` e `937aa42` são as alterações funcionais mais recentes verificadas.
+- Run #2045 (PR no SHA `a045e1d5`) foi cancelado quando a branch avançou.
+- Run #2046 / `53300033045`, push, HEAD `353e4023`: `in_progress` na última consulta, job Windows x64. Push não tem job GUI.
+- Run #2047 / `53300039468`, pull_request, mesmo HEAD: `queued` na última consulta; ainda sem conclusão de jobs.
+- Portanto, a validação PR 2/2 do HEAD atual continua pendente. Não reutilizar #2033 ou qualquer run cancelado como PASS do HEAD atual.
+- `Cargo.lock` no branch funcional permanece no blob `83832c1` e não contém UIA. O artifact #2036 continua sendo a saída autêntica identificada (165098 bytes; SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`); não foi incorporado ao branch.
+- M0013 continua `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED; `capture_window` segue Unsupported. Nenhuma missão concluída foi reaberta.
+
+## Reconciliação adicional — CI #2046–#2049 e HEAD documental 6a095f45 — 2027-01-02
+
+- A branch funcional agora está em HEAD `6a095f4566dfdc67fb8714dbf3443d131378a7cf`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 continua aberta/Draft e sem merge.
+- O código funcional mais recente permanece `937aa427aaa58be6f7bf734490a22241911d36e8`; o commit de workflow é `353e4023b90e91f51be19c323484f67b7740d89a`; o HEAD `6a095f45` é documental. Não houve mudança funcional de runtime após a correção password.
+- #2047 (PR, SHA `353e4023`) terminou `cancelled` em ambos os jobs. Build/teste foi interrompido antes da validação completa; captura foi skipped e upload de screenshot falhou por ausência do artefato, como consequência do cancelamento. Não é falha funcional da Capri.
+- #2048 (PR, SHA documental `5769bdcc`) também foi cancelada após avanço da branch.
+- #2049 (PR, SHA documental atual `6a095f45`) está `in_progress` nos dois jobs: Windows x64 no bootstrap temporário do Cargo.lock; Windows 11 ARM64 no build/teste x64. Sem falha observada; sem resultado final ou artifacts na última consulta.
+- #2046 (push, SHA `353e4023`) ainda aparecia `in_progress` no job x64, mas é um run de SHA anterior e não substitui a CI PR #2049.
+- Embora `353e4023` tenha excluído Markdown dos paths, a PR #42 mantém `.github/workflows/windows-ci.yml` no diff agregado; por isso, cada atualização do HEAD da PR ainda satisfaz o filtro de paths e pode criar nova CI PR. O filtro evita disparos em PRs apenas documentais que não alterem o workflow, mas não suprime execuções da PR funcional que já contém a mudança do workflow. Evitar commits adicionais em #42 enquanto #2049 estiver ativa.
+- O `Cargo.lock` versionado continua antigo (blob `83832c1`, 163682 bytes, sem UIA). Artefatos gerados do Cargo em #2036 e #2047 têm 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`, com UIA 0.25.2 e derive 0.7.10. A execução #2049 ainda pode gerar o lock que será usado para reconciliar a resolução; não incorporar arquivo de execução cancelada enquanto a CI atual estiver ativa.
+- Comparação de lockfiles anteriores: única diferença encontrada entre #2033 e #2036 foi thiserror/thiserror-impl 2.0.31 versus 2.0.32; isso decorre de resolução transitiva sem lock versionado, não de alteração de código.
+- M0013 segue `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. `capture_window` permanece `Unsupported`; OCR/GPUI e fixture positiva UIA password ainda faltam.
+- Próximo passo: aguardar #2049; obter e conferir o artefato Cargo-lock do próprio #2049; versionar o lockfile autêntico depois da conclusão e validar `--locked` em nova execução; só então remover o bootstrap.
+
+## Revisão de captura Windows Graphics Capture — 2027-01-02
+
+- Documento técnico criado: `07_STATE/EVIDENCE/M0013/WINDOWS-GRAPHICS-CAPTURE-REVIEW-2027-01-02.md`.
+- `wgc 3.1.0` foi avaliado, mas **não aprovado para integração direta**: o tipo `Wgc` é !Send/!Sync, o iterador bloqueia em `GetMessageW` sem timeout e `Frame::pixels_fitted` aloca com multiplicação u32 antes de qualquer limite externo. A dependência tem unsafe interno para COM/D3D/D2D.
+- A API Windows subjacente permite HWND específico via `IGraphicsCaptureItemInterop::CreateForWindow` (mínimo Windows 10 1903/build 18362); `Direct3D11CaptureFramePool::CreateFreeThreaded` remove DispatcherQueue e dispara FrameArrived no worker interno.
+- Direção preferida a prototipar: adaptador Windows Graphics Capture privado/read-only, free-threaded, sinalização bounded de capacidade 1 e espera com deadline/cancelamento; captura em worker separado do UIA; revalidar HWND/PID/start time antes/depois; validar dimensão/stride/bytes por checked arithmetic antes da leitura de pixels; manter apenas um frame transitório e BGRA8; sem disk/egress/input.
+- Manter a borda de captura nativa do Windows; não invocar Borderless permission ou `display_border(false)`. Cursor excluído por padrão; não incluir popups/secondary windows sem requisito explícito.
+- Nenhuma dependência foi adicionada e nenhum código funcional foi alterado. `capture_window` permanece `Unsupported`; OCR não iniciado.
+- A decisão técnica final e links Microsoft/docs.rs estão no documento de revisão; não tratar a análise como aprovação da dependência nem como evidência de AC.
+
+## Atualização CI e revisão após commit 2dc7b60b — 2027-01-02
+
+- HEAD funcional observado: `2dc7b60b756d3dc6bf51b1850cb6928add66564f`; PR #42 continua aberta/Draft, sem merge. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Commit funcional anterior `7691cce721ee0726c05b32f2ea2dfa86707fae79` introduziu `windows-capture 2.1.0` e a implementação de captura por HWND, worker free-threaded e teste live ignorado por padrão.
+- CI #2050 push (run `53301380124`) e #2051 PR (run `53301386801`), ambos no SHA `7691cce`, terminaram FAILURE porque `cargo fmt --check` encontrou diferenças de import order, helper signature/call formatting e blank line final. Os logs também apontaram `unused import: PixelFormat`. Clippy/testes workspace/live UIA e WGC não foram alcançados; screenshot upload falhou secundariamente porque a captura foi skipped.
+- Commit `2dc7b60b` corrigiu o formato Rust e moveu `PixelFormat` para import no módulo `#[cfg(test)]`. Não alterou a lógica da cópia de pixels, cancelamento, pitch ou shutdown WGC.
+- CI #2052 push (run `53301798596`) e #2053 PR (run `53301804197`) estão em andamento no HEAD `2dc7b60b`. Na última consulta: #2053 Win11 no build/teste x64; #2053 x64 no bootstrap temporário do Cargo.lock. Sem conclusão ou falhas observadas no novo SHA.
+- Achado estático BLOCKER ainda aberto em `copy_bgra_frame`: `FrameBuffer::as_nopadding_buffer` retorna o raw slice sem preencher o Vec se não há padding; o código passa o Vec ainda vazio para `CapturedFrame::new`, que exige `pixels.len() == stride * height`. Não afirmar que #2051 reproduziu esse defeito, pois os testes WGC não foram alcançados.
+- HIGH: cancelamento externo não interrompe o wait do callback enquanto a thread aguarda o primeiro frame pelo remaining calculado uma única vez; precisa poll limitado e check cooperativo antes/depois readback/cópia.
+- HIGH: `CaptureControl::stop()/wait()` fazem thread join sem timeout; provar teardown e declarar falha terminal sem bloquear o worker UIA.
+- MEDIUM: validar `row_pitch * height` checked e comparar com `depth_pitch` antes de criar raw slice/acessar pixels, além de impor teto para staging bytes.
+- A prova runtime depende de #2053 concluir o gate de build/tests e depois executar `live_window_capture_returns_bounded_bgra_frame_without_input` no job Windows 11. M0013 fica 0/6 PASS, 6/6 NOT_VERIFIED até os seis ACs terem evidência individual.
+
+## Atualização lockfile #2053 e CI #2052/#2053 — 2027-01-02
+
+- HEAD funcional permanece `2dc7b60b756d3dc6bf51b1850cb6928add66564f`; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 permanece aberta/Draft.
+- #2052 push (run `53301798596`) e #2053 PR (run `53301804197`) continuam em andamento no SHA `2dc7b60b`. #2053: Windows 11 no build/test x64; Windows x64 na validação integrada. #2052: x64 na validação integrada; GUI skipped por push. Nenhuma falha observada na última consulta e nenhum resultado final ainda.
+- Artifact Cargo-lock da #2053: ID `18467710810`, nome `capri-generated-cargo-lock-53301804197`. O ZIP foi extraído e comparado com o artefato #2051: ambos os arquivos `Cargo.lock` têm 169346 bytes e são idênticos byte a byte; SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`.
+- O lock contém 668 pacotes, incluindo `windows-capture 2.1.0`, `uiautomation 0.25.2`, `uiautomation_derive 0.7.10`, `windows 0.62.2` e `windows-core 0.62.2`. A comparação #2051/#2053 não encontrou drift de resolução.
+- Cargo.lock ainda não foi incorporado ao branch funcional; o artefato confirma uma saída idêntica em duas execuções, mas os runs ainda estão ativos. Após conclusão das CI, versionar exatamente este lockfile (sem edição manual), remover bootstrap temporário e registry-fetch/UIA 0.25.1 obsoleto e validar build/test com `--locked`.
+- Em #2051, #2050/#2051 falharam em `cargo fmt` no SHA anterior `7691cce`; commit `2dc7b60b` corrigiu os diffs de rustfmt e moveu o import `PixelFormat` para `#[cfg(test)]`. Só #2052/#2053 podem validar o commit corrigido.
+- A implementação WGC continua não verificada. O defeito estático no-padding, cancelamento não cooperativo e join sem deadline permanecem gates de revisão; o teste live no Windows 11 deve ser executado após build/clippy/testes.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Nenhum critério é promovido com artifact/lockfile ou build sozinho.
+
+## Revisão após correção de cópia BGRA — commit ca5edde4 — 2027-01-02
+
+- A branch funcional avançou para `ca5edde4bb88761e5757bd5f3758bd174cd288fb`; PR #42 permanece aberta/Draft e `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Commit `ca5edde4` corrige o finding de cópia no-padding: substitui `as_nopadding_buffer(&mut Vec)` por cópia explícita de rows a partir de `as_raw_buffer()`, com `checked_mul`, limite de fonte em 2× o hard cap e testes tight, padded e truncado. Também corrige o comentário de módulo que dizia que a captura ainda era Unsupported.
+- CI #2057 push (run `53302403237`) e #2058 PR (run `53302409921`) foram iniciadas nesse HEAD; na última consulta ambas estavam queued/in_progress, sem falha observada e sem conclusão final.
+- **Risco residual importante:** `copy_bgra_frame` passa `buffer.as_raw_buffer()` como argumento para `pack_bgra_rows`; o método subjacente cria a fatia mapeada usando `height × RowPitch` antes de `pack_bgra_rows` checar comprimento. O Capri deve calcular `row_pitch × height` por `checked_mul` e verificar `<= depth_pitch` e teto de staging **antes** da chamada a `as_raw_buffer()`. A API expõe `depth_pitch()`; a fonte upstream mostra `as_slice(rows)` construindo `from_raw_parts(pData, rows * RowPitch)`. Não chamar o buffer bruto antes dessa precondição.
+- **Cancelamento ainda pendente:** `ObservationContext` é clonável e tem cancelamento explícito via `Arc<AtomicBool>`; porém `capture_one_frame` calcula `remaining` uma vez e espera em `recv_timeout(remaining)`. Cancelamento antecipado não acorda o canal. Propagar contexto/token para `CaptureFlags`, usar poll em intervalos curtos e verificar antes/depois do readback e em cada row.
+- **Shutdown pendente:** `CaptureControl::stop()/wait()` fazem join do thread nativo sem timeout. Manter isso fora do worker COM/UIA; provar cleanup em frame normal, alvo fechado, timeout e driver bloqueado, ou limitar explicitamente um único worker órfão e marcar adapter terminal indisponível.
+- Os runs #2050/#2051 falharam em `cargo fmt` no SHA anterior `7691cce`; #2052/#2053 foram cancelados após avanços. Somente #2057/#2058 podem validar `ca5edde4`. Não transferir resultados antigos.
+- `Cargo.lock` gerado em #2051 e #2053 foi idêntico: 169346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`, 668 pacotes, incluindo WGC 2.1.0 e UIA 0.25.2. Ainda não está versionado; aguardar artifact/CI final no HEAD atual e então incorporar saída autêntica do Cargo.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED até validação WGC viva e evidência individual.
+
+## Auditoria transitiva WGC — 2027-01-02
+
+- Comparação autenticada de Cargo.lock #2036 (baseline) com #2051/#2053: 653 → 668 pacotes, 15 adicionados, zero removidos. Lock #2051 e #2053 idênticos: 169346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`.
+- Os 15 pacotes e checksums estão em `07_STATE/EVIDENCE/M0013/WGC-SUPPLY-CHAIN-REVIEW-2027-01-02.md`.
+- Família windows-rs 0.101.0: dez packages; upstream manifests declaram MIT OR Apache-2.0, edition 2024 e MSRV 1.85. `parking_lot 0.13.0`, `parking_lot_core 0.10.0`, `lock_api 0.5.0`: MIT OR Apache-2.0, MSRV 1.95; todos compatíveis com toolchain 1.100.1. `redox_syscall 0.9.5` é MIT e dependência condicional `target_os=redox` de parking_lot_core; fica no lock multiplataforma, não é compilada no target Windows.
+- `windows-capture 2.1.0` upstream MIT. A página crates.io security consultada não listava advisories no momento. `lock_api` tem RUSTSEC-2020-0070 apenas para versões <0.4.2; o lock usa 0.5.0.
+- Limitação: ainda NÃO foi executado `cargo audit` nem scanner completo para o grafo 668 pacotes. Não declarar zero vulnerabilidades nem auditoria integral concluída. A revisão detalhada inclui os dez hashes/checksums e fontes.
+- O lockfile ainda não foi incorporado à branch funcional; aguardar conclusão #2059/#2060 e obter artefato do HEAD atual. Depois versionar saída autêntica e validar `--locked`.
+
+## Estado CI #2059/#2060 e cancelamento por camadas — 2027-01-02
+
+- HEAD funcional segue `74ff48830147f95ae035d8797f809e66c23f5b4a`; PR #42 aberta/Draft; `main` `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- #2059 push (run `53302893166`) e #2060 PR (run `53302899102`) seguem `in_progress` no mesmo SHA. Em ambas, o job x64 avançou do bootstrap para a validação integrada; o job Windows 11 da #2060 permanece no build/teste x64. Nenhuma falha observada até a consulta. Artefatos lockfile: #2059 ID `18467238018`; #2060 ID `18467982335`.
+- O lock gerado em #2057/#2058 foi reconciliado e a auditoria de 15 pacotes está em `07_STATE/EVIDENCE/M0013/WGC-SUPPLY-CHAIN-REVIEW-2027-01-02.md`. Ainda não houve `cargo audit` no grafo completo.
+- Revisão de cancelamento: `submit()` espera a resposta com `recv_timeout(min(remaining, WORKER_REPLY_POLL_INTERVAL))`, mas o ramo `WorkerCommand::Capture` no worker COM/MTA calcula `remaining` uma vez e bloqueia em `capture_result.recv_timeout(remaining)`. Mesmo que o caller cancele via `ObservationContext::cancel()`, o worker COM pode permanecer bloqueado até o deadline; o supervisor de captura também espera no receiver de frame uma única vez.
+- A correção futura deve pollar o receiver de captura por intervalos curtos e chamar `context.check()`; propagar o contexto/token para `CaptureFlags` e para a cópia por linha; verificar antes/depois de readback. O worker UIA não deve fazer join do thread WGC. A captura que exceda teardown deve tornar o adapter terminal indisponível e não disparar novos workers.
+- Outra precondição ainda aberta: validar `row_pitch * height <= depth_pitch` com checked arithmetic antes de `buffer.as_raw_buffer()`, pois o upstream cria a slice mapeada usando rows × RowPitch. Não considerar a checagem em `pack_bgra_rows` suficiente para essa etapa.
+- Não inserir commits na branch funcional enquanto #2059/#2060 estiverem ativos. M0013 mantém 0/6 AC PASS e 6/6 NOT_VERIFIED.
+
+## Confirmação de lock determinístico e status de CI #2059/#2060 — 2027-01-02
+
+- Foram baixados e extraídos os artefatos de Cargo-lock das execuções #2059 (ID `18467238018`) e #2060 (ID `18467982335`).
+- Comparação byte a byte: ambos iguais entre si e também iguais aos artefatos #2051/#2053. Cada arquivo tem 169346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`, 668 blocos de package, com `windows-capture 2.1.0` e `uiautomation 0.25.2`.
+- Isso comprova estabilidade da resolução do lockfile em quatro execuções Cargo independentes; não substitui execução `--locked` com o arquivo efetivamente versionado.
+- Na última consulta, #2059 push e #2060 PR permaneciam `in_progress` no SHA funcional `74ff48830147f95ae035d8797f809e66c23f5b4a`. O x64 de ambos estava no step de validação integrada; o Windows 11 da #2060 estava no build/teste x64. O endpoint de logs retornou BlobNotFound durante execução; sem conclusão final observada.
+- `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 segue aberta/Draft. Não tocar a branch funcional enquanto esses gates estiverem em execução.
+- Próximo gate: observar fim de #2059/#2060; se a validação PR terminar 2/2 e o live WGC smoke passar, incorporar este lockfile autêntico e então executar `--locked`, retirando bootstrap em alteração controlada.
+
+
+
+## M0013-R12 — Read-only observation is not wired into desktop/model flow
+
+- State: OPEN; mission-completeness blocker.
+- The M0013 task list explicitly requires exposing observations to the model as untrusted data.
+- The Domain contracts, Application `ReadOnlyDesktopService`, and Infrastructure Windows adapter are exported from their crates, but the desktop entry points `apps/capri-desktop/src/lib.rs` and `apps/capri-desktop/src/main.rs` contain no references to `computer_use`, `ReadOnlyDesktopService` or `WindowsReadOnlyDesktopAdapter` at functional HEAD `d447cdb3913dedd0d87ebe8a7ccb718f1add24d0`.
+- Live smoke tests instantiate the adapter directly; they prove UIA/WGC behavior but not end-to-end delivery to an agent/model, untrusted-data envelope, GPUI path, serialization redaction or no-persistence behavior.
+- Required closure: compose the adapter/service in the correct desktop boundary off the GPUI thread; expose observations as explicitly untrusted tool/model data; enforce redaction/size limits at serialization; prove no default disk/log/telemetry persistence; add end-to-end integration test adapter → service → untrusted observation consumer. Do not move this requirement into M0014.
