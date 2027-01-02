@@ -379,6 +379,7 @@ public static class CapriPasswordFixture
     private static IntPtr LabelWindow;
     private static IntPtr EditWindow;
     private static long ObservedEventCount;
+    private static long ObservedCallbackCount;
     private static readonly object EventLock = new object();
     private static readonly List<string> ObservedEvents = new List<string>();
 
@@ -392,7 +393,9 @@ public static class CapriPasswordFixture
         UIntPtr referenceData);
 
     private static readonly UIntPtr RootSubclassId = new UIntPtr(1U);
-    private static readonly UIntPtr EditSubclassId = new UIntPtr(2U);
+    private static readonly UIntPtr LabelSubclassId = new UIntPtr(2U);
+    private static readonly UIntPtr EditSubclassId = new UIntPtr(3U);
+    private static readonly uint EventMonitorProbeMessage = 0x8034;
     private static readonly SubclassProcedure MessageObserver = ObserveWindowMessage;
 
     [DllImport("user32.dll")]
@@ -451,6 +454,13 @@ public static class CapriPasswordFixture
         UIntPtr wParam,
         IntPtr lParam);
 
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendWindowMessage(
+        IntPtr window,
+        uint message,
+        UIntPtr wParam,
+        IntPtr lParam);
+
     private static bool IsInputOrMutationMessage(uint message)
     {
         if ((message >= 0x0100 && message <= 0x0109) ||
@@ -467,7 +477,11 @@ public static class CapriPasswordFixture
             case 0x0003: // WM_MOVE
             case 0x0005: // WM_SIZE
             case 0x0007: // WM_SETFOCUS
+            case 0x0006: // WM_ACTIVATE
             case 0x0008: // WM_KILLFOCUS
+            case 0x001C: // WM_ACTIVATEAPP
+            case 0x001F: // WM_CANCELMODE
+            case 0x0021: // WM_MOUSEACTIVATE
             case 0x000A: // WM_ENABLE
             case 0x000B: // WM_SETREDRAW
             case 0x000C: // WM_SETTEXT
@@ -476,7 +490,9 @@ public static class CapriPasswordFixture
             case 0x0046: // WM_WINDOWPOSCHANGING
             case 0x0047: // WM_WINDOWPOSCHANGED
             case 0x004E: // WM_NOTIFY
+            case 0x007B: // WM_CONTEXTMENU
             case 0x0111: // WM_COMMAND
+            case 0x0112: // WM_SYSCOMMAND
             case 0x00FF: // WM_INPUT
             case 0x00B1: // EM_SETSEL
             case 0x00B9: // EM_SETMODIFY
@@ -485,6 +501,7 @@ public static class CapriPasswordFixture
             case 0x0301: // WM_COPY
             case 0x0302: // WM_PASTE
             case 0x0303: // WM_CLEAR
+            case 0x0215: // WM_CAPTURECHANGED
                 return true;
             default:
                 return false;
@@ -499,6 +516,7 @@ public static class CapriPasswordFixture
         UIntPtr subclassId,
         UIntPtr referenceData)
     {
+        Interlocked.Increment(ref ObservedCallbackCount);
         if (IsInputOrMutationMessage(message))
         {
             Interlocked.Increment(ref ObservedEventCount);
@@ -521,6 +539,41 @@ public static class CapriPasswordFixture
             ObservedEvents.Clear();
             Interlocked.Exchange(ref ObservedEventCount, 0);
         }
+    }
+
+    public static void VerifyEventMonitor()
+    {
+        ResetObservedEvents();
+        IntPtr labelText = Marshal.StringToHGlobalUni("Synthetic password field");
+        IntPtr setTextResult;
+        try
+        {
+            setTextResult = SendWindowMessage(LabelWindow, 0x000C, UIntPtr.Zero, labelText);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(labelText);
+        }
+
+        string[] calibrationEvents = GetObservedEventLog();
+        if (setTextResult == IntPtr.Zero || GetObservedEventCount() != 1 ||
+            calibrationEvents.Length != 1 ||
+            calibrationEvents[0].IndexOf("MESSAGE=0x000C", StringComparison.Ordinal) < 0)
+        {
+            throw new InvalidOperationException("Event monitor did not record the known WM_SETTEXT calibration message.");
+        }
+
+        ResetObservedEvents();
+        Interlocked.Exchange(ref ObservedCallbackCount, 0);
+        SendWindowMessage(RootWindow, EventMonitorProbeMessage, UIntPtr.Zero, IntPtr.Zero);
+        SendWindowMessage(LabelWindow, EventMonitorProbeMessage, UIntPtr.Zero, IntPtr.Zero);
+        SendWindowMessage(EditWindow, EventMonitorProbeMessage, UIntPtr.Zero, IntPtr.Zero);
+        long callbacks = Interlocked.Read(ref ObservedCallbackCount);
+        if (callbacks != 3)
+            throw new InvalidOperationException("Expected three independent fixture event hooks; received " + callbacks);
+        if (GetObservedEventCount() != 0)
+            throw new InvalidOperationException("Private event-hook probe was classified as input/mutation.");
+        ResetObservedEvents();
     }
 
     public static long GetObservedEventCount()
@@ -645,6 +698,8 @@ public static class CapriPasswordFixture
             EditWindow = edit;
             if (!SetWindowSubclass(RootWindow, MessageObserver, RootSubclassId, UIntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture root event monitor could not be installed.");
+            if (!SetWindowSubclass(LabelWindow, MessageObserver, LabelSubclassId, UIntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture label event monitor could not be installed.");
             if (!SetWindowSubclass(EditWindow, MessageObserver, EditSubclassId, UIntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture edit event monitor could not be installed.");
 
@@ -668,6 +723,8 @@ public static class CapriPasswordFixture
 
         if (EditWindow != IntPtr.Zero)
             RemoveWindowSubclass(EditWindow, MessageObserver, EditSubclassId);
+        if (LabelWindow != IntPtr.Zero)
+            RemoveWindowSubclass(LabelWindow, MessageObserver, LabelSubclassId);
         if (RootWindow != IntPtr.Zero)
             RemoveWindowSubclass(RootWindow, MessageObserver, RootSubclassId);
         if (RootWindow != IntPtr.Zero)
@@ -799,6 +856,8 @@ try {
                 try {
                     [CapriPasswordFixture]::Start()
                     Start-Sleep -Milliseconds 200
+                    [CapriPasswordFixture]::VerifyEventMonitor()
+                    Write-Host "PASS: event monitor calibration detected WM_SETTEXT and verified all three fixture HWND hooks."
                     [CapriPasswordFixture]::ResetObservedEvents()
                     $beforeFingerprint = [CapriPasswordFixture]::CaptureStateFingerprint()
                     $beforeEventCount = [CapriPasswordFixture]::GetObservedEventCount()
