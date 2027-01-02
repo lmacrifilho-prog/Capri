@@ -279,6 +279,12 @@ try {
                 throw "Live UIA read-only inspection test failed."
             }
             Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
+
+            & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
+            if ($LASTEXITCODE -ne 0) {
+                throw "Live bounded Windows Graphics Capture test failed."
+            }
+            Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
         }
         finally {
             [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $previousUiaPid, "Process")

@@ -12,18 +12,33 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ElementId, MAX_LABEL_BYTES, ObservationLimits,
-    ObservedBounds, WindowInspection, WindowSnapshot, WindowTargetId,
+    AutomationElementSnapshot, CapturedFrame, ElementId, PixelFormat, HARD_MAX_FRAME_BYTES,
+    MAX_LABEL_BYTES, ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot,
+    WindowTargetId,
 };
 use std::collections::HashMap;
+use std::convert::Infallible;
+use std::ffi::c_void;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uiautomation::types::Handle as UiaHandle;
 use uiautomation::{UIAutomation, UIElement, UITreeWalker};
+use windows_capture::capture::{
+    Context as WgcContext, GraphicsCaptureApiError, GraphicsCaptureApiHandler,
+};
+use windows_capture::frame::Frame as WgcFrame;
+use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::settings::{
+    ColorFormat as WgcColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
+    MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings as WgcSettings,
+    UnsupportedOptionPolicy,
+};
+use windows_capture::window::Window as WgcWindow;
 use winsafe::{self as w, HPROCESS, HWND, co};
+use zeroize::Zeroize;
 
 const WORKER_QUEUE_CAPACITY: usize = 1;
 const WORKER_START_TIMEOUT: Duration = Duration::from_secs(5);
@@ -43,6 +58,51 @@ struct WindowRecord {
     thread_id: u32,
     process_created_at_100ns: u64,
     snapshot: WindowSnapshot,
+}
+
+struct CaptureFlags {
+    max_frame_bytes: usize,
+    reply: SyncSender<Result<CapturedFrame, DesktopAdapterFailure>>,
+}
+
+struct CaptureOneFrame {
+    flags: CaptureFlags,
+    sent: bool,
+}
+
+impl GraphicsCaptureApiHandler for CaptureOneFrame {
+    type Flags = CaptureFlags;
+    type Error = Infallible;
+
+    fn new(context: WgcContext<Self::Flags>) -> Result<Self, Self::Error> {
+        Ok(Self {
+            flags: context.flags,
+            sent: false,
+        })
+    }
+
+    fn on_frame_arrived(
+        &mut self,
+        frame: &mut WgcFrame<'_>,
+        capture_control: InternalCaptureControl,
+    ) -> Result<(), Self::Error> {
+        let result = copy_bgra_frame(frame, self.flags.max_frame_bytes);
+        let _ = self.flags.reply.try_send(result);
+        self.sent = true;
+        capture_control.stop();
+        Ok(())
+    }
+
+    fn on_closed(&mut self) -> Result<(), Self::Error> {
+        if !self.sent {
+            let _ = self
+                .flags
+                .reply
+                .try_send(Err(DesktopAdapterFailure::TargetChanged));
+            self.sent = true;
+        }
+        Ok(())
+    }
 }
 
 enum WorkerCommand {
@@ -89,6 +149,7 @@ impl WindowsReadOnlyDesktopAdapter {
         let (sender, receiver) = mpsc::sync_channel(WORKER_QUEUE_CAPACITY);
         let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
         let unavailable = Arc::new(AtomicBool::new(false));
+        let worker_unavailable = unavailable.clone();
 
         thread::Builder::new()
             .name("capri-observe-mta".to_owned())
@@ -112,7 +173,7 @@ impl WindowsReadOnlyDesktopAdapter {
                                 Ok((automation, walker))
                             });
                         if ready_sender.send(Ok(())).is_ok() {
-                            worker_loop(receiver, uia);
+                            worker_loop(receiver, uia, worker_unavailable);
                         }
                     }
                     Err(_) => {
@@ -165,6 +226,7 @@ impl WindowsReadOnlyDesktopAdapter {
                 Err(error) => {
                     // The request is already queued. Do not allow another request
                     // while a native call may still be executing.
+                    context.cancel();
                     self.unavailable.store(true, Ordering::Release);
                     return Err(error);
                 }
@@ -174,6 +236,7 @@ impl WindowsReadOnlyDesktopAdapter {
                 Ok(result) => return result,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    context.cancel();
                     self.unavailable.store(true, Ordering::Release);
                     return Err(DesktopAdapterFailure::WorkerUnavailable);
                 }
@@ -416,6 +479,147 @@ fn bounded_text(value: &str, max_bytes: usize) -> Option<String> {
     }
 }
 
+fn bounded_bgra_layout(
+    width: u32,
+    height: u32,
+    max_frame_bytes: usize,
+) -> Result<(u32, usize), DesktopAdapterFailure> {
+    if width == 0 || height == 0 || width > 16_384 || height > 16_384 {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+
+    let stride_bytes = width
+        .checked_mul(4)
+        .ok_or(DesktopAdapterFailure::LimitExceeded)?;
+    let byte_len = (stride_bytes as usize)
+        .checked_mul(height as usize)
+        .ok_or(DesktopAdapterFailure::LimitExceeded)?;
+    if byte_len > max_frame_bytes.min(HARD_MAX_FRAME_BYTES) {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+
+    Ok((stride_bytes, byte_len))
+}
+
+fn copy_bgra_frame(
+    frame: &mut WgcFrame<'_>,
+    max_frame_bytes: usize,
+) -> Result<CapturedFrame, DesktopAdapterFailure> {
+    if frame.color_format() != WgcColorFormat::Bgra8 {
+        return Err(DesktopAdapterFailure::Unsupported);
+    }
+
+    let width = frame.width();
+    let height = frame.height();
+    let (stride_bytes, expected_bytes) =
+        bounded_bgra_layout(width, height, max_frame_bytes)?;
+
+    let captured_at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .filter(|timestamp| *timestamp > 0)
+        .ok_or(DesktopAdapterFailure::Internal)?;
+
+    let buffer = frame
+        .buffer()
+        .map_err(|_| DesktopAdapterFailure::Unavailable)?;
+    if buffer.color_format() != WgcColorFormat::Bgra8
+        || buffer.width() != width
+        || buffer.height() != height
+        || buffer.row_pitch() < stride_bytes
+    {
+        return Err(DesktopAdapterFailure::Internal);
+    }
+
+    let mut pixels = Vec::with_capacity(expected_bytes);
+    let unpadded_len = buffer.as_nopadding_buffer(&mut pixels).len();
+    if unpadded_len != expected_bytes {
+        pixels.zeroize();
+        return Err(DesktopAdapterFailure::Internal);
+    }
+
+    CapturedFrame::new(width, height, stride_bytes, captured_at_ms, pixels)
+        .map_err(|_| DesktopAdapterFailure::Internal)
+}
+
+fn map_wgc_start_error(
+    error: GraphicsCaptureApiError<Infallible>,
+) -> DesktopAdapterFailure {
+    match error {
+        GraphicsCaptureApiError::GraphicsCaptureApiError(
+            windows_capture::graphics_capture_api::Error::Unsupported
+            | windows_capture::graphics_capture_api::Error::CursorConfigUnsupported
+            | windows_capture::graphics_capture_api::Error::SecondaryWindowsUnsupported,
+        ) => DesktopAdapterFailure::Unsupported,
+        _ => DesktopAdapterFailure::Unavailable,
+    }
+}
+
+fn capture_one_frame(
+    raw_hwnd: usize,
+    limits: ObservationLimits,
+    context: ObservationContext,
+) -> Result<CapturedFrame, DesktopAdapterFailure> {
+    context.check()?;
+
+    let (frame_sender, frame_receiver) = mpsc::sync_channel(1);
+    let item = WgcWindow::from_raw_hwnd(raw_hwnd as *mut c_void);
+    let settings = WgcSettings::new(
+        item,
+        CursorCaptureSettings::WithoutCursor,
+        DrawBorderSettings::Default,
+        SecondaryWindowSettings::Exclude,
+        MinimumUpdateIntervalSettings::Default,
+        DirtyRegionSettings::Default,
+        WgcColorFormat::Bgra8,
+        CaptureFlags {
+            max_frame_bytes: limits.max_frame_bytes(),
+            reply: frame_sender,
+        },
+    )
+    .unsupported_option_policy(UnsupportedOptionPolicy::Error);
+
+    let control = CaptureOneFrame::start_free_threaded(settings)
+        .map_err(map_wgc_start_error)?;
+
+    let remaining = match context.remaining() {
+        Ok(remaining) => remaining,
+        Err(error) => {
+            return match control.stop() {
+                Ok(()) => Err(error),
+                Err(_) => Err(DesktopAdapterFailure::WorkerUnavailable),
+            };
+        }
+    };
+
+    let frame_result = match frame_receiver.recv_timeout(remaining) {
+        Ok(result) => {
+            control
+                .wait()
+                .map_err(|_| DesktopAdapterFailure::WorkerUnavailable)?;
+            result
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            let failure = match context.check() {
+                Err(error) => error,
+                Ok(()) => DesktopAdapterFailure::TimedOut,
+            };
+            return match control.stop() {
+                Ok(()) => Err(failure),
+                Err(_) => Err(DesktopAdapterFailure::WorkerUnavailable),
+            };
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            let _ = control.stop();
+            return Err(DesktopAdapterFailure::WorkerUnavailable);
+        }
+    };
+
+    context.check()?;
+    frame_result
+}
+
 impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
     fn enumerate_windows(
         &self,
@@ -458,10 +662,29 @@ impl ReadOnlyDesktopPort for WindowsReadOnlyDesktopAdapter {
     }
 }
 
-fn worker_loop(receiver: Receiver<WorkerCommand>, uia: UiaWorkerState) {
+fn worker_loop(
+    receiver: Receiver<WorkerCommand>,
+    uia: UiaWorkerState,
+    unavailable: Arc<AtomicBool>,
+) {
     let mut targets = HashMap::<WindowTargetId, WindowRecord>::new();
 
     while let Ok(command) = receiver.recv() {
+        if unavailable.load(Ordering::Acquire) {
+            match command {
+                WorkerCommand::Enumerate { reply, .. } => {
+                    let _ = reply.send(Err(DesktopAdapterFailure::WorkerUnavailable));
+                }
+                WorkerCommand::Inspect { reply, .. } => {
+                    let _ = reply.send(Err(DesktopAdapterFailure::WorkerUnavailable));
+                }
+                WorkerCommand::Capture { reply, .. } => {
+                    let _ = reply.send(Err(DesktopAdapterFailure::WorkerUnavailable));
+                }
+            }
+            continue;
+        }
+
         match command {
             WorkerCommand::Enumerate {
                 limits,
@@ -485,20 +708,65 @@ fn worker_loop(receiver: Receiver<WorkerCommand>, uia: UiaWorkerState) {
             }
             WorkerCommand::Capture {
                 target,
-                limits: _limits,
+                limits,
                 context,
                 reply,
             } => {
-                let result = context
-                    .check()
-                    .and_then(|()| validate_target(&target, &targets))
-                    .and(Err(DesktopAdapterFailure::Unsupported));
+                let result = (|| {
+                    context.check()?;
+                    validate_target(&target, &targets)?;
+                    let raw_hwnd = targets
+                        .get(&target)
+                        .ok_or(DesktopAdapterFailure::TargetChanged)?
+                        .hwnd
+                        .ptr() as usize;
+
+                    let (capture_reply, capture_result) = mpsc::sync_channel(1);
+                    let capture_context = context.clone();
+                    thread::Builder::new()
+                        .name("capri-window-capture-supervisor".to_owned())
+                        .spawn(move || {
+                            let result = capture_one_frame(raw_hwnd, limits, capture_context);
+                            let _ = capture_reply.send(result);
+                        })
+                        .map_err(|_| DesktopAdapterFailure::WorkerUnavailable)?;
+
+                    let remaining = match context.remaining() {
+                        Ok(remaining) => remaining,
+                        Err(error) => {
+                            context.cancel();
+                            unavailable.store(true, Ordering::Release);
+                            return Err(error);
+                        }
+                    };
+
+                    let frame = match capture_result.recv_timeout(remaining) {
+                        Ok(Ok(frame)) => frame,
+                        Ok(Err(error)) => return Err(error),
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            context.cancel();
+                            unavailable.store(true, Ordering::Release);
+                            return match context.check() {
+                                Err(error) => Err(error),
+                                Ok(()) => Err(DesktopAdapterFailure::TimedOut),
+                            };
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            context.cancel();
+                            unavailable.store(true, Ordering::Release);
+                            return Err(DesktopAdapterFailure::WorkerUnavailable);
+                        }
+                    };
+
+                    context.check()?;
+                    validate_target(&target, &targets)?;
+                    Ok(frame)
+                })();
                 let _ = reply.send(result);
             }
         }
     }
 }
-
 fn enumerate_windows(
     limits: ObservationLimits,
     context: &ObservationContext,
@@ -847,4 +1115,61 @@ mod tests {
             Some(12_345)
         );
     }
+    #[test]
+    fn bounded_bgra_layout_checks_dimensions_and_user_byte_budget() {
+        assert_eq!(bounded_bgra_layout(10, 20, 800), Ok((40, 800)));
+        assert_eq!(
+            bounded_bgra_layout(10, 20, 799),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+        assert_eq!(
+            bounded_bgra_layout(0, 20, 10_000),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+        assert_eq!(
+            bounded_bgra_layout(16_385, 1, HARD_MAX_FRAME_BYTES),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+    }
+
+    #[test]
+    #[ignore = "Requires a live visible Capri window; run via test-window-lifecycle.ps1 -UiaReadOnlySmoke."]
+    fn live_window_capture_returns_bounded_bgra_frame_without_input() {
+        let pid = std::env::var("CAPRI_UIA_SMOKE_PID")
+            .expect("CAPRI_UIA_SMOKE_PID must identify the live Capri fixture")
+            .parse::<u32>()
+            .expect("CAPRI_UIA_SMOKE_PID must be a numeric process ID");
+        assert_ne!(pid, 0);
+
+        let limits = ObservationLimits::default();
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+        let adapter = WindowsReadOnlyDesktopAdapter::new().unwrap();
+        let windows = adapter.enumerate_windows(limits, &context).unwrap();
+        let target = windows
+            .iter()
+            .find(|window| window.process_id() == pid)
+            .expect("the visible Capri fixture PID must be enumerated");
+
+        let frame = adapter
+            .capture_window(target.target_id(), limits, &context)
+            .expect("Windows Graphics Capture must return one bounded frame");
+        assert!(frame.width() > 0);
+        assert!(frame.height() > 0);
+        assert_eq!(frame.pixel_format(), PixelFormat::Bgra8);
+        assert_eq!(frame.stride_bytes(), frame.width() * 4);
+        assert_eq!(
+            frame.byte_len(),
+            (frame.stride_bytes() as usize) * (frame.height() as usize)
+        );
+        assert!(frame.byte_len() <= limits.max_frame_bytes());
+        assert!(frame.captured_at_ms() > 0);
+
+        println!(
+            "PASS: live WGC capture returned one {}x{} bounded BGRA frame ({} bytes); no input APIs were invoked.",
+            frame.width(),
+            frame.height(),
+            frame.byte_len()
+        );
+    }
+
 }
