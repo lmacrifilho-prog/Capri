@@ -34,7 +34,6 @@ use windows::core::Interface;
 // use crate::events::UIPropertyChangedEventHandler;
 // use crate::events::UIStructureChangeEventHandler;
 use crate::filters::FnFilter;
-use crate::log_debug;
 // use crate::patterns::UIPatternType;
 use crate::types::ControlType;
 use crate::types::ElementMode;

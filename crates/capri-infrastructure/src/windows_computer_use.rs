@@ -32,6 +32,7 @@ const WINDOWS_FILETIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
 const WINDOWS_FILETIME_TICKS_PER_MILLISECOND: u64 = 10_000;
 const E_POINTER: i32 = 0x8000_4003_u32 as i32;
 const UIA_E_ELEMENTNOTAVAILABLE: i32 = 0x8004_0201_u32 as i32;
+const UIA_E_TIMEOUT: i32 = 0x8013_1505_u32 as i32;
 const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
 
 type UiaWorkerState = Result<(UIAutomation, UITreeWalker), DesktopAdapterFailure>;
@@ -193,7 +194,7 @@ fn classify_queue_send_error<T>(
 fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
     match error.code() {
         1 | UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
-        2 => DesktopAdapterFailure::TimedOut,
+        2 | UIA_E_TIMEOUT => DesktopAdapterFailure::TimedOut,
         E_ACCESSDENIED => DesktopAdapterFailure::AccessDenied,
         _ => DesktopAdapterFailure::Unavailable,
     }
@@ -470,6 +471,10 @@ fn enumerate_windows(
         if !hwnd.IsWindow() || !hwnd.IsWindowVisible() {
             return true;
         }
+        if window_limit_reached(snapshots.len(), limits.max_windows()) {
+            reached_limit = true;
+            return false;
+        }
 
         let (thread_id, process_id) = hwnd.GetWindowThreadProcessId();
         if thread_id == 0 || process_id == 0 {
@@ -537,12 +542,6 @@ fn enumerate_windows(
             },
         );
         snapshots.push(snapshot);
-
-        if snapshots.len() > limits.max_windows() {
-            reached_limit = true;
-            return false;
-        }
-
         true
     });
 
@@ -557,6 +556,10 @@ fn enumerate_windows(
     // IDs anteriores tornam-se stale após nova enumeração; nenhum HWND sai do worker.
     *targets = staged_targets;
     Ok(snapshots)
+}
+
+fn window_limit_reached(snapshot_count: usize, max_windows: usize) -> bool {
+    snapshot_count >= max_windows
 }
 
 fn filetime_to_unix_milliseconds(filetime_100ns: u64) -> Option<u64> {
@@ -603,6 +606,10 @@ mod tests {
     fn uia_error_mapping_keeps_timeout_and_stale_target_explicit() {
         assert_eq!(
             map_uia_error(uiautomation::Error::new(2, "timeout")),
+            DesktopAdapterFailure::TimedOut
+        );
+        assert_eq!(
+            map_uia_error(uiautomation::Error::new(UIA_E_TIMEOUT, "UIA timeout")),
             DesktopAdapterFailure::TimedOut
         );
         assert_eq!(
@@ -659,6 +666,14 @@ mod tests {
             DesktopAdapterFailure::WorkerUnavailable
         );
         assert!(unavailable.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn window_limit_is_checked_before_inserting_the_next_snapshot() {
+        assert!(!window_limit_reached(0, 1));
+        assert!(window_limit_reached(1, 1));
+        assert!(!window_limit_reached(63, 64));
+        assert!(window_limit_reached(64, 64));
     }
 
     #[test]
