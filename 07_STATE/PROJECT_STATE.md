@@ -385,3 +385,14 @@
 - Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
 - Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## Estado operacional reconciliado — M0013 — 2027-01-02
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch funcional HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma mudança de main/merge ocorreu.
+- Alterações funcionais de privacidade: `5be095c` rejeita AutomationId e accessible name em snapshots password; `937aa42` evita invocar getters dos labels em password, com testes unitários de zero chamadas.
+- Última CI PR 2/2 verde é #2033 no SHA `bda2a7f`, não o HEAD atual. #2037 foi cancelada; #2040 também foi cancelada antes de compilar/testar o workspace. #2036 push permanecia `in_progress`, x64 apenas.
+- Lock versionado segue atrasado (163682 bytes, blob `83832c1`, sem `uiautomation`). Artifact #2036 gerou lock 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`, com UIA 0.25.2.
+- M0013 segue `IN_PROGRESS`, 0/6 PASS, 6/6 NOT_VERIFIED; captura adapter `Unsupported`, OCR/GPUI pendentes.
+- Cargo local NÃO EXECUTADO; o ambiente não tem workspace/toolchain. Working tree local NOT_VERIFIED.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2040-AND-PASSWORD-PRIVACY-2027-01-02.md`.
