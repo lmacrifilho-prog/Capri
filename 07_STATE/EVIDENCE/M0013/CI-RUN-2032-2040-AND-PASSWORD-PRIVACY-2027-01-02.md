@@ -1,0 +1,60 @@
+# Evidência de continuidade — M0013 — CI #2032–#2040 e privacidade password — 2027-01-02
+
+## Identidade e fotografia remota
+
+- Repositório oficial exclusivo: `lmacrifilho-prog/Capri`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- Branch funcional: `mission/M0013-uia-read-only-inspection`.
+- HEAD remoto observado: `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`.
+- PR #42: aberta, Draft e não mesclada; base `mission/M0013-computer-use-read-only-isolated` em `246057218530243df0738c1962e5cb8cd51e60cf`.
+- Commits de código relevantes: `5be095cfa928b995addd6b5b73d406d3b30cddd2` e `937aa427aaa58be6f7bf734490a22241911d36e8`. Os commits seguintes `5c23224`, `f094af7` e `7cd1782` são documentais.
+- A PR #42 permanece Draft por governança. Não houve mudança de main, merge, acesso ou publicação.
+
+## Alterações de privacidade password
+
+1. Commit `5be095c` altera a validação de `AutomationElementSnapshot`: quando `is_password=true`, rejeita tanto `automation_id` quanto `accessible_name`; o teste cobre cada campo separadamente.
+2. Commit `937aa42` introduz `read_element_labels`. Para password, devolve `(None, None)` sem executar a closure que consulta AutomationId/Name; o caminho normal continua consultando os labels. Dois testes verificam zero chamadas para password e uma chamada para elemento comum.
+3. Nenhuma dependência nova, API de input, operação mutável ou `unsafe` first-party foi introduzida por esses commits.
+
+Essa evidência é em nível de domínio/unidade. Ela ainda não equivale a uma fixture UIA ao vivo contendo um controle password positivo.
+
+## Reconciliação de CI por SHA
+
+- Run #2032 / `53227955598`, evento push, SHA `bda2a7f9cf29c9c26f67a8eb5aee690b00308aca`: SUCCESS no job Windows x64; job GUI skipped por evento push.
+- Run #2033 / `53227960587`, evento pull_request, mesmo SHA `bda2a7f`: **2/2 SUCCESS**, Windows x64 e Windows 11 Enterprise (host ARM64 / target x64). Em ambos os ambientes, 311 testes de workspace passaram; o smoke UIA foi executado separadamente e passou 1/1, observando 19 elementos limitados sem chamadas de mouse/teclado/foco/Invoke/Select/SetValue. Esta validação cobre apenas o SHA `bda2a7f`, não os commits password subsequentes.
+- Run #2036 / `53299144778`, evento push, SHA `937aa427...`: ainda `in_progress` na última consulta. Windows x64 estava no step de validação integrada; GUI skipped por evento push. Não declarar sucesso final.
+- Run #2037 / `53299149519`, evento pull_request, SHA `937aa427...`: `cancelled`.
+- Runs #2038 e #2039 foram cancelados após novos commits na branch.
+- Run #2040 / `53299705472`, evento pull_request, SHA documental `7cd1782...`: `cancelled`. Os dois jobs foram cancelados antes da validação workspace/UIA; no x64 o bootstrap chegou a ser cancelado após o upload do artefato lock; no job Windows 11 build e captura foram skipped. Não é PASS/FAIL funcional.
+- A mais recente validação PR 2/2 continua sendo #2033 no SHA anterior `bda2a7f`. O HEAD atual ainda não tem uma validação PR completa observada.
+
+## Cargo.lock
+
+- `Cargo.lock` versionado na branch de código ainda é o blob `83832c1fe15e560e3afb21d27687bde8863abc75`, 163682 bytes, e não contém o pacote `uiautomation`.
+- Artefato de Cargo gerado pelo run #2036 (artifact ID `18466132356`) foi baixado e inspecionado. O arquivo tem 165098 bytes e SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`; contém `uiautomation 0.25.2` e `uiautomation_derive 0.7.10`.
+- Artefato de Cargo gerado pelo run #2040 (artifact ID `18465294961`) também existe, mas o run foi cancelado antes da etapa de validação.
+- O workflow ainda regenera `Cargo.lock` temporariamente e contém passos antigos para copiar/subir fonte registry `uiautomation-0.25.1`, enquanto o adapter usa vendor 0.25.2.
+- O lock gerado deve ser versionado somente como saída autêntica do Cargo e validado por execução `--locked`. Não editar manualmente checksums, versões ou grafo de dependências. Manter o bootstrap até a versão correta estar no branch.
+
+## Arquitetura e limites de segurança
+
+- Worker COM MTA dedicado; objetos UIA permanecem privados de Infrastructure.
+- Árvore Control View limitada por profundidade/elementos; alvos revalidados por HWND/PID; snapshots e strings limitados e sanitizados.
+- `is_password()` é consultado antes de qualquer leitura de AutomationId/nome; erro nessa consulta aborta fail-closed.
+- Vendor local `uiautomation 0.25.2`, Apache-2.0, upstream commit `3571405ae996a2bfc3ec1d0b9ca4cb6a9a8c9ffd`; módulos públicos de input/pattern/events/clipboard/process/screenshot/control ausentes, 32 operações mutáveis/foco/eventos compiladas fora e guard PowerShell presente.
+- Crates Capri first-party mantêm `#![forbid(unsafe_code)]`. O vendor contém `unsafe` interno herdado do upstream para interop COM e deve permanecer confinado, revisado e sem ampliação. Não afirmar que todo o repositório e suas dependências são globalmente livres de unsafe.
+- `capture_window` permanece `Unsupported`; captura transitória pelo adapter, OCR e integração visual Computer Use na GPUI ainda não foram entregues.
+
+## Estado da missão
+
+M0013 permanece `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. A CI verde no SHA antigo, os testes unitários password e o guard de arquitetura não substituem a evidência individual end-to-end de cada critério.
+
+## Próximos gates
+
+1. Reconsultar a branch e obter uma execução PR completa (Windows x64 e Windows 11 GUI) para o HEAD atual, sem reutilizar os resultados de #2033 como prova do HEAD atual.
+2. Incorporar o Cargo.lock autêntico gerado para o HEAD atual e validar `--locked`; só então remover bootstrap temporário e os passos registry 0.25.1 obsoletos.
+3. Criar fixture UIA positiva com controle password real ou manter explícito o limite do teste unitário.
+4. Completar e validar captura somente leitura, transitória, bounded e cancelável fora do worker COM MTA.
+5. Produzir evidência direta AC-M0013-01..06; manter todos NOT_VERIFIED até revisão por critério.
+
+Nenhuma alteração de `main`, merge, publicação, permissão, promoção de PR Draft ou reabertura de missão concluída foi realizada.
