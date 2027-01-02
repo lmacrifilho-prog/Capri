@@ -212,7 +212,7 @@ impl AutomationElementSnapshot {
             || accessible_name.as_ref().is_some_and(|value| {
                 value.len() > MAX_LABEL_BYTES || value.chars().any(char::is_control)
             })
-            || (is_password && accessible_name.is_some())
+            || (is_password && (automation_id.is_some() || accessible_name.is_some()))
         {
             return Err(ComputerUseFailure::InvalidMetadata);
         }
@@ -485,22 +485,32 @@ mod tests {
     }
 
     #[test]
-    fn password_elements_cannot_expose_accessible_name() {
-        let element_id = ElementId::new("element-0123456789").unwrap();
-        assert!(
-            AutomationElementSnapshot::new(
-                element_id,
-                None,
-                0,
-                "Edit",
-                None,
-                Some("secret text".to_owned()),
-                None,
-                true,
-                false,
-            )
-            .is_err()
+    fn password_elements_cannot_expose_identifiers_or_accessible_names() {
+        let with_automation_id = AutomationElementSnapshot::new(
+            ElementId::new("element-password-id").unwrap(),
+            None,
+            0,
+            "Edit",
+            Some("sensitive-control-id".to_owned()),
+            None,
+            None,
+            true,
+            false,
         );
+        assert!(with_automation_id.is_err());
+
+        let with_accessible_name = AutomationElementSnapshot::new(
+            ElementId::new("element-password-name").unwrap(),
+            None,
+            0,
+            "Edit",
+            None,
+            Some("secret text".to_owned()),
+            None,
+            true,
+            false,
+        );
+        assert!(with_accessible_name.is_err());
     }
 
     #[test]
