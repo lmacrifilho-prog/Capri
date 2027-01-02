@@ -222,10 +222,14 @@ fn map_uia_error_code(code: i32) -> DesktopAdapterFailure {
     }
 }
 
-/// The safe wrapper represents an absent interface as E_POINTER or its own
-/// ERR_NULL_PTR code. Only these exact null results mark the end of a tree.
+/// TreeWalker returns S_OK with a null out-interface when there is no child/sibling.
+/// The windows binding turns that null interface into Error::empty(), exposed here
+/// as ERR_NONE. This helper is only used for those two TreeWalker navigation calls.
 fn is_tree_boundary(error: &uiautomation::Error) -> bool {
-    error.code() == E_POINTER || error.code() == 5
+    matches!(
+        error.code(),
+        E_POINTER | uiautomation::errors::ERR_NULL_PTR | uiautomation::errors::ERR_NONE
+    )
 }
 
 fn inspect_window(
@@ -668,7 +672,15 @@ mod tests {
     #[test]
     fn only_null_interface_marks_end_of_tree() {
         assert!(is_tree_boundary(&uiautomation::Error::new(
-            E_POINTER, "null"
+            E_POINTER, "null pointer"
+        )));
+        assert!(is_tree_boundary(&uiautomation::Error::new(
+            uiautomation::errors::ERR_NULL_PTR,
+            "null interface"
+        )));
+        assert!(is_tree_boundary(&uiautomation::Error::new(
+            uiautomation::errors::ERR_NONE,
+            "S_OK with null interface"
         )));
         assert!(!is_tree_boundary(&uiautomation::Error::new(
             0x80004005_u32 as i32,
