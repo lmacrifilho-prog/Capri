@@ -29,7 +29,6 @@ use capri_domain::{
     CAPRI_IDENTITY, CapabilityStatus, CatalogError, ProductIdentity, ProfileId, ProviderEndpoint,
     ProviderModelDescriptor, ProviderProfile, ProviderProfileState, SupportedModelCatalog,
 };
-use computer_use::ReadOnlyDesktopService;
 use conversation::{
     ChatGenerationAdapter, ConversationCancellation, ConversationMessageItem,
     ConversationProgressUpdate, ConversationRepositoryHandle, ConversationService,
@@ -541,13 +540,6 @@ pub enum AgentRunStartFailure {
     DefinitionStore(AgentRunDefinitionFailure),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReadOnlyDesktopStatus {
-    NotConfigured,
-    Ready,
-    Unavailable,
-}
-
 #[derive(Clone)]
 pub struct ApplicationRuntime {
     identity: ProductIdentity,
@@ -557,6 +549,7 @@ pub struct ApplicationRuntime {
     conversation_repository: Option<ConversationRepositoryHandle>,
     conversation_storage_status: ConversationStorageStatus,
     chat_generation_adapter: Option<Arc<dyn ChatGenerationAdapter>>,
+    read_only_desktop_service: Option<computer_use::ReadOnlyDesktopService>,
     tool_dispatcher: Option<Arc<ToolDispatcher>>,
     skill_service: Option<SkillService>,
     orchestration_session: Option<agent_orchestration::OrchestrationSessionHandle>,
@@ -567,8 +560,6 @@ pub struct ApplicationRuntime {
     agent_run_restored: bool,
     agent_task_executor: Option<Arc<AgentTaskExecutor>>,
     orchestration_runner: Option<AgentOrchestrationRunner>,
-    read_only_desktop_service: Option<ReadOnlyDesktopService>,
-    read_only_desktop_status: ReadOnlyDesktopStatus,
 }
 
 impl std::fmt::Debug for ApplicationRuntime {
@@ -603,6 +594,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "tool_dispatcher_configured",
                 &self.tool_dispatcher.is_some(),
             )
+            .field(
+                "read_only_desktop_configured",
+                &self.read_only_desktop_service.is_some(),
+            )
             .field("skill_service_configured", &self.skill_service.is_some())
             .field(
                 "agent_run_definition_store_configured",
@@ -613,7 +608,6 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "orchestration_session_configured",
                 &self.orchestration_session.is_some(),
             )
-            .field("read_only_desktop_status", &self.read_only_desktop_status)
             .finish()
     }
 }
@@ -629,6 +623,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -639,8 +634,6 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
     }
 
@@ -656,6 +649,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -666,8 +660,6 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
     }
 
@@ -681,6 +673,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -691,8 +684,6 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
     }
 
@@ -717,6 +708,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::NotConfigured,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -727,8 +719,6 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
     }
 
@@ -758,6 +748,7 @@ impl ApplicationRuntime {
             )),
             conversation_storage_status: ConversationStorageStatus::Ready,
             chat_generation_adapter: Some(chat_generation),
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -768,8 +759,6 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
     }
 
@@ -794,6 +783,7 @@ impl ApplicationRuntime {
             conversation_repository: None,
             conversation_storage_status: ConversationStorageStatus::Unavailable,
             chat_generation_adapter: None,
+            read_only_desktop_service: None,
             tool_dispatcher: None,
             skill_service: None,
             orchestration_session: None,
@@ -804,9 +794,24 @@ impl ApplicationRuntime {
             agent_run_restored: false,
             agent_task_executor: None,
             orchestration_runner: None,
-            read_only_desktop_service: None,
-            read_only_desktop_status: ReadOnlyDesktopStatus::NotConfigured,
         }
+    }
+
+    /// Composes a read-only desktop observer without granting it tool permissions.
+    /// Observation results are not automatically copied into chat context or storage.
+    pub fn with_read_only_desktop_port<P>(mut self, port: P) -> Self
+    where
+        P: computer_use::ReadOnlyDesktopPort + 'static,
+    {
+        self.read_only_desktop_service =
+            Some(computer_use::ReadOnlyDesktopService::new(port));
+        self
+    }
+
+    pub fn read_only_desktop_service(
+        &self,
+    ) -> Option<computer_use::ReadOnlyDesktopService> {
+        self.read_only_desktop_service.clone()
     }
 
     /// Attaches the backend-enforced tool dispatcher after infrastructure
@@ -1401,29 +1406,6 @@ impl ApplicationRuntime {
             .dispatch(invocation, approval_id, cancellation)
     }
 
-    /// Composes a local OBSERVE-only desktop service. It is never provided to
-    /// conversation generation, tools, or agent orchestration.
-    pub fn with_read_only_desktop_service(mut self, service: ReadOnlyDesktopService) -> Self {
-        self.read_only_desktop_service = Some(service);
-        self.read_only_desktop_status = ReadOnlyDesktopStatus::Ready;
-        self
-    }
-
-    /// Records observer startup failure without enabling a fallback or input API.
-    pub fn with_read_only_desktop_unavailable(mut self) -> Self {
-        self.read_only_desktop_service = None;
-        self.read_only_desktop_status = ReadOnlyDesktopStatus::Unavailable;
-        self
-    }
-
-    pub const fn read_only_desktop_status(&self) -> ReadOnlyDesktopStatus {
-        self.read_only_desktop_status
-    }
-
-    pub fn read_only_desktop_service(&self) -> Option<ReadOnlyDesktopService> {
-        self.read_only_desktop_service.clone()
-    }
-
     pub const fn identity(&self) -> ProductIdentity {
         self.identity
     }
@@ -1516,6 +1498,45 @@ impl ApplicationRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct EmptyReadOnlyDesktopPort;
+
+    impl computer_use::ReadOnlyDesktopPort for EmptyReadOnlyDesktopPort {
+        fn enumerate_windows(
+            &self,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<Vec<capri_domain::computer_use::WindowSnapshot>, computer_use::DesktopAdapterFailure> {
+            Ok(Vec::new())
+        }
+        fn inspect_window(
+            &self,
+            _target: &capri_domain::computer_use::WindowTargetId,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<capri_domain::computer_use::WindowInspection, computer_use::DesktopAdapterFailure> {
+            Err(computer_use::DesktopAdapterFailure::Unavailable)
+        }
+        fn capture_window(
+            &self,
+            _target: &capri_domain::computer_use::WindowTargetId,
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<
+            capri_domain::computer_use::CapturedFrame,
+            computer_use::DesktopAdapterFailure,
+        > {
+            Err(computer_use::DesktopAdapterFailure::Unavailable)
+        }
+    }
+
+    #[test]
+    fn desktop_observer_is_optional_until_explicitly_composed() {
+        let runtime = ApplicationRuntime::start();
+        assert!(runtime.read_only_desktop_service().is_none());
+        let runtime = runtime.with_read_only_desktop_port(EmptyReadOnlyDesktopPort);
+        assert!(runtime.read_only_desktop_service().is_some());
+    }
 
     #[test]
     fn tool_dispatch_is_unavailable_until_backend_dispatcher_is_composed() {
@@ -2249,64 +2270,5 @@ mod tests {
         assert!(!debug.contains("secret-marker"));
         assert!(!debug.contains("private.example.com"));
         assert!(!debug.contains("tenant-token-marker"));
-    }
-}
-
-
-#[cfg(test)]
-mod read_only_desktop_runtime_tests {
-    use super::*;
-    use crate::computer_use::{DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort};
-    use capri_domain::computer_use::{
-        CapturedFrame, ObservationLimits, WindowInspection, WindowSnapshot, WindowTargetId,
-    };
-
-    struct EmptyReadOnlyPort;
-
-    impl ReadOnlyDesktopPort for EmptyReadOnlyPort {
-        fn enumerate_windows(
-            &self,
-            _limits: ObservationLimits,
-            _context: &ObservationContext,
-        ) -> Result<Vec<WindowSnapshot>, DesktopAdapterFailure> {
-            Ok(Vec::new())
-        }
-
-        fn inspect_window(
-            &self,
-            _target: &WindowTargetId,
-            _limits: ObservationLimits,
-            _context: &ObservationContext,
-        ) -> Result<WindowInspection, DesktopAdapterFailure> {
-            Err(DesktopAdapterFailure::Unsupported)
-        }
-
-        fn capture_window(
-            &self,
-            _target: &WindowTargetId,
-            _limits: ObservationLimits,
-            _context: &ObservationContext,
-        ) -> Result<CapturedFrame, DesktopAdapterFailure> {
-            Err(DesktopAdapterFailure::Unsupported)
-        }
-    }
-
-    #[test]
-    fn runtime_composes_read_only_observer_without_provider_or_model_coupling() {
-        let runtime = ApplicationRuntime::start()
-            .with_read_only_desktop_service(ReadOnlyDesktopService::new(EmptyReadOnlyPort));
-
-        assert_eq!(runtime.read_only_desktop_status(), ReadOnlyDesktopStatus::Ready);
-        assert!(runtime.read_only_desktop_service().is_some());
-        assert_eq!(
-            ApplicationRuntime::start().read_only_desktop_status(),
-            ReadOnlyDesktopStatus::NotConfigured
-        );
-        assert_eq!(
-            ApplicationRuntime::start()
-                .with_read_only_desktop_unavailable()
-                .read_only_desktop_status(),
-            ReadOnlyDesktopStatus::Unavailable
-        );
     }
 }

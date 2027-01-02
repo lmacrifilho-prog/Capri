@@ -3,10 +3,6 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-#[cfg(windows)]
-use capri_application::computer_use::ReadOnlyDesktopService;
-#[cfg(windows)]
-use capri_infrastructure::windows_computer_use::WindowsReadOnlyDesktopAdapter;
 #[cfg(feature = "ci-agent-recovery-smoke")]
 use capri_application::agent_orchestration::{
     AgentRunDefinition, AgentRunDefinitionStore, OrchestrationSession,
@@ -42,16 +38,6 @@ where
     match open_repository() {
         Ok(repository) => ApplicationRuntime::with_provider_profile_repository(repository),
         Err(_) => ApplicationRuntime::with_provider_profile_storage_unavailable(),
-    }
-}
-
-#[cfg(windows)]
-fn attach_read_only_desktop(runtime: ApplicationRuntime) -> ApplicationRuntime {
-    match WindowsReadOnlyDesktopAdapter::new() {
-        Ok(adapter) => {
-            runtime.with_read_only_desktop_service(ReadOnlyDesktopService::new(adapter))
-        }
-        Err(_) => runtime.with_read_only_desktop_unavailable(),
     }
 }
 
@@ -95,7 +81,7 @@ fn create_application_runtime() -> ApplicationRuntime {
     let repository =
         match capri_infrastructure::windows_provider_profile_storage::open_default_repository() {
             Ok(repository) => repository,
-            Err(_) => return attach_read_only_desktop(ApplicationRuntime::with_provider_profile_storage_unavailable()),
+            Err(_) => return ApplicationRuntime::with_provider_profile_storage_unavailable(),
         };
     let adapter = std::sync::Arc::new(
         capri_infrastructure::ollama_local_provider_adapter::OllamaLocalProviderAdapter::new(),
@@ -125,8 +111,12 @@ fn create_application_runtime() -> ApplicationRuntime {
                 )
             }
         };
+    let runtime =
+        match capri_infrastructure::windows_computer_use::WindowsReadOnlyDesktopAdapter::new() {
+            Ok(observer) => runtime.with_read_only_desktop_port(observer),
+            Err(_) => runtime,
+        };
     let runtime = attach_tool_runtime(runtime);
-    let runtime = attach_read_only_desktop(runtime);
     let audit_sink =
         match capri_infrastructure::windows_provider_profile_storage::open_default_task_audit_sink()
         {
@@ -156,7 +146,6 @@ fn create_application_runtime() -> ApplicationRuntime {
 #[cfg(not(windows))]
 fn create_application_runtime() -> ApplicationRuntime {
     ApplicationRuntime::with_provider_profile_storage_unavailable()
-        .with_read_only_desktop_unavailable()
 }
 
 #[cfg(feature = "ci-skill-review-smoke")]

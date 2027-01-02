@@ -6,8 +6,10 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-use capri_application::ReadOnlyDesktopStatus;
-use capri_application::computer_use::{ObservationContext, ReadOnlyDesktopFailure};
+use capri_application::computer_use::ObservationContext;
+use capri_domain::computer_use::{
+    ObservationLimits, WindowInspection, WindowSnapshot, WindowTargetId,
+};
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -29,9 +31,6 @@ use capri_application::skills::{
 use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
     ToolApprovalRequest, ToolCancellation, ToolPermission, ToolValue,
-};
-use capri_domain::computer_use::{
-    ObservationLimits, WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use gpui::prelude::*;
 use gpui::{
@@ -430,7 +429,7 @@ impl AppRoute {
             Self::Skills => "Organize Skills com origem, manifesto e capacidades explícitas.",
             Self::Agents => "Acompanhe tarefas e delegações com limites definidos.",
             Self::ComputerUse => {
-                "Observe janelas e estruturas de acessibilidade localmente, em modo somente leitura."
+                "Observe e, quando autorizado, interaja com o desktop de forma controlada."
             }
             Self::Operations => "Acompanhe o estado operacional e os diagnósticos da aplicação.",
         }
@@ -847,25 +846,12 @@ fn apply_conversation_progress_update_to_messages(
     }
 }
 
-#[derive(Default)]
-struct ComputerUseWorkspaceState {
-    windows: Vec<WindowSnapshot>,
-    inspection: Option<WindowInspection>,
-    is_loading_windows: bool,
-    is_inspecting: bool,
-    notice: Option<String>,
-    generation: u64,
-}
-
-impl ComputerUseWorkspaceState {
-    fn clear(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.windows.clear();
-        self.inspection = None;
-        self.is_loading_windows = false;
-        self.is_inspecting = false;
-        self.notice = None;
-    }
+#[derive(Debug, Clone)]
+enum ComputerUseInventory {
+    NotRequested,
+    Loading,
+    Loaded(Vec<WindowSnapshot>),
+    Failed(String),
 }
 
 struct CapriRootView {
@@ -887,7 +873,12 @@ struct CapriRootView {
     provider_profile_notice: Option<String>,
     active_provider_connection_test: Option<(String, ProviderCancellation)>,
     conversation_inventory: ConversationInventory,
-    computer_use: ComputerUseWorkspaceState,
+    computer_use_inventory: ComputerUseInventory,
+    computer_use_inspection: Option<WindowInspection>,
+    computer_use_inspecting: Option<String>,
+    computer_use_notice: Option<String>,
+    computer_use_observation_context: Option<ObservationContext>,
+    computer_use_request_id: u64,
     conversation_messages: Vec<ConversationMessageItem>,
     selected_conversation_id: Option<String>,
     pending_conversation_deletion: Option<String>,
@@ -962,7 +953,12 @@ impl CapriRootView {
             } else {
                 ConversationInventory::NotConfigured
             },
-            computer_use: ComputerUseWorkspaceState::default(),
+            computer_use_inventory: ComputerUseInventory::NotRequested,
+            computer_use_inspection: None,
+            computer_use_inspecting: None,
+            computer_use_notice: None,
+            computer_use_observation_context: None,
+            computer_use_request_id: 0,
             conversation_messages: Vec::new(),
             selected_conversation_id: None,
             pending_conversation_deletion: None,
@@ -1643,6 +1639,127 @@ impl CapriRootView {
         .detach();
     }
 
+    fn enumerate_computer_use_windows(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.read_only_desktop_service() else {
+            self.computer_use_inventory = ComputerUseInventory::Failed(
+                "O adapter de observação não está disponível neste runtime.".to_owned(),
+            );
+            self.computer_use_inspection = None;
+            cx.notify();
+            return;
+        };
+
+        if let Some(previous) = self.computer_use_observation_context.take() {
+            previous.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+        let request_id = self.computer_use_request_id;
+        let context = match ObservationContext::with_timeout(Duration::from_secs(10)) {
+            Ok(context) => context,
+            Err(_) => {
+                self.computer_use_inventory = ComputerUseInventory::Failed(
+                    "Não foi possível iniciar o prazo de observação.".to_owned(),
+                );
+                cx.notify();
+                return;
+            }
+        };
+        self.computer_use_observation_context = Some(context.clone());
+        self.computer_use_inventory = ComputerUseInventory::Loading;
+        self.computer_use_inspection = None;
+        self.computer_use_inspecting = None;
+        self.computer_use_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            service
+                .enumerate_windows(ObservationLimits::default(), &context)
+                .map_err(|error| error.to_string())
+        });
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.computer_use_request_id == request_id
+                    && view.active_route == AppRoute::ComputerUse
+                {
+                    view.computer_use_observation_context = None;
+                    view.computer_use_inventory = match result {
+                        Ok(windows) => ComputerUseInventory::Loaded(windows),
+                        Err(error) => ComputerUseInventory::Failed(error),
+                    };
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn inspect_computer_use_window(&mut self, target: WindowTargetId, cx: &mut Context<Self>) {
+        let Some(service) = self.runtime.read_only_desktop_service() else {
+            self.computer_use_notice =
+                Some("O adapter de observação não está disponível neste runtime.".to_owned());
+            cx.notify();
+            return;
+        };
+
+        if let Some(previous) = self.computer_use_observation_context.take() {
+            previous.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+        let request_id = self.computer_use_request_id;
+        let context = match ObservationContext::with_timeout(Duration::from_secs(10)) {
+            Ok(context) => context,
+            Err(_) => {
+                self.computer_use_notice =
+                    Some("Não foi possível iniciar o prazo de observação.".to_owned());
+                cx.notify();
+                return;
+            }
+        };
+        self.computer_use_observation_context = Some(context.clone());
+        self.computer_use_inspecting = Some(target.as_str().to_owned());
+        self.computer_use_inspection = None;
+        self.computer_use_notice = None;
+        cx.notify();
+
+        let task = cx.background_executor().spawn(async move {
+            service
+                .inspect_window(&target, ObservationLimits::default(), &context)
+                .map_err(|error| error.to_string())
+        });
+
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |view, cx| {
+                if view.computer_use_request_id == request_id
+                    && view.active_route == AppRoute::ComputerUse
+                {
+                    view.computer_use_observation_context = None;
+                    view.computer_use_inspecting = None;
+                    match result {
+                        Ok(inspection) => view.computer_use_inspection = Some(inspection),
+                        Err(error) => view.computer_use_notice = Some(error),
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn clear_computer_use_observation(&mut self, cx: &mut Context<Self>) {
+        if let Some(context) = self.computer_use_observation_context.take() {
+            context.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+        self.computer_use_inventory = ComputerUseInventory::NotRequested;
+        self.computer_use_inspection = None;
+        self.computer_use_inspecting = None;
+        self.computer_use_notice = None;
+        cx.notify();
+    }
+
     fn composer_replacement_range(&self, range_utf16: Option<Range<usize>>) -> Range<usize> {
         match range_utf16 {
             Some(range) => utf16_range_to_utf8(&self.composer_text, &range),
@@ -1746,341 +1863,21 @@ impl CapriRootView {
     }
 
     fn select_route(&mut self, route: AppRoute, cx: &mut Context<Self>) {
-        if self.active_route != route {
-            self.computer_use.clear();
+        if route != AppRoute::ComputerUse {
+            if let Some(context) = self.computer_use_observation_context.take() {
+                context.cancel();
+            }
+            self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+            self.computer_use_inventory = ComputerUseInventory::NotRequested;
+            self.computer_use_inspection = None;
+            self.computer_use_inspecting = None;
+            self.computer_use_notice = None;
         }
         self.active_route = route;
         self.view_state = ViewState::Empty;
         self.navigation_scroll
             .scroll_to_item(route.navigation_item_index());
         cx.notify();
-    }
-
-    fn refresh_computer_use_windows(&mut self, cx: &mut Context<Self>) {
-        if self.computer_use.is_loading_windows || self.computer_use.is_inspecting {
-            return;
-        }
-        let Some(service) = self.runtime.read_only_desktop_service() else {
-            self.computer_use.notice = Some(match self.runtime.read_only_desktop_status() {
-                ReadOnlyDesktopStatus::NotConfigured => {
-                    "O observador local não foi composto neste runtime.".to_owned()
-                }
-                ReadOnlyDesktopStatus::Unavailable => {
-                    "O observador local está indisponível; nenhum fallback foi habilitado."
-                        .to_owned()
-                }
-                ReadOnlyDesktopStatus::Ready => {
-                    "O observador local não está disponível.".to_owned()
-                }
-            });
-            cx.notify();
-            return;
-        };
-
-        self.computer_use.generation = self.computer_use.generation.wrapping_add(1);
-        let generation = self.computer_use.generation;
-        self.computer_use.windows.clear();
-        self.computer_use.inspection = None;
-        self.computer_use.is_loading_windows = true;
-        self.computer_use.notice = Some("Consultando janelas visíveis localmente…".to_owned());
-        cx.notify();
-
-        let task = cx.background_executor().spawn(async move {
-            let context = ObservationContext::with_timeout(Duration::from_secs(8))
-                .map_err(ReadOnlyDesktopFailure::Adapter)?;
-            service.enumerate_windows(ObservationLimits::default(), &context)
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |view, cx| {
-                if view.active_route != AppRoute::ComputerUse
-                    || view.computer_use.generation != generation
-                {
-                    return;
-                }
-                view.computer_use.is_loading_windows = false;
-                match result {
-                    Ok(windows) => {
-                        view.computer_use.windows = windows;
-                        view.computer_use.notice = if view.computer_use.windows.is_empty() {
-                            Some("Nenhuma janela visível elegível foi encontrada.".to_owned())
-                        } else {
-                            None
-                        };
-                    }
-                    Err(failure) => {
-                        view.computer_use.notice =
-                            Some(format!("A enumeração read-only falhou: {failure}"));
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn inspect_computer_use_window(
-        &mut self,
-        target: WindowTargetId,
-        cx: &mut Context<Self>,
-    ) {
-        if self.computer_use.is_loading_windows || self.computer_use.is_inspecting {
-            return;
-        }
-        let Some(service) = self.runtime.read_only_desktop_service() else {
-            self.computer_use.notice =
-                Some("O observador local não está disponível.".to_owned());
-            cx.notify();
-            return;
-        };
-
-        self.computer_use.generation = self.computer_use.generation.wrapping_add(1);
-        let generation = self.computer_use.generation;
-        self.computer_use.inspection = None;
-        self.computer_use.is_inspecting = true;
-        self.computer_use.notice = Some("Inspecionando árvore UI Automation localmente…".to_owned());
-        cx.notify();
-
-        let task = cx.background_executor().spawn(async move {
-            let context = ObservationContext::with_timeout(Duration::from_secs(8))
-                .map_err(ReadOnlyDesktopFailure::Adapter)?;
-            service.inspect_window(&target, ObservationLimits::default(), &context)
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |view, cx| {
-                if view.active_route != AppRoute::ComputerUse
-                    || view.computer_use.generation != generation
-                {
-                    return;
-                }
-                view.computer_use.is_inspecting = false;
-                match result {
-                    Ok(inspection) => {
-                        view.computer_use.inspection = Some(inspection);
-                        view.computer_use.notice = None;
-                    }
-                    Err(failure) => {
-                        view.computer_use.notice =
-                            Some(format!("A inspeção read-only falhou: {failure}"));
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn computer_use_workspace(&mut self, cx: &mut Context<Self>) -> Div {
-        let (status_title, status_description) = match self.runtime.read_only_desktop_status() {
-            ReadOnlyDesktopStatus::Ready => (
-                "Observador inicializado",
-                "Enumeração de janelas e inspeção UI Automation estão disponíveis sob demanda.",
-            ),
-            ReadOnlyDesktopStatus::NotConfigured => (
-                "Observador não composto",
-                "Este runtime não recebeu um adapter local de inspeção.",
-            ),
-            ReadOnlyDesktopStatus::Unavailable => (
-                "Observador indisponível",
-                "A inicialização do worker nativo falhou. Nenhum fallback ou input foi habilitado.",
-            ),
-        };
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .w_full()
-            .child(
-                div()
-                    .id("computer-use-local-only")
-                    .role(Role::Group)
-                    .accessibility_id("capri.computer-use.local-only")
-                    .p_4()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(design_tokens::CARD_TITLE))
-                            .child("OBSERVE — somente leitura"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::OVERVIEW_TEXT))
-                            .child("A consulta é local e explícita. Nenhum texto observado é enviado ao modelo/provider ou gravado no histórico. A view descarta os snapshots ao sair desta rota."),
-                    ),
-            )
-            .child(
-                div()
-                    .id("computer-use-observer-status")
-                    .role(Role::Group)
-                    .accessibility_id("capri.computer-use.status")
-                    .p_4()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::SURFACE))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(design_tokens::CARD_TITLE))
-                            .child(status_title),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(status_description),
-                    ),
-            );
-
-        if self.runtime.read_only_desktop_status() == ReadOnlyDesktopStatus::Ready {
-            panel = panel.child(
-                div()
-                    .id("computer-use-refresh")
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .accessibility_id("capri.computer-use.refresh-windows")
-                    .aria_label("Atualizar lista de janelas visíveis; consulta somente leitura.")
-                    .on_click(cx.listener(|view, _event, _window, cx| {
-                        view.refresh_computer_use_windows(cx);
-                    }))
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .bg(rgb(design_tokens::ACCENT))
-                    .text_color(rgb(design_tokens::CANVAS))
-                    .child(if self.computer_use.is_loading_windows {
-                        "Consultando…"
-                    } else {
-                        "Atualizar janelas"
-                    }),
-            );
-        }
-
-        if let Some(notice) = &self.computer_use.notice {
-            panel = panel.child(
-                div()
-                    .id("computer-use-notice")
-                    .role(Role::Group)
-                    .accessibility_id("capri.computer-use.notice")
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(design_tokens::STATUS_SURFACE))
-                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                    .child(notice.clone()),
-            );
-        }
-
-        for (index, window) in self.computer_use.windows.iter().enumerate() {
-            let target = window.target_id().clone();
-            let process_id = window.process_id();
-            let label = window.application_label().to_owned();
-            let dimensions = window
-                .bounds()
-                .map(|bounds| format!("{} × {}", bounds.width, bounds.height))
-                .unwrap_or_else(|| "dimensão indisponível".to_owned());
-            panel = panel.child(
-                div()
-                    .id(SharedString::from(format!("computer-use-window-{index}")))
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .accessibility_id(SharedString::from(format!(
-                        "capri.computer-use.window-{index}"
-                    )))
-                    .aria_label(SharedString::from(format!(
-                        "Inspecionar processo {process_id}, {dimensions}."
-                    )))
-                    .on_click(cx.listener(move |view, _event, _window, cx| {
-                        view.inspect_computer_use_window(target.clone(), cx);
-                    }))
-                    .p_3()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::SURFACE))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(design_tokens::CARD_TITLE))
-                            .child(format!("{label} — PID {process_id}")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child(dimensions),
-                    ),
-            );
-        }
-
-        if let Some(inspection) = &self.computer_use.inspection {
-            panel = panel.child(
-                div()
-                    .id("computer-use-inspection")
-                    .role(Role::Group)
-                    .accessibility_id("capri.computer-use.inspection")
-                    .p_4()
-                    .rounded_lg()
-                    .bg(rgb(design_tokens::OVERVIEW_SURFACE))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(rgb(design_tokens::CARD_TITLE))
-                            .child(format!(
-                                "Árvore UIA — {} elementos",
-                                inspection.elements().len()
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                            .child("Nomes acessíveis e AutomationId não são apresentados nesta tela."),
-                    ),
-            );
-            for (index, element) in inspection.elements().iter().enumerate() {
-                let password_note = if element.is_password() {
-                    " — campo marcado como senha; texto omitido"
-                } else {
-                    ""
-                };
-                panel = panel.child(
-                    div()
-                        .id(SharedString::from(format!("computer-use-element-{index}")))
-                        .role(Role::Group)
-                        .p_2()
-                        .rounded_md()
-                        .bg(rgb(design_tokens::SURFACE))
-                        .child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
-                                .child(format!(
-                                    "{} — profundidade {}{}",
-                                    element.control_type(),
-                                    element.depth(),
-                                    password_note
-                                )),
-                        ),
-                );
-            }
-        }
-
-        panel.child(
-            div()
-                .id("computer-use-deferred-capabilities")
-                .role(Role::Group)
-                .p_3()
-                .rounded_lg()
-                .bg(rgb(design_tokens::SURFACE))
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                        .child("Captura de pixels e OCR local ainda não estão expostos nesta tela; permanecem fora até suas validações e gates específicos."),
-                ),
-        )
     }
 
     #[cfg(test)]
@@ -5597,6 +5394,292 @@ impl CapriRootView {
         }
     }
 
+    fn computer_use_workspace(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut panel = div()
+            .id("computer-use-observer-workspace")
+            .role(Role::Group)
+            .accessibility_id("capri.computer-use.observer")
+            .flex()
+            .flex_col()
+            .gap_3()
+            .w_full();
+
+        panel = panel.child(Self::info_card(
+            "OBSERVE — SOMENTE LEITURA",
+            "Inspeção local do desktop",
+            "A enumeração e a árvore UI Automation são iniciadas somente por ação explícita. Os dados ficam temporariamente nesta tela: não são anexados a conversas, não entram no histórico e não são enviados ao provider.",
+            design_tokens::WARNING,
+        ));
+
+        panel = panel.child(
+            div()
+                .id("computer-use-enumerate")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .accessibility_id("capri.computer-use.enumerate")
+                .aria_label("Enumerar janelas visíveis usando somente leitura")
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.enumerate_computer_use_windows(cx);
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::ACCENT))
+                .text_color(rgb(design_tokens::CANVAS))
+                .child("Enumerar janelas"),
+        );
+
+        panel = panel.child(
+            div()
+                .id("computer-use-clear")
+                .role(Role::Button)
+                .focusable()
+                .tab_stop(true)
+                .accessibility_id("capri.computer-use.clear")
+                .aria_label("Limpar a observação temporária desta tela")
+                .on_click(cx.listener(|view, _event, _window, cx| {
+                    view.clear_computer_use_observation(cx);
+                }))
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(design_tokens::SURFACE))
+                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                .child("Limpar observação"),
+        );
+
+        match &self.computer_use_inventory {
+            ComputerUseInventory::NotRequested => {
+                panel = panel.child(
+                    div()
+                        .id("computer-use-idle")
+                        .role(Role::Status)
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Nenhuma janela foi enumerada nesta sessão."),
+                );
+            }
+            ComputerUseInventory::Loading => {
+                panel = panel.child(
+                    div()
+                        .id("computer-use-loading")
+                        .role(Role::Status)
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child("Enumerando janelas…"),
+                );
+            }
+            ComputerUseInventory::Failed(error) => {
+                panel = panel.child(
+                    div()
+                        .id("computer-use-failed")
+                        .role(Role::Status)
+                        .text_size(px(12.))
+                        .text_color(rgb(design_tokens::ERROR))
+                        .child(format!("Observação não concluída: {error}")),
+                );
+            }
+            ComputerUseInventory::Loaded(windows) => {
+                panel = panel.child(
+                    div()
+                        .id("computer-use-window-count")
+                        .role(Role::Status)
+                        .text_size(px(11.))
+                        .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                        .child(format!(
+                            "{} janela(s) visível(is) no snapshot atual.",
+                            windows.len()
+                        )),
+                );
+
+                if windows.is_empty() {
+                    panel = panel.child(
+                        div()
+                            .id("computer-use-no-windows")
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child("Nenhuma janela elegível foi encontrada."),
+                    );
+                }
+
+                for window_snapshot in windows {
+                    let target_id = window_snapshot.target_id().clone();
+                    let target_label = target_id.as_str().to_owned();
+                    let bounds = window_snapshot
+                        .bounds()
+                        .map(|bounds| {
+                            format!(
+                                "{} × {} px, posição {}, {}",
+                                bounds.width, bounds.height, bounds.x, bounds.y
+                            )
+                        })
+                        .unwrap_or_else(|| "Dimensões indisponíveis".to_owned());
+                    let is_minimized = window_snapshot.is_minimized();
+                    let process_id = window_snapshot.process_id();
+                    let application_label = window_snapshot.application_label().to_owned();
+
+                    panel = panel.child(
+                        div()
+                            .id(SharedString::from(format!(
+                                "computer-use-window-{target_label}"
+                            )))
+                            .role(Role::Group)
+                            .accessibility_id(SharedString::from(format!(
+                                "capri.computer-use.window.{target_label}"
+                            )))
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .p_3()
+                            .rounded_lg()
+                            .bg(rgb(design_tokens::SURFACE))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child(format!("{application_label} — PID {process_id}")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                    .child(format!(
+                                        "{bounds} · {}",
+                                        if is_minimized { "minimizada" } else { "não minimizada" }
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!(
+                                        "computer-use-inspect-{target_label}"
+                                    )))
+                                    .role(Role::Button)
+                                    .focusable()
+                                    .tab_stop(true)
+                                    .accessibility_id(SharedString::from(format!(
+                                        "capri.computer-use.inspect.{target_label}"
+                                    )))
+                                    .aria_label(format!(
+                                        "Inspecionar a árvore UI Automation da janela PID {process_id}"
+                                    ))
+                                    .on_click(cx.listener(move |view, _event, _window, cx| {
+                                        view.inspect_computer_use_window(target_id.clone(), cx);
+                                    }))
+                                    .px_3()
+                                    .py_2()
+                                    .rounded_md()
+                                    .bg(rgb(design_tokens::SURFACE_ACTIVE))
+                                    .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                    .child("Inspecionar árvore UI Automation"),
+                            ),
+                    );
+                }
+            }
+        }
+
+        if let Some(target) = self.computer_use_inspecting.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("computer-use-inspecting")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                    .child(format!("Inspecionando alvo {target}…")),
+            );
+        }
+
+        if let Some(inspection) = self.computer_use_inspection.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("computer-use-inspection-heading")
+                    .role(Role::Group)
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(design_tokens::STATUS_SURFACE))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                            .child("Árvore de acessibilidade — conteúdo não confiável"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                            .child(format!(
+                                "{} elemento(s) · {}",
+                                inspection.elements().len(),
+                                inspection.window().application_label()
+                            )),
+                    ),
+            );
+
+            for element in inspection.elements() {
+                let label = if element.is_password() {
+                    "[campo de senha — rótulos suprimidos]".to_owned()
+                } else {
+                    element
+                        .accessible_name()
+                        .or_else(|| element.automation_id())
+                        .unwrap_or("sem rótulo")
+                        .to_owned()
+                };
+                panel = panel.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "computer-use-element-{}",
+                            element.element_id().as_str()
+                        )))
+                        .role(Role::Group)
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .px_3()
+                        .py_2()
+                        .rounded_md()
+                        .bg(rgb(design_tokens::SURFACE))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(design_tokens::TEXT_PRIMARY))
+                                .child(format!("{} — {label}", element.control_type())),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(design_tokens::TEXT_SECONDARY))
+                                .child(format!(
+                                    "Nível {} · {}",
+                                    element.depth(),
+                                    if element.is_offscreen() {
+                                        "fora da tela"
+                                    } else {
+                                        "visível"
+                                    }
+                                )),
+                        ),
+                );
+            }
+        }
+
+        if let Some(notice) = self.computer_use_notice.as_ref() {
+            panel = panel.child(
+                div()
+                    .id("computer-use-notice")
+                    .role(Role::Status)
+                    .text_size(px(11.))
+                    .text_color(rgb(design_tokens::ERROR))
+                    .child(notice.clone()),
+            );
+        }
+
+        panel
+    }
+
     fn render_content(&mut self, cx: &mut Context<Self>) -> Div {
         let mut page = div().flex().flex_col().gap_6().w_full();
 
@@ -5830,9 +5913,9 @@ impl CapriRootView {
         } else if self.active_route == AppRoute::ComputerUse {
             page = page
                 .child(Self::page_heading(
-                    "OBSERVAÇÃO LOCAL",
+                    "OBSERVAÇÃO DO DESKTOP",
                     "Computer Use",
-                    "Inspecione janelas e árvores de acessibilidade sem enviar input ou conteúdo a providers.",
+                    "Inspecione janelas e acessibilidade em modo somente leitura. Nenhuma observação é enviada ao modelo ou persistida no histórico.",
                 ))
                 .child(self.computer_use_workspace(cx));
         } else {
@@ -7146,59 +7229,5 @@ mod ui_tool_approval_cancellation_tests {
         cancellation.request();
         assert_eq!(worker.join().unwrap(), Err(ToolApprovalFailure::Cancelled));
         assert!(port.pending_summaries().is_empty());
-    }
-}
-
-
-#[cfg(test)]
-mod computer_use_workspace_state_tests {
-    use super::*;
-    use capri_domain::computer_use::{
-        AutomationElementSnapshot, ElementId, ObservedBounds,
-    };
-
-    #[test]
-    fn clearing_workspace_drops_snapshots_and_invalidates_pending_results() {
-        let target = WindowTargetId::new("window-0123456789").unwrap();
-        let window = WindowSnapshot::new(
-            target,
-            42,
-            Some(1_700_000_000_000),
-            "process-42",
-            Some("temporary title".to_owned()),
-            Some(ObservedBounds::new(0, 0, 640, 480).unwrap()),
-            true,
-            false,
-        )
-        .unwrap();
-        let element = AutomationElementSnapshot::new(
-            ElementId::new("element-root-0001").unwrap(),
-            None,
-            0,
-            "Window",
-            Some("temporary-automation-id".to_owned()),
-            Some("temporary accessible name".to_owned()),
-            None,
-            false,
-            false,
-        )
-        .unwrap();
-
-        let mut state = ComputerUseWorkspaceState::default();
-        state.generation = 7;
-        state.windows.push(window.clone());
-        state.inspection = Some(WindowInspection::new(window, vec![element]));
-        state.is_loading_windows = true;
-        state.is_inspecting = true;
-        state.notice = Some("temporary status".to_owned());
-
-        state.clear();
-
-        assert!(state.windows.is_empty());
-        assert!(state.inspection.is_none());
-        assert!(!state.is_loading_windows);
-        assert!(!state.is_inspecting);
-        assert!(state.notice.is_none());
-        assert_eq!(state.generation, 8);
     }
 }
