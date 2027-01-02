@@ -295,3 +295,16 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
 - Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## Atualização reconciliada — 2027-01-02 (CI #2032–#2040)
+
+- Fonte atual: repositório `lmacrifilho-prog/Capri`; branch `mission/M0013-uia-read-only-inspection`; HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #42 está aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; sem merge.
+- Commit `5be095c` faz o Domain rejeitar snapshot password com AutomationId ou Name. Commit `937aa42` acrescenta helper que não invoca getters de rótulos quando password e testes do contador de chamadas. Esses commits não adicionam APIs mutáveis, dependências ou unsafe first-party.
+- CI #2033 (run `53227960587`) é 2/2 SUCCESS apenas em `bda2a7f`: 311 testes em cada target e live UIA smoke 1/1 em Windows x64/Windows 11, 19 elementos limitados, sem APIs de input. Não atribuir esse PASS ao HEAD atual.
+- CI #2036 push (run `53299144778`) no SHA `937aa42` ainda estava `in_progress`, com job x64 em validação e GUI skipped por push. #2037 (PR no mesmo SHA) foi cancelada; #2038/#2039 também foram canceladas após novos commits. #2040 (PR, SHA documental `7cd1782`) foi cancelada antes de validação workspace/UIA. Nenhuma execução PR 2/2 atual foi concluída.
+- Cargo.lock versionado segue sem UIA (blob `83832c1`, 163682 bytes). O artefato autêntico de #2036 (ID `18466132356`) gerou lock de 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`, incluindo `uiautomation 0.25.2`/derive 0.7.10. Bootstrap temporário e upload continuam no workflow.
+- M0013 permanece **IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED**. `capture_window` continua `Unsupported`; OCR e composição GPUI ainda não entregues. A evidência unitária password não substitui uma fixture UIA live com controle password real.
+- Ver evidência consolidada em `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2040-AND-PASSWORD-PRIVACY-2027-01-02.md` e handoff `07_STATE/HANDOFFS/HANDOFF_M0013_UIA_READONLY_2027-01-02.md`.
+- Próximos gates: estabilizar branch e obter CI PR 2/2; versionar o lock autêntico sem edição manual e validar `--locked`; remover bootstrap/steps obsoletos somente depois; concluir captura bounded/cancelável e evidência AC por AC.
+- Não reabrir missões concluídas nem iniciar M0014; não alterar `main`, merge, acesso, publicação ou estado Draft.
