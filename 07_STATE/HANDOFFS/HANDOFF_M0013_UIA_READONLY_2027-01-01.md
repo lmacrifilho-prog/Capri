@@ -1,54 +1,33 @@
-# HANDOFF — Capri M0013 — UIA read-only com smoke ao vivo
+# HANDOFF — Capri M0013 UIA read-only
 
 Data: 2027-01-01 (America/Sao_Paulo)
-Repositório único: https://github.com/lmacrifilho-prog/Capri
+Repositório oficial: https://github.com/lmacrifilho-prog/Capri
 Branch funcional: mission/M0013-uia-read-only-inspection
-PR: #42 — aberta/Draft; base mission/M0013-computer-use-read-only-isolated.
-HEAD observado: f389f06245e6e48497d992d102fa7e9d051476d1.
+PR #42: aberta/Draft, HEAD 3f3d6afc08e7f9c319bdf33f757e0942983a2cb3.
 
-## Estado da integração anterior
+## Resultado live UIA
 
-- PR #39 / CI #1965 continua validada no SHA anterior; não confundir com UIA.
-- CI #2015 x64 SUCCESS e CI #2016 Windows 11 GUI SUCCESS validam snapshot anterior ao fixture UIA ao vivo. O x64 do run #2016 foi cancelado pela atualização da branch.
-- main não foi alterada. PRs #38/#39/#40 e #42 permanecem Draft; nenhum merge executado.
+- CI #2023 / run 53224479587 / SHA f389f06: ambos os runners falharam no smoke live UIA. A janela Capri foi localizada pelo PID/HWND; enumerate_windows passou, inspect_window retornou Unavailable.
+- Os gates anteriores passaram: rustfmt, Clippy, guard arquitetural, 311 testes workspace, Release build e Ollama real 1/1 no x64.
+- Commit a686f1c adicionou diagnóstico de teste: etapa estática e HRESULT numérico; sem texto de provider, títulos, AutomationId/name ou conteúdo da janela.
+- CI #2026/#2027 no SHA 11eff47 parou antes da fixture porque rustfmt rejeitou dois hunks no helper e no TreeWalker.
+- Commit 3f3d6af aplicou o formato exato indicado pelo rustfmt. CI #2028 push (53226306262) e #2029 pull_request (53226311785) estão ativos nesse HEAD. Última consulta: x64 em validação integrada nos dois eventos e Windows 11 em build/test; diagnóstico ainda não observado.
 
-## Implementação atual de M0013
+## Implementação atual
 
-- Adapter Windows executa em worker capri-observe-mta, inicializa COM MTA e mantém objetos UIA confinados ao worker.
-- Enumeração de janelas valida HWND/PID/TID e process-start time; IDs são opacos/efêmeros; WindowSnapshot evita expor título e nomeia processo por PID.
-- inspect_window usa UIAutomation control-view TreeWalker com profundidade/elementos limitados, revalida alvo antes/depois, lê control type, is_password, AutomationId/Name somente para elementos não-password, bounds e offscreen.
-- Teste live ignorado por default é chamado pelo script CI com PID da janela Capri. Testa PID, árvore não vazia, raiz única e a invariável para password controls. O caso password positivo ainda pode não estar presente na janela de teste.
-- Guard estático verifica 32 métodos de input/foco/patterns/eventos/mutação compilados fora, além de módulo/feature input proibidos.
-- capture_window permanece Unsupported; OCR e composição GPUI não iniciados.
+- COM MTA worker capri-observe-mta mantém objetos UIA no worker.
+- Enumeração usa IDs opacos, snapshots limitados, revalidação de HWND/PID/TID/process start.
+- Inspeção usa control-view TreeWalker com limites de profundidade/elementos, is_password antes de AutomationId/Name, supressão de ambos em password, sanitização e bounds.
+- Guard verifica 32 métodos de input/foco/pattern/event/mutação compilados fora e ausência de módulos/feature input.
+- Vendor é cópia Apache-2.0 de uiautomation-rs v0.25.2, upstream commit 3571405ae996a2bfc3ec1d0b9ca4cb6a9a8c9ffd. Contém unsafe COM interno; os crates first-party permanecem forbid unsafe. Revisar esse boundary explicitamente.
+- capture_window segue Unsupported; OCR não iniciado.
 
-## Dependência e limite de unsafe
+## Próximas tarefas
 
-- vendor/uiautomation deriva de uiautomation-rs v0.25.2, commit 3571405ae996a2bfc3ec1d0b9ca4cb6a9a8c9ffd, Apache-2.0.
-- O vendor não declara feature input e não exporta módulos de input/control/patterns/actions/events/clipboard/process/dialog/screenshot.
-- O código upstream contém unsafe interno para COM. Os crates Capri first-party continuam com #![forbid(unsafe_code)]. Esta não é uma prova de ausência de unsafe em todo o repositório; manter o vendor isolado e exigir revisão explícita do boundary.
+1. Obter logs da fixture de #2028/#2029. Procurar a linha Capri UIA diagnostic: stage=..., code=0x... e corrigir somente a chamada observada.
+2. Corrigir max_windows: se existir uma janela adicional depois do limite, retornar LimitExceeded em vez de lista parcial sem indicação.
+3. Criar fixture password positiva ou manter redaction NOT_VERIFIED.
+4. Depois que CI terminar, versionar o Cargo.lock exato do runner e remover bootstrap e coleta diagnóstica antiga do workflow.
+5. Manter PR Draft; nenhuma alteração em main ou merge.
 
-## CI atual — ainda sem conclusão
-
-- #2022 push / run 53224471036, HEAD f389f06: Windows x64 permanece in_progress no validador completo; o job GUI é skipped por evento push.
-- #2023 pull_request / run 53224479587, mesmo HEAD: Windows x64 permanece in_progress no validador completo e Windows 11 ARM64 está no build/test. Nenhum dos dois jobs tinha conclusão final na última consulta.
-- A fixture live UIA é executada pelo validate-windows.ps1 no x64 e no script de lifecycle da GUI no Windows 11, antes das capturas/navegação de shell.
-- O estado in_progress não é PASS. Esperar logs e resultados dos testes live antes de promover qualquer AC.
-
-## Cargo.lock
-
-- Artefato #2023 id 18435104005, Cargo.lock com 165.098 bytes.
-- SHA-256 do arquivo extraído: 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35.
-- Inclui uiautomation 0.25.2 como path dependency local, uiautomation_derive 0.7.10 e windows/windows-core 0.62.2.
-- Ainda não foi versionado; o branch usa lock antigo. Após encerrar #2022/#2023, comitar exatamente o arquivo gerado pelo Cargo e remover o bootstrap/upload de lock e coleta diagnóstica do antigo uiautomation 0.25.1 do workflow. Nunca editar Cargo.lock manualmente.
-
-## Revisão estática pendente
-
-1. enumerate_windows detecta uma janela adicional além de max_windows, interrompe, mas devolve os primeiros N sem indicar truncamento. Corrigir para LimitExceeded explícito e adicionar teste.
-2. A fixture live não garante que a janela Capri contém password control; criar fixture positiva ou manter o AC de redaction NOT_VERIFIED.
-3. Revisar explicitamente a política sobre unsafe interno da dependência vendorizada.
-
-## Governança e estado da missão
-
-- M0013: IN_PROGRESS, 0/6 AC PASS; 6/6 NOT_VERIFIED.
-- Cargo local: NÃO EXECUTADO; workspace/toolchain não montado neste ambiente.
-- Não alterar main, não mesclar, não promover PR Draft para Ready, não reabrir missões concluídas.
+M0013: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Cargo local tests NÃO EXECUTADOS. M0003/M0004/M0009 DONE; M0012 não é dependência.
