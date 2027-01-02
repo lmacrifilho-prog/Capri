@@ -264,6 +264,17 @@ fn inspect_window(
     Ok(inspection)
 }
 
+fn read_element_labels(
+    is_password: bool,
+    read_labels: impl FnOnce() -> Result<(Option<String>, Option<String>), DesktopAdapterFailure>,
+) -> Result<(Option<String>, Option<String>), DesktopAdapterFailure> {
+    if is_password {
+        return Ok((None, None));
+    }
+
+    read_labels()
+}
+
 fn inspect_element(
     walker: &UITreeWalker,
     element: &UIElement,
@@ -292,20 +303,18 @@ fn inspect_element(
     let is_password = element
         .is_password()
         .map_err(|error| map_uia_error_at("UIElement::is_password", error))?;
-    let (automation_id, accessible_name) = if is_password {
-        (None, None)
-    } else {
+    let (automation_id, accessible_name) = read_element_labels(is_password, || {
         let automation_id = element
             .get_automation_id()
             .map_err(|error| map_uia_error_at("UIElement::get_automation_id", error))?;
         let accessible_name = element
             .get_name()
             .map_err(|error| map_uia_error_at("UIElement::get_name", error))?;
-        (
+        Ok((
             bounded_text(&automation_id, MAX_LABEL_BYTES),
             bounded_text(&accessible_name, MAX_LABEL_BYTES),
-        )
-    };
+        ))
+    })?;
 
     let bounds = observed_element_bounds(element)?;
     let is_offscreen = element
@@ -667,6 +676,41 @@ mod tests {
             map_uia_error(uiautomation::Error::new(E_ACCESSDENIED, "denied")),
             DesktopAdapterFailure::AccessDenied
         );
+    }
+
+    #[test]
+    fn password_elements_skip_sensitive_label_provider_calls() {
+        let mut provider_calls = 0;
+        let labels = read_element_labels(true, || {
+            provider_calls += 1;
+            Err(DesktopAdapterFailure::AccessDenied)
+        })
+        .unwrap();
+
+        assert_eq!(labels, (None, None));
+        assert_eq!(provider_calls, 0);
+    }
+
+    #[test]
+    fn non_password_elements_read_sensitive_labels() {
+        let mut provider_calls = 0;
+        let labels = read_element_labels(false, || {
+            provider_calls += 1;
+            Ok((
+                Some("automation-id".to_owned()),
+                Some("accessible label".to_owned()),
+            ))
+        })
+        .unwrap();
+
+        assert_eq!(
+            labels,
+            (
+                Some("automation-id".to_owned()),
+                Some("accessible label".to_owned())
+            )
+        );
+        assert_eq!(provider_calls, 1);
     }
 
     #[test]
