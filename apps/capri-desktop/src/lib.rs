@@ -900,6 +900,14 @@ struct CapriRootView {
     focused_route: Option<AppRoute>,
 }
 
+impl Drop for CapriRootView {
+    fn drop(&mut self) {
+        if let Some(context) = self.computer_use_observation_context.take() {
+            context.cancel();
+        }
+    }
+}
+
 impl CapriRootView {
     /// Cria a view e prepara a ordem de foco dos itens de navegação.
     pub fn new(mut runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
