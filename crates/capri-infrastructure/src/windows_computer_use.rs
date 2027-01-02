@@ -500,6 +500,23 @@ fn bounded_bgra_layout(
     Ok((stride_bytes, byte_len))
 }
 
+/// Conservatively validates the Win32 outer rectangle before starting a WGC
+/// session. The content frame is independently checked in the frame callback.
+fn bounded_window_rect_layout(
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    max_frame_bytes: usize,
+) -> Result<(u32, u32, u32, usize), DesktopAdapterFailure> {
+    let width = u32::try_from(i64::from(right) - i64::from(left))
+        .map_err(|_| DesktopAdapterFailure::LimitExceeded)?;
+    let height = u32::try_from(i64::from(bottom) - i64::from(top))
+        .map_err(|_| DesktopAdapterFailure::LimitExceeded)?;
+    let (stride_bytes, byte_len) = bounded_bgra_layout(width, height, max_frame_bytes)?;
+    Ok((width, height, stride_bytes, byte_len))
+}
+
 fn pack_bgra_rows(
     raw_buffer: &[u8],
     height: u32,
@@ -611,6 +628,16 @@ fn capture_one_frame(
 
     let (frame_sender, frame_receiver) = mpsc::sync_channel(1);
     let item = WgcWindow::from_raw_hwnd(raw_hwnd as *mut c_void);
+    let bounds = item
+        .rect()
+        .map_err(|_| DesktopAdapterFailure::TargetChanged)?;
+    let _preflight_layout = bounded_window_rect_layout(
+        bounds.left,
+        bounds.top,
+        bounds.right,
+        bounds.bottom,
+        limits.max_frame_bytes(),
+    )?;
     let settings = WgcSettings::new(
         item,
         CursorCaptureSettings::WithoutCursor,
@@ -1134,7 +1161,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Requires a live visible Capri window; run via test-window-lifecycle.ps1 -UiaReadOnlySmoke."]
+    #[ignore = "Requires a live visible Capri window; run via test-window-lifecycle.ps1 -WgcCaptureSmoke."]
     fn live_uia_inspection_reads_target_pid_without_side_effects() {
         let pid = std::env::var("CAPRI_UIA_SMOKE_PID")
             .expect("CAPRI_UIA_SMOKE_PID must identify the live Capri fixture")
@@ -1202,6 +1229,26 @@ mod tests {
         );
         assert_eq!(
             bounded_bgra_layout(16_385, 1, HARD_MAX_FRAME_BYTES),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+    }
+
+    #[test]
+    fn bounded_window_rect_layout_rejects_invalid_and_oversized_rectangles() {
+        assert_eq!(
+            bounded_window_rect_layout(0, 0, 10, 20, 800),
+            Ok((10, 20, 40, 800))
+        );
+        assert_eq!(
+            bounded_window_rect_layout(0, 0, 10, 20, 799),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+        assert_eq!(
+            bounded_window_rect_layout(10, 0, 0, 20, 800),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+        assert_eq!(
+            bounded_window_rect_layout(0, 0, 20_000, 20_000, HARD_MAX_FRAME_BYTES),
             Err(DesktopAdapterFailure::LimitExceeded)
         );
     }

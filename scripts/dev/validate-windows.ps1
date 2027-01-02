@@ -197,28 +197,9 @@ try {
     if (-not (Test-Path $windowSmokeScript)) {
         throw "Smoke test de janela nativa não encontrado: $windowSmokeScript"
     }
-    $previousWgcPolicy = [Environment]::GetEnvironmentVariable("CAPRI_CI_EXPECT_WGC_UNSUPPORTED", "Process")
-    $server2022WgcCapabilityProbe = (
-        $os.ProductName -eq "Windows Server 2022 Datacenter" -and
-        $os.CurrentBuildNumber -eq "20348" -and
-        $env:ImageOS -eq "win22"
-    )
-    try {
-        # This hosted Server 2022 image can report GraphicsCaptureSession.IsSupported() = false.
-        # Accept only that explicit capability result here; the interactive Windows 11 job
-        # does not set this policy and must produce a real live BGRA frame.
-        if ($server2022WgcCapabilityProbe) {
-            [Environment]::SetEnvironmentVariable("CAPRI_CI_EXPECT_WGC_UNSUPPORTED", "1", "Process")
-            Write-Host "WGC policy: accept explicit Unsupported on the verified Windows Server 2022 runner; Windows 11 live capture remains required."
-        }
-        else {
-            [Environment]::SetEnvironmentVariable("CAPRI_CI_EXPECT_WGC_UNSUPPORTED", $null, "Process")
-        }
-        & $windowSmokeScript -ExecutablePath $desktopExecutable -UiaReadOnlySmoke -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target
-    }
-    finally {
-        [Environment]::SetEnvironmentVariable("CAPRI_CI_EXPECT_WGC_UNSUPPORTED", $previousWgcPolicy, "Process")
-    }
+    # Windows Server x64 is the non-interactive CI image: run the live read-only
+    # UIA observer here, but reserve Graphics Capture for the Windows 11 desktop job.
+    & $windowSmokeScript -ExecutablePath $desktopExecutable -UiaReadOnlySmoke -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target
 }
 finally {
     Pop-Location

@@ -79,23 +79,22 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $registryRoot = Join-Path $env:USERPROFILE ".cargo\registry\src"
-          $source = Get-ChildItem -Path $registryRoot -Directory -Recurse -Filter "uiautomation-0.25.1" | Select-Object -First 1
-          if ($null -eq $source) {
-            Write-Host "uiautomation 0.25.1 source not present in the Cargo registry cache."
-            exit 0
+          $source = Join-Path $PWD "vendor\uiautomation"
+          if (-not (Test-Path -LiteralPath $source -PathType Container)) {
+            throw "Vendored UI Automation source 0.25.2 is missing."
           }
-          $destination = Join-Path $env:RUNNER_TEMP "capri-uiautomation-0.25.1"
+          $destination = Join-Path $env:RUNNER_TEMP "capri-uiautomation-0.25.2"
           if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force }
-          Copy-Item -LiteralPath $source.FullName -Destination $destination -Recurse -Force
-          Write-Host ("Prepared upstream source from " + $source.FullName)
+          New-Item -ItemType Directory -Path $destination -Force | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $destination -Recurse -Force
+          Write-Host ("Prepared vendored UI Automation 0.25.2 source from " + $source)
 
       - name: Upload UI Automation dependency source for vendor patch
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: capri-uiautomation-source-0.25.1-${{ github.run_id }}
-          path: ${{ runner.temp }}\capri-uiautomation-0.25.1
+          name: capri-uiautomation-source-0.25.2-${{ github.run_id }}
+          path: ${{ runner.temp }}\capri-uiautomation-0.25.2
           if-no-files-found: warn
           retention-days: 7
 
@@ -168,14 +167,17 @@ jobs:
           cargo +1.100.1 build --workspace --release --locked --target $target --features "capri-desktop/ci-skill-review-smoke capri-desktop/ci-agent-recovery-smoke"
           if ($LASTEXITCODE -ne 0) { throw "cargo build release falhou." }
 
-      - name: Capture the Capri window on the Windows 11 desktop and close it
+      - name: Run isolated read-only UIA/WGC smoke and separate desktop screenshots
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
-          $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
           $cargoPath = (Get-Command cargo -ErrorAction Stop).Source
-          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -UiaReadOnlySmoke -CargoPath $cargoPath -RustToolchain "1.100.1" -Target "x86_64-pc-windows-msvc"
+          # Observer process has no screenshot path, Tab/Enter navigation, or input harness.
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -UiaReadOnlySmoke -WgcCaptureSmoke -CargoPath $cargoPath -RustToolchain "1.100.1" -Target "x86_64-pc-windows-msvc"
+          # Screenshot/navigation probes run only in separate Capri processes.
+          $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
           $agentRecoveryShot = Join-Path $env:RUNNER_TEMP "capri-agents-recovery-windows11-arm64.png"

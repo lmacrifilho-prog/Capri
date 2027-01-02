@@ -11,6 +11,7 @@ param(
     [switch]$SkillReview,
     [switch]$AgentRecovery,
     [switch]$UiaReadOnlySmoke,
+    [switch]$WgcCaptureSmoke,
     [string]$CargoPath = "",
     [string]$RustToolchain = "1.100.1",
     [string]$Target = "x86_64-pc-windows-msvc"
@@ -266,25 +267,30 @@ try {
 
     Write-Host ("PASS: visible native HWND found. PID={0}; HWND=0x{1:X}" -f $process.Id, $windowHandle.ToInt64())
 
-    if ($UiaReadOnlySmoke) {
+    if ($UiaReadOnlySmoke -or $WgcCaptureSmoke) {
         if ([string]::IsNullOrWhiteSpace($CargoPath) -or -not (Test-Path -LiteralPath $CargoPath -PathType Leaf)) {
-            throw "UiaReadOnlySmoke requires a valid CargoPath."
+            throw "Read-only observation smoke requires a valid CargoPath."
         }
         $previousUiaPid = [Environment]::GetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", "Process")
         try {
             [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $process.Id.ToString(), "Process")
-            Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
-            & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
-            if ($LASTEXITCODE -ne 0) {
-                throw "Live UIA read-only inspection test failed."
+            if ($UiaReadOnlySmoke) {
+                Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Live UIA read-only inspection test failed."
+                }
+                Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
             }
-            Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
 
-            & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
-            if ($LASTEXITCODE -ne 0) {
-                throw "Live bounded Windows Graphics Capture test failed."
+            if ($WgcCaptureSmoke) {
+                Write-Host ("Running bounded WGC capture smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Live bounded Windows Graphics Capture test failed."
+                }
+                Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
             }
-            Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
         }
         finally {
             [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $previousUiaPid, "Process")

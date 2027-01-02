@@ -316,3 +316,14 @@ Reconsultar runs #2036/#2037 no SHA `937aa427...`; concluir a avaliação dos jo
 - CI #2060 ainda estava in_progress por causa do job Windows x64; #2059 push também continuava no job x64. Não declarar CI global verde.
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED até as evidências individuais e a revisão final dos ACs.
 - Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.
+
+
+## Execução adicional — CI #2064/#2065 e correção da matriz WGC (2027-01-02)
+
+- HEAD validado: d447cdb3913dedd0d87ebe8a7ccb718f1add24d0; PR #42 aberta/Draft; main inalterada.
+- #2065 Windows 11 GUI: SUCCESS. Cargo check, fmt, Clippy, testes workspace e build Release passaram. UIA vivo observou 19 elementos e WGC capturou 1026×752 BGRA8 (3.086.208 bytes). Testes de screenshot, resize/DPI e shutdown também passaram. Artefato: 18469855207.
+- #2064 x64 push e #2065 x64 PR: FAILURE no smoke WGC ao vivo. O runner Server 2022 reportou CaptureOptionUnsupported (não ausência geral da API). Isso é incompatibilidade de opções no runner não interativo, não motivo para relaxar as opções de privacidade.
+- Próximo incremento separa UIA e WGC: Server 2022 executa UIA somente; Windows 11 executa UIA e WGC real no mesmo processo observer, sem screenshot/navigation harness. Screenshots e navegação ficam em processos separados.
+- Artefato vendor corrigido para copiar fonte vendor/uiautomation 0.25.2.
+- R10 corrigido e validado em #2065. R7 lockfile versionado, R9 supply-chain transitive audit, R11 limite interno de resize FramePool permanecem abertos.
+- Critérios aprovados: 0/6; não verificados: 6/6; estado IN_PROGRESS. Os novos arquivos de workflow/scripts ainda precisam de nova CI.

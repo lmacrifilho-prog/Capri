@@ -381,7 +381,7 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 | M0013-R7 | OPEN — VERSIONED LOCKFILE NOT RECONCILED | O lockfile versionado não foi atualizado para o grafo atual. O artefato #2051 contém a saída Cargo gerada para a captura WGC, mas precisa ser comparado/reproduzido antes de versionar; não editar manualmente checksums ou versões. |
 | M0013-R8 | MITIGATED — MARKDOWN PATH FILTER UPDATED | Workflow exclui Markdown dos gatilhos push/PR; #2052/#2053 são execução de código, não das atualizações Markdown-only. Preservar o gate de CI. |
 | M0013-R9 | OPEN — NEW DEPENDENCY SUPPLY-CHAIN REVIEW | `windows-capture = 2.1.0` é pinned e declara MIT, mas acrescenta transitivas e bindings Windows `0.101.x`, coexistindo com `0.62.x` e `0.61.x`. Auditoria completa de licença/transitivas/manutenção/advisories/SBOM ainda não foi concluída. |
-| M0013-R10 | OPEN — WGC NO-PADDING COPY PATH | `as_nopadding_buffer(&mut Vec)` pode retornar o slice bruto sem preencher o vetor destino quando não há padding. A função usa depois esse vetor como pixels do `CapturedFrame`; implementar cópia explícita de rows com checked arithmetic e testes no-padding, padded e truncado. |
+| M0013-R10 | CLOSED — WGC NO-PADDING COPY PATH | Corrigido por cópia explícita de linhas em pack_bgra_rows, com checked arithmetic, validação de row pitch/buffer e testes tight, padded e truncated. Os testes do workspace e o smoke WGC ao vivo passaram em #2065 no Windows 11. |
 
 **Regra vigente:** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. O código WGC, a compilação parcial e a execução de CI em andamento não constituem evidência de aceitação.
 
@@ -393,3 +393,19 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - UIA vivo: 19 elementos no alvo; WGC vivo: 1 frame 1026×752 BGRA8. Ambos os testes ignorados foram explicitamente executados e passaram. Artefato 18468416908.
 - R10 corrigido e validado; R2, R7 e R9 permanecem abertos. M0013 permanece 0/6 AC PASS, 6/6 NOT_VERIFIED.
 - Próximos gates: terminar os dois jobs x64; revisar logs do guard de arquitetura e do smoke completo; versionar o lockfile gerado por Cargo por meio de mudança controlada; concluir auditoria de dependências; depois elaborar evidência individual AC-M0013-01..06. Não alterar main, não mesclar e não promover Draft.
+
+
+## M0013 — atualização técnica pós CI #2064/#2065 (2027-01-02)
+
+| ID | Estado atual | Evidência e pendência |
+|---|---|---|
+| M0013-R1 | OPEN — LIVE CAPTURE VALIDATION PARTIAL | #2065 Windows 11 passou em build, teste e smoke vivo UIA/WGC; UIA observou 19 elementos e WGC devolveu um frame 1026×752 BGRA8 (3.086.208 bytes). #2064/#2065 x64 falharam porque o teste WGC era executado também no Windows Server 2022 e as opções obrigatórias retornaram CaptureOptionUnsupported. A correção preparada separa UIA (Server 2022) de WGC (Windows 11); ainda requer CI posterior. |
+| M0013-R2 | OPEN — READ-ONLY PROCESS ISOLATION PENDING | #2065 executou UIA/WGC sem input pelo adapter, mas o mesmo processo de harness executava depois navegação Tab/Enter para screenshots. O workflow revisto separa o processo de observação de screenshots/navegação; ainda precisa executar em CI. |
+| M0013-R5 | MITIGATED IN CODE — REAL PASSWORD FIXTURE PENDING | Status password precede getters de AutomationId/Name; domínio recusa snapshots password que exponham labels. Falta fixture real de controle password na janela. |
+| M0013-R6 | MITIGATED IN CODE — REVALIDATE NEXT CI | Guard verifica ausência de módulos UIA input e 32 métodos mutáveis/foco/eventos compilados fora. Vendor contém unsafe COM upstream; crates Capri first-party proíbem unsafe. |
+| M0013-R7 | OPEN — VERSIONED CARGO.LOCK PENDING | Cinco artefatos Cargo reproduziram 169346 bytes e SHA-256 0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267. Cargo.lock versionado ainda não inclui o grafo atual; atualizar e validar --locked. |
+| M0013-R9 | OPEN — TRANSITIVE SUPPLY-CHAIN AUDIT INCOMPLETE | windows-capture 2.1.0 declara MIT e não tinha advisory publicado consultado; bindings windows-* 0.101, parking_lot, rayon e thiserror exigem verificação transitiva/licenças e SBOM completos. |
+| M0013-R10 | CLOSED — NO-PADDING COPY FIX VALIDATED | Cópia row-by-row com checked arithmetic e testes tight/padded/truncated passou em #2065 Windows 11 e no smoke WGC ao vivo. |
+| M0013-R11 | OPEN — INTERNAL WGC FRAME-POOL RESIZE BOUND NOT PROVEN | Preflight de HWND valida dimensões iniciais e o callback limita frame BGRA entregue. A dependência windows-capture 2.1.0 recria internamente o FramePool quando ContentSize muda, antes do callback; resize concorrente pode alocar superfície D3D além do orçamento. Preflight não impõe limite rígido de alocação GPU; exigir teste de resize/controlar a recriação antes de fechar. |
+
+M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. CI #2064/#2065: GUI #2065 SUCCESS, x64 dos dois runs FAILURE por opção WGC indisponível no Server 2022. Não classificar falha de ambiente como sucesso; WGC será validado somente no job Windows 11.

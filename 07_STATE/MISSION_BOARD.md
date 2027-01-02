@@ -386,3 +386,14 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - O defeito R10 da cópia BGRA sem padding está corrigido: helper row-by-row com checked arithmetic, validação do row pitch/buffer e testes de entrada tight, padded e truncated; unitários e live WGC passaram. Estado: CLOSED.
 - R1 permanece OPEN até validação x64 e conclusão da integração/capability; R2 permanece OPEN até relatório direto de ausência de side effects; R7 continua OPEN até versão lockfile; R9 continua OPEN até revisão completa de dependências.
 - Estado da missão: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.
+
+
+## M0013 — atualização após CI #2064/#2065 (2027-01-02)
+
+- HEAD de código: d447cdb3913dedd0d87ebe8a7ccb718f1add24d0; PR #42 aberta/Draft. main inalterada: 4940282a88f95b113654cf379df26d96cdd484f2.
+- CI #2065 Windows 11 ARM64: SUCCESS. Build, Clippy, fmt, testes e smoke vivo UIA/WGC passaram; UIA observou 19 elementos e WGC devolveu frame 1026×752 BGRA8 (3.086.208 bytes). Screenshot/resize/DPI e encerramento limpo também passaram. Artefato GUI 18469855207.
+- CI #2064 e job x64 de #2065: FAILURE porque o runner Windows Server 2022 executou WGC e a API recusou opções obrigatórias (CaptureOptionUnsupported). Não houve falha de Rust compile, Clippy ou testes workspace antes do smoke.
+- Corrigir divisão de ambiente: x64 Server 2022 executa UIA somente; Windows 11 executa UIA+WGC num processo sem screenshot/input harness e navegação/screenshots em processos separados.
+- Workflow corrige coleta do vendor UIA para copiar vendor/uiautomation 0.25.2, não procurar cache 0.25.1.
+- R10 fechado. R7 permanece aberto até versionar Cargo.lock e validar --locked; R9 supply chain transitive audit aberta; R11 aberto por recriação interna do WGC FramePool em resize.
+- M0013 continua IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Nenhuma alteração em main, merge ou promoção da PR.
