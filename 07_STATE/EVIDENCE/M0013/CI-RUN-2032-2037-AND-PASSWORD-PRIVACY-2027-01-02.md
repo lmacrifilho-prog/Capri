@@ -32,11 +32,10 @@
 
 ## Validação do HEAD atual
 
-- Push CI #2036 / run `53299144778`, evento `push`, HEAD `937aa427aaa58be6f7bf734490a22241911d36e8`: em andamento na última consulta. Job x64 estava na validação completa; job GUI foi skipped pelo evento push. Não classificar como CI integral.
-- PR CI #2037 / run `53299149519`, evento `pull_request`, mesmo HEAD: em andamento na última consulta.
-  - Windows x64: bootstrap do Cargo.lock passou; geração/upload do lock e preparação/upload da fonte UIA passaram; etapa de validação completa estava em execução.
-  - Windows 11 GUI: setup, checkout, toolchain e configuração do cross-linker passaram; etapa de build/test estava em execução.
-- Estado final dos runs #2036/#2037: **NOT_VERIFIED até consulta posterior**. Nenhum PASS/FAIL foi observado para esses runs no momento deste registro.
+- Push CI #2036 / run `53299144778`, evento `push`, HEAD `937aa427aaa58be6f7bf734490a22241911d36e8`: continuava em andamento na última consulta; job x64 na validação completa, GUI skipped por evento push.
+- PR CI #2037 / run `53299149519`, evento `pull_request`, mesmo HEAD: tentativa 1 terminou `cancelled`. Os dois jobs foram interrompidos enquanto compilavam dependências/workspace; os logs mostram `The operation was canceled`, sem erro de compilador identificado. O step de captura GUI foi skipped e o upload reportou ausência de arquivos como efeito secundário.
+- A tentativa 2 foi iniciada por rerun do job GUI: novo job Windows 11 ID `165062815702` estava `in_progress`; o job x64 da tentativa 2 (`165062817358`) continuava `cancelled`, pois a reexecução desse job foi rejeitada enquanto o run já estava em andamento. Acompanhar o job GUI e depois reexecutar o x64 cancelado apenas se a execução push #2036 não concluir a validação equivalente.
+- Nenhuma validação de workspace, teste novo ou smoke final do HEAD `937aa42` foi concluído até este registro. Não classificar #2037 attempt 1 como FAIL de código nem como PASS.
 - Testes Cargo locais: NÃO EXECUTADOS; o workspace não foi montado neste ambiente e `cargo` não está instalado aqui. A validação relevante deve vir dos runs Windows no SHA exato.
 - O live UIA smoke está incluído no job Windows 11 PR; o smoke completo de #2033 passou em HEAD anterior. Não confundir isso com comprovação de captura de tela pelo adapter.
 
