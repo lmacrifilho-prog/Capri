@@ -101,3 +101,18 @@ M0013 — Computer Use — inspeção estritamente somente leitura: **IN_PROGRES
 - SBOM CycloneDX 1.5 do HEAD #5180eef: 33 componentes, 34 dependency nodes, 57 edges, sem refs não resolvidas ou duplicadas. Escopo limitado ao subgrafo `windows-capture 2.1.0`; licenças ausentes e `cargo-audit` não executado. R9 permanece OPEN.
 - Riscos abertos: R5 fixture password, R7 atualizar o Cargo.lock com o artefato exato gerado pelo Cargo e retirar bootstrap temporário para usar lock versionado com `--locked`, R9 auditoria completa e SBOM de workspace, R11 `FramePool::Recreate` antes do callback. CR-0001 continua PROPOSED, sem aprovação para vendor/fork ou alteração de backend WGC.
 - Próximos passos: concluir e inspecionar #2107/#2108; obter o artefato Cargo.lock somente após conclusão; depois tratar R7; construir testes GPUI de teardown e provas AC-01/AC-04 sem ampliar capability; completar R5/R9; só retomar R11 após aprovação explícita da CR-0001.
+
+
+---
+
+## Correção de continuidade — resultado CI #2121 (2027-01-02)
+
+Este bloco substitui qualquer snapshot anterior que indique HEAD de código `5180eef` ou CI #2107/#2108 em andamento.
+- HEAD de código validado: `23eeb3d99b6cb2f47d4d1cb0bb0f19d53df6ede8`.
+- Runs: #2120 / `53319410787` push SUCCESS; #2121 / `53319415178` PR 2/2 SUCCESS.
+- PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; `main` inalterada `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Desktop GPUI 32/32; clear, route exit e root-view destruction cancellation passaram. UIA live 19 elementos; WGC live frame 1026×752 BGRA8; observador separado de screenshots/navegação e sem input.
+- M0013 permanece 4/6 PASS, 2/6 NOT_VERIFIED. AC-01 precisa fingerprint/event log independente; AC-04 precisa instrumentação de ausência de persistência/log/store/egress.
+- R5 (password fixture), R7 (lockfile versionado), R9 (auditoria transitiva) e R11 (WGC FramePool) continuam OPEN. CR-0001 PROPOSED e sem aprovação; não alterar backend WGC.
+- Próximo passo: baixar/localizar o artefato Cargo.lock gerado pela CI #2121 (ou #2120), conferir byte count/SHA-256 e então validar lock versionado com `--locked`. Não editar checksum/versões manualmente.
+- Relatório e handoff: `07_STATE/EVIDENCE/M0013/CI-RUN-2120-2121-2027-01-02.md`, `07_STATE/HANDOFFS/HANDOFF_M0013_CI_2121_2027-01-02.md`.
