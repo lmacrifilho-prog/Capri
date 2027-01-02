@@ -337,3 +337,13 @@
 - Um guard PowerShell de arquitetura está preparado para verificar que módulos de input não sejam exportados e que os 27 métodos mutáveis/foco/eventos continuem compilados fora; a validação do guard depende de commit e CI posterior.
 - O vendor contém `unsafe` interno de COM herdado do upstream; os crates Capri mantêm `forbid(unsafe_code)`. Não descrever o repositório inteiro como sem `unsafe`; manter a dependência isolada e revisada.
 - Testes Cargo locais NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, **0/6 AC PASS, 6/6 NOT_VERIFIED**.
+
+## Estado operacional — evidência GUI CI #2016 (2027-01-01)
+
+- HEAD de código: \`ef22da26320a66c538889427577f93fc976c091a\`; branch de trabalho \`mission/M0013-uia-read-only-inspection\`.
+- CI #2016 job Windows 11 GUI SUCCESS: fmt, Clippy \`-D warnings\`, workspace tests e build Release passaram. Foram reportados 311 testes e 0 falhas.
+- Smoke do Windows 11 capturou shell, revisão Skills e recuperação Agents; resize/DPI e fechamento limpo passaram. Artefato: \`capri-windows11-desktop-53221723984\`, ID 18434457735.
+- Job x64 separado continuava em execução na consulta. #2015 push também ainda não concluído. Não declarar o run completo verde.
+- M0013 permanece \`IN_PROGRESS\`, 0/6 AC PASS, 6/6 NOT_VERIFIED: o smoke GUI não chama o serviço UIA Computer Use; a captura do adapter continua \`Unsupported\`.
+- Foreground activation foi negada no runner; o script capturou o HWND validado com PrintWindow. Registrar a limitação sem convertê-la em PASS de ativação.
+- \`main\` permanece \`4940282a88f95b113654cf379df26d96cdd484f2\`; nenhuma mesclagem realizada.

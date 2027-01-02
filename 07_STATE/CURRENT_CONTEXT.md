@@ -195,3 +195,14 @@ Atualizado em 2027-01-01 (America/Sao_Paulo). Repositório: https://github.com/l
 - Um guard PowerShell de arquitetura está preparado para verificar que módulos de input não sejam exportados e que os 27 métodos mutáveis/foco/eventos continuem compilados fora; a validação do guard depende de commit e CI posterior.
 - O vendor contém `unsafe` interno de COM herdado do upstream; os crates Capri mantêm `forbid(unsafe_code)`. Não descrever o repositório inteiro como sem `unsafe`; manter a dependência isolada e revisada.
 - Testes Cargo locais NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, **0/6 AC PASS, 6/6 NOT_VERIFIED**.
+
+## Continuidade atual — CI #2015/#2016 (2027-01-01)
+
+- Repositório exclusivo: \`lmacrifilho-prog/Capri\`; branch \`mission/M0013-uia-read-only-inspection\`; HEAD \`ef22da26320a66c538889427577f93fc976c091a\`; \`main\` \`4940282a88f95b113654cf379df26d96cdd484f2\`.
+- PR #42 continua Draft, base \`mission/M0013-computer-use-read-only-isolated\`.
+- #2016 GUI job SUCCESS em Windows 11 ARM64: fmt, Clippy, workspace tests (311 passed / 0 failed), Release build, criação/resize/captura/fechamento do shell e duas fixtures passaram.
+- Artefato de evidência: 18434457735; nome \`capri-windows11-desktop-53221723984\`.
+- Job x64 na #2016 e run #2015 ainda estavam em validação na última consulta. Buscar logs/conclusão antes de declarar CI completa.
+- Runner não concedeu foreground activation; \`PrintWindow\` capturou o HWND confirmado. A script fixture não aciona approval/deny/resume em Skills/Agents.
+- Limitação funcional permanece: \`capture_window\` é \`Unsupported\`; smoke não exercita a API UIA de Computer Use contra janela externa. M0013 = 0/6 PASS; 6/6 NOT_VERIFIED.
+- Próximo passo: esperar o job x64 completar, corrigir somente falhas observadas e ampliar o guard estático para os cinco métodos UIA já sob \`#[cfg(any())]\` que ainda não estavam enumerados: \`get_focused_element\`, \`get_focused_element_build_cache\`, \`get_pattern\`, \`get_cached_pattern\`, \`process_id\`. Não tocar \`main\`/merge.

@@ -262,3 +262,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - CI #2008 / SHA `09bf32d`: falhou 2/2 no mesmo `cargo fmt --all`, com diffs em `vendor/uiautomation/src/variants.rs`; o job GUI não chegou à captura de screenshot.
 - Commit `aa14cb3ff65a9b2775b74bcb0c5f30564636d9a8` adicionou `#[rustfmt::skip]` aos módulos do vendor para preservar o conteúdo upstream. CI #2009 (push, run `53220501018`) e #2010 (PR, run `53220506364`) estavam em andamento nesse SHA; os jobs ainda não haviam concluído.
 - Estado permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. Testes Cargo locais não executados; workspace não montado.
+
+## Relatório de execução — CI #2016 / smoke GUI Windows 11 (2027-01-01)
+
+- Snapshot: \`ef22da26320a66c538889427577f93fc976c091a\`; PR #42 continua Draft.
+- Job Windows 11 Enterprise desktop / native GUI smoke (ID 164813770539) concluiu SUCCESS no run #2016. Comandos de fmt, Clippy \`-D warnings\`, testes workspace e build Release passaram.
+- Testes reportados: Application 134, Desktop lib 29, Desktop main 2, Domain 47, Infrastructure 98, \`skill_catalog_import\` 1 — total 311 passed / 0 failed.
+- Capturas e ciclo de vida passaram nos cenários shell, Skills review e Agents recovery; resize/DPI e saída limpa ExitCode=0 foram verificados. Artefato 18434457735.
+- Limitação do runner: foreground activation não foi concedida; o script confirmou HWND e obteve capturas via PrintWindow. Nenhum controle de aprovação/rejeição/retomada foi ativado no cenário Skills/Agents.
+- O job independente Windows x64 da #2016 ainda estava \`in_progress\` na consulta; run #2015 de push também não tinha conclusão. Não declarar CI global verde.
+- Este smoke não invoca o serviço UIA Computer Use para inspecionar janela externa. \`capture_window\` permanece \`Unsupported\`; sem evidência end-to-end para os ACs da missão.
+- Critérios aprovados: **0/6**. Reprovados: 0. Não verificados: **6/6**. Estado: \`IN_PROGRESS\`.
+- Evidência detalhada: \`07_STATE/EVIDENCE/M0013/CI-RUN-2015-2016-WINDOWS-2027-01-01.md\`.
