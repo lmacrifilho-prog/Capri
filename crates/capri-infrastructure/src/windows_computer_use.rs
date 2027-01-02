@@ -1184,7 +1184,7 @@ mod tests {
 
         let mut inspected_windows = 0usize;
         let mut password_controls = 0usize;
-        for target in targets {
+        for target in &targets {
             let inspection = adapter
                 .inspect_window(target.target_id(), limits, &context)
                 .expect("UIA must inspect the native password fixture without input");
@@ -1210,6 +1210,34 @@ mod tests {
             password_controls > 0,
             "the live Win32 ES_PASSWORD edit control must be reported as a password element"
         );
+
+        if std::env::var("CAPRI_UIA_PASSWORD_FIXTURE_WGC_SMOKE")
+            .map(|value| value == "1")
+            .unwrap_or(false)
+        {
+            let target = targets[0];
+            let frame = adapter
+                .capture_window(target.target_id(), limits, &context)
+                .expect("WGC must capture the same bounded native password fixture");
+            assert!(frame.width() > 0);
+            assert!(frame.height() > 0);
+            assert_eq!(frame.pixel_format(), PixelFormat::Bgra8);
+            assert_eq!(frame.stride_bytes(), frame.width() * 4);
+            assert_eq!(
+                frame.byte_len(),
+                (frame.stride_bytes() as usize) * (frame.height() as usize)
+            );
+            assert!(frame.byte_len() > 0);
+            assert!(frame.byte_len() <= limits.max_frame_bytes());
+            assert!(frame.captured_at_ms() > 0);
+            println!(
+                "PASS: password fixture WGC returned one {}x{} bounded BGRA frame ({} bytes).",
+                frame.width(),
+                frame.height(),
+                frame.byte_len()
+            );
+        }
+
         println!(
             "PASS: live UIA password fixture inspected {inspected_windows} window(s) and redacted {password_controls} password control(s); no input APIs were invoked."
         );
