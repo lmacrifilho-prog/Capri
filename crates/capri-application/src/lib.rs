@@ -1530,9 +1530,11 @@ mod tests {
     }
 
     #[test]
-    fn desktop_observer_is_optional_until_explicitly_composed() {
-        let runtime = ApplicationRuntime::start();
+    fn desktop_observer_is_optional_and_independent_of_provider_storage() {
+        let runtime = ApplicationRuntime::with_provider_profile_storage_unavailable();
         assert!(runtime.read_only_desktop_service().is_none());
+
+        // Computer Use does not depend on a configured provider-profile database.
         let runtime = runtime.with_read_only_desktop_port(EmptyReadOnlyDesktopPort);
         assert!(runtime.read_only_desktop_service().is_some());
     }

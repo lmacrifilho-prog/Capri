@@ -900,6 +900,14 @@ struct CapriRootView {
     focused_route: Option<AppRoute>,
 }
 
+impl Drop for CapriRootView {
+    fn drop(&mut self) {
+        if let Some(context) = self.computer_use_observation_context.take() {
+            context.cancel();
+        }
+    }
+}
+
 impl CapriRootView {
     /// Cria a view e prepara a ordem de foco dos itens de navegação.
     pub fn new(mut runtime: ApplicationRuntime, cx: &mut Context<Self>) -> Self {
@@ -7166,6 +7174,57 @@ mod tests {
 
         window.simulate_keystrokes("space enter");
         assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
+    }
+
+    #[gpui::test]
+    fn leaving_computer_use_route_cancels_pending_observation_and_invalidates_result(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+
+        view.update_in(cx, |view, _window, cx| {
+            view.active_route = AppRoute::ComputerUse;
+            view.computer_use_observation_context = Some(context.clone());
+            view.computer_use_request_id = 11;
+            view.select_route(AppRoute::Overview, cx);
+        });
+
+        assert!(context.is_cancelled());
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.computer_use_request_id),
+            12
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.active_route),
+            AppRoute::Overview
+        );
+    }
+
+    #[gpui::test]
+    fn closing_computer_use_window_cancels_pending_observation_context(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+
+        view.update_in(cx, |view, _window, _cx| {
+            view.active_route = AppRoute::ComputerUse;
+            view.computer_use_observation_context = Some(context.clone());
+            view.computer_use_request_id = 19;
+        });
+
+        // Release the entity handle, then close the owning GPUI window so the root view is dropped.
+        drop(view);
+        cx.update(|window, _app| window.remove_window());
+        cx.run_until_parked();
+
+        assert!(
+            context.is_cancelled(),
+            "destroying the GPUI root view must cancel its pending UIA observation"
+        );
     }
 }
 

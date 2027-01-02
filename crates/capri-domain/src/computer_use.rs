@@ -8,6 +8,13 @@ use std::collections::BTreeSet;
 use std::fmt;
 use zeroize::Zeroize;
 
+/// Best-effort zeroization for optional user-visible strings collected from UIA.
+fn zeroize_optional_string(value: &mut Option<String>) {
+    if let Some(value) = value.as_mut() {
+        value.zeroize();
+    }
+}
+
 pub const HARD_MAX_WINDOWS: usize = 128;
 pub const HARD_MAX_ELEMENTS: usize = 4096;
 pub const HARD_MAX_TREE_DEPTH: u8 = 64;
@@ -179,9 +186,7 @@ impl WindowSnapshot {
 impl Drop for WindowSnapshot {
     fn drop(&mut self) {
         self.application_label.zeroize();
-        if let Some(title) = self.title.as_mut() {
-            title.zeroize();
-        }
+        zeroize_optional_string(&mut self.title);
     }
 }
 
@@ -270,12 +275,8 @@ impl AutomationElementSnapshot {
 impl Drop for AutomationElementSnapshot {
     fn drop(&mut self) {
         self.control_type.zeroize();
-        if let Some(automation_id) = self.automation_id.as_mut() {
-            automation_id.zeroize();
-        }
-        if let Some(accessible_name) = self.accessible_name.as_mut() {
-            accessible_name.zeroize();
-        }
+        zeroize_optional_string(&mut self.automation_id);
+        zeroize_optional_string(&mut self.accessible_name);
     }
 }
 
@@ -615,6 +616,17 @@ mod tests {
             ],
         );
         assert!(duplicate.validate_tree(10, 8).is_err());
+    }
+
+    #[test]
+    fn optional_accessibility_text_buffers_can_be_zeroized() {
+        let mut label = Some("sensitive accessible name".to_owned());
+        zeroize_optional_string(&mut label);
+        assert_eq!(label.as_deref(), Some(""));
+
+        let mut absent = None;
+        zeroize_optional_string(&mut absent);
+        assert_eq!(absent, None);
     }
 
     #[test]
