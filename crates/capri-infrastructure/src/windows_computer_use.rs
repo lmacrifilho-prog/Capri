@@ -1184,8 +1184,7 @@ mod tests {
     #[test]
     fn pack_bgra_rows_removes_row_padding() {
         let raw = vec![
-            1, 2, 3, 4, 5, 6, 7, 8, 91, 92, 93, 94, 9, 10, 11, 12, 13, 14, 15, 16, 81, 82, 83,
-            84,
+            1, 2, 3, 4, 5, 6, 7, 8, 91, 92, 93, 94, 9, 10, 11, 12, 13, 14, 15, 16, 81, 82, 83, 84,
         ];
         let pixels = pack_bgra_rows(&raw, 2, 8, 12, 16).unwrap();
 
