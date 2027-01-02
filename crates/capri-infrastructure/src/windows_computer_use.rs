@@ -614,7 +614,10 @@ mod tests {
             DesktopAdapterFailure::TimedOut
         );
         assert_eq!(
-            map_uia_error(uiautomation::Error::new(uiautomation::errors::ERR_NOTFOUND, "not found")),
+            map_uia_error(uiautomation::Error::new(
+                uiautomation::errors::ERR_NOTFOUND,
+                "not found"
+            )),
             DesktopAdapterFailure::Unavailable
         );
         assert_eq!(
