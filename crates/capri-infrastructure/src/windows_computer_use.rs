@@ -12,8 +12,8 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ElementId, ObservationLimits, ObservedBounds,
-    WindowInspection, WindowSnapshot, WindowTargetId, MAX_LABEL_BYTES,
+    AutomationElementSnapshot, CapturedFrame, ElementId, MAX_LABEL_BYTES, ObservationLimits,
+    ObservedBounds, WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -224,15 +224,7 @@ fn inspect_window(
         .map_err(map_uia_error)?;
 
     let mut elements = Vec::new();
-    inspect_element(
-        walker,
-        &root,
-        None,
-        0,
-        limits,
-        context,
-        &mut elements,
-    )?;
+    inspect_element(walker, &root, None, 0, limits, context, &mut elements)?;
 
     // Revalidate after provider calls to reject a destroyed/recycled HWND.
     context.check()?;
@@ -260,17 +252,13 @@ fn inspect_element(
     }
 
     let guid = w::CoCreateGuid().map_err(|_| DesktopAdapterFailure::Internal)?;
-    let element_id = ElementId::new(format!(
-        "element-{}",
-        guid.to_string().to_ascii_lowercase()
-    ))
-    .map_err(|_| DesktopAdapterFailure::Internal)?;
+    let element_id = ElementId::new(format!("element-{}", guid.to_string().to_ascii_lowercase()))
+        .map_err(|_| DesktopAdapterFailure::Internal)?;
 
     let control_type = element
         .get_localized_control_type()
         .map_err(map_uia_error)?;
-    let control_type = bounded_text(&control_type, 96)
-        .unwrap_or_else(|| "unknown".to_owned());
+    let control_type = bounded_text(&control_type, 96).unwrap_or_else(|| "unknown".to_owned());
 
     // Password status is queried before both AutomationId and Name. If the
     // provider cannot answer, inspection fails closed without reading either.
@@ -278,9 +266,7 @@ fn inspect_element(
     let (automation_id, accessible_name) = if is_password {
         (None, None)
     } else {
-        let automation_id = element
-            .get_automation_id()
-            .map_err(map_uia_error)?;
+        let automation_id = element.get_automation_id().map_err(map_uia_error)?;
         let accessible_name = element.get_name().map_err(map_uia_error)?;
         (
             bounded_text(&automation_id, MAX_LABEL_BYTES),
@@ -443,14 +429,7 @@ fn worker_loop(receiver: Receiver<WorkerCommand>, uia: UiaWorkerState) {
             } => {
                 let result = context.check().and_then(|()| {
                     let (automation, walker) = uia.as_ref().map_err(|error| *error)?;
-                    inspect_window(
-                        &target,
-                        limits,
-                        &context,
-                        &targets,
-                        automation,
-                        walker,
-                    )
+                    inspect_window(&target, limits, &context, &targets, automation, walker)
                 });
                 let _ = reply.send(result);
             }
@@ -620,7 +599,6 @@ fn validate_target(
 mod tests {
     use super::*;
 
-
     #[test]
     fn uia_error_mapping_keeps_timeout_and_stale_target_explicit() {
         assert_eq!(
@@ -639,8 +617,13 @@ mod tests {
 
     #[test]
     fn only_null_interface_marks_end_of_tree() {
-        assert!(is_tree_boundary(&uiautomation::Error::new(E_POINTER, "null")));
-        assert!(!is_tree_boundary(&uiautomation::Error::new(0x80004005_u32 as i32, "provider")));
+        assert!(is_tree_boundary(&uiautomation::Error::new(
+            E_POINTER, "null"
+        )));
+        assert!(!is_tree_boundary(&uiautomation::Error::new(
+            0x80004005_u32 as i32,
+            "provider"
+        )));
     }
 
     #[test]

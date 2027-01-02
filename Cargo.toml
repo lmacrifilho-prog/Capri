@@ -6,7 +6,7 @@ members = [
     "crates/capri-application",
     "crates/capri-infrastructure",
 ]
-exclude = ["tooling/toolchain-smoke"]
+exclude = ["tooling/toolchain-smoke", "vendor/uiautomation"]
 default-members = ["apps/capri-desktop"]
 
 [workspace.package]

@@ -24,7 +24,6 @@ use windows::Win32::UI::Accessibility::IUIAutomationNotCondition;
 use windows::Win32::UI::Accessibility::IUIAutomationOrCondition;
 use windows::Win32::UI::Accessibility::IUIAutomationPropertyCondition;
 use windows::Win32::UI::Accessibility::IUIAutomationTreeWalker;
-use windows::core::IUnknown;
 use windows::core::Interface;
 // use windows::Win32::UI::Accessibility::UIA_PROPERTY_ID;
 
