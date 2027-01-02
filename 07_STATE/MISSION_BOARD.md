@@ -476,3 +476,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - O SBOM CycloneDX 1.5 no HEAD possui 33 componentes, 34 nós no grafo, 57 arestas, zero referências não resolvidas e zero `bom-ref` duplicados; cobre apenas o subgrafo transitivo de `windows-capture 2.1.0`. Não inclui metadados de licenças e não resulta de `cargo-audit`; R9 continua OPEN. PR #44 conserva o mesmo grafo e acrescenta apenas metadado descritivo sobre a estrutura.
 - R5 (fixture password real), R7 (Cargo.lock versionado e workflow com `--locked` sem geração temporária), R9 (auditoria completa/licenças/SBOM workspace) e R11 (limite antes de `FramePool::Recreate`) continuam OPEN. CR-0001 permanece PROPOSED e aguarda aprovação humana; não implementar vendor/fork/substituição WGC sem aprovação.
 - Esta atualização sincroniza apenas Markdown e não altera código, dependências, workflow, permissões, branch protection, `main` ou estado Draft.
+
+
+## M0013 — revalidação completa no SHA 23eeb3d / CI #2120–#2121 (2027-01-02)
+
+- HEAD da branch `mission/M0013-uia-read-only-inspection`: `23eeb3d99b6cb2f47d4d1cb0bb0f19d53df6ede8`. PR #42 permanece aberta/Draft, sem merge; base `mission/M0013-computer-use-read-only-isolated`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- CI push #2120 / run `53319410787`: SUCCESS (Windows x64). CI PR #2121 / run `53319415178`: **2/2 SUCCESS** (Windows x64 + Windows 11 ARM64).
+- No Windows x64, Rustfmt, Clippy, Release build e testes passaram. Suites: Application 135/135; Desktop/GPUI 32/32; Desktop binary 2/2; Domain 48/48; Infrastructure 107 passed / 2 ignored / 0 failed; skill catalog integration 1/1. O teste real de Ollama e o smoke UIA também passaram.
+- No Windows 11 ARM64, o smoke isolado UIA observou 19 elementos limitados e o WGC retornou um frame BGRA8 1026×752 / 3.086.208 bytes. Sem chamadas de input no processo observer. Screenshot, resize, DPI e navegação foram feitos em processos distintos. O runner negou foreground activation; screenshot do HWND validado foi capturado via PrintWindow. Artefato: `18475530641`, 640.228 bytes, SHA-256 `7ddecbeeacd75a0da39f545387256dc1e0cc7279c4ad849c8d99b3da036d1c56`.
+- A suíte GPUI confirmou limpeza explícita, saída da rota e destruição da root view cancelando o ObservationContext.
+- Critérios permanecem **4/6 PASS, 0 FAIL, 2 NOT_VERIFIED**: AC-02/03/05/06 PASS; AC-01 e AC-04 permanecem NOT_VERIFIED pelas lacunas descritas nas fichas individuais. Não promover critérios com base apenas no smoke.
+- R5 (fixture password real), R7 (Cargo.lock versionado e CI sem bootstrap temporário), R9 (auditoria completa de transitivas/licenças/advisories/SBOM) e R11 (limite antes da recriação interna do WGC FramePool) continuam OPEN. CR-0001 segue PROPOSED, sem aprovação humana para alteração do backend/dependência.
+- Nenhuma alteração em `main`, permissões, branch protection ou status Draft. Esta sincronização é documental.
