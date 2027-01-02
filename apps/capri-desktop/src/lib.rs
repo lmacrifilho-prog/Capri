@@ -6216,6 +6216,98 @@ mod tests {
     use gpui::{TestApp, TestAppContext, VisualTestContext};
     use std::collections::HashSet;
 
+    #[gpui::test]
+    fn clearing_computer_use_observation_cancels_pending_context(cx: &mut TestAppContext) {
+        let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
+        let context_for_view = context.clone();
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
+            let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            view.computer_use_observation_context = Some(context_for_view);
+            view.computer_use_inventory = ComputerUseInventory::Loading;
+            view
+        });
+
+        view.update_in(window_cx, |view, _window, cx| {
+            view.clear_computer_use_observation(cx);
+        });
+        assert!(context.is_cancelled());
+
+        window_cx.update(|window, _| window.remove_window());
+        drop(view);
+        cx.update(|_| {});
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn leaving_computer_use_route_cancels_pending_context(cx: &mut TestAppContext) {
+        let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
+        let context_for_view = context.clone();
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
+            let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            view.active_route = AppRoute::ComputerUse;
+            view.computer_use_observation_context = Some(context_for_view);
+            view.computer_use_inventory = ComputerUseInventory::Loading;
+            view
+        });
+
+        view.update_in(window_cx, |view, _window, cx| {
+            view.select_route(AppRoute::Overview, cx);
+        });
+        assert!(context.is_cancelled());
+
+        window_cx.update(|window, _| window.remove_window());
+        drop(view);
+        cx.update(|_| {});
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn destroying_root_view_cancels_pending_computer_use_observation(cx: &mut TestAppContext) {
+        let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
+        let context_for_view = context.clone();
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
+            let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
+            view.computer_use_observation_context = Some(context_for_view);
+            view
+        });
+
+        window_cx.update(|window, _| window.remove_window());
+        drop(view);
+        cx.update(|_| {});
+        cx.run_until_parked();
+
+        assert!(
+            context.is_cancelled(),
+            "destroying the GPUI root view must cancel its pending observation context"
+        );
+    }
+
+    #[gpui::test]
+    fn leaving_computer_use_route_cancels_pending_observation_and_invalidates_result(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+
+        view.update_in(cx, |view, _window, cx| {
+            view.active_route = AppRoute::ComputerUse;
+            view.computer_use_observation_context = Some(context.clone());
+            view.computer_use_request_id = 11;
+            view.select_route(AppRoute::Overview, cx);
+        });
+
+        assert!(context.is_cancelled());
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.computer_use_request_id),
+            12
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.active_route),
+            AppRoute::Overview
+        );
+    }
+
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
             skill_id: "document-summary".to_owned(),
@@ -7174,55 +7266,6 @@ mod tests {
 
         window.simulate_keystrokes("space enter");
         assert_eq!(window.read(|view, _| view.active_route), AppRoute::Overview);
-    }
-
-    #[gpui::test]
-    fn leaving_computer_use_route_cancels_pending_observation_and_invalidates_result(
-        cx: &mut TestAppContext,
-    ) {
-        let (view, cx) =
-            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
-        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
-
-        view.update_in(cx, |view, _window, cx| {
-            view.active_route = AppRoute::ComputerUse;
-            view.computer_use_observation_context = Some(context.clone());
-            view.computer_use_request_id = 11;
-            view.select_route(AppRoute::Overview, cx);
-        });
-
-        assert!(context.is_cancelled());
-        assert_eq!(
-            view.read_with(cx, |view, _cx| view.computer_use_request_id),
-            12
-        );
-        assert_eq!(
-            view.read_with(cx, |view, _cx| view.active_route),
-            AppRoute::Overview
-        );
-    }
-
-    #[gpui::test]
-    fn closing_computer_use_window_cancels_pending_observation_context(cx: &mut TestAppContext) {
-        let (view, cx) =
-            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
-        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
-
-        view.update_in(cx, |view, _window, _cx| {
-            view.active_route = AppRoute::ComputerUse;
-            view.computer_use_observation_context = Some(context.clone());
-            view.computer_use_request_id = 19;
-        });
-
-        // Release the entity handle, then close the owning GPUI window so the root view is dropped.
-        drop(view);
-        cx.update(|window, _app| window.remove_window());
-        cx.run_until_parked();
-
-        assert!(
-            context.is_cancelled(),
-            "destroying the GPUI root view must cancel its pending UIA observation"
-        );
     }
 }
 
