@@ -409,3 +409,21 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 | M0013-R11 | OPEN — INTERNAL WGC FRAME-POOL RESIZE BOUND NOT PROVEN | Preflight de HWND valida dimensões iniciais e o callback limita frame BGRA entregue. A dependência windows-capture 2.1.0 recria internamente o FramePool quando ContentSize muda, antes do callback; resize concorrente pode alocar superfície D3D além do orçamento. Preflight não impõe limite rígido de alocação GPU; exigir teste de resize/controlar a recriação antes de fechar. |
 
 M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. CI #2064/#2065: GUI #2065 SUCCESS, x64 dos dois runs FAILURE por opção WGC indisponível no Server 2022. Não classificar falha de ambiente como sucesso; WGC será validado somente no job Windows 11.
+
+
+## M0013 — reconciliação posterior à CI #2066/#2067 (2027-01-02)
+
+A tabela abaixo supersede os estados M0013 conflitantes dos snapshots anteriores #2064/#2065. Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2066-2067-2027-01-02.md`.
+
+| ID | Estado vigente | Base da reconciliação |
+|---|---|---|
+| M0013-R1 | CLOSED — RUNNER CAPABILITY MATRIX VALIDATED | #2066 Windows x64 UIA passou; #2067 Windows x64 e Windows 11 GUI passaram. WGC live validado no Windows 11; Server 2022 não recebe WGC e continua fail-closed para opções obrigatórias não suportadas. |
+| M0013-R2 | CLOSED — OBSERVER PROCESS ISOLATED | Workflow/script executa UIA/WGC no processo observer separado; screenshots, resize/DPI e navegação Tab/Enter em processos Capri distintos. #2067 executou o fluxo. |
+| M0013-R5 | MITIGATED IN CODE — LIVE PASSWORD FIXTURE PENDING | Ordem `is_password()` antes de AutomationId/Name; unitários e domínio rejeitam labels em password. Falta fixture real de controle password na janela. |
+| M0013-R6 | CLOSED — VENDOR INPUT SURFACE GUARD REVALIDATED | #2067 passou guard: módulos input não exportados e 32 métodos mutáveis/foco/eventos compilados fora; crates first-party mantêm `forbid(unsafe_code)`. Vendor upstream permanece isolado. |
+| M0013-R7 | OPEN — VERSIONED CARGO.LOCK PENDING | Cargo produziu lock idêntico nos runs #2066/#2067: 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Ainda falta versionar exatamente esse arquivo e validar CI `--locked`. |
+| M0013-R9 | OPEN — TRANSITIVE SUPPLY-CHAIN AUDIT INCOMPLETE | Revisão de licenças, advisories, manutenção e SBOM das dependências transitivas ainda não foi concluída. |
+| M0013-R10 | CLOSED — NO-PADDING COPY FIX VALIDATED | Correção row-by-row, checked arithmetic, testes tight/padded/truncated e WGC live já passaram. |
+| M0013-R11 | OPEN — INTERNAL WGC FRAME-POOL RESIZE BOUND NOT PROVEN | `windows-capture 2.1.0` compara ContentSize e recria o FramePool antes do callback. O preflight inicial e o limite de bytes do frame retornado não impõem teto demonstrado à alocação interna D3D após resize. Exigir controle pré-alocação e teste de resize; não relaxar opções WGC. |
+
+M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFIED até revisão e evidência individual. R11, R7 e R9 impedem o encerramento técnico por ora.
