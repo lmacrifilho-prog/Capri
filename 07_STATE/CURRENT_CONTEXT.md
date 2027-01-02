@@ -251,3 +251,15 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
 - Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## Handoff atual — M0013 — 2027-01-02
+
+Fonte de verdade: estado remoto atual em `lmacrifilho-prog/Capri`. Branch M0013 HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, sem merge. Main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada.
+
+- #2033 2/2 SUCCESS em `bda2a7f` (SHA anterior); 311 testes e smoke UIA ao vivo 1/1 em cada target. Não transfira o resultado para commits posteriores.
+- #2036 push no SHA `937aa42` segue in_progress sem job GUI; #2037 foi cancelada; #2038/#2039 canceladas após updates; #2040 PR no SHA `7cd1782` cancelada antes da validação de workspace/UIA.
+- Password: `5be095c` endurece validação Domain; `937aa42` garante zero chamadas dos getters de AutomationId/Name para password, por teste unitário.
+- Cargo.lock versionado não inclui vendor; lock real gerado no artifact #2036: 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`. Não editar manualmente.
+- `capture_window` permanece Unsupported; OCR/GPUI ainda ausentes. Vendor tem unsafe upstream privado; crates Capri próprios mantêm `forbid(unsafe_code)`.
+- Estado M0013: 0/6 AC PASS, 6/6 NOT_VERIFIED; Cargo local NÃO EXECUTADO.
+- Próximo: estabilizar branch e concluir CI PR 2/2; incorporar lock autêntico, remover bootstrap depois do locked gate, completar captura e evidência individual AC. Não iniciar M0014.
