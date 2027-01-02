@@ -635,9 +635,9 @@ mod tests {
 
     #[test]
     fn bounded_text_removes_controls_and_never_splits_utf8() {
-        assert_eq!(bounded_text("A\\nB\\tC", 16).as_deref(), Some("ABC"));
+        assert_eq!(bounded_text("A\nB\tC", 16).as_deref(), Some("ABC"));
         assert_eq!(bounded_text("ééé", 4).as_deref(), Some("éé"));
-        assert_eq!(bounded_text("\\u{0000}\\u{0001}", 16), None);
+        assert_eq!(bounded_text("\u{0000}\u{0001}", 16), None);
     }
 
     #[test]
