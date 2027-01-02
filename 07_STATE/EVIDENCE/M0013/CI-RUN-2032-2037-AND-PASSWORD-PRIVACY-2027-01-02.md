@@ -42,10 +42,11 @@
 ## Divergência do Cargo.lock
 
 - `Cargo.lock` versionado na branch: blob SHA `83832c1fe15e560e3afb21d27687bde8863abc75`, 163682 bytes. A leitura integral não encontrou pacote `uiautomation`.
-- O artefato autêntico de CI #2033 foi baixado e inspecionado: Cargo.lock gerado tem 165098 bytes e inclui `uiautomation 0.25.2` (mais suas dependências).
-- SHA-256 do conteúdo gerado: `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`.
-- O workflow regenera `Cargo.lock` antes dos comandos `--locked`, portanto os jobs verdes ainda não provam que o lockfile versionado reproduz o grafo atual sem bootstrap.
-- Não foi feita edição manual nem substituição do lock nesta sessão. Próximo passo: obter/validar o lockfile exato gerado pelo Cargo no HEAD atual e versioná-lo como artefato de dependências, depois remover o bootstrap temporário somente em alteração separada e após validação. Não ampliar a faixa de versões nem editar checksums manualmente.
+- Artefato autêntico de CI #2033: 165098 bytes, contém `uiautomation 0.25.2`; SHA-256 `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`.
+- Artefato gerado pelo Cargo na CI #2037 attempt 1 (ID `18466751159`): também 165098 bytes, contém `uiautomation 0.25.2`; SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`.
+- Os hashes diferentes mostram que `cargo generate-lockfile` resolveu versões transitivas diferentes entre execuções; o bootstrap temporário não constitui lock determinístico/versionado. Precisamos identificar a causa (índice atualizado, faixa de versão, Cargo/toolchain ou ausência de lock) e estabilizar a resolução antes de commitar um lock.
+- O workflow regenera `Cargo.lock` antes dos comandos `--locked`, portanto jobs verdes ainda não provam que o lockfile versionado reproduz o grafo atual sem bootstrap.
+- Não foi feita edição manual nem substituição do lock nesta sessão. Próximo passo: resolver e validar o lockfile autêntico com resolução estável, versioná-lo e só então remover bootstrap em alteração separada. Não ampliar faixas nem editar checksums manualmente.
 
 ## Estado dos critérios e limitações funcionais
 
