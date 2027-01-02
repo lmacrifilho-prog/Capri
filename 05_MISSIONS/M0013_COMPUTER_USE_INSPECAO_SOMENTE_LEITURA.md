@@ -371,3 +371,15 @@ Revisão direta do código no SHA `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`, va
 - CR-0001 foi registrada em branch separada apenas como proposta de mudança crítica do caminho WGC. Não houve autorização explícita, portanto nenhuma dependência ou código foi alterado. R11 continua OPEN.
 - Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2077-STATUS-2027-01-02.md`.
 - Nenhuma alteração de código, dependência, workflow, acesso, Draft, merge ou main nesta atualização documental.
+
+
+## Relatório de execução — revalidação CI #2120/#2121 — 2027-01-02
+
+- Código: `23eeb3d99b6cb2f47d4d1cb0bb0f19d53df6ede8`; branch M0013; main inalterada.
+- CI push #2120 SUCCESS; CI PR #2121 **2/2 SUCCESS** em Windows x64 e Windows 11 ARM64.
+- UIA live observou 19 elementos limitados; WGC capturou um frame BGRA8 1026×752 (3.086.208 bytes). O processo observer não chamou APIs de input e foi separado dos processos de screenshot/navegação.
+- GPUI Desktop 32/32; os testes de clear, saída da rota e destruição da root view cancelando `ObservationContext` passaram.
+- AC-01/AC-04 continuam NOT_VERIFIED; não há prova externa de estado before/after/event log e nem instrumentação completa de persistência/logging/egress. Manter 4/6 PASS, 2/6 NOT_VERIFIED.
+- R5/R7/R9/R11 continuam OPEN; CR-0001 proposta sem aprovação. M0013 IN_PROGRESS.
+
+Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2120-2121-2027-01-02.md`.
