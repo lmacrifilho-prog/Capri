@@ -1189,7 +1189,11 @@ mod tests {
                 .inspect_window(target.target_id(), limits, &context)
                 .expect("UIA must inspect the native password fixture without input");
             inspected_windows += 1;
-            for element in inspection.elements().iter().filter(|element| element.is_password()) {
+            for element in inspection
+                .elements()
+                .iter()
+                .filter(|element| element.is_password())
+            {
                 password_controls += 1;
                 assert!(
                     element.automation_id().is_none(),
