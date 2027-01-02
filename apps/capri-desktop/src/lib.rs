@@ -6282,6 +6282,32 @@ mod tests {
         );
     }
 
+    #[gpui::test]
+    fn leaving_computer_use_route_cancels_pending_observation_and_invalidates_result(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) =
+            cx.add_window_view(|_, cx| CapriRootView::new(ApplicationRuntime::start(), cx));
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+
+        view.update_in(cx, |view, _window, cx| {
+            view.active_route = AppRoute::ComputerUse;
+            view.computer_use_observation_context = Some(context.clone());
+            view.computer_use_request_id = 11;
+            view.select_route(AppRoute::Overview, cx);
+        });
+
+        assert!(context.is_cancelled());
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.computer_use_request_id),
+            12
+        );
+        assert_eq!(
+            view.read_with(cx, |view, _cx| view.active_route),
+            AppRoute::Overview
+        );
+    }
+
     fn sample_skill_review() -> SkillActivationReview {
         SkillActivationReview {
             skill_id: "document-summary".to_owned(),
