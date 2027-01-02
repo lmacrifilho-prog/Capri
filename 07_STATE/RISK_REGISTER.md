@@ -384,3 +384,12 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 | M0013-R10 | OPEN — WGC NO-PADDING COPY PATH | `as_nopadding_buffer(&mut Vec)` pode retornar o slice bruto sem preencher o vetor destino quando não há padding. A função usa depois esse vetor como pixels do `CapturedFrame`; implementar cópia explícita de rows com checked arithmetic e testes no-padding, padded e truncado. |
 
 **Regra vigente:** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. O código WGC, a compilação parcial e a execução de CI em andamento não constituem evidência de aceitação.
+
+
+## Continuidade M0013 — evidência mais recente (2027-01-02)
+
+- Código SHA validado no Windows 11: `74ff48830147f95ae035d8797f809e66c23f5b4a`; PR #42 Draft, não mesclada; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`.
+- Windows 11 job #2060 SUCCESS. O Windows x64 job nos runs #2059 e #2060 ainda estava in_progress na última consulta. Não declarar CI global completa.
+- UIA vivo: 19 elementos no alvo; WGC vivo: 1 frame 1026×752 BGRA8. Ambos os testes ignorados foram explicitamente executados e passaram. Artefato 18468416908.
+- R10 corrigido e validado; R2, R7 e R9 permanecem abertos. M0013 permanece 0/6 AC PASS, 6/6 NOT_VERIFIED.
+- Próximos gates: terminar os dois jobs x64; revisar logs do guard de arquitetura e do smoke completo; versionar o lockfile gerado por Cargo por meio de mudança controlada; concluir auditoria de dependências; depois elaborar evidência individual AC-M0013-01..06. Não alterar main, não mesclar e não promover Draft.

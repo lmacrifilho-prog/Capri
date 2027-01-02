@@ -374,3 +374,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - CI #2046 / run 53300033045, push event, HEAD 353e402: continuava in_progress no job Windows x64, na etapa “Validate toolchain, smoke crate, workspace, and native window lifecycle”; job GUI skipped pelo evento push. Não há resultado final para registrar.
 - Commit documental 5769bdc, feito após a correção dos paths, não gerou novo workflow. Isso confirma que as exclusões !*.md e !**/*.md corrigiram os disparos por Markdown aninhado.
 - Resultado global: a CI do código 937aa42 permanece NOT_VERIFIED neste ciclo; #2033 anterior (bda2a7f) passou 2/2, mas não cobre os dois commits de privacidade. Não classificar os runs cancelados como falha do código nem como sucesso.
+
+
+## M0013 — atualização de execução / CI #2060 (2027-01-02)
+
+- O job Windows 11 ARM64/x64 do run #2060 foi concluído SUCCESS no SHA de código `74ff48830147f95ae035d8797f809e66c23f5b4a`; evidência detalhada em `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.
+- Validações aprovadas: check, fmt, Clippy `-D warnings`, 317 testes workspace sem falhas (2 ignored), build Release; ambos os testes vivos Computer Use executados separadamente passaram.
+- UIA inspecionou 19 elementos no alvo vivo. WGC devolveu 1 frame BGRA8 1026×752 com 3.086.208 bytes. O processo encerrou limpo com ExitCode=0.
+- O primeiro screenshot usa PrintWindow porque o runner recusou foreground activation. O harness de UIA/WGC executa antes do teste de navegação de shell; Tab/Enter posteriores pertencem à verificação de navegação, não ao adapter.
+- CI #2060 ainda não concluiu porque o job Windows x64 permanece in_progress; #2059 push também aguarda x64. Não registrar CI global como SUCCESS.
+- O defeito R10 da cópia BGRA sem padding está corrigido: helper row-by-row com checked arithmetic, validação do row pitch/buffer e testes de entrada tight, padded e truncated; unitários e live WGC passaram. Estado: CLOSED.
+- R1 permanece OPEN até validação x64 e conclusão da integração/capability; R2 permanece OPEN até relatório direto de ausência de side effects; R7 continua OPEN até versão lockfile; R9 continua OPEN até revisão completa de dependências.
+- Estado da missão: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.

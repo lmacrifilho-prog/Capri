@@ -47,3 +47,14 @@ Antes de editar:
 Preservar Rust + GPUI, arquitetura em camadas, Policy Engine, deny-by-default, fail-closed e guardas existentes. Não introduzir `unsafe`, execução arbitrária de scripts, foco, clique, teclado, mouse, Invoke, Select, SetValue ou API mutável em OBSERVE. Não enfraquecer teste, workflow ou policy. Não alterar `main`, mesclar, publicar release, alterar acesso, promover PR #42 de Draft ou executar ação sensível sem autorização explícita. Não reabrir missões concluídas.
 
 Não fazer trabalho local fictício: registrar Cargo/testes locais como NÃO EXECUTADOS quando o workspace não estiver disponível. Evidência remota deve sempre ser ancorada no SHA do run.
+
+
+## Última fotografia — M0013 / CI #2060 (2027-01-02)
+
+- Branch de código executada: `mission/M0013-uia-read-only-inspection`; SHA executado: `74ff48830147f95ae035d8797f809e66c23f5b4a`. A PR #42 continua aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- Run #2060 / PR event: o job Windows 11 ARM64/x64 concluiu SUCCESS; o job Windows x64 ainda estava in_progress. Run #2059 / push event também tinha job Windows x64 in_progress; seu job GUI foi skipped por evento push.
+- O teste UIA vivo e o teste WGC vivo passaram no Windows 11. Consulte `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.
+- A correção do BGRA row-pitch foi validada: tight, padded, truncated e live capture. R10 CLOSED.
+- Não confundir o smoke vivo read-only com o harness de navegação: UIA/WGC são executados antes de Tab/Enter no processo da fixture. O adapter não invocou input APIs.
+- Cargo.lock permanece não sincronizado no repositório apesar de resolução reproduzível entre runners. R9 de supply-chain também continua aberto.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Próximo trabalho: aguardar e inspecionar #2059/#2060 x64; depois atualizar lockfile de forma controlada, completar auditoria de dependências e elaborar provas individuais dos ACs. Sem merge, sem alteração em main, sem mudança de Draft.

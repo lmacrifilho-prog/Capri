@@ -244,3 +244,16 @@ Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-
 - CI #2046 / run 53300033045, push event, HEAD 353e402: continuava in_progress no job Windows x64, na etapa “Validate toolchain, smoke crate, workspace, and native window lifecycle”; job GUI skipped pelo evento push. Não há resultado final para registrar.
 - Commit documental 5769bdc, feito após a correção dos paths, não gerou novo workflow. Isso confirma que as exclusões !*.md e !**/*.md corrigiram os disparos por Markdown aninhado.
 - Resultado global: a CI do código 937aa42 permanece NOT_VERIFIED neste ciclo; #2033 anterior (bda2a7f) passou 2/2, mas não cobre os dois commits de privacidade. Não classificar os runs cancelados como falha do código nem como sucesso.
+
+
+## Snapshot operacional — M0013 após CI #2060 (2027-01-02)
+
+- Repo oficial: `lmacrifilho-prog/Capri`. Branch de código validada: `mission/M0013-uia-read-only-inspection`; SHA de código: `74ff48830147f95ae035d8797f809e66c23f5b4a`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`.
+- CI #2060, job Windows 11 ARM64/x64, SUCCESS: check, fmt, Clippy, workspace tests, build Release, live UIA e live WGC passaram; artifact 18468416908.
+- Live UIA identificou e inspecionou o processo alvo com 19 elementos. Live WGC retornou um frame BGRA8 1026×752 / 3.086.208 bytes. Os testes de serviço ocorreram antes do smoke de navegação do shell.
+- O job Windows x64 em #2060 ainda estava in_progress; #2059 push também aguardava o job x64. Consultar ambos antes de registrar CI completa.
+- O lockfile gerado por Cargo é reproduzível entre push/PR (169346 bytes; SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`), mas o `Cargo.lock` versionado ainda não foi reconciliado.
+- O bug de cópia no-padding foi corrigido e seus testes tight/padded/truncated, além do live WGC, passaram. R10 pode ser encerrado.
+- M0013 continua IN_PROGRESS; manter 0/6 AC PASS e 6/6 NOT_VERIFIED até evidência individual por AC. R2 (no-input/side effects), R7 (lockfile), R9 (supply-chain) e integração GPUI/model continuam pendentes.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.

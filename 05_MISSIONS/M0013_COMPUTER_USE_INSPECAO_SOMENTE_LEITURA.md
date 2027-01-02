@@ -304,3 +304,15 @@ Reconsultar runs #2036/#2037 no SHA `937aa427...`; concluir a avaliação dos jo
 - Nenhum AC promovido: **0/6 PASS, 6/6 NOT_VERIFIED**. UIA/WGC ainda precisam de smoke ao vivo, prova de ausência de input/efeitos colaterais e evidências individualizadas. OCR local e integração GPUI não estão demonstrados.
 - Testes Cargo locais NÃO EXECUTADOS; workspace local não montado. Não alterar `main`, não mesclar, não promover PR #42 de Draft.
 - Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2050-2053-WGC-IMPLEMENTATION-REVIEW-2027-01-02.md`.
+
+
+## Relatório de execução — CI #2060 / Windows 11 UIA + WGC (2027-01-02)
+
+- Código validado: `74ff48830147f95ae035d8797f809e66c23f5b4a`; branch de execução `mission/M0013-uia-read-only-inspection`; PR #42 continua Draft.
+- Job Windows 11 ARM64/x64 de #2060 terminou SUCCESS. `cargo check`, Rustfmt, Clippy `-D warnings`, testes workspace e build Release passaram.
+- Testes do workspace: 317 passed, 0 failed, 2 ignored; ambos os testes ignorados de Computer Use foram executados explicitamente depois e passaram: UIA ao vivo (19 elementos) e WGC ao vivo (1026×752 BGRA8, 3.086.208 bytes).
+- O artefato 18468416908 contém capturas e métricas do shell, Skills e Agents; o primeiro cenário encerrou com ExitCode=0. Foreground activation foi negada pelo runner e PrintWindow foi usado no HWND verificado.
+- O harness executa UIA/WGC antes da navegação genérica; as ações Tab/Enter posteriores pertencem ao smoke de navegação do shell, não ao adapter read-only. Manter esta distinção no AC-01.
+- CI #2060 ainda estava in_progress por causa do job Windows x64; #2059 push também continuava no job x64. Não declarar CI global verde.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED até as evidências individuais e a revisão final dos ACs.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.

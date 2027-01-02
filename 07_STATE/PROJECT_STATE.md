@@ -398,3 +398,18 @@
 - Testes Cargo locais: NÃO EXECUTADOS; workspace local não montado. Working tree local NOT_VERIFIED.
 - Evidência desta atualização: `07_STATE/EVIDENCE/M0013/CI-RUN-2050-2053-WGC-IMPLEMENTATION-REVIEW-2027-01-02.md`.
 - Nenhuma alteração em `main`, merge, publicação, mudança de acesso ou promoção da PR Draft.
+
+
+## M0013 — revisão dos riscos após CI #2060 (2027-01-02)
+
+| ID | Estado revisado | Evidência e risco residual |
+|---|---|---|
+| M0013-R1 | OPEN — FUNCTIONAL VALIDATION PARTIAL | UIA e WGC ao vivo passaram no Windows 11 ARM64/x64 em #2060; o job Windows x64 e a execução push #2059 ainda estavam em andamento. A interface GPUI continua placeholder e a exposição como dados não confiáveis ao modelo ainda não está integrada. |
+| M0013-R2 | OPEN — NO-INPUT / SIDE-EFFECT PROOF PARTIAL | Os testes vivos de UIA/WGC registram que o adapter não invocou input APIs; o mesmo harness executa depois Tab/Enter para validar navegação do shell. Criar prova por AC que isole o adapter e descreva explicitamente o escopo do teste. |
+| M0013-R5 | MITIGATED IN CODE — FIXTURE PASSWORD REAL PENDING | Testes workspace e inspeção viva passaram; getters de AutomationId/Name são ignorados quando is_password=true e o domínio rejeita snapshots password que exponham labels. Fixture real password ainda não comprovada. |
+| M0013-R6 | MITIGATED BY SOURCE GUARD / REVALIDATE X64 | Vendor UIA segue sem módulos públicos de input; 32 métodos de mutação/foco/eventos ficam sob cfg(any()). O guard completo é executado pelo validador Windows x64; aguardar o job x64 #2060/#2059 para resultado deste SHA. O vendor contém unsafe COM interno; crates Capri first-party mantêm forbid(unsafe_code). |
+| M0013-R7 | OPEN — VERSIONED LOCKFILE PENDING | Artefatos Cargo dos runs #2057/#2058/#2059/#2060 produziram o mesmo lock (169346 bytes; SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`). A resolução é reproduzível, mas o lockfile versionado permanece antigo. |
+| M0013-R9 | OPEN — SUPPLY-CHAIN REVIEW INCOMPLETE | `windows-capture 2.1.0` está pinned e a metadata pública declara MIT; release publicada em 2026-12-30 acrescenta bindings Windows 0.101.x e transitivas. Licenças de todas as transitivas, advisories, manutenção e SBOM ainda não foram auditadas completamente. |
+| M0013-R10 | CLOSED — NO-PADDING COPY FIX VALIDATED | Cópia explícita por linha com checked arithmetic e validação de row_pitch/buffer; testes tight, padded e truncated passaram em #2060 e o WGC vivo devolveu frame válido no Windows 11. |
+
+**Estado da missão continua:** `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED até os relatórios individuais por critério.
