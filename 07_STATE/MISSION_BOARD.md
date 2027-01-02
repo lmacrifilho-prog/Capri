@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
-| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação e inspeção UIA implementada na PR #42; captura pendente; CI #1989 em andamento** | M0003, M0004, M0009 — DONE por evidência |
+| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação e inspeção UIA implementada na PR #42; captura pendente; CI #2010 em andamento; #2009 push em andamento** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -307,8 +307,8 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - **Ativa:** M0013, `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Dependências M0003, M0004 e M0009 permanecem concluídas; M0012 não é dependência e não foi reaberta.
 - **Branch:** `mission/M0013-uia-read-only-inspection`; código HEAD validado pela CI em curso: `a2ad3e611dc80e57732e24240ef2fd39512d88f2`. PR #42 permanece aberta e Draft, base `mission/M0013-computer-use-read-only-isolated`.
 - **CI #1986:** FAILURE 2/2 no SHA anterior `695ffeb4bb97c86d084feec2026eaff3af9ced2e`; ambos os jobs falharam em `uiautomation 0.25.1` com `E0432 unresolved import crate::inputs`. Nenhum teste de workspace, Clippy ou captura foi concluído nesse run.
-- Correção aplicada no SHA `a2ad3e6`: habilita feature `input` para compilar o import exigido pela dependência, gera Cargo.lock no runner e usa `cargo check --locked`. Runs #1988 (push) e #1989 (PR) estão em andamento no mesmo SHA; resultados ainda pendentes.
-- **Risco de segurança:** feature `input` habilita suporte a teclado/mouse dentro da dependência. Busca estática no adapter Capri não encontrou chamadas mutáveis, mas essa feature aumenta a superfície disponível em Infrastructure e precisa de contenção/revisão antes de qualquer aprovação.
+- Errata: o SHA `a2ad3e6` NÃO habilitou a feature `input`; o manifesto continuou com `default-features = false`. O erro `crate::inputs` levou à migração para `vendor/uiautomation 0.25.2`, subconjunto read-only sem feature `input` e sem módulo público `inputs`.
+- **Risco de segurança:** o vendor local mantém módulos de input/pattern/eventos e métodos de foco/mutação compilados fora; a nova guarda PowerShell de arquitetura valida essa restrição. O vendor contém internals `unsafe` de COM herdados do upstream e permanece isolado na Infrastructure.
 - Evidência detalhada: `07_STATE/EVIDENCE/M0013/CI-RUN-1986-AND-1989-STATUS-2027-01-01.md`. CI anteriores #1964 e #1965 são válidas somente para seus SHAs anteriores; não validam UIA atual.
 
 
@@ -323,5 +323,17 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - CI #2001 / run `53218800697`, evento pull_request, SHA `43a7a9b`: **in_progress** na última consulta. Windows 11 ARM64 job `164804342574` estava em `Test and build Capri x64 on Windows 11 ARM64`; Windows x64 job `164804343100` estava em `Bootstrap generated Cargo.lock (temporary)`. Conclusões dos jobs: ainda inexistentes. Nenhum artefato havia sido listado.
 - CI #2000 / run `53218795182`, evento push, mesmo SHA: job x64 `164804395039` em bootstrap do lockfile; job Windows GUI foi skipped por evento push. Não tratar o run push como validação GUI.
 - PR #42 continua Draft. Testes Cargo locais: **NÃO EXECUTADOS**; workspace não está montado. Não declarar testes, compilação ou GUI smoke PASS neste snapshot.
-- Risco aberto: a feature `input` ligada em `uiautomation 0.25.1` para contornar import incondicional da crate também disponibiliza APIs de teclado/mouse na dependência. O adapter Capri examinado não as chama nem reexporta e o port Application só contém enumeração/inspeção/captura, mas AC-05/AC-06 permanecem NOT_VERIFIED até guarda estrutural e testes adequados.
+- Risco residual: confirmar a API pública do vendor por testes e manter a guarda arquitetural automatizada. O vendor ainda contém `unsafe` COM interop interno; não confundir `forbid(unsafe_code)` dos crates Capri com ausência de unsafe na dependência.
 - Estado de M0013: `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Não mesclar, não alterar `main`, não promover PR Draft e não reabrir missões concluídas.
+
+
+## Estado operacional atualizado — CI #2006 a #2010 (2027-01-01)
+
+- HEAD consultado: `aa14cb3ff65a9b2775b74bcb0c5f30564636d9a8`; PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`. `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- O vendor atual é `vendor/uiautomation 0.25.2`, path dependency de `capri-infrastructure`, excluído do workspace root. A feature upstream `input` não está declarada nem habilitada; `lib.rs` publica apenas `core`, `errors`, `filters`, `types` e `variants`. 27 métodos mutáveis/foco/eventos permanecem sob `#[cfg(any())]`.
+- CI #2006 / run `53219462136`, SHA `5f3d5b8a2a74b92ed0878c8f9a6ad428cd7c7fd2`: `cargo check --workspace --all-targets --locked` passou no Windows x64; o run falhou em `cargo fmt --all -- --check` ao formatar fonte upstream do vendor. Clippy e testes workspace não foram alcançados. Toolchain smoke isolado passou 1/1.
+- CI #2008 / run `53220008611`, SHA `09bf32d1141bec084b09fe93beaa1508f4946383`: falhou 2/2 no mesmo `cargo fmt --all`, com diffs em `vendor/uiautomation/src/variants.rs`. O step de GUI/build falhou antes da captura; screenshot não foi gerado.
+- Commit `aa14cb3ff65a9b2775b74bcb0c5f30564636d9a8` adicionou `#[rustfmt::skip]` aos módulos do vendor para preservar o formato upstream. CI #2009 (push, run `53220501018`) e #2010 (PR, run `53220506364`) estão em andamento nesse SHA; x64 ainda no bootstrap do Cargo.lock e job GUI instalando toolchain na última consulta.
+- Um guard PowerShell de arquitetura está preparado para verificar que módulos de input não sejam exportados e que os 27 métodos mutáveis/foco/eventos continuem compilados fora; a validação do guard depende de commit e CI posterior.
+- O vendor contém `unsafe` interno de COM herdado do upstream; os crates Capri mantêm `forbid(unsafe_code)`. Não descrever o repositório inteiro como sem `unsafe`; manter a dependência isolada e revisada.
+- Testes Cargo locais NÃO EXECUTADOS; workspace não montado. M0013 continua `IN_PROGRESS`, **0/6 AC PASS, 6/6 NOT_VERIFIED**.
