@@ -5394,7 +5394,7 @@ impl CapriRootView {
         }
     }
 
-    fn computer_use_workspace(&mut self, cx: &mut Context<Self>) -> Div {
+    fn computer_use_workspace(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut panel = div()
             .id("computer-use-observer-workspace")
             .role(Role::Group)
