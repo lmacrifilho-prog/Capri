@@ -574,3 +574,8 @@ Próximo gate: consultar a conclusão final de #2059/#2060; se o job x64 da PR p
 - The Domain contracts, Application `ReadOnlyDesktopService`, and Infrastructure Windows adapter are exported from their crates, but the desktop entry points `apps/capri-desktop/src/lib.rs` and `apps/capri-desktop/src/main.rs` contain no references to `computer_use`, `ReadOnlyDesktopService` or `WindowsReadOnlyDesktopAdapter` at functional HEAD `d447cdb3913dedd0d87ebe8a7ccb718f1add24d0`.
 - Live smoke tests instantiate the adapter directly; they prove UIA/WGC behavior but not end-to-end delivery to an agent/model, untrusted-data envelope, GPUI path, serialization redaction or no-persistence behavior.
 - Required closure: compose the adapter/service in the correct desktop boundary off the GPUI thread; expose observations as explicitly untrusted tool/model data; enforce redaction/size limits at serialization; prove no default disk/log/telemetry persistence; add end-to-end integration test adapter → service → untrusted observation consumer. Do not move this requirement into M0014.
+
+
+## Errata AC-M0013-01 — read-only smoke versus GUI lifecycle (2027-01-02)
+
+O job Windows x64 executa `-UiaReadOnlySmoke` sem `-ScreenshotPath`, e nesse caminho roda apenas os testes live UIA/WGC. O job Windows 11 ARM64 chama `test-window-lifecycle.ps1` com ambos `-UiaReadOnlySmoke` e `-ScreenshotPath`: os testes read-only ocorrem primeiro; depois o bloco de screenshot ativa/redimensiona a janela e navega com Tab/Enter. Essa automação posterior é do lifecycle do shell e não é chamada pelo adapter, mas significa que o job ARM64 inteiro não pode ser descrito como “sem input”. Manter essa distinção em AC-01; recomendada uma etapa separada para o smoke read-only sem screenshot/navegação.
