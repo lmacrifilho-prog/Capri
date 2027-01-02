@@ -379,3 +379,22 @@
 - CI #2046 / run 53300033045, push event, HEAD 353e402: continuava in_progress no job Windows x64, na etapa “Validate toolchain, smoke crate, workspace, and native window lifecycle”; job GUI skipped pelo evento push. Não há resultado final para registrar.
 - Commit documental 5769bdc, feito após a correção dos paths, não gerou novo workflow. Isso confirma que as exclusões !*.md e !**/*.md corrigiram os disparos por Markdown aninhado.
 - Resultado global: a CI do código 937aa42 permanece NOT_VERIFIED neste ciclo; #2033 anterior (bda2a7f) passou 2/2, mas não cobre os dois commits de privacidade. Não classificar os runs cancelados como falha do código nem como sucesso.
+
+
+## Estado operacional atualizado — M0013 / WGC / CI #2050–#2053 (2027-01-02)
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch de trabalho `mission/M0013-uia-read-only-inspection`.
+- Código remoto observado: `2dc7b60b756d3dc6bf51b1850cb6928add66564f`. PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated` / `246057218530243df0738c1962e5cb8cd51e60cf`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- Dependências M0003, M0004 e M0009 continuam DONE por evidência; M0012 não é dependência e não foi reaberta.
+- Correção concorrente em `7691cce` introduziu Windows Graphics Capture 2.1.0: captura de um quadro BGRA8, sem cursor, com limites de dimensão/orçamento e buffer transitório. O código está presente, mas o smoke ainda não passou no novo caminho.
+- Commit `2dc7b60` corrigiu formatação e import unused identificados na CI #2051; não alterou a lógica da cópia do buffer.
+- CI #2050 (push) e #2051 (PR), SHA `7691cce`, terminaram FAILURE no gate Rustfmt; `cargo check` chegou ao fim no runner GUI, sem conclusão do live capture smoke. Não há falha de compilação WGC registrada nesses logs.
+- CI #2052 (push) e #2053 (PR), SHA `2dc7b60`, estavam `in_progress` na última consulta. #2053 tem jobs Windows x64 e Windows 11 ARM64; nenhuma conclusão pode ser presumida.
+- Finding estático aberto: a chamada `FrameBuffer::as_nopadding_buffer(&mut Vec)` pode retornar o slice bruto sem preencher o vetor no caminho sem padding. Corrigir com cópia explícita de linhas via API safe e testes tight/padded/truncado após terminar a CI ativa.
+- Novo risco de dependência: `windows-capture 2.1.0` adiciona bindings Windows `0.101.x`; a linha de dependências já contém UIA `0.62.x` e GPUI/zed-scap `0.61.x`. Auditoria transitiva/licenças/SBOM ainda incompleta.
+- Cargo.lock gerado no #2051 foi preservado como artefato (169346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`); o lockfile versionado continua necessitando reconciliação. Não editar manualmente.
+- M0013 segue `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. OCR local e composição GPUI do observer também não estão comprovados.
+- Testes Cargo locais: NÃO EXECUTADOS; workspace local não montado. Working tree local NOT_VERIFIED.
+- Evidência desta atualização: `07_STATE/EVIDENCE/M0013/CI-RUN-2050-2053-WGC-IMPLEMENTATION-REVIEW-2027-01-02.md`.
+- Nenhuma alteração em `main`, merge, publicação, mudança de acesso ou promoção da PR Draft.
