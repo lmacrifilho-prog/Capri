@@ -355,7 +355,7 @@
 - PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; não mesclada.
 - CI #2033 / run `53227960587` passou 2/2 no código anterior `bda2a7f`, com validação Windows x64, Windows 11 GUI e smoke UIA read-only. Não cobre os commits de privacidade seguintes.
 - Commits no HEAD atual: `5be095c` valida que domínio rejeita AutomationId/Name em snapshots password; `937aa42` prova que os getters desses campos não são invocados para password.
-- CI #2036 push e #2037 PR no HEAD `937aa42` ainda estavam em execução na última consulta; somente #2037 possui a job GUI. Não declarar PASS final até obter ambos os jobs finais.
+- CI #2036 push no HEAD `937aa42` permanecia em andamento no job x64. #2037 tentativa 1 foi cancelada durante a compilação, sem erro de código indicado; tentativa 2 reiniciou somente o job GUI ID `165062815702`, enquanto o job x64 `165062817358` ainda estava cancelado. Não declarar PASS do novo HEAD até finalizar os jobs apropriados.
 - Cargo.lock versionado é anterior à dependência UIA vendorizada. Lock gerado pelo Cargo no artefato #2033 contém `uiautomation 0.25.2`, 165098 bytes, SHA-256 `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`. Risco M0013-R7 aberto.
 - M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Captura nativa do adapter continua `Unsupported`; OCR e integração GPUI não entregues.
 - Testes Cargo locais NÃO EXECUTADOS; workspace/Cargo indisponíveis neste ambiente. Working tree local NOT_VERIFIED.
