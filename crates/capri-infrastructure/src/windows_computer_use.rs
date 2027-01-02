@@ -202,12 +202,12 @@ fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
 /// Emits numeric COM/UIA diagnostics only in test builds. Provider messages,
 /// labels, titles, and element content are intentionally never logged.
 fn map_uia_error_at(
-    stage: &'static str,
+    _stage: &'static str,
     error: uiautomation::Error,
 ) -> DesktopAdapterFailure {
     #[cfg(test)]
     eprintln!(
-        "Capri UIA diagnostic: stage={stage}, code=0x{:08X}",
+        "Capri UIA diagnostic: stage={_stage}, code=0x{:08X}",
         error.code() as u32
     );
     map_uia_error(error)
