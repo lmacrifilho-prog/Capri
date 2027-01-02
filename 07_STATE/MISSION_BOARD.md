@@ -1,6 +1,6 @@
 # Quadro de missões — Capri
 
-**Atualizado:** 2027-01-01  
+**Atualizado:** 2027-01-02 (America/Sao_Paulo)  
 **Main:** `4940282a88f95b113654cf379df26d96cdd484f2` (inalterada). **Branch M0008:** `mission/M0008-conversation-context-history`. **Branch M0009:** `mission/M0009-controlled-tool-execution` (inclui M0010 pelo merge commit `d8e39f2d8d917e51c3e9d94e2aceb7a38fa22c43`). **Branch M0010:** `mission/M0010-skill-system`. **Branch M0011:** `mission/M0011-agent-orchestration`. **Branch ativa M0013:** `mission/M0013-uia-read-only-inspection` (PR #42, Draft; empilhada na integração limpa M0013/M0009).  
 **PR #7 (M0008):** Draft, aberta e não mesclada. **PR #8 (M0009):** Draft, empilhada sobre a branch M0008 e não mesclada. **PR #9 (M0010):** merged em M0009. **PR #13 (M0011):** Draft, aberta, base M0009.
 
@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
-| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; enumeração/revalidação e inspeção UIA implementada na PR #42; captura pendente; CI #2010 em andamento; #2009 push em andamento** | M0003, M0004, M0009 — DONE por evidência |
+| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; UIA read-only no worker MTA; captura adapter pendente; PR #42 Draft; CI #2037 pendente no HEAD 937aa42** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -346,3 +346,13 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Job Windows x64 independente da #2016 ainda estava em andamento na última consulta; CI global não declarada verde.
 - O smoke GUI não comprova a capability de inspeção UIA em janela externa; `capture_window` continua `Unsupported`. Foreground activation foi negada pelo runner, mas a captura do HWND validado via PrintWindow passou.
 - M0013 continua `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Não alterar `main`, não mesclar e não reabrir missões concluídas.
+
+## M0013 — fotografia remota reconciliada (2027-01-02)
+
+- HEAD de código na branch ativa: `937aa427aaa58be6f7bf734490a22241911d36e8`; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; não alterar estado Draft e não mesclar.
+- CI #2033 / run `53227960587`: 2/2 SUCCESS no HEAD anterior `bda2a7f`; validação inclui build/testes e smoke UIA no Windows 11.
+- CI #2036 / push e #2037 / PR foram disparadas para o HEAD atual `937aa42`. Na última consulta estavam em andamento; somente #2037 executa os dois jobs, incluindo Windows 11 GUI.
+- Commits novos: `5be095c` amplia invariantes de snapshot password; `937aa42` testa que os getters de AutomationId/Name não são invocados para password.
+- Cargo.lock versionado não inclui `uiautomation 0.25.2`; CI o regenera temporariamente. Risco M0013-R7 aberto.
+- `capture_window` continua `Unsupported`; OCR e UI GPUI do observer permanecem pendentes. M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED. Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-01-02.md`.
