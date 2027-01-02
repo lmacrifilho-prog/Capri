@@ -371,3 +371,19 @@ Fonte de verdade: estado remoto atual em `lmacrifilho-prog/Capri`. Branch M0013 
 - `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 segue aberta/Draft. Não tocar a branch funcional enquanto esses gates estiverem em execução.
 - Próximo gate: observar fim de #2059/#2060; se a validação PR terminar 2/2 e o live WGC smoke passar, incorporar este lockfile autêntico e então executar `--locked`, retirando bootstrap em alteração controlada.
 
+
+
+## Reconsulta CI #2059/#2060 — WGC live smoke confirmado em Windows 11 ARM64 — 2027-01-02
+
+Fonte: estado remoto do repositório oficial consultado em 2027-01-02, aproximadamente 10:32 BRT. HEAD funcional `74ff48830147f95ae035d8797f809e66c23f5b4a`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. PR #42 continua aberta/Draft; esta PR documental #40 continua aberta/Draft.
+
+- CI #2059 / run `53302893166` (evento push): job Windows x64 ainda `in_progress` no passo integrado `Validate toolchain, smoke crate, workspace, and native window lifecycle`; o job GUI foi skipped pelo evento push.
+- CI #2060 / run `53302899102` (evento pull_request): job Windows x64 ainda `in_progress` no mesmo passo integrado. O job Windows 11 Enterprise / host ARM64 concluiu `success` integralmente: target x64 compilado/testado; captura da janela; upload de screenshot.
+- A confirmação do smoke WGC vem do código do script `scripts/dev/test-window-lifecycle.ps1`: `-UiaReadOnlySmoke` executa sequencialmente `live_uia_inspection_reads_target_pid_without_side_effects` e `live_window_capture_returns_bounded_bgra_frame_without_input` usando `cargo test --locked`. A etapa de lifecycle da #2060 terminou `success`; portanto ambos os testes ao vivo passaram no runner Windows 11 ARM64.
+- O smoke WGC valida um quadro BGRA bounded, stride e byte length, sem chamadas de APIs de input/mutação. Isso é evidência real em ARM64, mas ainda não é uma validação 2/2 da PR: o job x64 segue em execução.
+- Artefatos de Cargo.lock das runs #2059 e #2060 foram comparados byte a byte: idênticos, 169.346 bytes cada, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`, 668 packages. O lock permanece não versionado na branch funcional; estabilidade do artifact não substitui teste com lock commitado.
+- Três bloqueios estáticos continuam abertos na implementação: validar `row_pitch * height <= depth_pitch` com checked arithmetic antes de `as_raw_buffer()`; propagar cancelamento para os waits e para a cópia/readback do frame; manter stop/join WGC fora do worker COM/UIA com política terminal para teardown não concluído.
+- O estado de aceitação da M0013 permanece `IN_PROGRESS`, 0/6 AC `PASS` e 6/6 `NOT_VERIFIED`. Não promover AC apenas pelo sucesso do runner ARM64; aguardar o job x64 e fechar os bloqueios técnicos com evidência no SHA exato.
+- Nenhum commit funcional foi enviado enquanto #2059/#2060 estavam ativos. `main` não foi alterada; PRs #42 e #40 permanecem Draft e sem merge.
+
+Próximo gate: consultar a conclusão final de #2059/#2060; se o job x64 da PR passar, incorporar o Cargo.lock autêntico e executar a validação `--locked` com o lockfile versionado. Depois corrigir os três bloqueios em commits funcionais controlados e reexecutar UIA + WGC smoke em x64 e ARM64.
