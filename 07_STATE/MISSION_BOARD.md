@@ -419,3 +419,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - NOT_VERIFIED: AC-01 (falta medição before/after independente do estado externo da fixture) e AC-04 (retenção, ausência de egress/persistência e integração GPUI/model sem prova end-to-end).
 - Fichas individuais: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
 - M0013 permanece IN_PROGRESS. R5/R7/R9/R11 continuam pendentes. Nenhuma missão concluída foi reaberta.
+
+
+## Retomada operacional — CI #2077 e CR-0001 (2027-01-02)
+
+- Repositório oficial: `lmacrifilho-prog/Capri`. Branch M0013: `mission/M0013-uia-read-only-inspection`; HEAD documental: `948c5399d2d3add9b92cae9b7f4b55ab4a09bb9e`. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, sem alteração.
+- PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`, sem merge.
+- CI #2077 / run `53312682477`, evento `pull_request`, HEAD `948c5399d2d3add9b92cae9b7f4b55ab4a09bb9e`: no snapshot de 2027-01-02 14:46:20 UTC, status `in_progress`, sem conclusão. Windows x64 job `165103195112`: bootstrap de Cargo.lock e upload do artefato concluídos; validação de toolchain/workspace/lifecycle em andamento. Windows 11 GUI job `165103195405`: toolchain e cross-linker configurados; teste/build em andamento; smoke UIA/WGC e screenshots ainda pendentes.
+- Não classificar #2077 como PASS/FAIL enquanto a execução não terminar. CI #2066/#2067 continua sendo evidência válida apenas para o SHA de código `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`; #2077 é a validação corrente do HEAD documental.
+- M0013 permanece `IN_PROGRESS`, **4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**. AC-01 aguarda fingerprint externo before/after e contador/event log; AC-04 aguarda prova de ciclo de vida efêmero, ausência de persistência/egress e contrato GPUI/model. R5 (fixture password real), R7 (Cargo.lock versionado), R9 (auditoria transitiva/SBOM) e R11 (limite antes de recriação interna do WGC FramePool) seguem abertos.
+- CR-0001 — bounded WGC FramePool: proposta documental isolada em `change/CR-0001-bounded-wgc-framepool`, commit `6f26c79c715b01c7a4b566d6ca6fcac97b1b8071`, baseada no HEAD M0013 acima. É somente proposta; não contém implementação, não foi mesclada e aguarda aprovação humana explícita. Nenhuma mudança crítica de dependência será implementada sem essa aprovação.
+- Esta atualização contém somente documentação Markdown; nenhum código, dependência, workflow ou configuração de acesso foi alterado. O workflow exclui Markdown dos gatilhos push/PR, exceto `docs/UI_DESIGN_SYSTEM.md`.
+- Evidência detalhada do CI: `07_STATE/EVIDENCE/M0013/CI-RUN-2077-STATUS-2027-01-02.md`.

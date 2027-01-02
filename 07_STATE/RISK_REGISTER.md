@@ -437,3 +437,11 @@ M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFI
 - Resultado atual: 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED; M0013 segue IN_PROGRESS.
 - R5 (fixture password), R7 (Cargo.lock), R9 (auditoria transitiva/SBOM) e R11 (FramePool resize bound) seguem abertos.
 - Fichas: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
+
+
+## M0013 — governança da CR-0001 e CI #2077 (2027-01-02)
+
+- R11 permanece OPEN. A proposta CR-0001 documenta o controle do tamanho inicial e de cada ContentSize antes de recriar o FramePool, mantendo fail-closed e sem trocar para uma API de captura que relaxe privacidade.
+- CR-0001 está isolada na branch `change/CR-0001-bounded-wgc-framepool` (commit `6f26c79c715b01c7a4b566d6ca6fcac97b1b8071`); é proposta documental, aguarda aprovação humana e não foi implementada nem mesclada.
+- CI #2077 / run `53312682477`, HEAD `948c5399d2d3add9b92cae9b7f4b55ab4a09bb9e`, estava `in_progress` na consulta de 14:46:20 UTC. Não interpretar como PASS/FAIL até conclusão.
+- Não atualizar o estado de R11 sem implementação aprovada, validação de resize antes de alocação e testes negativos.

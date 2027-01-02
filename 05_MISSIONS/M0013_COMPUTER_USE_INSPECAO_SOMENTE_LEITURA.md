@@ -360,3 +360,14 @@ Revisão direta do código no SHA `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`, va
 | AC-M0013-06 | PASS | `07_STATE/EVIDENCE/M0013/AC-M0013-06.md` — teste da superfície e guard executado no CI. |
 
 **Resultado:** 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED. M0013 continua `IN_PROGRESS`; a CI verde não resolve as lacunas AC-01/04 nem os riscos R5/R7/R9/R11.
+
+
+## Relatório de execução — CI #2077 e governança do R11 (2027-01-02)
+
+- Estado remoto verificado na branch `mission/M0013-uia-read-only-inspection`, HEAD `948c5399d2d3add9b92cae9b7f4b55ab4a09bb9e`; `main` permaneceu `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`, sem merge.
+- CI #2077 / run `53312682477` estava `in_progress` na consulta 14:46:20 UTC. Windows x64 concluiu bootstrap/artefatos e executava validação; Windows 11 concluiu setup/toolchain/linker e executava build/testes. O smoke vivo Windows 11 ainda estava pendente.
+- Critérios: AC-02, AC-03, AC-05, AC-06 PASS; AC-01 e AC-04 NOT_VERIFIED. Resultado 4/6, sem reclassificar com base apenas no status agregado da CI.
+- CR-0001 foi registrada em branch separada apenas como proposta de mudança crítica do caminho WGC. Não houve autorização explícita, portanto nenhuma dependência ou código foi alterado. R11 continua OPEN.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2077-STATUS-2027-01-02.md`.
+- Nenhuma alteração de código, dependência, workflow, acesso, Draft, merge ou main nesta atualização documental.
