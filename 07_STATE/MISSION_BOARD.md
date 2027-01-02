@@ -340,9 +340,9 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 
 ## Atualização operacional — CI #2015/#2016 Windows (2027-01-01)
 
-- Snapshot validado: \`ef22da26320a66c538889427577f93fc976c091a\`, branch \`mission/M0013-uia-read-only-inspection\`, PR #42 aberta/Draft.
-- CI #2016: job GUI Windows 11 ARM64 SUCCESS. Formatação, Clippy com \`-D warnings\`, testes workspace e build Release passaram no step de build. Total reportado: 311 testes aprovados, 0 falhas. Smoke nativo de três cenários (shell, Skills review, Agents recovery) e upload de capturas passaram.
-- Evidência: \`07_STATE/EVIDENCE/M0013/CI-RUN-2015-2016-WINDOWS-2027-01-01.md\`, artifact 18434457735.
+- Snapshot validado: `ef22da26320a66c538889427577f93fc976c091a`, branch `mission/M0013-uia-read-only-inspection`, PR #42 aberta/Draft.
+- CI #2016: job GUI Windows 11 ARM64 SUCCESS. Formatação, Clippy com `-D warnings`, testes workspace e build Release passaram no step de build. Total reportado: 311 testes aprovados, 0 falhas. Smoke nativo de três cenários (shell, Skills review, Agents recovery) e upload de capturas passaram.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2015-2016-WINDOWS-2027-01-01.md`, artifact 18434457735.
 - Job Windows x64 independente da #2016 ainda estava em andamento na última consulta; CI global não declarada verde.
-- O smoke GUI não comprova a capability de inspeção UIA em janela externa; \`capture_window\` continua \`Unsupported\`. Foreground activation foi negada pelo runner, mas a captura do HWND validado via PrintWindow passou.
-- M0013 continua \`IN_PROGRESS\`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Não alterar \`main\`, não mesclar e não reabrir missões concluídas.
+- O smoke GUI não comprova a capability de inspeção UIA em janela externa; `capture_window` continua `Unsupported`. Foreground activation foi negada pelo runner, mas a captura do HWND validado via PrintWindow passou.
+- M0013 continua `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. Não alterar `main`, não mesclar e não reabrir missões concluídas.
