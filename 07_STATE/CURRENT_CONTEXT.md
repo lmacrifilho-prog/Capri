@@ -206,3 +206,23 @@ Atualizado em 2027-01-01 (America/Sao_Paulo). Repositório: https://github.com/l
 - Runner não concedeu foreground activation; `PrintWindow` capturou o HWND confirmado. A script fixture não aciona approval/deny/resume em Skills/Agents.
 - Limitação funcional permanece: `capture_window` é `Unsupported`; smoke não exercita a API UIA de Computer Use contra janela externa. M0013 = 0/6 PASS; 6/6 NOT_VERIFIED.
 - Próximo passo: esperar o job x64 completar, corrigir somente falhas observadas e ampliar o guard estático para os cinco métodos UIA já sob `#[cfg(any())]` que ainda não estavam enumerados: `get_focused_element`, `get_focused_element_build_cache`, `get_pattern`, `get_cached_pattern`, `process_id`. Não tocar `main`/merge.
+
+## Continuidade atual — M0013 no HEAD 937aa42 (2027-01-02)
+
+**Fonte de verdade desta atualização:** estado remoto consultado no repositório oficial `lmacrifilho-prog/Capri`; branch `mission/M0013-uia-read-only-inspection`.
+
+- `main` permanece em `4940282a88f95b113654cf379df26d96cdd484f2`; não foi alterada.
+- Código HEAD da missão: `937aa427aaa58be6f7bf734490a22241911d36e8`.
+- PR #42: aberta, Draft, não mesclada; base `mission/M0013-computer-use-read-only-isolated` (SHA `246057218530243df0738c1962e5cb8cd51e60cf`).
+- PR #42 contém a correção de fila #39; não reaplicar o trabalho dessa PR. PR #37 legada permanece fora da linha de integração. PR #40 é docs/histórico divergente; não adotá-la como branch de trabalho.
+- CI #2033 / run `53227960587`: 2/2 SUCCESS em SHA anterior `bda2a7f`, incluindo Windows x64 e Windows 11 GUI com UIA read-only smoke. Não valida commits posteriores.
+- Commit `5be095c`: invariantes de snapshot password rejeitam AutomationId e nome acessível. Commit `937aa42`: teste do adapter prova por contador que os getters de labels não são chamados em password.
+- CI #2036 (push) e #2037 (PR) no HEAD atual estavam em andamento na última consulta. #2036 tem GUI skipped por evento push; #2037 executa x64 e Windows 11 GUI. Verificar conclusões finais antes de atualizar AC.
+- Cargo.lock versionado (blob `83832c1`, 163682 bytes) não contém pacote UIA. Artefato do Cargo #2033: 165098 bytes, SHA-256 `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`, inclui `uiautomation 0.25.2`. O workflow regenera lock temporário. Risco M0013-R7 aberto; não editar lockfile manualmente.
+- M0013 está `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED. `capture_window` permanece `Unsupported`; OCR/integração GPUI e evidência direta por critério pendentes.
+- Cargo local NÃO EXECUTADO; workspace não montado e `cargo` não está instalado neste ambiente. Working tree local NOT_VERIFIED.
+- Vendor UIA inclui unsafe interno upstream para COM; crates Capri first-party preservam `forbid(unsafe_code)`. Não afirmar que dependências externas não contêm unsafe.
+
+Primeiro passo da próxima sessão: consultar novamente runs #2036/#2037 no SHA `937aa427...`; obter logs/artefatos e verificar os testes novos. Depois, incorporar o lockfile gerado pelo Cargo e seguir a captura read-only em worker separado/limitado. Não alterar `main`, não mesclar, não promover PR Draft, não executar scripts arbitrários e não reabrir missões concluídas.
+
+Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-01-02.md`.
