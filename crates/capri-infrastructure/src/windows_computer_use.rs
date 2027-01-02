@@ -672,7 +672,8 @@ mod tests {
     #[test]
     fn only_null_interface_marks_end_of_tree() {
         assert!(is_tree_boundary(&uiautomation::Error::new(
-            E_POINTER, "null pointer"
+            E_POINTER,
+            "null pointer"
         )));
         assert!(is_tree_boundary(&uiautomation::Error::new(
             uiautomation::errors::ERR_NULL_PTR,
