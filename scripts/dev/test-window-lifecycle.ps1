@@ -352,75 +352,97 @@ try {
             $fingerprintBefore = [CapriWindowProbe]::GetReadOnlyWindowStateFingerprint($windowHandle, [uint32]$process.Id)
             $lastInputTickBefore = [CapriWindowProbe]::GetLastInputTickCount()
             $observationStartedAt = [DateTime]::UtcNow
+            $smokeFailure = $null
+            $evidenceFailure = $null
 
-            if ($UiaReadOnlySmoke) {
-                Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
-                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Live UIA read-only inspection test failed."
+            try {
+                if ($UiaReadOnlySmoke) {
+                    Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                    & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Live UIA read-only inspection test failed."
+                    }
+                    Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
                 }
-                Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
+
+                if ($WgcCaptureSmoke) {
+                    Write-Host ("Running bounded WGC capture smoke against the visible Capri fixture PID={0}." -f $process.Id)
+                    & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Live bounded Windows Graphics Capture test failed."
+                    }
+                    Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
+                }
+            }
+            catch {
+                $smokeFailure = $_
+            }
+            finally {
+                $observationFinishedAt = [DateTime]::UtcNow
+                $processStartTicksAfter = 0
+                $fingerprintAfter = $null
+                $lastInputTickAfter = $null
+                try {
+                    $process.Refresh()
+                    if (-not $process.HasExited) {
+                        $processStartTicksAfter = $process.StartTime.ToUniversalTime().Ticks
+                        $fingerprintAfter = [CapriWindowProbe]::GetReadOnlyWindowStateFingerprint($windowHandle, [uint32]$process.Id)
+                    } else {
+                        $fingerprintAfter = "PROCESS_EXITED"
+                    }
+                    $lastInputTickAfter = [CapriWindowProbe]::GetLastInputTickCount()
+                }
+                catch {
+                    $evidenceFailure = $_
+                }
+
+                $fingerprintUnchanged = ($null -ne $fingerprintAfter) -and ($fingerprintBefore -ceq $fingerprintAfter) -and ($processStartTicksBefore -eq $processStartTicksAfter)
+                $lastInputUnchanged = ($null -ne $lastInputTickAfter) -and ($lastInputTickBefore -eq $lastInputTickAfter)
+                $evidenceRecord = [ordered]@{
+                    schema_version = 1
+                    evidence_kind = "independent_read_only_observation_state_fingerprint"
+                    process_id = $process.Id
+                    process_start_time_utc_ticks_before = $processStartTicksBefore
+                    process_start_time_utc_ticks_after = $processStartTicksAfter
+                    hwnd = ("0x{0:X}" -f $windowHandle.ToInt64())
+                    started_at_utc = $observationStartedAt.ToString("o")
+                    finished_at_utc = $observationFinishedAt.ToString("o")
+                    observation_duration_ms = [int64]($observationFinishedAt - $observationStartedAt).TotalMilliseconds
+                    operations = @(
+                        if ($UiaReadOnlySmoke) { "uia_enumerate_and_inspect" }
+                        if ($WgcCaptureSmoke) { "wgc_single_frame_capture" }
+                    )
+                    window_state_fingerprint_before = $fingerprintBefore
+                    window_state_fingerprint_after = $fingerprintAfter
+                    window_state_unchanged = $fingerprintUnchanged
+                    session_last_input_tick_before = $lastInputTickBefore
+                    session_last_input_tick_after = $lastInputTickAfter
+                    session_last_input_tick_unchanged = $lastInputUnchanged
+                    outcome = if ($fingerprintUnchanged -and $lastInputUnchanged -and $null -eq $smokeFailure -and $null -eq $evidenceFailure) { "PASS" } else { "NOT_PASS" }
+                    smoke_error = if ($null -eq $smokeFailure) { $null } else { $smokeFailure.ToString() }
+                    evidence_error = if ($null -eq $evidenceFailure) { $null } else { $evidenceFailure.ToString() }
+                    limitations = @(
+                        "GetLastInputInfo is session-global and exposes the last input tick, not a per-process event counter.",
+                        "The fingerprint samples state before and after; it does not observe every possible transient internal mutation.",
+                        "Static architecture guards remain necessary for APIs that do not update the session last-input tick."
+                    )
+                }
+                $evidenceJson = $evidenceRecord | ConvertTo-Json -Depth 6
+                Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_BEGIN"
+                Write-Host $evidenceJson
+                Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_END"
+                if (-not [string]::IsNullOrWhiteSpace($ObservationEvidencePath)) {
+                    $evidenceDirectory = Split-Path -Parent $ObservationEvidencePath
+                    if (-not (Test-Path -LiteralPath $evidenceDirectory)) {
+                        New-Item -ItemType Directory -Path $evidenceDirectory -Force | Out-Null
+                    }
+                    $evidenceJson | Set-Content -LiteralPath $ObservationEvidencePath -Encoding utf8
+                    Write-Host ("Read-only observer evidence saved: {0}" -f $ObservationEvidencePath)
+                }
             }
 
-            if ($WgcCaptureSmoke) {
-                Write-Host ("Running bounded WGC capture smoke against the visible Capri fixture PID={0}." -f $process.Id)
-                & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_window_capture_returns_bounded_bgra_frame_without_input" -- --ignored --exact --nocapture --test-threads=1
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Live bounded Windows Graphics Capture test failed."
-                }
-                Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
-            }
-
-            $observationFinishedAt = [DateTime]::UtcNow
-            $process.Refresh()
-            $processStartTicksAfter = if ($process.HasExited) { 0 } else { $process.StartTime.ToUniversalTime().Ticks }
-            $fingerprintAfter = if ($process.HasExited) {
-                "PROCESS_EXITED"
-            } else {
-                [CapriWindowProbe]::GetReadOnlyWindowStateFingerprint($windowHandle, [uint32]$process.Id)
-            }
-            $lastInputTickAfter = [CapriWindowProbe]::GetLastInputTickCount()
-            $fingerprintUnchanged = ($fingerprintBefore -ceq $fingerprintAfter) -and ($processStartTicksBefore -eq $processStartTicksAfter)
-            $lastInputUnchanged = ($lastInputTickBefore -eq $lastInputTickAfter)
-            $record = [ordered]@{
-                schema_version = 1
-                evidence_kind = "independent_read_only_observation_state_fingerprint"
-                process_id = $process.Id
-                process_start_time_utc_ticks_before = $processStartTicksBefore
-                process_start_time_utc_ticks_after = $processStartTicksAfter
-                hwnd = ("0x{0:X}" -f $windowHandle.ToInt64())
-                started_at_utc = $observationStartedAt.ToString("o")
-                finished_at_utc = $observationFinishedAt.ToString("o")
-                observation_duration_ms = [int64]($observationFinishedAt - $observationStartedAt).TotalMilliseconds
-                operations = @(
-                    if ($UiaReadOnlySmoke) { "uia_enumerate_and_inspect" }
-                    if ($WgcCaptureSmoke) { "wgc_single_frame_capture" }
-                )
-                window_state_fingerprint_before = $fingerprintBefore
-                window_state_fingerprint_after = $fingerprintAfter
-                window_state_unchanged = $fingerprintUnchanged
-                session_last_input_tick_before = $lastInputTickBefore
-                session_last_input_tick_after = $lastInputTickAfter
-                session_last_input_tick_unchanged = $lastInputUnchanged
-                outcome = if ($fingerprintUnchanged -and $lastInputUnchanged) { "PASS" } else { "NOT_PASS" }
-                limitations = @(
-                    "GetLastInputInfo is session-global and exposes the last input tick, not a per-process event counter.",
-                    "The fingerprint samples state before and after; it does not observe every possible transient internal mutation.",
-                    "Static architecture guards remain necessary for APIs that do not update the session last-input tick."
-                )
-            }
-            $evidenceJson = $record | ConvertTo-Json -Depth 6
-            Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_BEGIN"
-            Write-Host $evidenceJson
-            Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_END"
-            if (-not [string]::IsNullOrWhiteSpace($ObservationEvidencePath)) {
-                $evidenceDirectory = Split-Path -Parent $ObservationEvidencePath
-                if (-not (Test-Path -LiteralPath $evidenceDirectory)) {
-                    New-Item -ItemType Directory -Path $evidenceDirectory -Force | Out-Null
-                }
-                $evidenceJson | Set-Content -LiteralPath $ObservationEvidencePath -Encoding utf8
-                Write-Host ("Read-only observer evidence saved: {0}" -f $ObservationEvidencePath)
-            }
+            if ($null -ne $evidenceFailure) { throw $evidenceFailure }
+            if ($null -ne $smokeFailure) { throw $smokeFailure }
             if (-not $fingerprintUnchanged) {
                 throw "Independent application/window state fingerprint changed during read-only observation."
             }
