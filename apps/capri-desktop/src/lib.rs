@@ -6262,9 +6262,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn destroying_root_view_cancels_pending_computer_use_observation(
-        cx: &mut TestAppContext,
-    ) {
+    fn destroying_root_view_cancels_pending_computer_use_observation(cx: &mut TestAppContext) {
         let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
         let context_for_view = context.clone();
         let (view, window_cx) = cx.add_window_view(move |_, cx| {
