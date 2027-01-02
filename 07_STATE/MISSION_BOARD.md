@@ -352,7 +352,7 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - HEAD de código na branch ativa: `937aa427aaa58be6f7bf734490a22241911d36e8`; `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`.
 - PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; não alterar estado Draft e não mesclar.
 - CI #2033 / run `53227960587`: 2/2 SUCCESS no HEAD anterior `bda2a7f`; validação inclui build/testes e smoke UIA no Windows 11.
-- CI #2036 / push e #2037 / PR foram disparadas para o HEAD atual `937aa42`. Na última consulta estavam em andamento; somente #2037 executa os dois jobs, incluindo Windows 11 GUI.
+- CI #2036 / push no HEAD `937aa42` permanecia em andamento no job x64. #2037 / PR tentativa 1 foi cancelada durante compilação sem erro de compilador observado; tentativa 2 reiniciou o job Windows 11 GUI ID `165062815702`, enquanto o job x64 `165062817358` permaneceu cancelled. Aguardar os estados finais.
 - Commits novos: `5be095c` amplia invariantes de snapshot password; `937aa42` testa que os getters de AutomationId/Name não são invocados para password.
 - Cargo.lock versionado não inclui `uiautomation 0.25.2`; CI o regenera temporariamente. Risco M0013-R7 aberto.
 - `capture_window` continua `Unsupported`; OCR e UI GPUI do observer permanecem pendentes. M0013 continua 0/6 AC PASS e 6/6 NOT_VERIFIED. Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-01-02.md`.
