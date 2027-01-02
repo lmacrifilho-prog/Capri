@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use capri_domain::computer_use::{
+pub use capri_domain::computer_use::{
     CapturedFrame, ComputerUseFailure, ObservationLimits, WindowInspection, WindowSnapshot,
     WindowTargetId,
 };
