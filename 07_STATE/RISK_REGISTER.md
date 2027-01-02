@@ -455,3 +455,12 @@ M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFI
 - M0013 permanece `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED (AC-01 e AC-04). R5, R7, R9 e R11 permanecem abertos.
 - CR-0001 permanece PROPOSED e aguarda aprovação humana. Não implementar vendor/fork nem alterar dependência WGC antes dessa aprovação. Em particular, a validação da Capri no callback não intercepta a chamada upstream `FramePool::Recreate` que precede o callback.
 - Esta errata é documental. Não alterou código, Cargo manifests/lock, workflow, permissões, branch protection, `main` ou estado Draft; não reabriu missões concluídas.
+
+## M0013 — inventário preliminar R9 (2027-01-02)
+
+- Evidência adicionada: `07_STATE/EVIDENCE/M0013/SUPPLY-CHAIN-INVENTORY-WINDOWS-CAPTURE-2.1.0-2027-01-02.md`.
+- Grafo alcançável de `windows-capture 2.1.0`: 34 pacotes/versões, reconstruído do lock gerado pelo Cargo 1.100.1; SHA-256 do lock `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Esse arquivo ainda não está versionado; R7 continua OPEN.
+- Quatro advisories RustSec foram comparados com as versões resolvidas: crossbeam-epoch 0.9.21 (RUSTSEC-2026-0204, patched >=0.9.20); crossbeam-deque 0.8.8 (RUSTSEC-2021-0093, patched >=0.8.1); crossbeam-utils 0.8.23 (RUSTSEC-2022-0041, patched >=0.8.7); lock_api 0.5.0 (RUSTSEC-2020-0070, patched >=0.4.2). Todas as quatro versões estão acima dos limites corrigidos publicados.
+- Metadados públicos de licença/MSRV confirmados somente para um subconjunto. Permanecem pacotes sem verificação de metadados de versão exata, incluindo syn 3.0.15 (resultado público encontrado foi 3.0.11), thiserror, smallvec 1.16.8 e parte da família windows-rs.
+- `cargo audit`, `cargo deny`, SBOM e revisão formal de manutenção/proveniência não foram executados/concluídos. A evidência não prova ausência de outros advisories.
+- **Estado permanece OPEN — AUDITORIA PARCIAL.** Não promover a PASS até versionar o lockfile, verificar as 34 entradas exatas, executar auditoria de advisory/licença/fontes e gerar SBOM.
