@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
-| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; CI #2066/#2067 2/2 SUCCESS no SHA de código `d9eb02b` (320 passed, 0 failed, 2 ignored); UIA+WGC live; R7/R9/R11 OPEN, R5 fixture password pendente; PR #42 Draft** | M0003, M0004, M0009 — DONE por evidência |
+| **M0013** | **P04** | **IN_PROGRESS** | **4/6 AC PASS; 2/6 NOT_VERIFIED; CI #2066/#2067 2/2 SUCCESS; R5/R7/R9/R11 pendentes; PR #42 Draft** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
@@ -410,3 +410,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Estado de risco atualizado: R1 CLOSED; R2 CLOSED; R6 CLOSED; R10 CLOSED. R5 permanece mitigado aguardando fixture password real; R7 OPEN (lockfile), R9 OPEN (auditoria supply-chain), R11 OPEN (recriação interna do WGC FramePool sem teto imposto antes da alocação).
 - M0013 mantém IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não converter sucesso do CI geral em aprovação automática dos critérios; produzir evidências individuais AC-01..06.
 - Próximas prioridades: R11 primeiro; depois versionar lockfile exato do Cargo e validar `--locked`; concluir R9; fixture password e matriz individual dos ACs.
+
+
+## M0013 — decisão individual dos ACs (2027-01-02)
+
+- Resultado: **4/6 PASS, 0 FAIL, 2 NOT_VERIFIED**.
+- PASS: AC-02 (identidade/revalidação de alvos), AC-03 (falhas explícitas), AC-05 (capability sem mutação) e AC-06 (testes/guard de inacessibilidade).
+- NOT_VERIFIED: AC-01 (falta medição before/after independente do estado externo da fixture) e AC-04 (retenção, ausência de egress/persistência e integração GPUI/model sem prova end-to-end).
+- Fichas individuais: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
+- M0013 permanece IN_PROGRESS. R5/R7/R9/R11 continuam pendentes. Nenhuma missão concluída foi reaberta.
