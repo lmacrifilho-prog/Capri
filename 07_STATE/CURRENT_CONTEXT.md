@@ -226,3 +226,12 @@ Atualizado em 2027-01-01 (America/Sao_Paulo). Repositório: https://github.com/l
 Primeiro passo da próxima sessão: consultar novamente runs #2036/#2037 no SHA `937aa427...`; obter logs/artefatos e verificar os testes novos. Depois, incorporar o lockfile gerado pelo Cargo e seguir a captura read-only em worker separado/limitado. Não alterar `main`, não mesclar, não promover PR Draft, não executar scripts arbitrários e não reabrir missões concluídas.
 
 Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-01-02.md`.
+
+
+
+## Errata operacional — concorrência CI e filtros Markdown (2027-01-02)
+
+- Os commits Markdown de continuidade dispararam sucessivos eventos PR (#2038–#2045), pois o filtro antigo !**.md não excluía todos os caminhos aninhados. O grupo com cancel-in-progress: true cancelou/substituiu as execuções anteriores; isso também substituiu o push #2036. Não houve erro de compilador observado nesses cancelamentos.
+- Corrigido em .github/workflows/windows-ci.yml, commit 353e4023b90e91f51be19c323484f67b7740d89a: exclusões !*.md e !**/*.md adicionadas para push/PR; docs/UI_DESIGN_SYSTEM.md continua explicitamente incluído.
+- Branch HEAD 353e402; código Capri 937aa42; main inalterada; PR #42 Draft.
+- #2046 push e #2047 PR estavam in_progress na última consulta. #2047 inclui Windows 11 GUI; consultar resultados finais.

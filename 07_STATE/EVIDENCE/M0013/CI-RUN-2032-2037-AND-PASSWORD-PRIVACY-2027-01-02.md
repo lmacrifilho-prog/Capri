@@ -66,3 +66,14 @@
 5. Criar evidência individual AC-M0013-01..06; manter a missão aberta enquanto houver critério ou função obrigatória NOT_VERIFIED.
 
 Nenhuma alteração de `main`, merge, publicação, mudança de acesso, promoção da PR Draft ou abertura de permissão foi realizada.
+
+
+
+## Errata — causa dos cancelamentos CI e correção do filtro (2027-01-02)
+
+- A sequência de runs #2038–#2045 foi disparada pelos commits Markdown de continuidade desta sessão. O filtro antigo !**.md não excluía todos os caminhos Markdown aninhados em 07_STATE/, 05_MISSIONS/ e 09_PROMPTS/.
+- O workflow usa concurrency.cancel-in-progress: true; cada evento pull_request na PR #42 substituiu/cancelou a execução anterior. Isso explica os cancelamentos de #2037 attempt 1/2 e dos runs #2038–#2045. Não foi demonstrada falha de compilador ou de teste nesses cancelamentos.
+- Os commits documentais também substituíram o push #2036. O cancelamento foi consequência da sequência de atualizações da branch, não uma falha do código Capri.
+- Correção em .github/workflows/windows-ci.yml, commit 353e4023b90e91f51be19c323484f67b7740d89a: acrescentados !*.md e !**/*.md nos filtros paths de push e pull_request, preservando docs/UI_DESIGN_SYSTEM.md. Nenhuma etapa/validação foi removida.
+- Runs #2046 (push) e #2047 (PR) foram iniciados no HEAD 353e402. Na consulta mais recente, ambos estavam in_progress; #2046 tinha somente x64 e #2047 tinha x64 + Windows 11 GUI.
+- Este ajuste documental é planejado como Markdown-only; confirmar que o filtro corrigido não inicia nova execução.
