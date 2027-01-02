@@ -102,10 +102,12 @@ impl WindowsReadOnlyDesktopAdapter {
                         let uia = UIAutomation::new_direct()
                             .map_err(|error| map_uia_error_at("UIAutomation::new_direct", error))
                             .and_then(|automation| {
-                                let walker = automation
-                                    .get_control_view_walker()
-                                    .map_err(|error| {
-                                        map_uia_error_at("UIAutomation::get_control_view_walker", error)
+                                let walker =
+                                    automation.get_control_view_walker().map_err(|error| {
+                                        map_uia_error_at(
+                                            "UIAutomation::get_control_view_walker",
+                                            error,
+                                        )
                                     })?;
                                 Ok((automation, walker))
                             });
@@ -201,10 +203,7 @@ fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
 
 /// Emits numeric COM/UIA diagnostics only in test builds. Provider messages,
 /// labels, titles, and element content are intentionally never logged.
-fn map_uia_error_at(
-    _stage: &'static str,
-    error: uiautomation::Error,
-) -> DesktopAdapterFailure {
+fn map_uia_error_at(_stage: &'static str, error: uiautomation::Error) -> DesktopAdapterFailure {
     #[cfg(test)]
     eprintln!(
         "Capri UIA diagnostic: stage={_stage}, code=0x{:08X}",
