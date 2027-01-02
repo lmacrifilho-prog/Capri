@@ -427,3 +427,13 @@ A tabela abaixo supersede os estados M0013 conflitantes dos snapshots anteriores
 | M0013-R11 | OPEN — INTERNAL WGC FRAME-POOL RESIZE BOUND NOT PROVEN | `windows-capture 2.1.0` compara ContentSize e recria o FramePool antes do callback. A revisão do xcap 0.11.0 encontrou fluxo manual, mas também aceita novo ContentSize e cria outro pool sem pré-limite; além disso, cursor-disable é best-effort, portanto não é substituto pronto. Evidência: `07_STATE/EVIDENCE/M0013/R11-BOUNDED-WGC-FRAMEPOOL-RESEARCH-2027-01-02.md`. Exigir validação de `item.Size()` antes do pool inicial e de cada `ContentSize` antes de qualquer recriação; excedentes devem parar com erro explícito/fail-closed. O teto deve limitar dimensões/bytes nominais solicitados ao pool; não alegar controle físico do overhead interno do driver. Não relaxar opções WGC. |
 
 M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFIED até revisão e evidência individual. R11, R7 e R9 impedem o encerramento técnico por ora.
+
+
+## M0013 — revisão individual dos ACs (2027-01-02)
+
+- AC-02, AC-03, AC-05 e AC-06: PASS com fichas individuais e suporte de CI #2067.
+- AC-01: NOT_VERIFIED; falta comparar estado externo da fixture antes/depois e instrumentar eventos de input/mutação.
+- AC-04: NOT_VERIFIED; falta comprovar o ciclo de vida efêmero, ausência de persistência/egress e handoff GPUI/model.
+- Resultado atual: 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED; M0013 segue IN_PROGRESS.
+- R5 (fixture password), R7 (Cargo.lock), R9 (auditoria transitiva/SBOM) e R11 (FramePool resize bound) seguem abertos.
+- Fichas: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
