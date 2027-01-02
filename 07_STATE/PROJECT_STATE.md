@@ -432,3 +432,14 @@ Fonte: estado remoto atual do repositório oficial `lmacrifilho-prog/Capri`, bra
 - M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED até evidências individuais. Testes Cargo locais nesta sessão: NÃO EXECUTADOS; validação veio dos runs remotos identificados.
 - Próxima retomada: tratar R11 sem unsafe first-party nem relaxar opções; versionar Cargo.lock autêntico; concluir R9; fixture password; evidências individuais AC-01..06.
 - Governança: não alterar main, não mesclar, não publicar, não mudar acesso, não promover PR #42 de Draft; não reabrir missões concluídas.
+
+
+## Estado autoritativo M0013 — revisão individual (2027-01-02)
+
+- M0013 permanece IN_PROGRESS: **4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**.
+- PASS: AC-02 identidade dos alvos; AC-03 falhas explícitas/fail-closed; AC-05 superfície read-only sem APIs de mutação; AC-06 testes/guard.
+- NOT_VERIFIED: AC-01 sem medição independente before/after do estado externo; AC-04 sem prova de retenção/egress e integração GPUI/model.
+- Fichas: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
+- Código validado: d9eb02b; CI #2067 2/2 SUCCESS. PR #42 Draft; main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada.
+- R5/R7/R9/R11 permanecem pendentes. Testes Cargo locais não executados nesta sessão.
+- Sem reabrir missões concluídas, merge, publicação ou alteração de acesso.
