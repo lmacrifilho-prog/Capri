@@ -7,6 +7,8 @@ on:
       - "mission/**"
     paths:
       - "**"
+      - "!*.md"
+      - "!**/*.md"
       - "!**.md"
       - "!docs/**"
       - "docs/UI_DESIGN_SYSTEM.md"
@@ -16,6 +18,8 @@ on:
       - "mission/**"
     paths:
       - "**"
+      - "!*.md"
+      - "!**/*.md"
       - "!**.md"
       - "!docs/**"
       - "docs/UI_DESIGN_SYSTEM.md"
