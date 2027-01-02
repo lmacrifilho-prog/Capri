@@ -96,3 +96,13 @@ Pesquisa verificada: chamadas UIA do binding windows 0.62.2 são unsafe e não d
 
 
 undefined
+
+## Continuidade atual — M0013 / 2027-01-02
+
+Repositório exclusivo `lmacrifilho-prog/Capri`; main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada. Branch M0013 HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, sem merge. M0013 `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não reabrir M0003/M0004/M0009/M0012 nem iniciar M0014.
+
+#2033 foi 2/2 SUCCESS no SHA antigo `bda2a7f`. #2036 push no SHA `937aa42` estava in_progress sem job GUI; #2037 foi cancelada; #2038/#2039 canceladas após novos commits; #2040 PR no SHA `7cd1782` cancelada antes da validação. Exigir CI PR 2/2 no HEAD atual; resultados anteriores não são transferíveis.
+
+Commits password: `5be095c` rejeita AutomationId e Name em snapshots password; `937aa42` não executa getters desses campos para password. Cargo.lock versionado segue sem UIA. Artifact Cargo #2036: 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`. Não editar checksums/grafo; usar arquivo autêntico gerado pelo Cargo e validar `--locked`.
+
+Preservar Rust + GPUI, deny-by-default, fail-closed, first-party `#![forbid(unsafe_code)]`, sem APIs mutáveis nem scripts arbitrários. Vendor UIA contém unsafe upstream privado para COM; não expandir superfície. `capture_window` Unsupported; OCR/GPUI observer pendentes. Próximos passos: obter CI PR verde no HEAD estável; versionar lock; retirar bootstrap e upload registry 0.25.1 depois de locked CI; concluir captura bounded/cancelável e produzir evidência AC por AC. Sem merge/publicação/acesso/main.
