@@ -376,3 +376,12 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
 - Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## M0013 — reconciliação atual (2027-01-02)
+
+- Única missão ativa: M0013, `IN_PROGRESS`, **0/6 AC PASS; 6/6 NOT_VERIFIED**. M0003/M0004/M0009 seguem DONE; M0012 não é dependência; M0014 ainda não deve iniciar.
+- Branch funcional HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, sem merge. `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- #2033 foi 2/2 SUCCESS somente no SHA anterior `bda2a7f`. Runs #2037–#2040 foram canceladas; #2036 push segue in_progress na última consulta e não tem job GUI.
+- Cargo.lock de branch não inclui vendor UIA; artefato #2036 gerou arquivo 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`.
+- `capture_window` permanece Unsupported; sem OCR/GPUI observer. Não promover ACs por CI de SHA anterior, teste unitário ou guard estrutural isolado.
+- Fonte: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2040-AND-PASSWORD-PRIVACY-2027-01-02.md`.
