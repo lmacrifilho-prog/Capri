@@ -2,57 +2,48 @@
 
 Use exclusivamente https://github.com/lmacrifilho-prog/Capri. Não use nem consulte macrifilho13-netizen/Capri.
 
-## Estado remoto
+## Primeira etapa — reconciliação remota obrigatória
 
-- Main: 4940282a88f95b113654cf379df26d96cdd484f2, inalterada.
-- Branch ativa: mission/M0013-uia-read-only-inspection.
-- HEAD documental: 5769bdccd2c4f79b1e9b98c1c9aa5ab277cfc896.
-- HEAD de código Capri: 937aa427aaa58be6f7bf734490a22241911d36e8.
-- Workflow atualizado em 353e4023b90e91f51be19c323484f67b7740d89a; filtros Markdown agora incluem !*.md e !**/*.md em push e PR.
-- PR #42 aberta/Draft, não mesclada; base mission/M0013-computer-use-read-only-isolated.
-- Missão ativa M0013 — Computer Use — inspeção somente leitura, IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.
-- M0003, M0004 e M0009 são dependências concluídas; não reabrir missões concluídas.
+Antes de editar:
+1. Consulte `main`, a branch `mission/M0013-uia-read-only-inspection`, PR #42, branches/PRs relevantes e os workflows atuais.
+2. Releia `07_STATE/PROJECT_STATE.md`, `MISSION_BOARD.md`, `RISK_REGISTER.md`, esta missão, ADR-CAPRI-015, arquitetura de Computer Use, política de dependências/licenças e o handoff mais recente.
+3. Compare com os artefatos/logs do GitHub Actions; os registros de execução deste arquivo são snapshots, não autoridade sobre estado remoto atual.
+4. Preserve alterações concorrentes: reconsulte o HEAD e blob SHA imediatamente antes de cada escrita. Não sobrescreva um HEAD que tenha avançado.
 
-## Trabalho no código
+## Ponto de partida confirmado nesta sessão
 
-- 5be095cfa928b995addd6b5b73d406d3b30cddd2: domínio rejeita snapshots password que exponham AutomationId ou Name.
-- 937aa427aaa58be6f7bf734490a22241911d36e8: getters AutomationId/Name não são chamados para password; testes por contador cobrem password e elemento comum.
-- A correção bounded queue/Busy da PR #39 já está na linha da PR #42.
-- Nenhuma API de input/mutação, dependência ou unsafe first-party foi adicionada.
+- Repositório oficial: `lmacrifilho-prog/Capri`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- Branch de trabalho: `mission/M0013-uia-read-only-inspection`.
+- Código HEAD observado: `2dc7b60b756d3dc6bf51b1850cb6928add66564f`.
+- PR #42: aberta, Draft, não mesclada; base `mission/M0013-computer-use-read-only-isolated` em `246057218530243df0738c1962e5cb8cd51e60cf`.
+- Missão M0013: `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED.
+- M0003, M0004 e M0009 estão DONE por evidência. M0012 não é dependência; não reabrir missões concluídas.
+- CI #2052 (push) e #2053 (PR) estavam `in_progress` no HEAD `2dc7b60` na última consulta. Reconsultar antes de qualquer alteração de código.
 
-## CI mais recente
+## Implementação atual e revisão
 
-- #2033 / run 53227960587: 2/2 SUCCESS em código antigo bda2a7f; Windows x64 e Windows 11 GUI/UIA smoke. Não cobre os commits de privacidade.
-- #2047 / run 53300039468, PR event, HEAD 353e402: ambos os jobs terminaram cancelled durante compilação/validação de workspace; sem erro de compilador/teste observado antes da interrupção; captura skipped e upload sem arquivos foi consequência.
-- #2046 / run 53300033045, push event, HEAD 353e402: job x64 continuava in_progress na validação do workspace; job GUI skipped por ser push.
-- A série #2038–#2045 foi disparada pelos commits Markdown de continuidade, porque o filtro anterior !**.md não excluía Markdown aninhado; cancel-in-progress substituiu os runs anteriores. Corrigido em 353e402.
-- O commit documental final 5769bdc não criou novo run; o filtro corrigido funciona para Markdown-only.
-- A validação do código 937aa42 permanece NOT_VERIFIED. Não declarar sucesso nem falha do código com base em runs cancelados; reconsultar #2046 e, se ainda necessário, iniciar uma validação PR com GUI quando não houver run ativo.
+- Worker COM MTA, enumeração/revalidação de janelas e inspeção UIA read-only já estão implementados; a correção Busy versus WorkerUnavailable da linha anterior já foi entregue. Não repetir.
+- Commit `7691cce` adicionou Windows Graphics Capture 2.1.0 para um único frame BGRA8 limitado, sem cursor e sem input. A captura existe no código; não declarar funcional até o smoke real passar.
+- Commit `2dc7b60` corrigiu Rustfmt/import detectados em #2051.
+- Finding aberto: `copy_bgra_frame` chama `FrameBuffer::as_nopadding_buffer(&mut Vec)`; quando não há padding, a API pode retornar o slice bruto sem preencher o Vec destino. Corrigir com cópia explícita por linha a partir de `as_raw_buffer()`, usando checked arithmetic, tamanho de linha/row pitch, rejeição de buffer truncado e limpeza da cópia temporária.
+- Adicionar testes unitários tight/no-padding, padded e truncated; revalidar no Windows x64 e no Windows 11 live capture smoke.
+- O cabeçalho de `windows_computer_use.rs` ainda diz que captura é Unsupported; atualizar junto à implementação, sem deixar documentação contraditória.
+- A dependência `windows-capture = "=2.1.0"` é nova, declarada MIT e introduz bindings `windows 0.101.x`, coexistindo com `0.62.x` (UIA) e `0.61.x` (GPUI/zed-scap). Completar revisão transitive/license/maintenance/advisories/SBOM; não supor ausência de risco.
+- Cargo.lock versionado não foi reconciliado. O artefato #2051 gerado por Cargo tem Cargo.lock de 169346 bytes e SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Estabilizar resolução e confirmar reprodução antes de versionar; não editar checksums manualmente.
+- Vendor UIA tem unsafe COM upstream confinado; crates Capri first-party usam `forbid(unsafe_code)`. Não alegar que dependências externas não contêm unsafe.
 
-## Cargo.lock
+## Próximas ações
 
-- Cargo.lock versionado não inclui uiautomation 0.25.2.
-- Artefato #2033: SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35.
-- Artefato #2037 attempt 1: SHA-256 1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c.
-- Ambos têm 165098 bytes e incluem UIA 0.25.2, mas diferem. O workflow regenera o lock temporariamente antes de --locked. Estabilizar a resolução transitiva e versionar o lock autêntico do Cargo; não editar versões/checksums manualmente.
+1. Obter status finais/logs/artefatos de #2052 e #2053 no HEAD exato e registrar só os resultados realmente executados.
+2. Quando não houver CI ativa que possa ser cancelada, corrigir cópia de frames no-padding/padded e adicionar os testes; preservar fila/timeout e evitar bloquear indefinidamente o worker MTA.
+3. Rodar CI completa Windows x64 + Windows 11, incluindo UIA smoke e WGC live capture; inspecionar os artefatos e a limpeza do processo.
+4. Revisar dependências e lockfile com o Cargo e auditoria do grafo; evitar alterações manuais ou atualização em lote.
+5. Revalidar a guarda estrutural read-only, a política de password fields, ausência de input e não persistência. Investigar a integração do observer na composition root GPUI sem introduzir ações.
+6. Produzir evidência individual AC-M0013-01..06. Manter NOT_VERIFIED até prova direta por critério; OCR local e composição GPUI ainda não demonstrados.
 
-## Pendências funcionais
+## Restrições obrigatórias
 
-- capture_window continua Unsupported; OCR e composição GPUI do observer não entregues.
-- Criar captura nativa read-only com worker separado, limites de buffer, timeout/cancelamento e sem bloquear COM MTA.
-- Criar evidências individuais AC-M0013-01..06; manter NOT_VERIFIED até prova direta.
-- Vendor UIA contém unsafe COM upstream confinado; crates Capri first-party continuam forbid(unsafe_code).
+Preservar Rust + GPUI, arquitetura em camadas, Policy Engine, deny-by-default, fail-closed e guardas existentes. Não introduzir `unsafe`, execução arbitrária de scripts, foco, clique, teclado, mouse, Invoke, Select, SetValue ou API mutável em OBSERVE. Não enfraquecer teste, workflow ou policy. Não alterar `main`, mesclar, publicar release, alterar acesso, promover PR #42 de Draft ou executar ação sensível sem autorização explícita. Não reabrir missões concluídas.
 
-## Próxima sequência
-
-1. Reconsultar branch, PR #42, main e run #2046; obter estado/logs finais do job x64.
-2. Quando não houver run ativo, validar o HEAD de código 937aa42 com Windows x64 e Windows 11 GUI; garantir que o PR check do HEAD atual tenha os dois jobs.
-3. Estabilizar o Cargo.lock e retirar bootstrap temporário em alteração separada após validar --locked.
-4. Projetar e implementar captura read-only em worker isolado, sem unsafe e sem APIs de input.
-5. Fechar evidências por AC antes de considerar M0013 DONE.
-
-## Restrições
-
-Preservar Rust + GPUI, Policy Engine, deny-by-default, fail-closed e fronteiras arquiteturais. Não executar scripts arbitrários. Não adicionar foco, clique, teclado, mouse, Invoke, Select, SetValue ou operações mutáveis ao modo OBSERVE. Não enfraquecer guardas/testes/CI. Não alterar main, mesclar, publicar release, alterar acesso ou promover PR #42 de Draft sem autorização explícita. Não reabrir missões concluídas.
-
-Use evidências remotas atuais; não repetir trabalho entregue.
+Não fazer trabalho local fictício: registrar Cargo/testes locais como NÃO EXECUTADOS quando o workspace não estiver disponível. Evidência remota deve sempre ser ancorada no SHA do run.
