@@ -367,3 +367,20 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 
 **Regra atual:** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não encerrar por causa da CI verde anterior, nem tratar o novo teste unitário como substituto do smoke real.
 | M0013-R8 | MITIGATED — PATH FILTER CORRECTED / VERIFY NEXT RUN | Commits Markdown aninhados acionavam a CI PR e cancel-in-progress cancelava runs anteriores. Commit 353e402 acrescenta !*.md e !**/*.md a push/PR sem remover validações; verificar que a alteração documental seguinte não gera novo run. |
+
+## M0013 — atualização após introdução de WGC e CI #2050–#2053 (2027-01-02)
+
+| ID | Estado revisado | Evidência e risco residual |
+|---|---|---|
+| M0013-R1 | OPEN — FUNCTIONAL VALIDATION PENDING | UIA read-only e implementação de captura WGC de um quadro agora existem no código; #2050/#2051 falharam em Rustfmt antes do smoke. #2053 valida `2dc7b60` e ainda estava em andamento. Não chamar a captura de funcional até live smoke Windows 11. |
+| M0013-R2 | OPEN — NO-INPUT / SIDE-EFFECT EVIDENCE PENDING | Inspeção estática e CI genérica não provam ausência total de input/efeitos externos. Exigir smoke vivo, logs sanitizados e prova individual por AC. |
+| M0013-R3 | MITIGATED — CLEAN INTEGRATION PATH | PR #42 permanece empilhada na branch isolada M0013/M0009. PR #37 legado permanece fora da linha. |
+| M0013-R4 | VALIDATED AT PINNED SHA | Busy versus WorkerUnavailable foi entregue na linha anterior e não deve ser reaplicado. |
+| M0013-R5 | MITIGATED IN CODE — REVALIDATE CURRENT HEAD | Password status precede leituras de AutomationId/Name e snapshots password são rejeitados quando expõem labels. Revalidar testes no #2053; fixture password real ainda não está demonstrada. |
+| M0013-R6 | OPEN — REVALIDATE READ-ONLY BOUNDARY | Vendor UIA contém unsafe interno COM herdado e deve continuar confinado; crates Capri first-party mantêm `forbid(unsafe_code)`. Revalidar guard de API pública/métodos mutáveis no HEAD corrente. |
+| M0013-R7 | OPEN — VERSIONED LOCKFILE NOT RECONCILED | O lockfile versionado não foi atualizado para o grafo atual. O artefato #2051 contém a saída Cargo gerada para a captura WGC, mas precisa ser comparado/reproduzido antes de versionar; não editar manualmente checksums ou versões. |
+| M0013-R8 | MITIGATED — MARKDOWN PATH FILTER UPDATED | Workflow exclui Markdown dos gatilhos push/PR; #2052/#2053 são execução de código, não das atualizações Markdown-only. Preservar o gate de CI. |
+| M0013-R9 | OPEN — NEW DEPENDENCY SUPPLY-CHAIN REVIEW | `windows-capture = 2.1.0` é pinned e declara MIT, mas acrescenta transitivas e bindings Windows `0.101.x`, coexistindo com `0.62.x` e `0.61.x`. Auditoria completa de licença/transitivas/manutenção/advisories/SBOM ainda não foi concluída. |
+| M0013-R10 | OPEN — WGC NO-PADDING COPY PATH | `as_nopadding_buffer(&mut Vec)` pode retornar o slice bruto sem preencher o vetor destino quando não há padding. A função usa depois esse vetor como pixels do `CapturedFrame`; implementar cópia explícita de rows com checked arithmetic e testes no-padding, padded e truncado. |
+
+**Regra vigente:** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. O código WGC, a compilação parcial e a execução de CI em andamento não constituem evidência de aceitação.
