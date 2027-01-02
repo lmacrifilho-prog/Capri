@@ -451,3 +451,15 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
 - M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
 - Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
+
+
+## M0013 — integração GPUI read-only e CI #2101/#2102 (2027-01-02)
+
+- Código no HEAD 59f85629f408e668f04b04831e92424cdc4737db; PR #42 continua aberta/Draft, base mission/M0013-computer-use-read-only-isolated; main permanece 4940282a88f95b113654cf379df26d96cdd484f2.
+- A rota Computer Use no GPUI agora compõe enumeração e inspeção UIA sob ação explícita, com execução em background, timeout de 10 s, cancelamento do contexto anterior, validação por request ID/rota e limpeza ao limpar a tela ou navegar para outra rota.
+- A tela declara que observações ficam temporariamente na própria tela e não são anexadas à conversa, histórico ou provider. Não há chamada GPUI a capture_window, preview visual ou handoff de dados ao modelo nesta implementação.
+- AC-02/03/05/06 continuam PASS; AC-01 e AC-04 permanecem NOT_VERIFIED. A integração não altera o placar: **4/6 PASS, 0 FAIL, 2 NOT_VERIFIED**.
+- AC-04 foi atualizada com controles GPUI e lacunas: ausência de teste específico de lifecycle/egress, ausência de Drop cancelando worker, snapshot em memória até clear/route exit e ausência de captura visual integrada.
+- CI #2101 push (run 53315843647) e #2102 PR (run 53315849790) no SHA acima estavam in_progress na última consulta. Os runs #2099/#2100 falharam em Rustfmt no SHA anterior ba8771b; o patch mecânico de imports/assinaturas foi aplicado em 59f8562. Não considerar #2101/#2102 aprovados até os jobs e smokes finais terminarem.
+- R5 (fixture password), R7 (Cargo.lock versionado/CI --locked), R9 (auditoria transitiva completa/SBOM) e R11 (WGC FramePool pré-alocação) continuam abertos. CR-0001 continua PROPOSED e sem aprovação humana.
+- Esta seção é documental e não altera código, dependências, workflow, main, permissões ou estado Draft.

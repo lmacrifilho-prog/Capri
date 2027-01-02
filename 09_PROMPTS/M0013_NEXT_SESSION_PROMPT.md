@@ -77,3 +77,14 @@ M0013 — Computer Use — inspeção estritamente somente leitura: **IN_PROGRES
 - Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
 - M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
 - Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
+
+
+## Estado atual após integração GPUI — 2027-01-02
+
+- HEAD de código/documentação: 59f85629f408e668f04b04831e92424cdc4737db; main permanece 4940282a88f95b113654cf379df26d96cdd484f2; PR #42 aberta/Draft, sem merge.
+- Foi integrada uma rota GPUI OBSERVE com enumeração/inspeção UIA explícitas, background executor, timeout de 10 s, cancelamento por contexto, request ID para descartar resultados obsoletos e limpeza ao sair/limpar.
+- A tela não chama capture_window, não apresenta preview e não envia observações ao modelo/provider. AC-04 continua NOT_VERIFIED; ficha atualizada em 07_STATE/EVIDENCE/M0013/AC-M0013-04.md.
+- A revisão apontou que falta cancelamento explícito em Drop da view e testes GPUI de lifecycle/egress. Não presumir que timeout ou texto informativo na tela provem ausência de cópias em logs/stores.
+- CI #2101 push / run 53315843647 e #2102 PR / run 53315849790 no SHA atual estavam IN_PROGRESS. #2099/#2100 falharam exclusivamente em Rustfmt; commit 59f8562 aplicou os diffs exatos em apps/capri-desktop/src/lib.rs e crates/capri-application/src/lib.rs. Reconsultar a CI e não assumir PASS.
+- Placar permanece **4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**. R5/R7/R9/R11 permanecem abertos; CR-0001 está PROPOSED e aguarda aprovação.
+- Próximo incremento recomendado após CI verde: adicionar cancelamento no teardown da view e testes GPUI de clear/route exit/stale result. Só depois integrar captura visual ao GPUI e validar consumo efêmero; sem enviar pixels/labels ao provider por padrão.
