@@ -6220,14 +6220,14 @@ mod tests {
     fn clearing_computer_use_observation_cancels_pending_context(cx: &mut TestAppContext) {
         let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
         let context_for_view = context.clone();
-        let (view, mut window_cx) = cx.add_window_view(move |_, cx| {
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
             let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
             view.computer_use_observation_context = Some(context_for_view);
             view.computer_use_inventory = ComputerUseInventory::Loading;
             view
         });
 
-        view.update_in(&mut window_cx, |view, _window, cx| {
+        view.update_in(window_cx, |view, _window, cx| {
             view.clear_computer_use_observation(cx);
         });
         assert!(context.is_cancelled());
@@ -6242,7 +6242,7 @@ mod tests {
     fn leaving_computer_use_route_cancels_pending_context(cx: &mut TestAppContext) {
         let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
         let context_for_view = context.clone();
-        let (view, mut window_cx) = cx.add_window_view(move |_, cx| {
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
             let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
             view.active_route = AppRoute::ComputerUse;
             view.computer_use_observation_context = Some(context_for_view);
@@ -6250,7 +6250,7 @@ mod tests {
             view
         });
 
-        view.update_in(&mut window_cx, |view, _window, cx| {
+        view.update_in(window_cx, |view, _window, cx| {
             view.select_route(AppRoute::Overview, cx);
         });
         assert!(context.is_cancelled());
@@ -6267,7 +6267,7 @@ mod tests {
     ) {
         let context = ObservationContext::with_timeout(Duration::from_secs(10)).unwrap();
         let context_for_view = context.clone();
-        let (view, mut window_cx) = cx.add_window_view(move |_, cx| {
+        let (view, window_cx) = cx.add_window_view(move |_, cx| {
             let mut view = CapriRootView::new(ApplicationRuntime::start(), cx);
             view.computer_use_observation_context = Some(context_for_view);
             view
