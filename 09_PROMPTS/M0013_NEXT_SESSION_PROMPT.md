@@ -25,3 +25,14 @@ PR #42: aberta/Draft, HEAD observado 3f3d6afc08e7f9c319bdf33f757e0942983a2cb3.
 ## Governança
 
 M0013: IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. capture_window Unsupported; OCR não iniciado. Cargo local NÃO EXECUTADO. Não alterar main, não mesclar, não mover PR Draft para Ready e não reabrir missões concluídas. M0003/M0004/M0009 DONE; M0012 não é dependência. Sem mouse/teclado/foco/click/Invoke/Select/SetValue/patterns mutáveis no modo OBSERVE.
+
+## Estado atual — reconciliado em 2027-01-02
+
+Trabalhe apenas em `lmacrifilho-prog/Capri`. Main `4940282a88f95b113654cf379df26d96cdd484f2` inalterada. Branch funcional M0013 HEAD `7cd1782e22dd5d16f2b76fd8c8da742aeeed693f`; PR #42 aberta/Draft, não mesclada. M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED.
+
+- #2033 2/2 SUCCESS somente em `bda2a7f`; #2036 push no SHA `937aa42` pendente, #2037 cancelada, #2038/#2039 canceladas, #2040 cancelada antes do workspace. Não importar resultados entre SHAs.
+- `5be095c` recusa snapshots password com AutomationId/Name; `937aa42` prova por teste que getters não são chamados em password. Ainda falta fixture UIA real com controle password.
+- Cargo.lock versionado desatualizado; artefato #2036 Cargo.lock 165098 bytes, SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`. Não editar manualmente.
+- Worker COM MTA e vendor UIA read-only ficam isolados em Infrastructure. First-party `forbid(unsafe_code)`; vendor contém unsafe COM upstream privado. Não acrescentar input, foco, clique, teclado, patterns mutáveis ou execução arbitrária.
+- `capture_window` segue Unsupported; OCR/GPUI pendentes. Não promover ACs. M0003/M0004/M0009 DONE; M0012 não é dependência; não iniciar M0014.
+- Próximos gates: CI PR 2/2 no HEAD estabilizado; versionar lock autêntico e executar locked; limpar bootstrap/steps registry 0.25.1 depois; implementar captura bounded/cancelável sem bloquear MTA; revisar AC individualmente.
