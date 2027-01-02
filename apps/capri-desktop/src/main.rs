@@ -111,10 +111,11 @@ fn create_application_runtime() -> ApplicationRuntime {
                 )
             }
         };
-    let runtime = match capri_infrastructure::windows_computer_use::WindowsReadOnlyDesktopAdapter::new() {
-        Ok(observer) => runtime.with_read_only_desktop_port(observer),
-        Err(_) => runtime,
-    };
+    let runtime =
+        match capri_infrastructure::windows_computer_use::WindowsReadOnlyDesktopAdapter::new() {
+            Ok(observer) => runtime.with_read_only_desktop_port(observer),
+            Err(_) => runtime,
+        };
     let runtime = attach_tool_runtime(runtime);
     let audit_sink =
         match capri_infrastructure::windows_provider_profile_storage::open_default_task_audit_sink()

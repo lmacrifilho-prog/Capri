@@ -877,6 +877,8 @@ struct CapriRootView {
     computer_use_inspection: Option<WindowInspection>,
     computer_use_inspecting: Option<String>,
     computer_use_notice: Option<String>,
+    computer_use_observation_context: Option<ObservationContext>,
+    computer_use_request_id: u64,
     conversation_messages: Vec<ConversationMessageItem>,
     selected_conversation_id: Option<String>,
     pending_conversation_deletion: Option<String>,
@@ -955,6 +957,8 @@ impl CapriRootView {
             computer_use_inspection: None,
             computer_use_inspecting: None,
             computer_use_notice: None,
+            computer_use_observation_context: None,
+            computer_use_request_id: 0,
             conversation_messages: Vec::new(),
             selected_conversation_id: None,
             pending_conversation_deletion: None,
@@ -1645,6 +1649,22 @@ impl CapriRootView {
             return;
         };
 
+        if let Some(previous) = self.computer_use_observation_context.take() {
+            previous.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+        let request_id = self.computer_use_request_id;
+        let context = match ObservationContext::with_timeout(Duration::from_secs(10)) {
+            Ok(context) => context,
+            Err(_) => {
+                self.computer_use_inventory = ComputerUseInventory::Failed(
+                    "Não foi possível iniciar o prazo de observação.".to_owned(),
+                );
+                cx.notify();
+                return;
+            }
+        };
+        self.computer_use_observation_context = Some(context.clone());
         self.computer_use_inventory = ComputerUseInventory::Loading;
         self.computer_use_inspection = None;
         self.computer_use_inspecting = None;
@@ -1652,8 +1672,6 @@ impl CapriRootView {
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let context = ObservationContext::with_timeout(Duration::from_secs(10))
-                .map_err(|_| "Não foi possível iniciar o prazo de observação.".to_owned())?;
             service
                 .enumerate_windows(ObservationLimits::default(), &context)
                 .map_err(|error| error.to_string())
@@ -1662,11 +1680,16 @@ impl CapriRootView {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
-                view.computer_use_inventory = match result {
-                    Ok(windows) => ComputerUseInventory::Loaded(windows),
-                    Err(error) => ComputerUseInventory::Failed(error),
-                };
-                cx.notify();
+                if view.computer_use_request_id == request_id
+                    && view.active_route == AppRoute::ComputerUse
+                {
+                    view.computer_use_observation_context = None;
+                    view.computer_use_inventory = match result {
+                        Ok(windows) => ComputerUseInventory::Loaded(windows),
+                        Err(error) => ComputerUseInventory::Failed(error),
+                    };
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -1680,14 +1703,27 @@ impl CapriRootView {
             return;
         };
 
+        if let Some(previous) = self.computer_use_observation_context.take() {
+            previous.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
+        let request_id = self.computer_use_request_id;
+        let context = match ObservationContext::with_timeout(Duration::from_secs(10)) {
+            Ok(context) => context,
+            Err(_) => {
+                self.computer_use_notice =
+                    Some("Não foi possível iniciar o prazo de observação.".to_owned());
+                cx.notify();
+                return;
+            }
+        };
+        self.computer_use_observation_context = Some(context.clone());
         self.computer_use_inspecting = Some(target.as_str().to_owned());
         self.computer_use_inspection = None;
         self.computer_use_notice = None;
         cx.notify();
 
         let task = cx.background_executor().spawn(async move {
-            let context = ObservationContext::with_timeout(Duration::from_secs(10))
-                .map_err(|_| "Não foi possível iniciar o prazo de observação.".to_owned())?;
             service
                 .inspect_window(&target, ObservationLimits::default(), &context)
                 .map_err(|error| error.to_string())
@@ -1696,18 +1732,27 @@ impl CapriRootView {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |view, cx| {
-                view.computer_use_inspecting = None;
-                match result {
-                    Ok(inspection) => view.computer_use_inspection = Some(inspection),
-                    Err(error) => view.computer_use_notice = Some(error),
+                if view.computer_use_request_id == request_id
+                    && view.active_route == AppRoute::ComputerUse
+                {
+                    view.computer_use_observation_context = None;
+                    view.computer_use_inspecting = None;
+                    match result {
+                        Ok(inspection) => view.computer_use_inspection = Some(inspection),
+                        Err(error) => view.computer_use_notice = Some(error),
+                    }
+                    cx.notify();
                 }
-                cx.notify();
             });
         })
         .detach();
     }
 
     fn clear_computer_use_observation(&mut self, cx: &mut Context<Self>) {
+        if let Some(context) = self.computer_use_observation_context.take() {
+            context.cancel();
+        }
+        self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
         self.computer_use_inventory = ComputerUseInventory::NotRequested;
         self.computer_use_inspection = None;
         self.computer_use_inspecting = None;
@@ -1819,6 +1864,10 @@ impl CapriRootView {
 
     fn select_route(&mut self, route: AppRoute, cx: &mut Context<Self>) {
         if route != AppRoute::ComputerUse {
+            if let Some(context) = self.computer_use_observation_context.take() {
+                context.cancel();
+            }
+            self.computer_use_request_id = self.computer_use_request_id.wrapping_add(1);
             self.computer_use_inventory = ComputerUseInventory::NotRequested;
             self.computer_use_inspection = None;
             self.computer_use_inspecting = None;
@@ -5438,7 +5487,10 @@ impl CapriRootView {
                         .role(Role::Status)
                         .text_size(px(11.))
                         .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                        .child(format!("{} janela(s) visível(is) no snapshot atual.", windows.len())),
+                        .child(format!(
+                            "{} janela(s) visível(is) no snapshot atual.",
+                            windows.len()
+                        )),
                 );
 
                 if windows.is_empty() {
@@ -5469,7 +5521,9 @@ impl CapriRootView {
 
                     panel = panel.child(
                         div()
-                            .id(SharedString::from(format!("computer-use-window-{target_label}")))
+                            .id(SharedString::from(format!(
+                                "computer-use-window-{target_label}"
+                            )))
                             .role(Role::Group)
                             .accessibility_id(SharedString::from(format!(
                                 "capri.computer-use.window.{target_label}"
@@ -5497,7 +5551,9 @@ impl CapriRootView {
                             )
                             .child(
                                 div()
-                                    .id(SharedString::from(format!("computer-use-inspect-{target_label}")))
+                                    .id(SharedString::from(format!(
+                                        "computer-use-inspect-{target_label}"
+                                    )))
                                     .role(Role::Button)
                                     .focusable()
                                     .tab_stop(true)
@@ -5596,7 +5652,15 @@ impl CapriRootView {
                             div()
                                 .text_size(px(10.))
                                 .text_color(rgb(design_tokens::TEXT_SECONDARY))
-                                .child(format!("Nível {} · {}", element.depth(), if element.is_offscreen() { "fora da tela" } else { "visível" })),
+                                .child(format!(
+                                    "Nível {} · {}",
+                                    element.depth(),
+                                    if element.is_offscreen() {
+                                        "fora da tela"
+                                    } else {
+                                        "visível"
+                                    }
+                                )),
                         ),
                 );
             }

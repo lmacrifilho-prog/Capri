@@ -594,7 +594,10 @@ impl std::fmt::Debug for ApplicationRuntime {
                 "tool_dispatcher_configured",
                 &self.tool_dispatcher.is_some(),
             )
-            .field("read_only_desktop_configured", &self.read_only_desktop_service.is_some())
+            .field(
+                "read_only_desktop_configured",
+                &self.read_only_desktop_service.is_some(),
+            )
             .field("skill_service_configured", &self.skill_service.is_some())
             .field(
                 "agent_run_definition_store_configured",
@@ -1517,8 +1520,12 @@ mod tests {
         fn capture_window(
             &self,
             _target: &capri_domain::computer_use::WindowTargetId,
-            _limits: capri_domain::computer_use::ObservationContext,
-        ) -> Result<capri_domain::computer_use::CapturedFrame, computer_use::DesktopAdapterFailure> {
+            _limits: capri_domain::computer_use::ObservationLimits,
+            _context: &computer_use::ObservationContext,
+        ) -> Result<
+            capri_domain::computer_use::CapturedFrame,
+            computer_use::DesktopAdapterFailure,
+        > {
             Err(computer_use::DesktopAdapterFailure::Unavailable)
         }
     }
