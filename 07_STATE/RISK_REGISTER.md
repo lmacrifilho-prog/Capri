@@ -347,8 +347,8 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 
 ## Atualização M0013 — validação GUI e riscos remanescentes (2027-01-01)
 
-- CI #2016 job GUI Windows 11 SUCCESS, com 311 testes aprovados e smoke nativo de três cenários; evidência em \`07_STATE/EVIDENCE/M0013/CI-RUN-2015-2016-WINDOWS-2027-01-01.md\`.
+- CI #2016 job GUI Windows 11 SUCCESS, com 311 testes aprovados e smoke nativo de três cenários; evidência em `07_STATE/EVIDENCE/M0013/CI-RUN-2015-2016-WINDOWS-2027-01-01.md`.
 - A ativação de primeiro plano foi negada pelo runner; captura do HWND verificado via PrintWindow passou. Não há evidência de falha funcional, mas a limitação ambiental deve permanecer registrada.
-- Risco de M0013 ainda não resolvido: a GUI smoke não testa diretamente a capability UIA Computer Use; a captura de janela permanece \`Unsupported\`; inspeção real UIA por janela externa ainda requer prova end-to-end.
+- Risco de M0013 ainda não resolvido: a GUI smoke não testa diretamente a capability UIA Computer Use; a captura de janela permanece `Unsupported`; inspeção real UIA por janela externa ainda requer prova end-to-end.
 - O job Windows x64 independente permanecia em execução na consulta; CI inteira ainda sem conclusão.
-- Manter M0013 \`IN_PROGRESS\`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não reduzir o rigor dos ACs nem abrir exceção de política read-only.
+- Manter M0013 `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não reduzir o rigor dos ACs nem abrir exceção de política read-only.
