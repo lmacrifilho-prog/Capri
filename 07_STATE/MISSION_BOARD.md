@@ -356,3 +356,11 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Código UIA começou, ainda NÃO VALIDADO: dependência uiautomation 0.25.1 com default features desligadas; adapter cria UIAutomation::new_direct e TreeWalker no worker COM MTA; inspect percorre árvore com limites, mascara password, sanitiza strings, valida bounds e revalida target. Capture segue Unsupported.
 - Bootstrap temporário do Cargo.lock por runner Windows em push CI #1984; run 53217528273 pendente sem jobs até a última consulta. Não há testes compilados da nova fatia.
 - Sem alterar main/PRs existentes, sem merge. M0013 0/6 AC PASS; 6/6 NOT_VERIFIED.
+## M0013 — atualização operacional UIA ao vivo (2027-01-01)
+
+- PR #42 / HEAD f389f06245e6e48497d992d102fa7e9d051476d1, aberta/Draft. PR #38/#39/#40 continuam Draft; nenhum merge.
+- UIA read-only implementada no worker COM MTA. Guard arquitetural atualizado para 32 métodos proibidos; módulo/feature input não exportados.
+- Fixture live UIA foi conectada aos runners x64 e Windows 11, antes dos testes visuais de shell. A fixture verifica PID, árvore, raiz e sanitização condicional de password sem chamar input/foco.
+- CI #2022 (push) e #2023 (PR) no HEAD atual ainda in_progress na última fotografia; não promover AC.
+- Cargo.lock gerado pelo Cargo no artefato #2023: SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35, 165.098 bytes; ainda não versionado. Commitar o arquivo exato do runner após os gates, então remover bootstrap e passos de diagnóstico do workflow.
+- capture_window permanece Unsupported; OCR/GPUI composition não iniciados. M0013: 0/6 AC PASS; 6/6 NOT_VERIFIED.

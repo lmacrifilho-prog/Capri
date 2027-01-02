@@ -325,3 +325,12 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - Novo gate: primeira CI #1984 deve gerar Cargo.lock com Cargo no runner Windows, compilar e testar a branch UIA; etapa temporária de bootstrap precisa ser removida depois.
 - Não editar Cargo.lock manualmente. Não habilitar default-features/input/control/pattern. Nunca chamar click/send_keys/focus ou padrões mutáveis.
 - M0013 ainda 0/6 PASS e 6/6 NOT_VERIFIED; capture/OCR pendentes.
+## M0013 — riscos adicionais após o fixture UIA ao vivo (2027-01-01)
+
+| ID | Risco | Efeito | Tratamento / gate | Estado |
+|---|---|---|---|---|
+| M0013-R4 | API UIA de terceiros contém internals unsafe para COM. | Divergência se a regra de segurança exigir zero unsafe inclusive em dependências vendorizadas. | Vendor isolado, Apache-2.0, origem registrada; todos os crates first-party continuam #![forbid(unsafe_code)]. Exigir revisão explícita do limite de dependência antes de aceitar AC-05/06. | OPEN |
+| M0013-R5 | Enumeração de janelas para ao encontrar a janela além do máximo, mas devolve os primeiros N sem indicar truncamento. | Consumidor pode interpretar uma lista parcial como completa. | Retornar LimitExceeded quando reached_limit indica uma janela adicional; adicionar teste de contrato. | OPEN |
+| M0013-R6 | Live smoke não garante que a janela Capri contém um elemento password. | Asserção de redaction pode ser vacuamente verdadeira. | Adicionar fixture UIA positiva de password sem acionar input/foco; provar que AutomationId e Name não são lidos/expostos. | OPEN |
+
+CI #2022/#2023 no HEAD f389f06 continua pendente; não fechar risco nem promover AC sem resultado de runtime e evidência direta.

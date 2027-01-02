@@ -230,3 +230,12 @@ Atualizado em 2026-12-24 (America/Sao_Paulo). Repositório: https://github.com/l
 - Primeiro passo: consultar #1984. Se iniciar, inspecionar CAPRI_LOCK_PAYLOAD_BEGIN/END; gravar o conteúdo exato gerado pelo Cargo em Cargo.lock; depois remover o bootstrap do workflow e disparar a CI normal. Nunca editar Cargo.lock manualmente.
 - Se falhar compile, corrigir apenas os erros observados, sem enfraquecer forbid unsafe nem adicionar APIs de input. Após lock committado, abrir PR Draft sobre base mission/M0013-computer-use-read-only-isolated para ter CI x64+Windows 11. Não merge.
 - M0013 0/6 PASS; 6/6 NOT_VERIFIED. capture_window Unsupported; OCR não iniciado. Testes Cargo locais NÃO EXECUTADOS.
+## Continuidade M0013 — UIA ao vivo (2027-01-01)
+
+- Código em PR #42 Draft, branch mission/M0013-uia-read-only-inspection, HEAD f389f06245e6e48497d992d102fa7e9d051476d1.
+- UIA é criada no worker capri-observe-mta após COM MTA; objetos COM/UIA não atravessam Application. Inspeção usa TreeWalker bounded, password-first, metadados limitados e revalidação do alvo.
+- Teste live ignorado por default, mas executado explicitamente pelo runner com PID da janela Capri; chama enumeração e inspeção somente leitura. CI #2022 e #2023 ainda em execução na última fotografia.
+- Vendor Apache-2.0 derivado de uiautomation-rs v0.25.2; não declara input nem exporta módulos mutáveis. O vendor tem unsafe COM interno do upstream; first-party Capri mantém forbid unsafe. Requer revisão separada, sem afirmar que todo o repositório é unsafe-free.
+- Cargo.lock runner gerado: 165.098 bytes, SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35; não foi comitado. Não editar manualmente.
+- Próximas correções após CI: retornar LimitExceeded em enumeração truncada por max_windows; fixture de password positiva; depois comitar o lock exato e retirar bootstrap/artefatos diagnósticos temporários. capture_window segue Unsupported.
+- ACs M0013: 0/6 PASS; 6/6 NOT_VERIFIED. Cargo local NÃO EXECUTADO. Não tocar main, não mesclar, não promover PR Draft.

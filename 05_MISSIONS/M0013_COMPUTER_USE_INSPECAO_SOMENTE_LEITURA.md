@@ -272,3 +272,14 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 - Password redaction: is_password é consultado antes de get_name; falha ao consultar impede leitura do name. Dados limitados/sanitizados; árvore revalidada.
 - CI #1984 push está pendente sem jobs; lockfile ainda precisa ser gerado pelo Cargo no runner. Não classificar qualquer AC.
 - Capture e OCR permanecem fora desta etapa.
+## Relatório incremental — inspeção UIA e fixture ao vivo (2027-01-01)
+
+- PR #42 continua aberta/Draft; HEAD f389f06245e6e48497d992d102fa7e9d051476d1, branch mission/M0013-uia-read-only-inspection.
+- Adapter UIA read-only em worker COM MTA; TreeWalker control-view bounded; is_password precede AutomationId/Name; revalidação do HWND/PID/TID/process start; sanitização/bounds/element limits. capture_window continua Unsupported.
+- O guard de arquitetura lista 32 métodos de input/foco/patterns/eventos/mutação compilados fora e proíbe módulos e feature input.
+- Fixture live UIA adicionada e chamada no x64/Windows 11: inicia Capri, seleciona PID da janela visível, chama somente enumerate_windows/inspect_window, exige uma árvore não vazia/raiz única e ausência de AutomationId/Name para qualquer elemento classificado password. Resultado ainda não observado: CI #2022 push e #2023 PR estão in_progress.
+- O caso password positivo ainda não foi provado porque a janela principal pode não possuir password controls. Não promover AC-04/05/06 por esta asserção condicional.
+- O vendor uiautomation 0.25.2 contém unsafe COM internamente; first-party crates mantêm forbid unsafe. O limite de aceitação da dependência precisa ser revisado explicitamente.
+- O artefato Cargo #2023 contém lockfile autêntico: 165.098 bytes, SHA-256 2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35. Ainda não foi commitado. Não editar manualmente.
+- Revisão identificou truncamento silencioso quando mais de max_windows são encontradas; corrigir para erro explícito após os runs atuais.
+- Estado da missão: 0/6 AC PASS; 6/6 NOT_VERIFIED. Testes locais Cargo NÃO EXECUTADOS. Sem merge ou alteração na main.
