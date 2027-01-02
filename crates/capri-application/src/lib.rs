@@ -803,14 +803,11 @@ impl ApplicationRuntime {
     where
         P: computer_use::ReadOnlyDesktopPort + 'static,
     {
-        self.read_only_desktop_service =
-            Some(computer_use::ReadOnlyDesktopService::new(port));
+        self.read_only_desktop_service = Some(computer_use::ReadOnlyDesktopService::new(port));
         self
     }
 
-    pub fn read_only_desktop_service(
-        &self,
-    ) -> Option<computer_use::ReadOnlyDesktopService> {
+    pub fn read_only_desktop_service(&self) -> Option<computer_use::ReadOnlyDesktopService> {
         self.read_only_desktop_service.clone()
     }
 
@@ -1506,7 +1503,10 @@ mod tests {
             &self,
             _limits: capri_domain::computer_use::ObservationLimits,
             _context: &computer_use::ObservationContext,
-        ) -> Result<Vec<capri_domain::computer_use::WindowSnapshot>, computer_use::DesktopAdapterFailure> {
+        ) -> Result<
+            Vec<capri_domain::computer_use::WindowSnapshot>,
+            computer_use::DesktopAdapterFailure,
+        > {
             Ok(Vec::new())
         }
         fn inspect_window(
@@ -1514,7 +1514,8 @@ mod tests {
             _target: &capri_domain::computer_use::WindowTargetId,
             _limits: capri_domain::computer_use::ObservationLimits,
             _context: &computer_use::ObservationContext,
-        ) -> Result<capri_domain::computer_use::WindowInspection, computer_use::DesktopAdapterFailure> {
+        ) -> Result<capri_domain::computer_use::WindowInspection, computer_use::DesktopAdapterFailure>
+        {
             Err(computer_use::DesktopAdapterFailure::Unavailable)
         }
         fn capture_window(
@@ -1522,10 +1523,8 @@ mod tests {
             _target: &capri_domain::computer_use::WindowTargetId,
             _limits: capri_domain::computer_use::ObservationLimits,
             _context: &computer_use::ObservationContext,
-        ) -> Result<
-            capri_domain::computer_use::CapturedFrame,
-            computer_use::DesktopAdapterFailure,
-        > {
+        ) -> Result<capri_domain::computer_use::CapturedFrame, computer_use::DesktopAdapterFailure>
+        {
             Err(computer_use::DesktopAdapterFailure::Unavailable)
         }
     }

@@ -6,10 +6,6 @@
 #![forbid(unsafe_code)]
 
 use capri_application::ApplicationRuntime;
-use capri_application::computer_use::ObservationContext;
-use capri_domain::computer_use::{
-    ObservationLimits, WindowInspection, WindowSnapshot, WindowTargetId,
-};
 use capri_application::ProviderCapabilityStatus;
 use capri_application::ProviderModelCandidate;
 use capri_application::ProviderProfileStatus;
@@ -18,6 +14,7 @@ use capri_application::ProviderProfileSummary;
 use capri_application::agent_orchestration::{
     OrchestrationSessionHandleFailure, OrchestrationSessionSnapshot,
 };
+use capri_application::computer_use::ObservationContext;
 use capri_application::conversation::{
     ChatGenerationFailure, ConversationCancellation, ConversationMessageItem,
     ConversationMessageRole, ConversationMessageStatus, ConversationProgressUpdate,
@@ -31,6 +28,9 @@ use capri_application::skills::{
 use capri_application::tools::{
     ToolApprovalDecision, ToolApprovalFailure, ToolApprovalId, ToolApprovalPort,
     ToolApprovalRequest, ToolCancellation, ToolPermission, ToolValue,
+};
+use capri_domain::computer_use::{
+    ObservationLimits, WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use gpui::prelude::*;
 use gpui::{
