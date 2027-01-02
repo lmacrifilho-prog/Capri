@@ -317,3 +317,15 @@ Fonte: estado remoto atual do repositório oficial `lmacrifilho-prog/Capri`, bra
 - Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
 - M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
 - Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
+
+
+## Snapshot operacional autoritativo — M0013 após CI #2120/#2121 — 2027-01-02
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch `mission/M0013-uia-read-only-inspection`; HEAD validado `23eeb3d99b6cb2f47d4d1cb0bb0f19d53df6ede8`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada. PR #42 aberta/Draft, não mesclada, base `mission/M0013-computer-use-read-only-isolated`.
+- CI #2120 push SUCCESS; CI #2121 PR **2/2 SUCCESS** (Windows x64 e Windows 11 ARM64). Release build, Rustfmt, Clippy e suites x64 passaram; Desktop/GPUI 32/32, incluindo clear/route-exit/root-view-drop cancellation. UIA live 19 elementos; WGC live um frame BGRA8 1026×752.
+- O processo observer foi isolado dos processos de screenshot/navegação e não invocou APIs de input. Screenshot usa PrintWindow porque o runner não concedeu foreground activation. Artefato Windows 11: ID `18475530641`, SHA-256 `7ddecbeeacd75a0da39f545387256dc1e0cc7279c4ad849c8d99b3da036d1c56`.
+- M0013 continua **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**. AC-01 requer fingerprint independente before/after e event log/contador externo; AC-04 requer prova instrumentada de ausência de cópias em stores/logs e de persistência/egress.
+- R5 fixture password, R7 lockfile versionado, R9 auditoria transitiva completa e R11 limite de resize interno do WGC FramePool permanecem OPEN. CR-0001 permanece PROPOSED e não autoriza alterações do backend.
+- Próxima ordem: resolver R7 com o Cargo.lock autêntico de CI e validar `--locked`; completar R9; fixture password R5; produzir evidência independente AC-01 e instrumentação de retenção/egress AC-04. Retomar R11 somente após aprovação explícita de CR-0001.
+- Não alterar `main`, não mesclar/publicar, não modificar acesso/branch protection e não mover PR #42 de Draft. Testes locais nesta sessão: NÃO EXECUTADOS; os resultados acima são da CI remota identificada.
