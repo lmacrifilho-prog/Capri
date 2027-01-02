@@ -292,3 +292,15 @@ Confirme repo/branch/commit/working tree e que dependências (M0003, M0004, M000
 ### Primeiro passo na retomada
 
 Reconsultar runs #2036/#2037 no SHA `937aa427...`; concluir a avaliação dos jobs/logs/artefatos e, em seguida, versionar o Cargo.lock gerado pelo Cargo. Retomar M0013, sem repetir a correção da fila e sem reabrir missões anteriores.
+
+
+## Relatório de execução — atualização WGC e CI #2050–#2053 (2027-01-02)
+
+- HEAD de código observado: `2dc7b60b756d3dc6bf51b1850cb6928add66564f`; PR #42 Draft, aberta e não mesclada; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- A captura deixou de ser `Unsupported`: o commit `7691cce` introduziu Windows Graphics Capture 2.1.0 com entrega de um frame BGRA8 bounded, cursor desabilitado e buffer transitório. O commit `2dc7b60` corrigiu somente Rustfmt/import.
+- #2050/#2051 no SHA `7691cce` terminaram FAILURE no gate Rustfmt. Os logs mostram `cargo check` concluído no runner Windows 11, mas o fluxo não chegou ao teste de captura. #2052 push e #2053 PR no SHA `2dc7b60` estavam em andamento na última consulta.
+- Finding estático a corrigir: o caminho no-padding de `as_nopadding_buffer` não preenche o vetor de destino, mas `copy_bgra_frame` usa o vetor como pixels. Corrigir com extração explícita de linhas safe e testes para linhas com/sem padding e buffer truncado.
+- A nova dependência `windows-capture 2.1.0` precisa revisão formal das transitivas/licenças/manutenção/advisories/SBOM e acrescenta uma nova família Windows `0.101.x` ao grafo existente. O lock versionado também precisa ser reconciliado com resolução autêntica e reproduzível do Cargo.
+- Nenhum AC promovido: **0/6 PASS, 6/6 NOT_VERIFIED**. UIA/WGC ainda precisam de smoke ao vivo, prova de ausência de input/efeitos colaterais e evidências individualizadas. OCR local e integração GPUI não estão demonstrados.
+- Testes Cargo locais NÃO EXECUTADOS; workspace local não montado. Não alterar `main`, não mesclar, não promover PR #42 de Draft.
+- Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2050-2053-WGC-IMPLEMENTATION-REVIEW-2027-01-02.md`.
