@@ -176,6 +176,15 @@ impl WindowSnapshot {
     }
 }
 
+impl Drop for WindowSnapshot {
+    fn drop(&mut self) {
+        self.application_label.zeroize();
+        if let Some(title) = self.title.as_mut() {
+            title.zeroize();
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutomationElementSnapshot {
     element_id: ElementId,
@@ -255,6 +264,18 @@ impl AutomationElementSnapshot {
     }
     pub const fn is_offscreen(&self) -> bool {
         self.is_offscreen
+    }
+}
+
+impl Drop for AutomationElementSnapshot {
+    fn drop(&mut self) {
+        self.control_type.zeroize();
+        if let Some(automation_id) = self.automation_id.as_mut() {
+            automation_id.zeroize();
+        }
+        if let Some(accessible_name) = self.accessible_name.as_mut() {
+            accessible_name.zeroize();
+        }
     }
 }
 
