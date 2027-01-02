@@ -17,7 +17,7 @@
 | **M0009** | **P03** | **DONE** | **100% (7/7 AC PASS)** | M0003, M0008 — DONE por evidência |
 | **M0010** | **P03** | **DONE** | **100% (7/7 AC PASS; B-009..B-012 e R2 PASS; PR #9 merged)** | M0009 — DONE por evidência |
 | **M0011** | **P03** | **IN_REVIEW** | **100% técnico; 7/7 AC PASS; CI #1220 2/2 SUCCESS; 286/286 testes por target; captura Windows 11 inspecionada** | M0009, M0010 — DONE por evidência e integração em branch |
-| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; UIA + WGC de um quadro implementados, validação funcional pendente; PR #42 Draft; CI #2053 em andamento no HEAD `2dc7b60`** | M0003, M0004, M0009 — DONE por evidência |
+| **M0013** | **P04** | **IN_PROGRESS** | **0/6 AC PASS; CI #2066/#2067 2/2 SUCCESS no SHA de código `d9eb02b` (320 passed, 0 failed, 2 ignored); UIA+WGC live; R7/R9/R11 OPEN, R5 fixture password pendente; PR #42 Draft** | M0003, M0004, M0009 — DONE por evidência |
 
 ## M0008 — critérios
 
