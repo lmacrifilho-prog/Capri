@@ -63,23 +63,23 @@ Esta missão transforma uma parte do roadmap em resultado verificável. Ela não
 ## 8. Critérios de aceitação
 
 - [ ] **AC-M0013-01:** Modo read-only não envia input nem altera estado externo.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-02:** Alvos e janelas são identificados por evidência atual.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-02.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-03:** Falha de UIA/captura resulta em estado explícito.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-03.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md`.
+  - Estado: `NOT_VERIFIED` — lacuna descrita na ficha individual.
+- [x] **AC-M0013-02:** Alvos e janelas são identificados por evidência atual.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-02.md`.
+  - Estado: `PASS`.
+- [x] **AC-M0013-03:** Falha de UIA/captura resulta em estado explícito.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-03.md`.
+  - Estado: `PASS`.
 - [ ] **AC-M0013-04:** Dados coletados são minimizados e não persistidos além da política.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-04.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-05:** Capability read-only não contém APIs de mutação.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-05.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
-- [ ] **AC-M0013-06:** Testes provam que ações mutáveis são inacessíveis neste modo.
-  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-06.md` ou referência equivalente.
-  - Estado inicial: `NOT_VERIFIED`.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-04.md`.
+  - Estado: `NOT_VERIFIED` — lacuna descrita na ficha individual.
+- [x] **AC-M0013-05:** Capability read-only não contém APIs de mutação.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-05.md`.
+  - Estado: `PASS`.
+- [x] **AC-M0013-06:** Testes provam que ações mutáveis são inacessíveis neste modo.
+  - Evidência: `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
+  - Estado: `PASS`.
 
 ## 9. Plano de validação
 
@@ -344,3 +344,19 @@ Reconsultar runs #2036/#2037 no SHA `937aa427...`; concluir a avaliação dos jo
 - R11 continua bloqueio técnico: windows-capture 2.1.0 recria internamente o FramePool na alteração de ContentSize antes do callback; o limite posterior do frame não prova limite rígido para a alocação D3D. Não fechar sem controle antes da alocação e teste de resize.
 - Não promover AC-M0013-01..06 com base somente na CI agregada: permanecem 0/6 PASS e 6/6 NOT_VERIFIED até provas individuais.
 - Nenhum merge, alteração de main, publicação, mudança de acesso ou promoção da PR Draft.
+
+
+## Revisão individual dos critérios — 2027-01-02
+
+Revisão direta do código no SHA `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`, validado pela CI PR #2067 (Windows x64 e Windows 11 GUI, 2/2 SUCCESS).
+
+| Critério | Estado | Ficha |
+|---|---|---|
+| AC-M0013-01 | NOT_VERIFIED | `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` — falta comparação independente before/after do estado externo da fixture. |
+| AC-M0013-02 | PASS | `07_STATE/EVIDENCE/M0013/AC-M0013-02.md` — identidade opaca, revalidação PID/thread/process creation e UIA live. |
+| AC-M0013-03 | PASS | `07_STATE/EVIDENCE/M0013/AC-M0013-03.md` — falhas tipadas, explícitas, propagadas e fail-closed. |
+| AC-M0013-04 | NOT_VERIFIED | `07_STATE/EVIDENCE/M0013/AC-M0013-04.md` — retenção/egress e integração GPUI/model ainda não demonstrados. |
+| AC-M0013-05 | PASS | `07_STATE/EVIDENCE/M0013/AC-M0013-05.md` — port read-only e APIs mutáveis compiladas fora. |
+| AC-M0013-06 | PASS | `07_STATE/EVIDENCE/M0013/AC-M0013-06.md` — teste da superfície e guard executado no CI. |
+
+**Resultado:** 4/6 PASS, 0 FAIL, 2 NOT_VERIFIED. M0013 continua `IN_PROGRESS`; a CI verde não resolve as lacunas AC-01/04 nem os riscos R5/R7/R9/R11.
