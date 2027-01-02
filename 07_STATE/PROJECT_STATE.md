@@ -347,3 +347,17 @@
 - M0013 permanece `IN_PROGRESS`, 0/6 AC PASS, 6/6 NOT_VERIFIED: o smoke GUI não chama o serviço UIA Computer Use; a captura do adapter continua `Unsupported`.
 - Foreground activation foi negada no runner; o script capturou o HWND validado com PrintWindow. Registrar a limitação sem convertê-la em PASS de ativação.
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`; nenhuma mesclagem realizada.
+
+## Estado operacional — M0013 atualizado em 2027-01-02
+
+- Repositório oficial: `lmacrifilho-prog/Capri`; branch ativa `mission/M0013-uia-read-only-inspection`; código HEAD `937aa427aaa58be6f7bf734490a22241911d36e8`.
+- `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`; não mesclada.
+- CI #2033 / run `53227960587` passou 2/2 no código anterior `bda2a7f`, com validação Windows x64, Windows 11 GUI e smoke UIA read-only. Não cobre os commits de privacidade seguintes.
+- Commits no HEAD atual: `5be095c` valida que domínio rejeita AutomationId/Name em snapshots password; `937aa42` prova que os getters desses campos não são invocados para password.
+- CI #2036 push e #2037 PR no HEAD `937aa42` ainda estavam em execução na última consulta; somente #2037 possui a job GUI. Não declarar PASS final até obter ambos os jobs finais.
+- Cargo.lock versionado é anterior à dependência UIA vendorizada. Lock gerado pelo Cargo no artefato #2033 contém `uiautomation 0.25.2`, 165098 bytes, SHA-256 `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`. Risco M0013-R7 aberto.
+- M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Captura nativa do adapter continua `Unsupported`; OCR e integração GPUI não entregues.
+- Testes Cargo locais NÃO EXECUTADOS; workspace/Cargo indisponíveis neste ambiente. Working tree local NOT_VERIFIED.
+- Sem alterações a `main`, merge, publicação, permissão, PR Draft ou missão concluída.
+- Evidência detalhada: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-01-02.md`.
