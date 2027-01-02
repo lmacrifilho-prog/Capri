@@ -14,7 +14,8 @@ param(
     [switch]$WgcCaptureSmoke,
     [string]$CargoPath = "",
     [string]$RustToolchain = "1.100.1",
-    [string]$Target = "x86_64-pc-windows-msvc"
+    [string]$Target = "x86_64-pc-windows-msvc",
+    [string]$ObservationEvidencePath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,8 +53,43 @@ public static class CapriWindowProbe
         public int Bottom;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LASTINPUTINFO
+    {
+        public uint cbSize;
+        public uint dwTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO
+    {
+        public uint cbSize;
+        public uint flags;
+        public IntPtr hwndActive;
+        public IntPtr hwndFocus;
+        public IntPtr hwndCapture;
+        public IntPtr hwndMenuOwner;
+        public IntPtr hwndMoveSize;
+        public IntPtr hwndCaret;
+        public RECT rcCaret;
+    }
+
+
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetGUIThreadInfo(uint threadId, ref GUITHREADINFO info);
+
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
@@ -150,6 +186,46 @@ public static class CapriWindowProbe
 
         return new int[] { rect.Left, rect.Top, rect.Right, rect.Bottom };
     }
+
+    // Session-global marker; it is not a per-process event counter.
+    public static uint GetLastInputTickCount()
+    {
+        LASTINPUTINFO info = new LASTINPUTINFO();
+        info.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+        if (!GetLastInputInfo(ref info))
+            throw new InvalidOperationException("GetLastInputInfo failed.");
+        return info.dwTime;
+    }
+
+    public static string GetReadOnlyWindowStateFingerprint(IntPtr hWnd, uint expectedProcessId)
+    {
+        if (!IsWindow(hWnd) || !IsWindowVisible(hWnd))
+            throw new InvalidOperationException("The observed window is no longer valid/visible.");
+        uint processId;
+        uint threadId = GetWindowThreadProcessId(hWnd, out processId);
+        if (threadId == 0 || processId != expectedProcessId)
+            throw new InvalidOperationException("The observed HWND changed process/thread identity.");
+        RECT rect;
+        if (!GetWindowRect(hWnd, out rect))
+            throw new InvalidOperationException("GetWindowRect failed while fingerprinting.");
+        GUITHREADINFO gui = new GUITHREADINFO();
+        gui.cbSize = (uint)Marshal.SizeOf(typeof(GUITHREADINFO));
+        if (!GetGUIThreadInfo(threadId, ref gui))
+            throw new InvalidOperationException("GetGUIThreadInfo failed while fingerprinting.");
+        IntPtr foreground = GetForegroundWindow();
+        uint dpi = GetDpiForWindow(hWnd);
+        if (dpi == 0)
+            throw new InvalidOperationException("GetDpiForWindow returned 0 while fingerprinting.");
+        return String.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            "pid={0};tid={1};hwnd={2};rect={3},{4},{5},{6};visible={7};minimized={8};foreground={9};guiFlags={10};active={11};focus={12};capture={13};menu={14};moveSize={15};caret={16};dpi={17}",
+            processId, threadId, hWnd.ToInt64(), rect.Left, rect.Top, rect.Right, rect.Bottom,
+            IsWindowVisible(hWnd), IsIconic(hWnd), foreground.ToInt64(), gui.flags,
+            gui.hwndActive.ToInt64(), gui.hwndFocus.ToInt64(), gui.hwndCapture.ToInt64(),
+            gui.hwndMenuOwner.ToInt64(), gui.hwndMoveSize.ToInt64(), gui.hwndCaret.ToInt64(), dpi
+        );
+    }
+
 
     public static bool ActivateWindow(IntPtr hWnd)
     {
@@ -701,6 +777,15 @@ try {
         $previousUiaPid = [Environment]::GetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", "Process")
         try {
             [Environment]::SetEnvironmentVariable("CAPRI_UIA_SMOKE_PID", $process.Id.ToString(), "Process")
+            $process.Refresh()
+            $processStartTicksBefore = $process.StartTime.ToUniversalTime().Ticks
+            $fingerprintBefore = [CapriWindowProbe]::GetReadOnlyWindowStateFingerprint($windowHandle, [uint32]$process.Id)
+            $lastInputTickBefore = [CapriWindowProbe]::GetLastInputTickCount()
+            $observationStartedAt = [DateTime]::UtcNow
+            $smokeFailure = $null
+            $evidenceFailure = $null
+
+            try {
             if ($UiaReadOnlySmoke) {
                 Write-Host ("Running read-only UIA smoke against the visible Capri fixture PID={0}." -f $process.Id)
                 & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_inspection_reads_target_pid_without_side_effects" -- --ignored --exact --nocapture --test-threads=1
@@ -764,6 +849,83 @@ try {
                     throw "Live bounded Windows Graphics Capture test failed."
                 }
                 Write-Host "PASS: live bounded WGC capture returned one BGRA frame without invoking input or mutation APIs."
+            }
+
+            }
+            catch {
+                $smokeFailure = $_
+            }
+            finally {
+                $observationFinishedAt = [DateTime]::UtcNow
+                $processStartTicksAfter = 0
+                $fingerprintAfter = $null
+                $lastInputTickAfter = $null
+                try {
+                    $process.Refresh()
+                    if (-not $process.HasExited) {
+                        $processStartTicksAfter = $process.StartTime.ToUniversalTime().Ticks
+                        $fingerprintAfter = [CapriWindowProbe]::GetReadOnlyWindowStateFingerprint($windowHandle, [uint32]$process.Id)
+                    } else {
+                        $fingerprintAfter = "PROCESS_EXITED"
+                    }
+                    $lastInputTickAfter = [CapriWindowProbe]::GetLastInputTickCount()
+                }
+                catch {
+                    $evidenceFailure = $_
+                }
+
+                $fingerprintUnchanged = ($null -ne $fingerprintAfter) -and ($fingerprintBefore -ceq $fingerprintAfter) -and ($processStartTicksBefore -eq $processStartTicksAfter)
+                $lastInputUnchanged = ($null -ne $lastInputTickAfter) -and ($lastInputTickBefore -eq $lastInputTickAfter)
+                $evidenceRecord = [ordered]@{
+                    schema_version = 1
+                    evidence_kind = "independent_read_only_observation_state_fingerprint"
+                    process_id = $process.Id
+                    process_start_time_utc_ticks_before = $processStartTicksBefore
+                    process_start_time_utc_ticks_after = $processStartTicksAfter
+                    hwnd = ("0x{0:X}" -f $windowHandle.ToInt64())
+                    started_at_utc = $observationStartedAt.ToString("o")
+                    finished_at_utc = $observationFinishedAt.ToString("o")
+                    observation_duration_ms = [int64]($observationFinishedAt - $observationStartedAt).TotalMilliseconds
+                    operations = @(
+                        if ($UiaReadOnlySmoke) { "uia_enumerate_and_inspect" }
+                        if ($WgcCaptureSmoke) { "wgc_single_frame_capture" }
+                    )
+                    window_state_fingerprint_before = $fingerprintBefore
+                    window_state_fingerprint_after = $fingerprintAfter
+                    window_state_unchanged = $fingerprintUnchanged
+                    session_last_input_tick_before = $lastInputTickBefore
+                    session_last_input_tick_after = $lastInputTickAfter
+                    session_last_input_tick_unchanged = $lastInputUnchanged
+                    outcome = if ($fingerprintUnchanged -and $lastInputUnchanged -and $null -eq $smokeFailure -and $null -eq $evidenceFailure) { "PASS" } else { "NOT_PASS" }
+                    smoke_error = if ($null -eq $smokeFailure) { $null } else { $smokeFailure.ToString() }
+                    evidence_error = if ($null -eq $evidenceFailure) { $null } else { $evidenceFailure.ToString() }
+                    limitations = @(
+                        "GetLastInputInfo is session-global and exposes the last input tick, not a per-process event counter.",
+                        "The fingerprint samples state before and after; it does not observe every possible transient internal mutation.",
+                        "Static architecture guards remain necessary for APIs that do not update the session last-input tick."
+                    )
+                }
+                $evidenceJson = $evidenceRecord | ConvertTo-Json -Depth 6
+                Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_BEGIN"
+                Write-Host $evidenceJson
+                Write-Host "CAPRI_READONLY_OBSERVATION_EVIDENCE_END"
+                if (-not [string]::IsNullOrWhiteSpace($ObservationEvidencePath)) {
+                    $evidenceDirectory = Split-Path -Parent $ObservationEvidencePath
+                    if (-not (Test-Path -LiteralPath $evidenceDirectory)) {
+                        New-Item -ItemType Directory -Path $evidenceDirectory -Force | Out-Null
+                    }
+                    $evidenceJson | Set-Content -LiteralPath $ObservationEvidencePath -Encoding utf8
+                    Write-Host ("Read-only observer evidence saved: {0}" -f $ObservationEvidencePath)
+                }
+            }
+
+            if ($null -ne $evidenceFailure) { throw $evidenceFailure }
+            if ($null -ne $smokeFailure) { throw $smokeFailure }
+            if (-not $fingerprintUnchanged) {
+                throw "Independent application/window state fingerprint changed during read-only observation."
+            }
+            if (-not $lastInputUnchanged) {
+                throw "Windows GetLastInputInfo tick changed during read-only observation."
             }
         }
         finally {
