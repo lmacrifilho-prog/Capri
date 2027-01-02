@@ -557,3 +557,11 @@ Próximo gate: consultar a conclusão final de #2059/#2060; se o job x64 da PR p
 - `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`. PR #42 continua Draft; PR #40 continua Draft.
 - Três correções funcionais ainda aguardam implementação após a CI ativa: (1) validar checked `row_pitch * height` contra `depth_pitch` e o limite de staging antes de `as_raw_buffer()`; (2) propagar cancelamento/polling no receiver do worker, receiver do frame, callback e cópia linha a linha; (3) classificar o formato de frame separadamente do erro de API para gate Server 2022. O join WGC já ocorre no supervisor separado do worker COM/UIA; manter assim, com adapter terminalmente indisponível se o supervisor não terminar.
 - M0013 permanece `IN_PROGRESS`, 0/6 AC `PASS`, 6/6 `NOT_VERIFIED`.
+
+
+## Artifact Cargo.lock da CI #2065 — 2027-01-02
+
+- Run #2065 / 53305735861, HEAD funcional d447cdb3913dedd0d87ebe8a7ccb718f1add24d0, permanece IN_PROGRESS na última consulta: job Windows x64 na etapa integrada de lifecycle; job Windows 11 ARM64 no teste/build x64.
+- Artifact #2065 ID 18469092703 foi baixado e extraído. `Cargo.lock`: 169.346 bytes, 668 pacotes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`.
+- Comparação byte a byte confirma identidade com artifacts #2059, #2060 e #2063; as versões anteriores #2051 e #2053 também tinham o mesmo hash. Cinco gerações independentes da sequência atual repetem a mesma resolução.
+- A reprodutibilidade do lock está demonstrada no artifact; o arquivo não está commitado em `mission/M0013-uia-read-only-inspection`. Próximo passo depois de #2065: incorporar o Cargo.lock autêntico gerado pelo Cargo, validar os comandos `--locked` com o arquivo versionado, depois remover os passos temporários de geração e bootstrap do workflow. Não atualizar funcionalidade antes de a execução atual concluir.
