@@ -346,3 +346,16 @@ CI #2022/#2023 no HEAD f389f06 continua pendente; não fechar risco nem promover
 - Pendências conhecidas: fixture password positiva (a janela Capri pode não conter password controls); enumeração max_windows deve sinalizar truncamento com LimitExceeded em vez de retornar os primeiros N sem indicação; vendor Apache-2.0 tem unsafe COM interno do upstream e precisa de revisão explícita.
 - Cargo.lock gerado por runner permanece sem commit; artefato #2029 ainda não foi obtido nesta fotografia. Não editar manualmente.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Cargo local não executado; capture_window segue Unsupported.
+
+## M0013 — riscos reconciliados em 2027-01-02
+
+| ID | Estado atual | Evidência / tratamento |
+|---|---|---|
+| M0013-R1 | OPEN — CAPTURE/END-TO-END PENDING | UIA ao vivo passou em #2033 no SHA anterior; `capture_window` permanece Unsupported e OCR/GPUI ainda não implementados. |
+| M0013-R2 | OPEN — AC EVIDENCE PENDING | Não há prova suficiente por AC de ausência end-to-end de efeitos. Preservar 0/6 PASS, 6/6 NOT_VERIFIED. |
+| M0013-R3 | MITIGATED — CLEAN INTEGRATION | PR #42 permanece na linha isolada M0013/M0009; PR #37 legada não usar. |
+| M0013-R4 | VALIDATED AT PINNED SHA | Correção Busy/WorkerUnavailable incluída na linha da PR #42; não repetir. |
+| M0013-R5 | MITIGATED IN CODE — CI PENDING | Domain rejeita AutomationId/Name em password (`5be095c`); adapter não chama getters (`937aa42`). Falta CI completa no HEAD e fixture UIA password positiva. |
+| M0013-R6 | ARCHITECTURE BOUNDARY PRESERVED — REVALIDATE | UIA vendor 0.25.2 isolado; APIs mutáveis fora do grafo público; first-party crates `forbid(unsafe_code)`. O vendor contém unsafe COM herdado e permanece risk/boundary revisado. |
+| M0013-R7 | OPEN — LOCKFILE OUT OF DATE | Lock versionado não inclui UIA; artefato Cargo #2036 gerou lock autêntico com SHA-256 `1f8c8e44353e06ecd2c41a4c108aa96f520930acd9a82804be7a69e786635b6c`. Versionar e validar `--locked` antes de retirar bootstrap. |
+| M0013-R8 | OPEN — CI HEAD NOT VERIFIED | #2033 verde em SHA antigo; #2037/#2040 canceladas; #2036 push ainda em andamento e sem GUI. Obter PR CI 2/2 no HEAD estável. |
