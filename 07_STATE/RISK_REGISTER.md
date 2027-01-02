@@ -467,3 +467,20 @@ CI #2022/#2023 no HEAD f389f06 continua pendente; não fechar risco nem promover
 - `main` continua `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 segue aberta/Draft. Não tocar a branch funcional enquanto esses gates estiverem em execução.
 - Próximo gate: observar fim de #2059/#2060; se a validação PR terminar 2/2 e o live WGC smoke passar, incorporar este lockfile autêntico e então executar `--locked`, retirando bootstrap em alteração controlada.
 
+
+
+## Correção após conclusão dos jobs x64 #2059/#2060 — 2027-01-02
+
+**Atualização posterior à captura Windows 11 ARM64 registrada acima.** O runner Windows x64 terminou com falha nos dois runs; o resultado ARM64 continua válido somente para o seu ambiente.
+
+- **#2059 / push / run 53302893166: FAILURE** no step integrado 8, Validate toolchain, smoke crate, workspace, and native window lifecycle. O smoke UIA vivo passou: PID 1608, 19 elementos limitados, sem input APIs. O smoke WGC falhou ao solicitar o frame e retornou DesktopAdapterFailure::Unsupported.
+- **#2060 / pull_request / run 53302899102: FAILURE** no job Windows x64. O smoke UIA vivo passou: PID 4592, 19 elementos limitados, sem input APIs. O smoke WGC falhou com o mesmo Unsupported. A conclusão global do run #2060 é FAILURE, apesar do job Windows 11 ARM64 / target x64 ter concluído SUCCESS e passado UIA + WGC.
+- Assim, existem duas reproduções independentes de WGC Unsupported nos runners x64 (#2059 e #2060), e uma execução positiva no Windows 11 ARM64 (#2060). Não generalizar o resultado ARM64 para x64 nem declarar WGC cross-environment validado.
+- **Diagnóstico exato permanece aberto:** o helper Capri map_wgc_start_error converte em DesktopAdapterFailure::Unsupported três variantes distintas: GraphicsCaptureApiError::Unsupported, CursorConfigUnsupported e SecondaryWindowsUnsupported. O log do teste expõe somente o valor mapeado; não identifica qual variante ocorreu.
+- A documentação upstream de windows-capture 2.1.0 descreve Unsupported como API WGC indisponível no OS, e as variantes de cursor/secondary windows como opções não suportadas pelo build/plataforma. A resolução verifica presença das propriedades WinRT e, com UnsupportedOptionPolicy::Error, retorna a variante específica se a propriedade solicitada não existir. Fontes: https://docs.rs/crate/windows-capture/2.1.0/source/src/graphics_capture_api.rs e https://docs.rs/crate/windows-capture/2.1.0/source/src/settings.rs.
+- A configuração Capri solicita explicitamente WithoutCursor e SecondaryWindowSettings::Exclude, com UnsupportedOptionPolicy::Error. **Não** trocar para UnsupportedOptionPolicy::Skip nem para defaults que possam capturar cursor/janelas secundárias: isso relaxaria os limites de privacidade/escopo do frame.
+- Próxima investigação funcional, após terminar a CI #2061: preservar a categoria exata do erro (diagnóstico estático e sem conteúdo da janela/provider), confirmar propriedades e capacidade WGC no OS/build do runner x64, e testar o target Windows 10 22H2. Só então decidir entre requisito de ambiente e incompatibilidade real da implementação.
+- #2061 / run 53304520910, PR event, foi disparado pelo commit documental 9099b4010da6ccf51f92c0ca118a8240fde9f389 na branch funcional. Compare 74ff4883... → 9099b401 confirma um commit com sete arquivos somente documentais e nenhum arquivo Rust, manifest ou workflow. #2061 permanecia IN_PROGRESS na última observação; os dois jobs x64 e Windows 11 ARM64 estavam ativos.
+- Os três bloqueios previamente identificados continuam: validação row_pitch * height <= depth_pitch antes de as_raw_buffer(); cancelamento propagado/pollado em toda a cadeia; shutdown/join de WGC confinado ao supervisor, com falha terminal limitada.
+- Cargo.lock: artifacts #2059/#2060 seguem idênticos (169.346 bytes; SHA-256 0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267, 668 packages). O lock ainda não foi versionado; não o incorporar até a conclusão dos runs ativos e reconciliação do SHA atual.
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. R10 (cópia row-by-row/padding) continua corrigido; não fechar o requisito de captura enquanto o caminho WGC x64 falhar.
