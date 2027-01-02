@@ -1,33 +1,69 @@
 # Continuidade do Capri — M0013 — 2027-01-02
 
-Repositório exclusivo: https://github.com/lmacrifilho-prog/Capri  
-Branch: `mission/M0013-uia-read-only-inspection`  
-Código validado pela CI: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`  
-`main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.  
-PR #42: aberta, Draft, não mesclada.
+## Fonte de verdade e identidade remota
 
-## Estado
-M0013 — Computer Use — inspeção somente leitura: **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**.
+- Repositório exclusivo: https://github.com/lmacrifilho-prog/Capri
+- Branch de trabalho: `mission/M0013-uia-read-only-inspection`
+- HEAD documental observado: `ebc190314e58fa2b5d05981c1ec83b263809aca8` (`docs(M0013): record CI 2077 and CR-0001 pending approval`).
+- Último SHA de código validado: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #42: aberta, Draft, não mesclada; base `mission/M0013-computer-use-read-only-isolated` (`246057218530243df0738c1962e5cb8cd51e60cf`).
+- O compare entre `d9eb02b` e `ebc1903` mostra somente alterações Markdown/evidências; nenhum código, manifest ou workflow mudou nesse intervalo.
+- Não consultar nem usar `macrifilho13-netizen/Capri`.
+
+## CI — estado atual, sem transferir evidência entre SHAs
+
+- PR CI #2067 / run `53309162611`: **SUCCESS 2/2**, exatamente no SHA de código `d9eb02b`. Windows x64 e Windows 11 GUI passaram.
+- Push CI #2066 / run `53309155496`: Windows x64 SUCCESS; GUI skipped por ser evento push.
+- PR CI #2077 / run `53312682477`, SHA `948c539`: **CANCELLED** antes de concluir. O smoke WGC/UIA Windows 11 não foi executado; não usar como PASS.
+- PR CI #2078 / run `53313570815`, HEAD documental `ebc1903`: **IN_PROGRESS** na última consulta (2027-01-02, 14:54 UTC). Reconsultar run, jobs e logs antes de qualquer conclusão. Não cancelar nem iniciar uma nova execução desnecessariamente.
+- Os resultados #2066/#2067 continuam válidos apenas para o SHA `d9eb02b`; como as mudanças posteriores são Markdown-only, o código permanece idêntico, mas aguardar a execução atual para validar o HEAD de PR.
+
+## Estado de missão e critérios
+
+M0013 — Computer Use — inspeção estritamente somente leitura: **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**.
 
 - PASS: AC-M0013-02, AC-M0013-03, AC-M0013-05, AC-M0013-06.
-- NOT_VERIFIED: AC-M0013-01 (falta fingerprint/state before-after e event log independente na fixture) e AC-M0013-04 (falta provar retenção/egress e handoff GPUI/model).
-- Evidências individuais: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `07_STATE/EVIDENCE/M0013/AC-M0013-06.md`.
+- NOT_VERIFIED: AC-M0013-01 (falta fingerprint do estado da fixture antes/depois e event log independente demonstrando zero input/mutação) e AC-M0013-04 (falta prova end-to-end de retenção efêmera, ausência de persistência/egress/logging e contrato de handoff GPUI/model).
+- Fichas: `07_STATE/EVIDENCE/M0013/AC-M0013-01.md` a `AC-M0013-06.md`.
+- Dependências M0003, M0004 e M0009 continuam DONE. M0012 não é dependência de M0013. Não reabrir missões concluídas.
 
 ## Já entregue — não repetir
-CI PR #2067 / run 53309162611: 2/2 SUCCESS, Windows x64 e Windows 11 GUI. CI push #2066: x64 SUCCESS; GUI skipped por evento push. 320 testes passaram, zero falhas, 2 ignored; Rustfmt, Clippy -D warnings, Release e guard passaram.
-UIA live: 19 elementos. WGC live: um frame BGRA8 1026×752 (3.086.208 bytes). Observer isolado sem input; screenshots/navegação em processos posteriores. Não alegar foreground activation.
-Não repetir R10 (cópia BGRA row-by-row), isolamento observer, worker queue, smoke UIA/WGC ou CI #2066/#2067.
 
-## Pendências e riscos
-- R5: fixture real de controle password pendente.
-- R7: Cargo.lock versionado é antigo. Cargo gerou artefato reproduzível de 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Incorporar saída autêntica e validar CI --locked; não editar checksum/versão manualmente.
-- R9: concluir auditoria de transitivas, licenças, advisories, manutenção, origem e SBOM.
-- R11: `windows-capture 2.1.0` recria FramePool após ContentSize change antes do callback Capri. A pesquisa `07_STATE/EVIDENCE/M0013/R11-BOUNDED-WGC-FRAMEPOOL-RESEARCH-2027-01-02.md` recomenda validar item.Size e todo ContentSize antes de criar/recriar; checked arithmetic BGRA8; falhar explicitamente acima do orçamento; preservar opções obrigatórias. xcap 0.11.0 não é substituto pronto (sem teto antes do resize e cursor-disable best-effort). Não trocar dependência/fazer fork sem revisão de licença/origem, auditoria R9 e decisão registrada.
-- AC-01: criar fixture com fingerprint e event log before/after; zero eventos de input/mutação.
-- AC-04: integrar como dado não confiável efêmero; demonstrar ausência de persistência, egress e logging.
+- Worker COM MTA isolado, fila bounded e distinção Busy/WorkerUnavailable.
+- Inspeção UIA ao vivo limitada a 19 elementos; WGC ao vivo com um frame BGRA8 1026×752 / 3.086.208 bytes.
+- Observer read-only separado de processos posteriores de screenshot/navegação; nenhuma API de input é invocada no observer.
+- Guard arquitetural e superfície read-only sem módulos/métodos de mutação, foco ou eventos públicos.
+- R10: cópia BGRA row-by-row com checked arithmetic e testes tight/padded/truncated.
+- CI #2066/#2067 e evidências específicas já registradas.
+- Não alegar foreground activation; o runner Windows 11 não a concedeu, e as capturas de screenshot usaram HWND validado/PrintWindow.
 
-## Próximo passo prioritário
-Resolver R11 com uma alteração safe que intercepte a dimensão antes de qualquer criação/recriação. Não alegar teto físico de overhead do driver — limitar as dimensões/bytes nominais solicitados ao FramePool. R7 e R9 também continuam gates. Depois concluir AC-01/04 e fixture password.
+## Riscos e gates ainda abertos
 
-## Restrições
-Preservar Rust + GPUI, camadas, Policy Engine, deny-by-default e fail-closed. Não introduzir unsafe, scripts arbitrários ou APIs de input em OBSERVE. Não enfraquecer guardas, testes ou opções WGC. Não reabrir missões concluídas. Não alterar main, mesclar, publicar, alterar acesso/branch protection ou mover PR #42 de Draft sem autorização explícita. Usar somente este repositório e reconciliar a ponta remota antes de cada alteração.
+- **R5 — fixture password:** os gates de código impedem a leitura de AutomationId/Name quando `is_password` é true e os testes unitários contam chamadas; falta fixture Windows ao vivo com controle password real.
+- **R7 — Cargo.lock:** o lock versionado continua antigo (blob `83832c1fe15e560e3afb21d27687bde8863abc75`, 163.682 bytes). O Cargo gerou artefato autenticado em CI #2067 de 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. Não editar versões/checksums manualmente. O workflow ainda gera lock temporário; para fechar R7, incorporar o arquivo exato gerado pelo Cargo e validar uma execução integral que use o lock versionado com `--locked`, sem bootstrap temporário.
+- **R9 — supply chain:** auditoria completa da árvore transitiva, origem, licenças, manutenção, advisories e SBOM não concluída. A contagem de pacotes do lock é inventário, não uma auditoria.
+- **R11 — WGC FramePool:** `windows-capture = 2.1.0` consulta `ContentSize` e chama `FramePool::Recreate` antes do callback Capri; a validação no callback não limita essa recriação interna. R11 permanece OPEN.
+- **CR-0001:** proposta em branch separada `change/CR-0001-bounded-wgc-framepool`, commit `6f26c79c715b01c7a4b566d6ca6fcac97b1b8071`; status PROPOSED, aguardando aprovação humana explícita. A proposta prevê vendor local da versão 2.1.0 e guard antes de Create/Recreate. Não contém implementação e não autoriza alteração de dependência. Não implementar R11, vendor/fork ou substituição do backend antes da aprovação da CR e revisão R9.
+- **AC-01:** fixture deve registrar fingerprint/estado externo e event log antes/depois; confirmar identidade do alvo e zero eventos de input/mutação durante enumeração, UIA e WGC.
+- **AC-04:** demonstrar lifecycle efêmero e ausência de cópias em stores/logs, persistência ou egress; tratar observações como dados não confiáveis. Não presumir que ausência de repositório no serviço prova ausência de retenção no consumidor.
+
+## Sequência recomendada para a próxima execução
+
+1. Reconsultar HEAD de branch, PR #42, `main`, CI #2078 e jobs; conferir que nenhum commit concorrente avançou.
+2. Resolver R7 com o Cargo.lock autêntico de #2067 e validar o fluxo `--locked` com o arquivo versionado. Manter a execução atual intacta; coordenar alteração posterior somente após #2078 terminar.
+3. Concluir auditoria R9 com inventário completo, licenças, proveniência, manutenção, advisories e SBOM; registrar limitações em vez de declarar PASS sem ferramentas/evidência.
+4. Trabalhar nas fixtures independentes para AC-01, AC-04 e R5, sem ampliar capability nem persistir/transportar conteúdo observado.
+5. Retomar R11 somente após aprovação explícita de CR-0001. Se aprovada, seguir estritamente os limites e testes da CR; caso contrário, manter WGC em estado explícito sem alegar teto para a alocação interna.
+6. Atualizar individualmente evidências/board/riscos e os prompts com SHAs e runs exatos. Não promover AC sem prova direta.
+
+## Restrições obrigatórias
+
+- Preservar Rust + GPUI, arquitetura em camadas e Policy Engine autoritativo.
+- Manter deny-by-default, least privilege, fail-closed, limites de tamanho/tempo/concorrência e opções de captura obrigatórias.
+- Não introduzir first-party `unsafe`; os crates Capri próprios mantêm `forbid(unsafe_code)`. O vendor UIA contém unsafe COM herdado do upstream, confinado a Infrastructure; não declarar o repositório inteiro livre de unsafe.
+- Não habilitar scripts arbitrários nem expor mouse, teclado, foco, Invoke, Select, SetValue ou qualquer operação mutável no modo OBSERVE.
+- Não enfraquecer guards, testes, privacidade de password ou opções WGC.
+- Não reabrir missões concluídas.
+- Não alterar `main`, fazer merge, publicar, mudar acesso/branch protection ou retirar PR #42 de Draft sem autorização explícita.
+- Antes de cada escrita, reconsultar branch HEAD e blob SHA; preservar commits concorrentes e nunca trabalhar fora de `lmacrifilho-prog/Capri`.
