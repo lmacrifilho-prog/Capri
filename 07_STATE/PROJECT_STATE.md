@@ -475,3 +475,14 @@ Fonte: estado remoto atual do repositório oficial `lmacrifilho-prog/Capri`, bra
 - Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
 - M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
 - Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
+
+
+## Atualização operacional M0013 — CI #2120/#2121 — 2027-01-02
+
+- Código validado: `23eeb3d99b6cb2f47d4d1cb0bb0f19d53df6ede8`; documentação de continuidade sincronizada posteriormente na branch.
+- CI push #2120 SUCCESS; CI PR #2121 **2/2 SUCCESS** (Windows x64 + Windows 11 ARM64). Rustfmt, Clippy, Release e suites por crate passaram. GPUI Desktop 32/32, incluindo cancelamento por clear, saída da rota e destruição da root view.
+- Windows 11: UIA live 19 elementos; WGC live frame BGRA8 1026×752 / 3.086.208 bytes. Processo observer separado de screenshot/navegação, sem APIs de input. Foreground activation não foi concedida; PrintWindow capturou o HWND verificado.
+- Artefato Windows 11: ID `18475530641`, SHA-256 `7ddecbeeacd75a0da39f545387256dc1e0cc7279c4ad849c8d99b3da036d1c56`. Relatório: `07_STATE/EVIDENCE/M0013/CI-RUN-2120-2121-2027-01-02.md`.
+- M0013 continua **IN_PROGRESS, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED**. AC-01 aguarda fingerprint independente/event log externo; AC-04 aguarda prova instrumentada de ausência de cópias, persistência e egress. O teste GPUI de teardown passou, mas não fecha toda a política de retenção.
+- R5, R7, R9 e R11 continuam OPEN. CR-0001 segue PROPOSED; não alterar WGC backend/dependência sem aprovação humana.
+- Main permanece `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 continua Draft e sem merge. Testes locais desta sessão NÃO EXECUTADOS.
