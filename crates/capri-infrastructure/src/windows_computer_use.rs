@@ -12,9 +12,8 @@ use capri_application::computer_use::{
     DesktopAdapterFailure, ObservationContext, ReadOnlyDesktopPort,
 };
 use capri_domain::computer_use::{
-    AutomationElementSnapshot, CapturedFrame, ElementId, PixelFormat, HARD_MAX_FRAME_BYTES,
-    MAX_LABEL_BYTES, ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot,
-    WindowTargetId,
+    AutomationElementSnapshot, CapturedFrame, ElementId, HARD_MAX_FRAME_BYTES, MAX_LABEL_BYTES,
+    ObservationLimits, ObservedBounds, WindowInspection, WindowSnapshot, WindowTargetId,
 };
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -511,8 +510,7 @@ fn copy_bgra_frame(
 
     let width = frame.width();
     let height = frame.height();
-    let (stride_bytes, expected_bytes) =
-        bounded_bgra_layout(width, height, max_frame_bytes)?;
+    let (stride_bytes, expected_bytes) = bounded_bgra_layout(width, height, max_frame_bytes)?;
 
     let captured_at_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -543,9 +541,7 @@ fn copy_bgra_frame(
         .map_err(|_| DesktopAdapterFailure::Internal)
 }
 
-fn map_wgc_start_error(
-    error: GraphicsCaptureApiError<Infallible>,
-) -> DesktopAdapterFailure {
+fn map_wgc_start_error(error: GraphicsCaptureApiError<Infallible>) -> DesktopAdapterFailure {
     match error {
         GraphicsCaptureApiError::GraphicsCaptureApiError(
             windows_capture::graphics_capture_api::Error::Unsupported
@@ -580,8 +576,7 @@ fn capture_one_frame(
     )
     .unsupported_option_policy(UnsupportedOptionPolicy::Error);
 
-    let control = CaptureOneFrame::start_free_threaded(settings)
-        .map_err(map_wgc_start_error)?;
+    let control = CaptureOneFrame::start_free_threaded(settings).map_err(map_wgc_start_error)?;
 
     let remaining = match context.remaining() {
         Ok(remaining) => remaining,
@@ -918,6 +913,7 @@ fn validate_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capri_domain::computer_use::PixelFormat;
 
     #[test]
     fn uia_error_mapping_keeps_timeout_and_stale_target_explicit() {
@@ -1171,5 +1167,4 @@ mod tests {
             frame.byte_len()
         );
     }
-
 }
