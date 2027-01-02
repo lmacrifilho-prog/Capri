@@ -193,8 +193,9 @@ fn classify_queue_send_error<T>(
 /// intentionally not propagated into logs or Domain snapshots.
 fn map_uia_error(error: uiautomation::Error) -> DesktopAdapterFailure {
     match error.code() {
-        1 | UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
-        2 | UIA_E_TIMEOUT => DesktopAdapterFailure::TimedOut,
+        uiautomation::errors::ERR_NOTFOUND => DesktopAdapterFailure::Unavailable,
+        UIA_E_ELEMENTNOTAVAILABLE => DesktopAdapterFailure::TargetChanged,
+        uiautomation::errors::ERR_TIMEOUT | UIA_E_TIMEOUT => DesktopAdapterFailure::TimedOut,
         E_ACCESSDENIED => DesktopAdapterFailure::AccessDenied,
         _ => DesktopAdapterFailure::Unavailable,
     }
@@ -613,6 +614,10 @@ mod tests {
             DesktopAdapterFailure::TimedOut
         );
         assert_eq!(
+            map_uia_error(uiautomation::Error::new(uiautomation::errors::ERR_NOTFOUND, "not found")),
+            DesktopAdapterFailure::Unavailable
+        );
+        assert_eq!(
             map_uia_error(uiautomation::Error::new(UIA_E_ELEMENTNOTAVAILABLE, "stale")),
             DesktopAdapterFailure::TargetChanged
         );
@@ -688,6 +693,51 @@ mod tests {
                 WINDOWS_FILETIME_UNIX_EPOCH + 5 * WINDOWS_FILETIME_TICKS_PER_MILLISECOND
             ),
             Some(5)
+        );
+    }
+
+    #[test]
+    #[ignore = "Requires a live visible Capri window; run via test-window-lifecycle.ps1 -UiaReadOnlySmoke."]
+    fn live_uia_inspection_reads_target_pid_without_side_effects() {
+        let pid = std::env::var("CAPRI_UIA_SMOKE_PID")
+            .expect("CAPRI_UIA_SMOKE_PID must identify the live Capri fixture")
+            .parse::<u32>()
+            .expect("CAPRI_UIA_SMOKE_PID must be a numeric process ID");
+        assert_ne!(pid, 0);
+
+        let limits = ObservationLimits::default();
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+        let adapter = WindowsReadOnlyDesktopAdapter::new().unwrap();
+        let windows = adapter.enumerate_windows(limits, &context).unwrap();
+        let target = windows
+            .iter()
+            .find(|window| window.process_id() == pid)
+            .expect("the visible Capri fixture PID must be enumerated");
+
+        let inspection = adapter
+            .inspect_window(target.target_id(), limits, &context)
+            .expect("UIA must inspect the live Capri window without input");
+        assert_eq!(inspection.window().process_id(), pid);
+        assert!(!inspection.elements().is_empty());
+        assert_eq!(
+            inspection
+                .elements()
+                .iter()
+                .filter(|element| element.parent_id().is_none() && element.depth() == 0)
+                .count(),
+            1
+        );
+        assert!(
+            inspection.elements().iter().all(|element| {
+                !element.is_password()
+                    || (element.automation_id().is_none() && element.accessible_name().is_none())
+            }),
+            "password elements must never expose AutomationId or accessible name"
+        );
+
+        println!(
+            "PASS: live UIA inspection observed PID {pid} with {} bounded elements; no input APIs were invoked.",
+            inspection.elements().len()
         );
     }
 

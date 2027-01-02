@@ -170,7 +170,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\release\capri.exe"
           $shot = Join-Path $env:RUNNER_TEMP "capri-window-windows11-arm64.png"
-          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot
+          $cargoPath = (Get-Command cargo -ErrorAction Stop).Source
+          ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $shot -UiaReadOnlySmoke -CargoPath $cargoPath -RustToolchain "1.100.1" -Target "x86_64-pc-windows-msvc"
           $reviewShot = Join-Path $env:RUNNER_TEMP "capri-skills-review-windows11-arm64.png"
           ./scripts/dev/test-window-lifecycle.ps1 -ExecutablePath $exe -ScreenshotPath $reviewShot -SkillReview
           $agentRecoveryShot = Join-Path $env:RUNNER_TEMP "capri-agents-recovery-windows11-arm64.png"

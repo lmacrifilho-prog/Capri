@@ -197,7 +197,7 @@ try {
     if (-not (Test-Path $windowSmokeScript)) {
         throw "Smoke test de janela nativa não encontrado: $windowSmokeScript"
     }
-    & $windowSmokeScript -ExecutablePath $desktopExecutable
+    & $windowSmokeScript -ExecutablePath $desktopExecutable -UiaReadOnlySmoke -CargoPath $cargo.Source -RustToolchain $PinnedRust -Target $Target
 }
 finally {
     Pop-Location

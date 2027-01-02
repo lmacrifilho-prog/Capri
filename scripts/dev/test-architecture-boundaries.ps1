@@ -123,16 +123,18 @@ try {
         "remove_all_event_handlers", "set_focus", "try_focus", "show_context_menu",
         "send_keys", "hold_send_keys", "send_text", "send_text_by_clipboard",
         "click", "hold_click", "double_click", "right_click", "screenshot", "drag_to",
-        "add_pattern", "add_property", "set_element_mode", "set_tree_filter", "set_tree_scope"
+        "add_pattern", "add_property", "set_element_mode", "set_tree_filter", "set_tree_scope",
+        "get_focused_element", "get_focused_element_build_cache",
+        "get_pattern", "get_cached_pattern", "process_id"
     )
     foreach ($method in $disabledUiaMethods) {
         $escapedMethod = [regex]::Escape($method)
-        $disabledMethodPattern = "(?m)^\s*#\[cfg\(any\(\)\)\]\s*\r?\n\s*pub fn $escapedMethod\s*\("
+        $disabledMethodPattern = "(?m)^\s*#\[cfg\(any\(\)\)\]\s*\r?\n\s*pub fn $escapedMethod(?:<[^\r\n]*>)?\s*\("
         if ($uiaCore -notmatch $disabledMethodPattern) {
             throw ("Violação de segurança: método UIA mutável não está compilado fora: {0}" -f $method)
         }
     }
-    Write-Host "PASS: vendor UIA não exporta módulos de input e mantém métodos de mutação/foco/eventos compilados fora."
+    Write-Host "PASS: vendor UIA não exporta módulos de input e mantém 32 métodos de input/mutação/foco/eventos compilados fora."
 }
 finally {
     Pop-Location
