@@ -1,0 +1,68 @@
+# Evidência de continuidade — M0013 — CI #2032–#2037 e privacidade password — 2027-01-02
+
+## Identidade e fotografia remota
+
+- Repositório verificado: `lmacrifilho-prog/Capri`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`; não foi alterada.
+- Branch ativa: `mission/M0013-uia-read-only-inspection`.
+- HEAD de código após as correções de privacidade: `937aa427aaa58be6f7bf734490a22241911d36e8`.
+- PR #42: aberta, Draft, não mesclada; base `mission/M0013-computer-use-read-only-isolated` no SHA `246057218530243df0738c1962e5cb8cd51e60cf`.
+- PR #42 continua `mergeable=true` / `mergeable_state=clean`, mas permanece Draft por decisão de governança. Nenhuma outra PR foi alterada.
+
+## CI anterior completa
+
+- PR CI #2033 / run `53227960587`, HEAD de código `bda2a7f9cf29c9c26f67a8eb5aee690b00308aca`: **2/2 SUCCESS**.
+- Job Windows x64 MSVC / Rust 1.100.1: SUCCESS, incluindo bootstrap temporário do Cargo.lock, patch/read-only dependency checks e validação da toolchain/workspace/lifecycle.
+- Job Windows 11 Enterprise desktop / native GUI smoke: SUCCESS, incluindo compilação/testes do target x64, `-UiaReadOnlySmoke`, ciclo de vida e upload da captura.
+- Artefatos da execução #2033:
+  - GUI: ID `18437233616`, `capri-windows11-desktop-53227960587`, 640226 bytes.
+  - Cargo.lock gerado: ID `18436068472`, `capri-generated-cargo-lock-53227960587`.
+- A #2033 valida o código até o HEAD `bda2a7f`, não os dois commits posteriores de privacidade.
+
+## Correções desta sessão
+
+1. Commit `5be095cfa928b995addd6b5b73d406d3b30cddd2` — `test(M0013): reject all labels on password elements`.
+   - O domínio agora rejeita snapshot `is_password=true` com `AutomationId` OU nome acessível.
+   - O teste cobre ambos os metadados separadamente.
+2. Commit `937aa427aaa58be6f7bf734490a22241911d36e8` — `test(M0013): prove password labels are never queried`.
+   - Extraída a decisão de leitura de labels para `read_element_labels`.
+   - Quando `is_password=true`, a closure que consulta AutomationId/Name não é chamada.
+   - Testes confirmam contador de chamadas igual a zero para password e uma chamada para elemento comum.
+   - Nenhuma dependência nova, API de input, operação mutável ou `unsafe` first-party foi adicionada.
+
+## Validação do HEAD atual
+
+- Push CI #2036 / run `53299144778`, evento `push`, HEAD `937aa427aaa58be6f7bf734490a22241911d36e8`: em andamento na última consulta. Job x64 estava na validação completa; job GUI foi skipped pelo evento push. Não classificar como CI integral.
+- PR CI #2037 / run `53299149519`, evento `pull_request`, mesmo HEAD: em andamento na última consulta.
+  - Windows x64: bootstrap do Cargo.lock passou; geração/upload do lock e preparação/upload da fonte UIA passaram; etapa de validação completa estava em execução.
+  - Windows 11 GUI: setup, checkout, toolchain e configuração do cross-linker passaram; etapa de build/test estava em execução.
+- Estado final dos runs #2036/#2037: **NOT_VERIFIED até consulta posterior**. Nenhum PASS/FAIL foi observado para esses runs no momento deste registro.
+- Testes Cargo locais: NÃO EXECUTADOS; o workspace não foi montado neste ambiente e `cargo` não está instalado aqui. A validação relevante deve vir dos runs Windows no SHA exato.
+- O live UIA smoke está incluído no job Windows 11 PR; o smoke completo de #2033 passou em HEAD anterior. Não confundir isso com comprovação de captura de tela pelo adapter.
+
+## Divergência do Cargo.lock
+
+- `Cargo.lock` versionado na branch: blob SHA `83832c1fe15e560e3afb21d27687bde8863abc75`, 163682 bytes. A leitura integral não encontrou pacote `uiautomation`.
+- O artefato autêntico de CI #2033 foi baixado e inspecionado: Cargo.lock gerado tem 165098 bytes e inclui `uiautomation 0.25.2` (mais suas dependências).
+- SHA-256 do conteúdo gerado: `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`.
+- O workflow regenera `Cargo.lock` antes dos comandos `--locked`, portanto os jobs verdes ainda não provam que o lockfile versionado reproduz o grafo atual sem bootstrap.
+- Não foi feita edição manual nem substituição do lock nesta sessão. Próximo passo: obter/validar o lockfile exato gerado pelo Cargo no HEAD atual e versioná-lo como artefato de dependências, depois remover o bootstrap temporário somente em alteração separada e após validação. Não ampliar a faixa de versões nem editar checksums manualmente.
+
+## Estado dos critérios e limitações funcionais
+
+- M0013 permanece `IN_PROGRESS`; **0/6 AC PASS, 6/6 NOT_VERIFIED** até revisão por critério e evidências individuais.
+- Enumeração/revalidação de janelas e inspeção UIA estão no worker COM MTA; o contrato Application continua somente enumeração/inspeção/captura.
+- `capture_window` ainda retorna `Unsupported`; captura nativa pelo adapter, OCR e integração visual específica do Computer Use na GPUI não estão entregues.
+- Não existe evidência end-to-end suficiente para promover AC-M0013-01/02/03/04.
+- A guarda arquitetural read-only e build/test completos passaram em #2033 no SHA anterior; revalidar no #2037. Não promover AC-05/06 automaticamente só pela CI ou pela inspeção estática.
+- Vendor UIA 0.25.2 contém internals `unsafe` herdados para COM, confinados ao vendor/Infrastructure. Os crates Capri first-party mantêm `forbid(unsafe_code)`. Não afirmar que todo o repositório/dependências não contém unsafe.
+
+## Próximo gate
+
+1. Reconsultar #2036 e #2037 no SHA `937aa427...`; obter os dois jobs, logs e artefatos; separar push de PR.
+2. Se #2037 passar 2/2, registrar que os novos testes password foram validados naquele HEAD.
+3. Resolver o Cargo.lock versionado desatualizado com o lockfile gerado pelo Cargo, sem edição manual.
+4. Desenvolver a capacidade de captura em fluxo isolado, bounded e cancelável; não bloquear o worker COM MTA com operação síncrona potencialmente longa.
+5. Criar evidência individual AC-M0013-01..06; manter a missão aberta enquanto houver critério ou função obrigatória NOT_VERIFIED.
+
+Nenhuma alteração de `main`, merge, publicação, mudança de acesso, promoção da PR Draft ou abertura de permissão foi realizada.
