@@ -352,3 +352,17 @@ Regra de encerramento M0013: não promover AC sem evidência direta. inspect_win
 - Risco de M0013 ainda não resolvido: a GUI smoke não testa diretamente a capability UIA Computer Use; a captura de janela permanece `Unsupported`; inspeção real UIA por janela externa ainda requer prova end-to-end.
 - O job Windows x64 independente permanecia em execução na consulta; CI inteira ainda sem conclusão.
 - Manter M0013 `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não reduzir o rigor dos ACs nem abrir exceção de política read-only.
+
+## M0013 — revisão dos riscos após commits de privacidade e CI #2033 (2027-01-02)
+
+| ID | Estado revisado | Evidência e risco residual |
+|---|---|---|
+| M0013-R1 | OPEN — FUNCTIONAL VALIDATION PENDING | UIA read-only entrou no worker MTA; CI #2033 passou no HEAD anterior. Captura nativa do adapter continua `Unsupported`; OCR/composição GPUI e teste de captura transitória ainda ausentes. |
+| M0013-R2 | OPEN — END-TO-END EVIDENCE PENDING | CI e testes unitários não provam, isoladamente, ausência de input/efeitos colaterais em cenário externo. Manter AC-01/04 NOT_VERIFIED até evidência direta e relatório sanitizado. |
+| M0013-R3 | MITIGATED — CLEAN INTEGRATION PATH | PR #42 permanece empilhada sobre branch M0013 isolada, que deriva da integração limpa M0009. PR #37 legada não deve ser usada como origem. |
+| M0013-R4 | VALIDATED AT PINNED CODE SHA | Correção bounded queue/Busy versus WorkerUnavailable está incluída na linha da PR #42; CI #2033 executou os testes no HEAD `bda2a7f`. Não reaplicar a correção da PR #39. |
+| M0013-R5 | MITIGATED IN CODE — CI #2037 PENDING | O commit `5be095c` rejeita snapshots password com AutomationId ou Name; `937aa42` garante por contador que getters de labels não sejam chamados para password. A validação deste incremento depende da conclusão #2037; ainda falta fixture real password positiva no smoke de desktop. |
+| M0013-R6 | MITIGATED BY ARCHITECTURE GUARD — REVALIDATE CURRENT HEAD | CI #2033 passou no guard de fronteira read-only e nos testes/build no HEAD anterior. Vendor 0.25.2 continua confinado e contém unsafe interno de COM herdado; não alegar ausência global de unsafe. Revalidar guard no #2037. |
+| M0013-R7 | OPEN — LOCKFILE OUT OF DATE | Cargo.lock versionado (163682 bytes, blob `83832c1`) não inclui `uiautomation`; lock gerado pelo Cargo no artefato #2033 (165098 bytes; SHA-256 `2b0239f188a874ef5b76ddadf89bb19255db42bc3a2a9e3569ed8089213a8c35`) inclui `uiautomation 0.25.2`. Workflow atualmente regenera temporariamente o lock antes de `--locked`; versionar o arquivo autêntico antes de remover bootstrap. |
+
+**Regra atual:** M0013 permanece `IN_PROGRESS`, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não encerrar por causa da CI verde anterior, nem tratar o novo teste unitário como substituto do smoke real.
