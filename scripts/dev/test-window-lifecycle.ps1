@@ -216,6 +216,171 @@ public static class CapriWindowProbe
 '@
 }
 
+if (-not ("CapriPasswordFixture" -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class CapriPasswordFixture
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
+    {
+        public IntPtr HWnd;
+        public uint Message;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public POINT Pt;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWindowEx(
+        uint exStyle, string className, string windowName, uint style,
+        int x, int y, int width, int height, IntPtr parent, IntPtr menu,
+        IntPtr instance, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool UpdateWindow(IntPtr window);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetMessage(out MSG message, IntPtr window, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessage(ref MSG message);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyWindow(IntPtr window);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string moduleName);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    private const uint WS_EX_NOACTIVATE = 0x08000000;
+    private const uint WS_EX_CLIENTEDGE = 0x00000200;
+    private const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
+    private const uint WS_CHILD = 0x40000000;
+    private const uint WS_VISIBLE = 0x10000000;
+    private const uint ES_PASSWORD = 0x0020;
+    private const uint ES_AUTOHSCROLL = 0x0080;
+    private const uint ES_READONLY = 0x0800;
+    private const int SW_SHOWNOACTIVATE = 4;
+    private const uint WM_QUIT = 0x0012;
+
+    private static readonly ManualResetEvent Started = new ManualResetEvent(false);
+    private static Thread UiThread;
+    private static uint UiThreadId;
+    private static IntPtr RootWindow;
+    private static Exception StartFailure;
+
+    private static void Run()
+    {
+        UiThreadId = GetCurrentThreadId();
+        try
+        {
+            IntPtr module = GetModuleHandle(null);
+            RootWindow = CreateWindowEx(
+                WS_EX_NOACTIVATE, "STATIC", "Capri Password Fixture",
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                80, 80, 460, 180, IntPtr.Zero, IntPtr.Zero, module, IntPtr.Zero);
+            if (RootWindow == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture window creation failed.");
+
+            IntPtr label = CreateWindowEx(
+                0, "STATIC", "Synthetic password field",
+                WS_CHILD | WS_VISIBLE,
+                16, 16, 320, 22, RootWindow, new IntPtr(100), module, IntPtr.Zero);
+            if (label == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture label creation failed.");
+
+            IntPtr edit = CreateWindowEx(
+                WS_EX_CLIENTEDGE, "EDIT", "NOT_A_REAL_SECRET_SENTINEL",
+                WS_CHILD | WS_VISIBLE | ES_PASSWORD | ES_AUTOHSCROLL | ES_READONLY,
+                16, 48, 320, 26, RootWindow, new IntPtr(101), module, IntPtr.Zero);
+            if (edit == IntPtr.Zero)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Password fixture edit creation failed.");
+
+            ShowWindow(RootWindow, SW_SHOWNOACTIVATE);
+            UpdateWindow(RootWindow);
+        }
+        catch (Exception error)
+        {
+            StartFailure = error;
+            Started.Set();
+            return;
+        }
+
+        Started.Set();
+        MSG message;
+        while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0)
+        {
+            TranslateMessage(ref message);
+            DispatchMessage(ref message);
+        }
+
+        if (RootWindow != IntPtr.Zero)
+            DestroyWindow(RootWindow);
+        RootWindow = IntPtr.Zero;
+    }
+
+    public static void Start()
+    {
+        if (UiThread != null && UiThread.IsAlive)
+            throw new InvalidOperationException("Password fixture is already running.");
+
+        StartFailure = null;
+        UiThreadId = 0;
+        RootWindow = IntPtr.Zero;
+        Started.Reset();
+        UiThread = new Thread(Run);
+        UiThread.IsBackground = true;
+        UiThread.SetApartmentState(ApartmentState.STA);
+        UiThread.Start();
+
+        if (!Started.WaitOne(10000))
+            throw new TimeoutException("Native password fixture did not become ready.");
+        if (StartFailure != null)
+            throw new InvalidOperationException("Native password fixture failed to start.", StartFailure);
+        if (RootWindow == IntPtr.Zero)
+            throw new InvalidOperationException("Native password fixture has no root HWND.");
+    }
+
+    public static void Stop()
+    {
+        Thread thread = UiThread;
+        if (thread == null)
+            return;
+
+        if (thread.IsAlive && UiThreadId != 0)
+            PostThreadMessage(UiThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        if (!thread.Join(5000))
+            throw new TimeoutException("Native password fixture did not stop.");
+
+        UiThread = null;
+        UiThreadId = 0;
+        RootWindow = IntPtr.Zero;
+        Started.Reset();
+    }
+}
+'@
+}
+
 $process = $null
 try {
     Write-Host "=== Capri native window lifecycle smoke ==="
@@ -281,6 +446,23 @@ try {
                     throw "Live UIA read-only inspection test failed."
                 }
                 Write-Host "PASS: live UIA observation completed without mouse/keyboard/focus/invoke/select/set-value actions."
+
+                $previousPasswordFixturePid = [Environment]::GetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", "Process")
+                try {
+                    [CapriPasswordFixture]::Start()
+                    $passwordFixturePid = [System.Diagnostics.Process]::GetCurrentProcess().Id.ToString()
+                    [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", $passwordFixturePid, "Process")
+                    Write-Host ("Running live UIA password fixture smoke against PID={0}." -f $passwordFixturePid)
+                    & $CargoPath "+$RustToolchain" test -p capri-infrastructure --lib --locked --target $Target "windows_computer_use::tests::live_uia_password_fixture_redacts_sensitive_labels" -- --ignored --exact --nocapture --test-threads=1
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Live UIA password fixture test failed."
+                    }
+                    Write-Host "PASS: native ES_PASSWORD control was observed and its sensitive labels were redacted."
+                }
+                finally {
+                    [Environment]::SetEnvironmentVariable("CAPRI_UIA_PASSWORD_SMOKE_PID", $previousPasswordFixturePid, "Process")
+                    [CapriPasswordFixture]::Stop()
+                }
             }
 
             if ($WgcCaptureSmoke) {

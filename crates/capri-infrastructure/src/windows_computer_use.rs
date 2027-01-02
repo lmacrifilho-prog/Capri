@@ -1161,6 +1161,57 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Requires the native Win32 password fixture; run via test-window-lifecycle.ps1 -UiaReadOnlySmoke."]
+    fn live_uia_password_fixture_redacts_sensitive_labels() {
+        let pid = std::env::var("CAPRI_UIA_PASSWORD_SMOKE_PID")
+            .expect("CAPRI_UIA_PASSWORD_SMOKE_PID must identify the native password fixture host")
+            .parse::<u32>()
+            .expect("CAPRI_UIA_PASSWORD_SMOKE_PID must be a numeric process ID");
+        assert_ne!(pid, 0);
+
+        let limits = ObservationLimits::default();
+        let context = ObservationContext::with_timeout(Duration::from_secs(30)).unwrap();
+        let adapter = WindowsReadOnlyDesktopAdapter::new().unwrap();
+        let windows = adapter.enumerate_windows(limits, &context).unwrap();
+        let targets = windows
+            .iter()
+            .filter(|window| window.process_id() == pid)
+            .collect::<Vec<_>>();
+        assert!(
+            !targets.is_empty(),
+            "the native password fixture host must expose a visible top-level window"
+        );
+
+        let mut inspected_windows = 0usize;
+        let mut password_controls = 0usize;
+        for target in targets {
+            let inspection = adapter
+                .inspect_window(target.target_id(), limits, &context)
+                .expect("UIA must inspect the native password fixture without input");
+            inspected_windows += 1;
+            for element in inspection.elements().iter().filter(|element| element.is_password()) {
+                password_controls += 1;
+                assert!(
+                    element.automation_id().is_none(),
+                    "password controls must redact AutomationId from the snapshot"
+                );
+                assert!(
+                    element.accessible_name().is_none(),
+                    "password controls must redact accessible name from the snapshot"
+                );
+            }
+        }
+
+        assert!(
+            password_controls > 0,
+            "the live Win32 ES_PASSWORD edit control must be reported as a password element"
+        );
+        println!(
+            "PASS: live UIA password fixture inspected {inspected_windows} window(s) and redacted {password_controls} password control(s); no input APIs were invoked."
+        );
+    }
+
+    #[test]
     #[ignore = "Requires a live visible Capri window; run via test-window-lifecycle.ps1 -WgcCaptureSmoke."]
     fn live_uia_inspection_reads_target_pid_without_side_effects() {
         let pid = std::env::var("CAPRI_UIA_SMOKE_PID")
