@@ -327,3 +327,20 @@ Reconsultar runs #2036/#2037 no SHA `937aa427...`; concluir a avaliação dos jo
 - Artefato vendor corrigido para copiar fonte vendor/uiautomation 0.25.2.
 - R10 corrigido e validado em #2065. R7 lockfile versionado, R9 supply-chain transitive audit, R11 limite interno de resize FramePool permanecem abertos.
 - Critérios aprovados: 0/6; não verificados: 6/6; estado IN_PROGRESS. Os novos arquivos de workflow/scripts ainda precisam de nova CI.
+
+
+## Relatório de execução — CI #2066/#2067 no HEAD d9eb02b (2027-01-02)
+
+- Evidência atual: `07_STATE/EVIDENCE/M0013/CI-RUN-2066-2067-2027-01-02.md`; handoff: `07_STATE/HANDOFFS/HANDOFF_M0013_CI_2066_2067_2027-01-02.md`.
+- SHA de código validado: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`; `main` permanece `4940282a88f95b113654cf379df26d96cdd484f2`.
+- PR #42 permanece aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`, não mesclada.
+- #2066 push: Windows x64 SUCCESS. #2067 pull_request: Windows x64 SUCCESS e Windows 11 GUI SUCCESS. O job GUI executa somente no evento pull_request.
+- Ambos os ambientes passaram check, fmt, Clippy `-D warnings`, testes do workspace e build Release. Testes agregados por pacote: 320 passed, 0 failed, 2 ignored. Integração real com Ollama passou no job x64.
+- Windows 11 executou UIA e WGC live no processo observer separado: 19 elementos e um frame BGRA8 1026×752 / 3.086.208 bytes. Nenhuma API de input foi invocada pelo adapter; screenshots e navegação Tab/Enter ocorreram em processos distintos.
+- Server 2022 executa UIA e mantém falha explícita/fail-closed para opções WGC não suportadas; nenhuma opção de captura foi relaxada.
+- Guard arquitetural passou: direção das camadas, composição GPUI, ausência de I/O direto na view, `forbid(unsafe_code)` nos crates first-party, módulos UIA input não exportados e 32 métodos mutáveis/foco/eventos compilados fora.
+- Cargo gerou lockfile idêntico nos dois runs: 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`. O arquivo ainda não está versionado; R7 continua OPEN.
+- Reconciliação de riscos: R1 CLOSED para a matriz de runner atual; R2 CLOSED para o isolamento do observer; R6 CLOSED após revalidação do guard; R10 já era CLOSED. R5 permanece mitigado em código, aguardando fixture password real; R7, R9 e R11 permanecem OPEN.
+- R11 continua bloqueio técnico: windows-capture 2.1.0 recria internamente o FramePool na alteração de ContentSize antes do callback; o limite posterior do frame não prova limite rígido para a alocação D3D. Não fechar sem controle antes da alocação e teste de resize.
+- Não promover AC-M0013-01..06 com base somente na CI agregada: permanecem 0/6 PASS e 6/6 NOT_VERIFIED até provas individuais.
+- Nenhum merge, alteração de main, publicação, mudança de acesso ou promoção da PR Draft.
