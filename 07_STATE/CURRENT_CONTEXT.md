@@ -257,3 +257,22 @@ Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2032-2037-AND-PASSWORD-PRIVACY-2027-
 - O bug de cópia no-padding foi corrigido e seus testes tight/padded/truncated, além do live WGC, passaram. R10 pode ser encerrado.
 - M0013 continua IN_PROGRESS; manter 0/6 AC PASS e 6/6 NOT_VERIFIED até evidência individual por AC. R2 (no-input/side effects), R7 (lockfile), R9 (supply-chain) e integração GPUI/model continuam pendentes.
 - Evidência: `07_STATE/EVIDENCE/M0013/CI-RUN-2060-WIN11-UIA-WGC-2027-01-02.md`.
+
+
+## Snapshot operacional autoritativo — M0013 após CI #2066/#2067 (2027-01-02)
+
+Fonte: estado remoto atual do repositório oficial `lmacrifilho-prog/Capri`, branch `mission/M0013-uia-read-only-inspection`, PR #42 e workflow runs #2066/#2067. Esta seção supersede snapshots anteriores da M0013 que apontam para #2060/#2064/#2065 ou SHAs anteriores.
+
+- Código validado: `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`.
+- `main`: `4940282a88f95b113654cf379df26d96cdd484f2`, inalterada.
+- PR #42 aberta/Draft, base `mission/M0013-computer-use-read-only-isolated`, sem merge.
+- CI #2066 push Windows x64 SUCCESS; CI #2067 PR Windows x64 SUCCESS + Windows 11 GUI SUCCESS.
+- Matriz principal: Application 134, Desktop library 29, Desktop binary 2, Domain 47, Infrastructure 107 (2 ignored), skill-catalog integration 1; total 320 passed, 0 failed, 2 ignored. Smoke de integração real Ollama passou; UIA live e WGC live foram invocados explicitamente no Windows 11 e passaram.
+- UIA live: 19 elementos delimitados. WGC live: um frame BGRA8 1026×752, 3.086.208 bytes. O processo observer não invocou mouse/teclado/foco/Invoke/Select/SetValue. Screenshots/Tab/Enter ocorreram em processos Capri distintos.
+- Server 2022 mantém UIA-only; opções WGC não suportadas resultam em erro explícito/fail-closed. Windows 11 é o runner de WGC live.
+- Guard de arquitetura revalidado: camadas, GPUI composition, view sem I/O/rede/processos, crates first-party proibindo unsafe, UIA vendor sem módulos input exportados e 32 métodos mutáveis/foco/eventos compilados fora.
+- Lockfile Cargo: 169.346 bytes / SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`, reproduzido em push e PR. Ainda não versionado.
+- Riscos: R1/R2/R6/R10 CLOSED; R5 mitigado, fixture password real pendente; R7 OPEN (lockfile versionado); R9 OPEN (auditoria transitiva/SBOM); R11 OPEN (FramePool pode ser recriado dentro do upstream antes do callback, sem limite rígido demonstrado para alocação D3D).
+- M0013 permanece IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED até evidências individuais. Testes Cargo locais nesta sessão: NÃO EXECUTADOS; validação veio dos runs remotos identificados.
+- Próxima retomada: tratar R11 sem unsafe first-party nem relaxar opções; versionar Cargo.lock autêntico; concluir R9; fixture password; evidências individuais AC-01..06.
+- Governança: não alterar main, não mesclar, não publicar, não mudar acesso, não promover PR #42 de Draft; não reabrir missões concluídas.
