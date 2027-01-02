@@ -3,7 +3,7 @@
 //! O worker mantém todos os HWNDs privados e inicializa COM como MTA. Somente
 //! IDs opacos e snapshots serializados atravessam a fronteira Application.
 //! O worker implementa enumeração/revalidação de janelas e inspeção UIA
-//! limitada e somente leitura. Captura nativa permanece explicitamente Unsupported.
+//! limitada e somente leitura. Captura WGC é limitada a um frame BGRA transitório.
 
 #![cfg(windows)]
 #![forbid(unsafe_code)]
@@ -500,6 +500,49 @@ fn bounded_bgra_layout(
     Ok((stride_bytes, byte_len))
 }
 
+fn pack_bgra_rows(
+    raw_buffer: &[u8],
+    height: u32,
+    stride_bytes: u32,
+    row_pitch_bytes: u32,
+    expected_bytes: usize,
+) -> Result<Vec<u8>, DesktopAdapterFailure> {
+    if height == 0 || stride_bytes == 0 || row_pitch_bytes < stride_bytes {
+        return Err(DesktopAdapterFailure::Internal);
+    }
+
+    let expected_tight_bytes = (stride_bytes as usize)
+        .checked_mul(height as usize)
+        .ok_or(DesktopAdapterFailure::LimitExceeded)?;
+    if expected_tight_bytes != expected_bytes || expected_bytes > HARD_MAX_FRAME_BYTES {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+
+    let source_bytes = (row_pitch_bytes as usize)
+        .checked_mul(height as usize)
+        .ok_or(DesktopAdapterFailure::LimitExceeded)?;
+    if source_bytes > HARD_MAX_FRAME_BYTES.saturating_mul(2) {
+        return Err(DesktopAdapterFailure::LimitExceeded);
+    }
+    if raw_buffer.len() < source_bytes {
+        return Err(DesktopAdapterFailure::Internal);
+    }
+
+    let row_pitch = row_pitch_bytes as usize;
+    let row_bytes = stride_bytes as usize;
+    let mut pixels = Vec::with_capacity(expected_bytes);
+    for row in raw_buffer[..source_bytes].chunks_exact(row_pitch) {
+        pixels.extend_from_slice(&row[..row_bytes]);
+    }
+
+    if pixels.len() != expected_bytes {
+        pixels.zeroize();
+        return Err(DesktopAdapterFailure::Internal);
+    }
+
+    Ok(pixels)
+}
+
 fn copy_bgra_frame(
     frame: &mut WgcFrame<'_>,
     max_frame_bytes: usize,
@@ -519,7 +562,7 @@ fn copy_bgra_frame(
         .filter(|timestamp| *timestamp > 0)
         .ok_or(DesktopAdapterFailure::Internal)?;
 
-    let buffer = frame
+    let mut buffer = frame
         .buffer()
         .map_err(|_| DesktopAdapterFailure::Unavailable)?;
     if buffer.color_format() != WgcColorFormat::Bgra8
@@ -530,12 +573,14 @@ fn copy_bgra_frame(
         return Err(DesktopAdapterFailure::Internal);
     }
 
-    let mut pixels = Vec::with_capacity(expected_bytes);
-    let unpadded_len = buffer.as_nopadding_buffer(&mut pixels).len();
-    if unpadded_len != expected_bytes {
-        pixels.zeroize();
-        return Err(DesktopAdapterFailure::Internal);
-    }
+    let row_pitch_bytes = buffer.row_pitch();
+    let pixels = pack_bgra_rows(
+        buffer.as_raw_buffer(),
+        height,
+        stride_bytes,
+        row_pitch_bytes,
+        expected_bytes,
+    )?;
 
     CapturedFrame::new(width, height, stride_bytes, captured_at_ms, pixels)
         .map_err(|_| DesktopAdapterFailure::Internal)
@@ -1124,6 +1169,44 @@ mod tests {
         );
         assert_eq!(
             bounded_bgra_layout(16_385, 1, HARD_MAX_FRAME_BYTES),
+            Err(DesktopAdapterFailure::LimitExceeded)
+        );
+    }
+
+    #[test]
+    fn pack_bgra_rows_copies_tightly_packed_input_into_owned_pixels() {
+        let raw = (0_u8..16).collect::<Vec<_>>();
+        let pixels = pack_bgra_rows(&raw, 2, 8, 8, 16).unwrap();
+
+        assert_eq!(pixels, raw);
+    }
+
+    #[test]
+    fn pack_bgra_rows_removes_row_padding() {
+        let raw = vec![
+            1, 2, 3, 4, 5, 6, 7, 8, 91, 92, 93, 94, 9, 10, 11, 12, 13, 14, 15, 16, 81, 82, 83,
+            84,
+        ];
+        let pixels = pack_bgra_rows(&raw, 2, 8, 12, 16).unwrap();
+
+        assert_eq!(
+            pixels,
+            vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        );
+    }
+
+    #[test]
+    fn pack_bgra_rows_rejects_truncated_or_excessive_source() {
+        assert_eq!(
+            pack_bgra_rows(&[0; 23], 2, 8, 12, 16),
+            Err(DesktopAdapterFailure::Internal)
+        );
+        assert_eq!(
+            pack_bgra_rows(&[], 1, 8, 7, 8),
+            Err(DesktopAdapterFailure::Internal)
+        );
+        assert_eq!(
+            pack_bgra_rows(&[], 1, 8, (HARD_MAX_FRAME_BYTES * 2 + 1) as u32, 8),
             Err(DesktopAdapterFailure::LimitExceeded)
         );
     }
