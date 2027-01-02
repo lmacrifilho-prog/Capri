@@ -397,3 +397,16 @@ M0008 concluída na branch. PR #7 continua Draft; `main` permanece na base acima
 - Workflow corrige coleta do vendor UIA para copiar vendor/uiautomation 0.25.2, não procurar cache 0.25.1.
 - R10 fechado. R7 permanece aberto até versionar Cargo.lock e validar --locked; R9 supply chain transitive audit aberta; R11 aberto por recriação interna do WGC FramePool em resize.
 - M0013 continua IN_PROGRESS, 0/6 AC PASS, 6/6 NOT_VERIFIED. Nenhuma alteração em main, merge ou promoção da PR.
+
+
+## M0013 — reconciliação vigente após CI #2066/#2067 (2027-01-02)
+
+- Evidência autoritativa: `07_STATE/EVIDENCE/M0013/CI-RUN-2066-2067-2027-01-02.md`; handoff correspondente em `07_STATE/HANDOFFS/HANDOFF_M0013_CI_2066_2067_2027-01-02.md`.
+- Código validado no SHA `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`; `main` segue `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft e não mesclada.
+- #2066 push Windows x64 SUCCESS; #2067 PR Windows x64 + Windows 11 GUI SUCCESS. 320 testes pass, 0 fail, 2 ignored, em cada matriz principal; WGC live executado separadamente no Windows 11 e passou.
+- UIA live retornou 19 elementos; WGC live retornou 1 frame BGRA8 1026×752 / 3.086.208 bytes. Observer separado de screenshot/navegação e sem input API.
+- Guard arquitetural passou, incluindo fronteiras em camadas, view GPUI sem I/O direto, crates first-party `forbid(unsafe_code)`, UIA vendor sem export de módulos input e 32 métodos mutáveis/foco/eventos compilados fora.
+- Lockfile gerado por Cargo reproduzido em #2066/#2067: 169.346 bytes, SHA-256 `0a877e3117fa0c1281067745d756dd0fc3057b64feeb80ae45a033417829e267`; ainda não versionado.
+- Estado de risco atualizado: R1 CLOSED; R2 CLOSED; R6 CLOSED; R10 CLOSED. R5 permanece mitigado aguardando fixture password real; R7 OPEN (lockfile), R9 OPEN (auditoria supply-chain), R11 OPEN (recriação interna do WGC FramePool sem teto imposto antes da alocação).
+- M0013 mantém IN_PROGRESS, 0/6 AC PASS e 6/6 NOT_VERIFIED. Não converter sucesso do CI geral em aprovação automática dos critérios; produzir evidências individuais AC-01..06.
+- Próximas prioridades: R11 primeiro; depois versionar lockfile exato do Cargo e validar `--locked`; concluir R9; fixture password e matriz individual dos ACs.
