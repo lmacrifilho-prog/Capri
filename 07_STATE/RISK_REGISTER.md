@@ -464,3 +464,13 @@ M0013 continua IN_PROGRESS. AC-M0013-01..06 permanecem 0/6 PASS e 6/6 NOT_VERIFI
 - Metadados públicos de licença/MSRV confirmados somente para um subconjunto. Permanecem pacotes sem verificação de metadados de versão exata, incluindo syn 3.0.15 (resultado público encontrado foi 3.0.11), thiserror, smallvec 1.16.8 e parte da família windows-rs.
 - `cargo audit`, `cargo deny`, SBOM e revisão formal de manutenção/proveniência não foram executados/concluídos. A evidência não prova ausência de outros advisories.
 - **Estado permanece OPEN — AUDITORIA PARCIAL.** Não promover a PASS até versionar o lockfile, verificar as 34 entradas exatas, executar auditoria de advisory/licença/fontes e gerar SBOM.
+
+
+## Errata — conclusão da CI #2078 (2027-01-02)
+
+- A consulta final ao GitHub confirmou que PR CI #2078 / run `53313570815`, no HEAD `ebc190314e58fa2b5d05981c1ec83b263809aca8`, terminou **CANCELLED** em 14:56:46 UTC.
+- Windows x64 foi cancelado durante o bootstrap temporário do Cargo.lock; a validação posterior de workspace/lifecycle foi pulada. Windows 11 foi cancelado durante build/test; o smoke UIA/WGC foi **skipped**. O erro de upload do screenshot é consequência de o artefato não ter sido produzido; não classificar o run como falha de código nem como sucesso.
+- #2077 também permanece CANCELLED. A última CI completa 2/2 continua sendo #2067 / run `53309162611`, SHA de código `d9eb02b087f00cc87e6946ae8254b692e7a89b9b`.
+- Estado remoto desta errata: branch M0013 em `93f7f6809ba8d738fab5dc06fe84d8ecda5da7c6`; `main` em `4940282a88f95b113654cf379df26d96cdd484f2`; PR #42 aberta/Draft, sem merge. Commits após `d9eb02b` são apenas Markdown/evidências; o código validado permanece idêntico, mas é necessária nova CI completa para confirmar o HEAD de PR depois da sequência de cancelamentos.
+- M0013 continua `IN_PROGRESS`, 4/6 AC PASS, 0 FAIL, 2 NOT_VERIFIED. CR-0001 continua PROPOSED, sem aprovação; R5/R7/R9/R11 permanecem abertos.
+- Nenhum código, dependência, workflow, acesso, branch protection, `main` ou estado Draft foi alterado por esta errata.
